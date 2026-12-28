@@ -57,6 +57,8 @@ type Settings struct {
 	Prefix          string
 	AccessKeyID     string
 	SecretAccessKey string
+	// SecretLost marks a stored secret key sealed under another auth secret, as after a restore onto a new machine.
+	SecretLost bool
 	// Keep is 0 while unset, which keeps DefaultKeep.
 	Keep      int
 	UpdatedBy string

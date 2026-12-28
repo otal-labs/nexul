@@ -58,7 +58,7 @@ export const WaitingCheckoutFix = ({ projectId, pass }: WaitingCheckoutFixProps)
         </Button>
       )}
       {pass.why !== "ambiguous_checkout" && missing && adding && (
-        <AddProjectSection projectId={projectId} computerId={computer.id} projects={computer.facts?.projects ?? []} onAdded={(id) => pick(missing.repository, id)} />
+        <AddProjectSection projectId={projectId} computerId={computer.id} projects={computer.facts?.projects ?? []} onAdded={(id, repository) => pick(repository ?? missing.repository, id)} />
       )}
     </div>
   );

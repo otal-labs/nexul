@@ -3,6 +3,7 @@ import { CheckIcon, PlusIcon, TicketIcon } from "lucide-react";
 import { mentionChipText, type MentionChipData } from "@nexul/client-core/mention";
 
 import { Textarea } from "@/components/ui/textarea";
+import { isComposing } from "@/lib/composing";
 
 const TEMPLATE_TOKENS = ["Project", "Ticket", "Status", "Type", "Developer", "Due"] as const;
 
@@ -89,7 +90,7 @@ export const MentionChipField = ({ id, value, onChange }: MentionChipFieldProps)
         rows={1}
         onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
         onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
+          if (e.key !== "Enter" || isComposing(e)) return;
           e.preventDefault();
           submitButton(e.currentTarget.form)?.click();
         }}

@@ -123,10 +123,8 @@ func (h *Handler) deploy(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if req.TriggeredBy == "" {
-		req.TriggeredBy = triggeredBy(r)
-	}
-	d, err := h.svc.Deploy(r.Context(), req)
+	// Who and what started a deploy is never the caller's word (ADR 0049).
+	d, err := h.svc.Deploy(r.Context(), DeployRequest{StackID: req.StackID, ServiceID: req.ServiceID, Image: req.Image, Ref: req.Ref, TriggeredBy: triggeredBy(r)})
 	httpx.Reply(w, http.StatusCreated, d, err)
 }
 

@@ -53,7 +53,7 @@ func TestCompose(t *testing.T) {
 	_, err = Compose(from, to, Message{Subject: "Hi", ID: "a>\r\nBcc: x@example.com"}, time.Now())
 	require.Error(t, err, "a message id can't add a header")
 
-	raw, err := Compose(from, to, Message{Subject: "Your call with Zoë", Text: "Line one\nLine two", Invite: []byte("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"), Method: "REQUEST"}, time.Now())
+	raw, err := Compose(from, to, Message{Subject: "Your call with Zoë", Text: "Line one\nLine two\r\nLine three", Invite: []byte("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"), Method: "REQUEST"}, time.Now())
 	require.NoError(t, err)
 	msg, err := netmail.ReadMessage(strings.NewReader(string(raw)))
 	require.NoError(t, err)
@@ -70,7 +70,7 @@ func TestCompose(t *testing.T) {
 	require.NoError(t, err)
 	body, err := io.ReadAll(text)
 	require.NoError(t, err)
-	assert.Equal(t, "Line one\r\nLine two", string(body))
+	assert.Equal(t, "Line one\r\nLine two\r\nLine three", string(body))
 	cal, err := parts.NextPart()
 	require.NoError(t, err)
 	assert.Equal(t, "text/calendar; charset=utf-8; method=REQUEST", cal.Header.Get("Content-Type"))

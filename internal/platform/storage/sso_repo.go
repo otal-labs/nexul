@@ -71,7 +71,18 @@ func (r *SSORepo) Set(ctx context.Context, s sso.Settings, evts ...eventbus.Outb
 	})
 }
 
+// setSSO also drops every grant when they came from another provider or client: the next recheck would hand them to the new
+// one, and take its refusal for the person's removal.
 func setSSO(ctx context.Context, q *sqlcgen.Queries, params sqlcgen.SetSSOSettingsParams) error {
+	cur, err := q.GetSSOSettings(ctx)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("get sso settings: %w", err)
+	}
+	if cur.IssuerUrl != params.IssuerUrl || cur.ClientID != params.ClientID {
+		if err := q.DeleteSSOGrants(ctx); err != nil {
+			return fmt.Errorf("delete sso grants: %w", err)
+		}
+	}
 	if err := q.SetSSOSettings(ctx, params); err != nil {
 		return fmt.Errorf("set sso settings: %w", err)
 	}

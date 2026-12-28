@@ -96,6 +96,29 @@ describe("a waiting run held on a checkout", () => {
     }));
   });
 
+  it("saves a clone under the repository that was cloned, when the computer has none of the project's", async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === "/api/auth/me") return { data: { user: { id: "u-alice", login: "alice" } } };
+      if (url === "/api/pairing/computers") return { data: { computers: [{ ...workstation, facts: { t3: { state: "answering" }, projects: [] } }] } };
+      if (url === "/api/pairing/computers/c-desk/projects") return { data: { projects: [], can_clone: true } };
+      if (url === "/api/projects/p-1/repos")
+        return { data: ["app", "tests"].map((name) => ({ owner: "acme", name, connector_id: "github", full_name: `acme/${name}`, role: "app" })) };
+      if (url === "/api/pairing/projects") return { data: { links: [] } };
+      return { data: [] };
+    });
+    vi.mocked(api.post).mockResolvedValue({ data: { id: "t3-tests", title: "tests", path: "/home/alice/tests", repository: "github.com/acme/tests" } });
+    const user = userEvent.setup();
+    renderRow(held("no_checkout"));
+
+    await user.click(await screen.findByRole("button", { name: "Add it to Workstation" }));
+    await user.click(await screen.findByRole("button", { name: "Clone acme/tests" }));
+
+    await waitFor(() => expect(api.put).toHaveBeenCalled());
+    expect(api.put).toHaveBeenCalledWith("/api/pairing/projects/p-1", expect.objectContaining({
+      checkouts: [{ computer_id: "c-desk", repository: "acme/tests", harness_project_id: "t3-tests" }],
+    }));
+  });
+
   it("offers adding the project to a computer that has none", async () => {
     vi.mocked(api.get).mockImplementation(async (url: string) => {
       if (url === "/api/auth/me") return { data: { user: { id: "u-alice", login: "alice" } } };

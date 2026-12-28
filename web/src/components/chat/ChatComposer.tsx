@@ -31,6 +31,7 @@ import {
   type MentionCandidate,
   type MentionTriggerState,
 } from "@/models/Chat";
+import { isComposing } from "@/lib/composing";
 
 const MAX_MENTION_MATCHES = 8;
 
@@ -144,6 +145,7 @@ export const ChatComposer = ({ workspaceId, conversationId, placeholder = "Messa
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isComposing(event)) return;
     if (matches.length > 0) {
       if (event.key === "ArrowDown") {
         event.preventDefault();

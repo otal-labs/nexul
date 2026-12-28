@@ -6,7 +6,6 @@ import type { MentionChipData } from "@nexul/client-core/mention";
 
 import { api } from "@/api/client";
 import { DocBodyView } from "@/components/doc/DocBodyView";
-import { publishChips } from "@/components/doc/mention/mentionChipsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { renderWithClient } from "@/test/renderWithClient";
 
@@ -37,7 +36,6 @@ beforeEach(() => {
     data: [{ id: "ws-1", name: "Acme", slug: "acme", mention_chip_template: "{ticket.Ticket} {ticket.Status}", created_at: "", updated_at: "" }],
   });
   vi.mocked(api.post).mockReset();
-  publishChips(new Map());
 });
 
 describe("DocBodyView", () => {
@@ -63,6 +61,26 @@ describe("DocBodyView", () => {
     renderBody(structuredWithMention);
     await screen.findByRole("link", { name: /Fix the bug/ });
     expect(document.querySelector(".tiptap")?.textContent).toContain("see");
+  });
+
+  it("another body opening and closing over it leaves its mentions linked", async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: { chips } });
+    const page = (over: boolean) => (
+      <MemoryRouter>
+        <DocBodyView body={structuredWithMention} />
+        {over && <DocBodyView body="A new ticket" />}
+      </MemoryRouter>
+    );
+    const { rerender } = renderWithClient(page(false));
+    await screen.findByRole("link", { name: /Fix the bug/ });
+
+    rerender(page(true));
+    expect(await screen.findByText("A new ticket")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Fix the bug/ })).toBeInTheDocument();
+    rerender(page(false));
+
+    expect(screen.queryByText("A new ticket")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Fix the bug/ })).toBeInTheDocument();
   });
 
   it("shows a task item's state in a read-only body and refuses a click on it", async () => {

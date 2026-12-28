@@ -142,7 +142,7 @@ func skipPath(p string) bool {
 }
 
 func isDockerfile(base string) bool {
-	return base == "Dockerfile" || strings.HasPrefix(base, "Dockerfile.")
+	return base == "Dockerfile" || (strings.HasPrefix(base, "Dockerfile.") && !strings.HasSuffix(base, ".dockerignore"))
 }
 
 // isComposeFile matches docker-compose*.y(a)ml and compose*.y(a)ml, per spec §5's filename glob.

@@ -80,6 +80,24 @@ func TestUpdateBookingPage_Refusals(t *testing.T) {
 	}
 }
 
+// A page stays bookable while its person is a member, so losing calendar:write must not leave them unable to close it.
+func TestUpdateBookingPage_WhoeverLostTheWorkspacesCalendarCanStillSwitchItOff(t *testing.T) {
+	h := newHarness()
+	p := openAlicePage(t, h)
+	h.svc.gate = fakeGate{members: []string{"alice"}}
+
+	_, err := h.svc.UpdateBookingPage(as(t, "alice"), BookingPatch{DurationMinutes: ptr(60)})
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "a page still online takes calls in the workspace")
+	got, err := h.svc.UpdateBookingPage(as(t, "alice"), BookingPatch{Enabled: ptr(false), WorkspaceID: ptr(p.WorkspaceID)})
+	require.NoError(t, err)
+	assert.False(t, got.Enabled)
+	_, err = h.svc.openPage(t.Context(), p.Slug)
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+
+	_, err = h.svc.UpdateBookingPage(as(t, "alice"), BookingPatch{Enabled: ptr(true)})
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "switching it back on needs it")
+}
+
 func TestUpdateBookingPage_SlugTaken(t *testing.T) {
 	h := newHarness()
 	_, err := h.svc.UpdateBookingPage(as(t, "dave"), BookingPatch{Slug: ptr("alice")})

@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { nameMax } from "@nexul/client-core/textLimits";
 
 import { Textarea } from "@/components/ui/textarea";
+import { isComposing } from "@/lib/composing";
 import { cn } from "@/lib/utils";
 
 interface TitleTextareaProps extends Omit<ComponentProps<"textarea">, "onChange"> {
@@ -17,7 +18,7 @@ export const TitleTextarea = ({ onValueChange, className, onKeyDown, ...props }:
     onChange={(e) => onValueChange(e.target.value.replace(/\s*[\r\n]+\s*/g, " "))}
     onKeyDown={(e) => {
       onKeyDown?.(e);
-      if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+      if (e.key !== "Enter" || isComposing(e)) return;
       e.preventDefault();
       e.currentTarget.blur();
     }}

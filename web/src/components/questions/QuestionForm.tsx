@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { QuestionStep } from "@/components/questions/QuestionStep";
 import { answerValue, type ChecklistRow } from "@nexul/client-core/questionChecklist";
 import { hasAnswer, type AnswerValue } from "@nexul/client-core/question";
+import { isComposing } from "@/lib/composing";
 
 interface QuestionFormProps {
   // The answer being typed and where it is kept: by default here, for as long as the row is open.
@@ -53,7 +54,7 @@ export const QuestionForm = ({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement) || !canNext) return;
+    if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement) || !canNext || isComposing(e)) return;
     e.preventDefault();
     onSubmit(draft ?? {});
   };

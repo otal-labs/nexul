@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -357,6 +358,41 @@ func TestSSORepo_Delete_DropsEveryGrantWithTheSettings(t *testing.T) {
 	grants, err := s.SSO.StaleGrants(ctx, time.Unix(1000, 0), 50)
 	require.NoError(t, err)
 	assert.Empty(t, grants)
+}
+
+func TestSSORepo_Set_KeepsGrantsOnlyForTheProviderAndClientThatGaveThem(t *testing.T) {
+	t.Parallel()
+	st := sso.Settings{IssuerURL: "https://login.example.com", ClientID: "c", ClientSecret: "s", DisplayName: "Acme", JoinRoleID: "role-member"}
+	set := func(ctx context.Context, s *Store, st sso.Settings) error { return s.SSO.Set(ctx, st) }
+	only := func(ctx context.Context, s *Store, st sso.Settings) error { return s.SSO.TurnOnOnly(ctx, st, nil) }
+	for name, tt := range map[string]struct {
+		change func(*sso.Settings)
+		save   func(ctx context.Context, s *Store, st sso.Settings) error
+		kept   int
+	}{
+		"another provider":              {change: func(st *sso.Settings) { st.IssuerURL = "https://id.example.com" }, save: set},
+		"another client of the same":    {change: func(st *sso.Settings) { st.ClientID = "c2" }, save: set},
+		"another, and the only way in":  {change: func(st *sso.Settings) { st.ClientID, st.Only = "c2", true }, save: only},
+		"a new secret and another name": {change: func(st *sso.Settings) { st.ClientSecret, st.DisplayName = "s2", "Acme login" }, save: set, kept: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newTestStore(t)
+			ctx := t.Context()
+			seedSSOSessions(t, s)
+			ownerPasskey(t, s, "owner")
+			require.NoError(t, s.SSO.Set(ctx, st))
+			require.NoError(t, s.SSO.SaveGrant(ctx, "alice", "rt-alice", time.Unix(100, 0)))
+			next := st
+			tt.change(&next)
+
+			require.NoError(t, tt.save(ctx, s, next))
+
+			grants, err := s.SSO.StaleGrants(ctx, time.Unix(1000, 0), 50)
+			require.NoError(t, err)
+			assert.Len(t, grants, tt.kept)
+		})
+	}
 }
 
 func TestSSORepo_StaleGrants_ACorruptedTokenComesBackEmptyAndDropGrantDeletesIt(t *testing.T) {

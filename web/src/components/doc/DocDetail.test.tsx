@@ -153,7 +153,7 @@ describe("DocDetail", () => {
     act(() => socket.dispatch(JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [] })));
     expect(framesOf(socket, "update")).toHaveLength(0);
 
-    act(() => socket.dispatch(JSON.stringify({ type: "seed" })));
+    act(() => socket.dispatch(JSON.stringify({ type: "seed", body: "SQLite is the spine." })));
     await waitFor(() => expect(framesOf(socket, "update")).toHaveLength(1));
   });
 
@@ -167,7 +167,7 @@ describe("DocDetail", () => {
       socket.onopen?.({});
       await act(async () => {
         socket.dispatch(JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [] }));
-        socket.dispatch(JSON.stringify({ type: "seed" }));
+        socket.dispatch(JSON.stringify({ type: "seed", body: "SQLite is the spine." }));
       });
       await act(async () => {
         vi.advanceTimersByTime(6000);

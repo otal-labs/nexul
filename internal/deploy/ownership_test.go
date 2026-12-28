@@ -100,11 +100,17 @@ type fakeCodeOwnersFile struct {
 	found bool
 	err   error
 	reads int
+	// meanwhile runs once the host has answered, before the answer is back.
+	meanwhile func()
 }
 
 func (f *fakeCodeOwnersFile) ReadCodeOwners(context.Context, string, string, string) ([]byte, bool, error) {
 	f.reads++
-	return []byte(f.text), f.found, f.err
+	text := f.text
+	if f.meanwhile != nil {
+		f.meanwhile()
+	}
+	return []byte(text), f.found, f.err
 }
 
 type ownershipFixture struct {
@@ -448,6 +454,14 @@ func TestAssigneeFor_ReadsCodeOwnersOncePerPushNotPerError(t *testing.T) {
 	push("Acme", "API", "main")
 	assert.Empty(t, assignee(), "the push's new CODEOWNERS applies to the next error")
 	assert.Equal(t, 2, f.file.reads)
+
+	push("acme", "api", "main")
+	f.file.meanwhile = func() {
+		f.file.text, f.file.meanwhile = "/src/api/ @alice-gh\n", nil
+		push("acme", "api", "main")
+	}
+	assert.Empty(t, assignee())
+	assert.Equal(t, "alice", assignee(), "what was read before a push is not kept past it")
 
 	require.ErrorIs(t, f.s.HandleCodeOwnersPush(t.Context(), eventbus.Event{Topic: "git.push", Payload: []byte("{")}), apperrs.ErrFatal)
 }

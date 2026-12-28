@@ -54,6 +54,17 @@ func TestDeployRoutes_Deploy_PublishOnly(t *testing.T) {
 	assert.NotEmpty(t, d.ID)
 }
 
+func TestDeployRoutes_Deploy_TakesNobodysWordForWhoStartedIt(t *testing.T) {
+	h := newDeployHandler(t).Routes()
+	body := `{"stack_id":"svc-1","image":"ghcr.io/x/api","triggered_by":"user-2","rule_id":"r-1","rule_name":"main","ticket_id":"t-1","pr_number":7}`
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, withActor(httptest.NewRequest(http.MethodPost, "/api/deploys", strings.NewReader(body))))
+	require.Equal(t, http.StatusCreated, rec.Code)
+	var d Deploy
+	decodeDeploy(t, rec, &d)
+	assert.Equal(t, []any{"user-1", "", "", "", 0}, []any{d.TriggeredBy, d.RuleID, d.RuleName, d.TicketID, d.PRNumber})
+}
+
 func TestDeployRoutes_Deploy_ServiceIDAlias(t *testing.T) {
 	h := newDeployHandler(t).Routes()
 	body := `{"service_id":"svc-1","image":"ghcr.io/x/api"}`

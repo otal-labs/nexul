@@ -10,18 +10,25 @@ interface ReportFileFieldProps {
   label: string;
   accept: string;
   icon: LucideIcon;
+  /** Called with 1 as files start to upload and -1 once they are done, so the report can wait for them. */
+  onUploads: (change: 1 | -1) => void;
 }
 
 // A report's files upload as the ticket's own attachments, so they also list under the ticket's Attachments.
-export const ReportFileField = ({ ticketId, field, label, accept, icon: Icon }: ReportFileFieldProps) => {
+export const ReportFileField = ({ ticketId, field, label, accept, icon: Icon, onUploads }: ReportFileFieldProps) => {
   const { watch, setValue, getValues } = useFormDialogContext<TestFailFormData>();
   const upload = useUploadAttachment();
   const files = watch(field);
 
   const add = async (files: File[]) => {
-    for (const file of files) {
-      const attachment = await upload.mutateAsync({ owner: { ticket_id: ticketId }, file });
-      setValue(field, [...getValues(field), { id: attachment.id, name: attachment.name }]);
+    onUploads(1);
+    try {
+      for (const file of files) {
+        const attachment = await upload.mutateAsync({ owner: { ticket_id: ticketId }, file });
+        setValue(field, [...getValues(field), { id: attachment.id, name: attachment.name }]);
+      }
+    } finally {
+      onUploads(-1);
     }
   };
 

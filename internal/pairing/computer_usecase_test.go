@@ -328,7 +328,12 @@ func TestHandleRunnerChanged_NamesAnUnnamedComputerAfterItsHostname(t *testing.T
 	require.NoError(t, svc.HandleRunnerChanged(t.Context(), runnerEvent(t, named.Computer.ID, "u-alice", "enrolled", odd)))
 	got, err = repo.GetComputer(t.Context(), "u-alice", named.Computer.ID)
 	require.NoError(t, err)
-	assert.Equal(t, "mallory-box"+strings.Repeat("a", maxHostname-len("mallory-box")), got.EnrolledHostname)
+	shown := "mallory-box" + strings.Repeat("a", maxHostname-len("mallory-box"))
+	assert.Equal(t, shown, got.EnrolledHostname)
+	nameless, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "")
+	require.NoError(t, err)
+	require.NoError(t, svc.nameFromHostname(t.Context(), &nameless.Computer, odd))
+	assert.Equal(t, shown, nameless.Computer.Name, "a report's hostname is shown as an enrolment's is")
 
 	err = svc.HandleRunnerChanged(t.Context(), eventbus.Event{Topic: "runner.personal_changed", Payload: []byte("{")})
 	require.ErrorIs(t, err, apperrs.ErrFatal)

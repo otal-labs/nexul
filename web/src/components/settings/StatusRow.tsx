@@ -12,6 +12,7 @@ import { useFetchProjectTicketCounts } from "@/hooks/ProjectHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useDeleteStatus, useRenameStatus } from "@/hooks/StatusHooks";
 import { useDraftText } from "@/hooks/useDraftText";
+import { isComposing } from "@/lib/composing";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { statusStage, type BoardStatus } from "@/models/Status";
@@ -62,7 +63,7 @@ export const StatusRow = ({ projectId, status, first, last, onMoveUp, onMoveDown
   };
 
   const handleNameKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") commit();
+    if (event.key === "Enter" && !isComposing(event)) commit();
     if (event.key === "Escape") setEditing(false);
   };
 

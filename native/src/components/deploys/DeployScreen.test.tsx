@@ -79,6 +79,18 @@ beforeEach(() => {
 });
 
 describe("DeployScreen", () => {
+  test.each([
+    ["healthy", "No output recorded"],
+    ["failed", "No output recorded"],
+    ["pending", "Waiting for the runner to pick this up"],
+  ])("a %s deploy with no log lines reads %s", async (status, message) => {
+    deploy = { ...deploy, status };
+    lines = [];
+    await renderScreen();
+
+    expect(await screen.findByText(message)).toBeTruthy();
+  });
+
   test("renders the deploy's status and every log line in order", async () => {
     await renderScreen();
 

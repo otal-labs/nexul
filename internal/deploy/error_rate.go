@@ -313,15 +313,19 @@ func (s *Service) errorRateUnavailable(ctx context.Context, routes []RequestRout
 // failure is not a refusal. The answer is reused for a minute, since stack reads ask on every refresh.
 func (s *Service) analyticsDenied(ctx context.Context, zone string, hostnames []string) bool {
 	st := s.requests
+	defer st.probing.Take(zone)()
 	now := s.now()
 	st.probeMu.Lock()
-	defer st.probeMu.Unlock()
-	if p, ok := st.probes[zone]; ok && now.Sub(p.at) < analyticsProbeTTL {
+	p, ok := st.probes[zone]
+	st.probeMu.Unlock()
+	if ok && now.Sub(p.at) < analyticsProbeTTL {
 		return p.denied
 	}
 	end := now.UTC().Add(-requestLag).Truncate(time.Minute)
 	_, err := st.sources.TunnelCounts(ctx, zone, hostnames, end.Add(-time.Minute), end)
 	denied := errors.Is(err, apperrs.ErrInvalid)
+	st.probeMu.Lock()
+	defer st.probeMu.Unlock()
 	if st.probes == nil {
 		st.probes = map[string]analyticsProbe{}
 	}

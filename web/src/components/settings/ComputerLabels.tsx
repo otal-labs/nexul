@@ -5,6 +5,7 @@ import { LabelChip } from "@/components/LabelChip";
 import { Input } from "@/components/ui/input";
 import { useUpdateComputerSettings } from "@/hooks/PairingHooks";
 import type { Computer } from "@/models/Pairing";
+import { isComposing } from "@/lib/composing";
 
 interface ComputerLabelsProps {
   computer: Computer;
@@ -46,7 +47,7 @@ export const ComputerLabels = ({ computer }: ComputerLabelsProps) => {
           disabled={update.isPending}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
+            if (e.key !== "Enter" || isComposing(e)) return;
             e.preventDefault();
             add();
           }}

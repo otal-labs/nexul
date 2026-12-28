@@ -20,7 +20,7 @@ const (
 	// An upload of a page load's refusals is logged as at most maxPolicyLines lines, one per kind of refusal with its
 	// count; all uploads together write a line every two seconds.
 	maxPolicyLines   = 5
-	maxPolicyField   = 200
+	maxReportField   = 200
 	policyLinesPerS  = 0.5
 	policyLinesBurst = 10
 )
@@ -60,9 +60,9 @@ func (v refusal) expected() bool {
 func blockedBy(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme == "" || u.Host == "" {
-		return truncate(raw, maxPolicyField)
+		return shown(raw)
 	}
-	return truncate(u.Scheme+"://"+u.Host, maxPolicyField)
+	return shown(u.Scheme + "://" + u.Host)
 }
 
 // CrashReportHandler logs what a browser uploads through the Reporting API, under source=web: the crash reports for a
@@ -89,9 +89,9 @@ func CrashReportHandler(logger *slog.Logger) http.Handler {
 		for _, rep := range reports {
 			if rep.Type == "csp-violation" {
 				v := refusal{
-					directive: truncate(rep.Body.Directive, maxPolicyField), blocked: blockedBy(rep.Body.BlockedURL),
-					page: truncate(pathOf(rep.URL), maxPolicyField), source: truncate(pathOf(rep.Body.SourceFile), maxPolicyField),
-					disposition: truncate(rep.Body.Disposition, maxPolicyField),
+					directive: shown(rep.Body.Directive), blocked: blockedBy(rep.Body.BlockedURL),
+					page: shown(pathOf(rep.URL)), source: shown(pathOf(rep.Body.SourceFile)),
+					disposition: shown(rep.Body.Disposition),
 				}
 				if refused[v] == 0 && !v.expected() {
 					order = append(order, v)
@@ -102,22 +102,23 @@ func CrashReportHandler(logger *slog.Logger) http.Handler {
 				continue
 			}
 			crashes++
-			attrs := map[string]any{"reason": rep.Body.Reason, "page_visibility": rep.Body.PageVisibility}
+			reason := shown(rep.Body.Reason)
+			attrs := map[string]any{"reason": reason, "page_visibility": shown(rep.Body.PageVisibility)}
 			if rep.Body.IsTopLevel != nil {
 				attrs["is_top_level"] = *rep.Body.IsTopLevel
 			}
 			if rep.Body.Stack != "" {
 				attrs["stack"] = truncate(redact.Tokens(rep.Body.Stack), maxCrashStack)
 			}
-			l.LogAttrs(r.Context(), slog.LevelError, "browser tab crashed ("+rep.Body.Reason+")",
-				slog.String("url", redact.Tokens(pathOf(rep.URL))), slog.String("user_agent", rep.UserAgent), slog.Any("attrs", attrs))
+			l.LogAttrs(r.Context(), slog.LevelError, "browser tab crashed ("+reason+")",
+				slog.String("url", shown(pathOf(rep.URL))), slog.String("user_agent", shown(rep.UserAgent)), slog.Any("attrs", attrs))
 		}
 		for _, v := range order[:min(len(order), maxPolicyLines)] {
 			if !policyLines.Allow() {
 				break
 			}
-			l.LogAttrs(r.Context(), slog.LevelWarn, "page policy refused a load ("+v.directive+")", slog.String("url", redact.Tokens(v.page)),
-				slog.Any("attrs", map[string]any{"blocked": v.blocked, "source": redact.Tokens(v.source), "disposition": v.disposition, "count": refused[v]}))
+			l.LogAttrs(r.Context(), slog.LevelWarn, "page policy refused a load ("+v.directive+")", slog.String("url", v.page),
+				slog.Any("attrs", map[string]any{"blocked": v.blocked, "source": v.source, "disposition": v.disposition, "count": refused[v]}))
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -138,3 +139,6 @@ func truncate(s string, n int) string {
 	}
 	return strings.ToValidUTF8(s[:n], "")
 }
+
+// shown is a report's field as a line may hold it: masked first, since a cut can leave a token too short to be known as one.
+func shown(s string) string { return truncate(redact.Tokens(s), maxReportField) }

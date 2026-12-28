@@ -8,7 +8,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 
-import type { MentionChipData } from "@nexul/client-core/mention";
 import { textRoom, type TextRoom } from "@nexul/client-core/textLimits";
 
 import { BodyLimit, loadsBody, readBody } from "@/components/doc/bodyLimit";
@@ -52,7 +51,7 @@ interface RichTextEditorProps {
     doc: Y.Doc;
     provider: RelayCollabProvider;
     user: { name: string; color: string };
-    seed: boolean;
+    seed: string;
     /** Typed here before the room was lost: put in as an edit when the room shows the saved text, handed back when it doesn't. */
     kept?: string | null;
     onKeptRefused?: () => void;
@@ -176,12 +175,13 @@ export const RichTextEditor = ({
     setBody(editor, value, false);
   }, [editor, collab, value]);
 
-  // Only the editor the server picks seeds an empty room; two seeding it would show the body twice.
+  // Only the editor the server picks seeds an empty room; two seeding it would show the body twice. It loads the text that
+  // came with the word to, since value may be from before a write this page has not heard of.
   useEffect(() => {
-    if (!editor || !collab?.seed || seeded.current || value === "") return;
+    if (!editor || !collab?.seed || seeded.current) return;
     seeded.current = true;
-    collab.provider.seed(() => setBody(editor, value));
-  }, [editor, collab, value]);
+    collab.provider.seed(() => setBody(editor, collab.seed));
+  }, [editor, collab]);
 
   // A room saved before task items holds "[ ] " bullets. Once its replay has landed, an editor alone in the room rewrites
   // them in one edit, deferred a tick so no replayed update is still to land inside an item it replaces. With peers
@@ -227,12 +227,7 @@ export const RichTextEditor = ({
   const refs = useMemo(() => extractMentionRefs(parseBodyToJSON(value)), [value]);
   const { data } = useResolveMentions(refs);
 
-  useEffect(() => {
-    const map = new Map<string, MentionChipData>();
-    for (const chip of data ?? []) map.set(`${chip.type}:${chip.id}`, chip);
-    publishChips(map);
-    return () => publishChips(new Map());
-  }, [data]);
+  useEffect(() => data && publishChips(data), [data]);
 
   const { isEmpty } = useEditorState({
     editor,

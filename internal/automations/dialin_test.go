@@ -764,13 +764,33 @@ func (s unreadSecrets) AllSecrets(context.Context, string) (map[string]string, e
 }
 
 // Handed no secrets, a handler fails on its event, and a failure settles the event for good.
+// unsavedCursors is a first dial-in whose place in the log can't be stored.
+type unsavedCursors struct{}
+
+func (unsavedCursors) Get(context.Context, string) (automations.Cursor, bool, error) {
+	return automations.Cursor{}, false, nil
+}
+
+func (unsavedCursors) Set(context.Context, string, automations.Cursor) error {
+	return errors.New("database is locked")
+}
+
 func TestDialinHandler_SecretsThatCannotBeRead_SendTheAutomationAwayBeforeAnyEvent(t *testing.T) {
 	_, store := newTestStore(t)
+	sentAwayAtDialin(t, store, automations.DialinConfig{Cursors: store.AutomationCursors, Secrets: unreadSecrets{errors.New("database is locked")}})
+}
+
+func TestDialinHandler_APlaceInTheLogThatCannotBeSaved_SendsTheAutomationAwayBeforeAnyEvent(t *testing.T) {
+	_, store := newTestStore(t)
+	sentAwayAtDialin(t, store, automations.DialinConfig{Cursors: unsavedCursors{}})
+}
+
+func sentAwayAtDialin(t *testing.T, store *storage.Store, cfg automations.DialinConfig) {
+	t.Helper()
 	svc := automations.NewService(store.Automations, allowAllPerm{})
-	srv := httptest.NewServer(automations.NewDialinHandler(svc, automations.DialinConfig{
-		Repo: store.Automations, Cursors: store.AutomationCursors, EventLog: store.AutomationEventLog, Runs: store.AutomationRuns,
-		Secrets: unreadSecrets{errors.New("database is locked")}, Logger: testutil.DiscardLogger(), PollInterval: 10 * time.Millisecond,
-	}))
+	cfg.Repo, cfg.EventLog, cfg.Runs = store.Automations, store.AutomationEventLog, store.AutomationRuns
+	cfg.Logger, cfg.PollInterval = testutil.DiscardLogger(), 10*time.Millisecond
+	srv := httptest.NewServer(automations.NewDialinHandler(svc, cfg))
 	t.Cleanup(srv.Close)
 	created, token, err := svc.Create(t.Context(), "owner", "ws-1", "x", []string{"tickets:read"})
 	require.NoError(t, err)
