@@ -3,6 +3,7 @@ package plays_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -315,6 +316,39 @@ func TestPipeline_AGateWhoseRoleIsGoneOpensToNobody(t *testing.T) {
 		_, err = p.decide(t, who, plays.PipelineDecision{Approve: true})
 		require.ErrorIs(t, err, apperrs.ErrConflict, who)
 	}
+	assert.Equal(t, []string{dev}, p.toldOfGate(t), "whoever started it, or it waits unseen")
+}
+
+func TestPipeline_AGateIsToldToItsRolesHoldersElseToWhoStartedIt(t *testing.T) {
+	for name, tc := range map[string]struct{ holders, told []string }{
+		"held":           {[]string{tester}, []string{tester}},
+		"held by nobody": {nil, []string{dev}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPipelineRig(t)
+			p.roles["r-lead"] = append([]string{"Lead"}, tc.holders...)
+			p.start(t)
+			p.finish(t, plays.TrailDone, "")
+			_, err := p.decide(t, dev, plays.PipelineDecision{Approve: true})
+			require.NoError(t, err)
+			p.finish(t, plays.TrailDone, "")
+			assert.Equal(t, tc.told, p.toldOfGate(t))
+		})
+	}
+}
+
+// toldOfGate is who the last gate reached was told to.
+func (p *pipelineRig) toldOfGate(t *testing.T) []string {
+	t.Helper()
+	rows, err := p.store.Outbox.Unpublished(t.Context(), 1000)
+	require.NoError(t, err)
+	var told plays.PipelineWaitEvent
+	for _, r := range rows {
+		if r.Topic == plays.TopicPipelineGateWaiting {
+			require.NoError(t, json.Unmarshal(r.Payload, &told))
+		}
+	}
+	return told.UserIDs
 }
 
 func TestStartPipeline_TakesTheRightToRunEveryPlayInIt(t *testing.T) {
