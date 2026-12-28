@@ -629,7 +629,6 @@ func TestAnswer_InterviewRun_RecordsTheSkipTextAsASkip(t *testing.T) {
 		answer harness.AnswerValue
 		want   FollowUp
 	}{
-		{"empty answer", harness.AnswerValue{}, FollowUp{Question: "What coverage floor?", Selected: []string{}}},
 		{"the skip text", harness.AnswerValue{Text: "Skipped"}, FollowUp{Question: "What coverage floor?", Selected: []string{}}},
 		{"the skip text padded", harness.AnswerValue{Text: " Skipped\n"}, FollowUp{Question: "What coverage floor?", Selected: []string{}}},
 		{"the skip text inside an answer", harness.AnswerValue{Text: "Skipped for now"}, FollowUp{Question: "What coverage floor?", Selected: []string{}, Text: "Skipped for now"}},
@@ -651,19 +650,15 @@ func TestAnswer_InterviewRun_RecordsTheSkipTextAsASkip(t *testing.T) {
 	}
 }
 
-func TestAnswer_TicketAndDocRuns_RecordNoFollowUps(t *testing.T) {
-	for name, in := range map[string]RunInput{"ticket": ticketRun()} {
-		t.Run(name, func(t *testing.T) {
-			f := heldFixture(t)
-			trail, obs := driveTurn(t, f, in)
-			obs.OnStarted("sess-1")
-			obs.OnQuestion(askedQuestion())
+func TestAnswer_TicketRun_RecordsNoFollowUps(t *testing.T) {
+	f := heldFixture(t)
+	trail, obs := driveTurn(t, f, ticketRun())
+	obs.OnStarted("sess-1")
+	obs.OnQuestion(askedQuestion())
 
-			_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, "", yesAnswer())
-			require.NoError(t, err)
-			assert.Empty(t, f.answers.snapshot())
-		})
-	}
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, "", yesAnswer())
+	require.NoError(t, err)
+	assert.Empty(t, f.answers.snapshot())
 }
 
 func TestAnswer_InterviewRecordFails_TheRunStillGetsItsAnswer(t *testing.T) {

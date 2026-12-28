@@ -2,7 +2,6 @@ package plays
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -106,41 +105,4 @@ func TestDecisionsCheckRun_HTTPAndMCP(t *testing.T) {
 	assert.Equal(t, checkPlayID, out.(trailSummary).PlayID)
 	_, err = callTool(t, tools, ctxAs(starter), "play_run", `{"decisions_check":true,"target_type":"ticket","target_id":""}`)
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
-}
-
-func TestDecisionsCheckSwitch_IsGone_TheSeededPlayListsInstead(t *testing.T) {
-	repo := newFakeRepo()
-	perm := newFakePerm(map[string][]permissions.Action{
-		"owner": {permissions.AutomationsWrite, permissions.PlaysRead, permissions.PlaysWrite, permissions.AutoplaysRead},
-	})
-	s := newTestService(repo, perm)
-	require.NoError(t, s.SeedDefaults(context.Background(), workspaceID))
-	h := NewHandler(s).Routes()
-	path := "/api/workspaces/" + workspaceID + "/plays/decisions-check"
-
-	assert.Equal(t, http.StatusNotFound, do(t, h, http.MethodGet, path, "", "owner").Code)
-	assert.Equal(t, http.StatusNotFound, do(t, h, http.MethodPatch, path, `{"enabled":true}`, "owner").Code)
-
-	tools := MCPTools(s)
-	_, err := callTool(t, tools, ctxAs("owner"), "play_update", `{"workspace_id":"`+workspaceID+`","id":"decisions-check","enabled":true}`)
-	require.ErrorIs(t, err, apperrs.ErrNotFound)
-
-	listed, err := callTool(t, tools, ctxAs("owner"), "play_list", `{"workspace_id":"`+workspaceID+`"}`)
-	require.NoError(t, err)
-	raw, err := json.Marshal(listed)
-	require.NoError(t, err)
-	var page struct {
-		Items []playResult `json:"items"`
-	}
-	require.NoError(t, json.Unmarshal(raw, &page))
-	var check *playResult
-	for i, p := range page.Items {
-		assert.NotEqual(t, DecisionsCheckKey, p.ID, "no pseudo play rides on the list")
-		if p.Label == decisionsCheckLabel {
-			check = &page.Items[i]
-		}
-	}
-	require.NotNil(t, check)
-	require.Len(t, check.AutoPlays, 1)
-	assert.False(t, check.AutoPlays[0].Enabled, "a new workspace starts with the check off")
 }

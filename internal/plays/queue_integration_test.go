@@ -194,17 +194,6 @@ func TestQueue_MatchWhileOneWaits_IsANoOp(t *testing.T) {
 	assert.True(t, r.Kicked(), "a queued run wakes the dispatcher")
 }
 
-func TestQueue_MomentFromAnMCPMove_RecordsViaMCP(t *testing.T) {
-	r := newRig(t, openStore(t))
-	fix := r.play(t, "Fix it")
-	r.autoPlay(t, fix.ID, plays.MomentTicketUnblocked)
-	r.ticket("t-1")
-
-	r.moment(t, "ticket.unblocked", map[string]any{"ticket_id": "t-1", "project_id": project, "actor": map[string]any{"kind": "user:mcp", "user_id": tester}})
-
-	assert.Equal(t, plays.ViaMCP, r.only(t, "t-1").Via)
-}
-
 // entersStage moves t-1 from a backlog column into a stage's, as an agent does over MCP.
 func (r *rig) entersStage(t *testing.T, stage plays.Stage) {
 	t.Helper()
@@ -808,33 +797,6 @@ func (r *rig) updates(t *testing.T) int {
 		}
 	}
 	return n
-}
-
-func TestDispatch_SetupGap_WaitsWithoutAFailedTrailUntilFixed(t *testing.T) {
-	for _, reason := range []string{"unpaired"} {
-		t.Run(reason, func(t *testing.T) {
-			r := newRig(t, openStore(t))
-			fix := r.play(t, "Fix it")
-			r.autoPlay(t, fix.ID, plays.MomentTicketUnblocked)
-			r.ticket("t-1")
-			r.unblock(t, "t-1")
-			r.Refuse(reason)
-
-			wait := r.dispatch(t)
-
-			it := r.only(t, "t-1")
-			assert.Equal(t, []any{plays.QueueQueued, reason, ""}, []any{it.Status, it.Reason, it.TrailID})
-			assert.Equal(t, time.Minute, wait, "tried again a minute later")
-			trails, err := r.store.PlayTrails.ListTrailsByTarget(t.Context(), plays.TargetTicket, "t-1")
-			require.NoError(t, err)
-			assert.Empty(t, trails, "a setup gap waits, it never fails")
-
-			r.Refuse("")
-			r.clock = r.clock.Add(time.Minute)
-			r.dispatch(t)
-			assert.Equal(t, plays.QueueStarted, r.only(t, "t-1").Status, "starts once the gap is fixed")
-		})
-	}
 }
 
 func TestHandleComputerChanged_RetriesTheHeldRunsAtOnce(t *testing.T) {

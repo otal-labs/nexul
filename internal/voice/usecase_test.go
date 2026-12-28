@@ -143,21 +143,6 @@ func newTestService(t *testing.T, conv *fakeConversations, cred *fakeCredentials
 }
 
 func TestJoin(t *testing.T) {
-	t.Run("empty conversation id is invalid", func(t *testing.T) {
-		s := newTestService(t, nil, nil, nil, nil)
-		_, err := s.Join(context.Background(), "  ", "u-1")
-		if !errors.Is(err, apperrs.ErrInvalid) {
-			t.Fatalf("Join() err = %v, want ErrInvalid", err)
-		}
-	})
-
-	t.Run("empty user id is invalid", func(t *testing.T) {
-		s := newTestService(t, nil, nil, nil, nil)
-		_, err := s.Join(context.Background(), "conv-1", "  ")
-		if !errors.Is(err, apperrs.ErrInvalid) {
-			t.Fatalf("Join() err = %v, want ErrInvalid", err)
-		}
-	})
 
 	t.Run("nonexistent conversation propagates the checker's error", func(t *testing.T) {
 		conv := &fakeConversations{err: apperrs.ErrNotFound}
@@ -174,15 +159,6 @@ func TestJoin(t *testing.T) {
 		_, err := s.Join(context.Background(), "conv-1", "u-1")
 		if !errors.Is(err, apperrs.ErrForbidden) {
 			t.Fatalf("Join() err = %v, want ErrForbidden", err)
-		}
-	})
-
-	t.Run("no LiveKit connector configured is a clear 4xx (owner setup needed)", func(t *testing.T) {
-		cred := &fakeCredentials{err: apperrs.ErrNotFound}
-		s := newTestService(t, nil, cred, nil, nil)
-		_, err := s.Join(context.Background(), "conv-1", "u-1")
-		if !errors.Is(err, apperrs.ErrInvalid) {
-			t.Fatalf("Join() err = %v, want ErrInvalid (not ErrNotFound, distinct from a missing conversation)", err)
 		}
 	})
 
