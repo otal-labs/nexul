@@ -48,7 +48,7 @@ type patchRequest struct {
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.Get(r.Context())
-	h.reply(w, st, err)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
@@ -62,7 +62,7 @@ func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteFieldError(w, err, fieldOf(req))
 		return
 	}
-	h.reply(w, st, err)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 // fieldOf names the field a refusal belongs to, by which one the request carried.
@@ -82,7 +82,7 @@ func fieldOf(req patchRequest) string {
 
 func (h *Handler) clear(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.Clear(r.Context())
-	h.reply(w, st, err)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) setLogo(w http.ResponseWriter, r *http.Request) {
@@ -96,15 +96,11 @@ func (h *Handler) setLogo(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteFieldError(w, err, "logo")
 		return
 	}
-	h.reply(w, st, err)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) removeLogo(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.RemoveLogo(r.Context())
-	h.reply(w, st, err)
-}
-
-func (h *Handler) reply(w http.ResponseWriter, st Settings, err error) {
 	httpx.Reply(w, http.StatusOK, st, err)
 }
 

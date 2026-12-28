@@ -40,11 +40,7 @@ func (h *RunHandler) savePipeline(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *RunHandler) deletePipeline(w http.ResponseWriter, r *http.Request) {
-	if err := h.runner.DeletePipeline(r.Context(), r.PathValue("pipelineID")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.runner.DeletePipeline(r.Context(), r.PathValue("pipelineID")))
 }
 
 // pipelineRunResponse is the newest pipeline on a ticket, null when none ever started.

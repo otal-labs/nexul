@@ -70,11 +70,7 @@ func (h *Handler) setSetupInstanceURL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	instanceURL, err := h.svc.SetSetupInstanceURL(r.Context(), currentUserID(r), req.URL)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"instance_url": instanceURL})
+	httpx.Reply(w, http.StatusOK, map[string]string{"instance_url": instanceURL}, err)
 }
 
 func (h *Handler) publicAddress(w http.ResponseWriter, r *http.Request) {

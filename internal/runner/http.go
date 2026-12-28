@@ -81,11 +81,7 @@ func (h *HTTPHandler) queue(w http.ResponseWriter, r *http.Request) {
 
 func (h *HTTPHandler) latestVersion(w http.ResponseWriter, r *http.Request) {
 	tag, err := h.svc.LatestVersion(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"version": tag})
+	httpx.Reply(w, http.StatusOK, map[string]string{"version": tag}, err)
 }
 
 // createEnrollmentRequest is the POST /api/runners/enrollments wire shape.

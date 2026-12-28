@@ -18,10 +18,6 @@ func instanceLogsHandler(runnerSvc *runner.Service) http.HandlerFunc {
 			return
 		}
 		page, err := runnerSvc.InstanceLogs(r.Context(), params)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, page)
+		httpx.Reply(w, http.StatusOK, page, err)
 	}
 }

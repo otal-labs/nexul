@@ -61,11 +61,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 // state; it names no manager but by its reference scheme.
 func (h *Handler) managers(w http.ResponseWriter, r *http.Request) {
 	managers, err := h.svc.Managers(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string][]secretref.ManagerState{"managers": managers})
+	httpx.Reply(w, http.StatusOK, map[string][]secretref.ManagerState{"managers": managers}, err)
 }
 
 // oauthStart begins a sign-in at the provider, its state kept in a cookie the callback checks.
@@ -157,15 +153,7 @@ func (h *Handler) verifyManual(w http.ResponseWriter, r *http.Request) {
 	}
 	if key := r.URL.Query().Get("check"); key != "" {
 		detail, err := h.svc.VerifyManualCheck(r.Context(), r.PathValue("id"), fields, key)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		if detail == "" {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, map[string]string{"detail": detail})
+		httpx.Detail(w, detail, err)
 		return
 	}
 	httpx.NoContent(w, h.svc.VerifyManualCredentials(r.Context(), r.PathValue("id"), fields))
@@ -188,11 +176,8 @@ func (h *Handler) saveManual(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) disconnect(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Disconnect(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "disconnected"})
+	err := h.svc.Disconnect(r.Context(), r.PathValue("id"))
+	httpx.Reply(w, http.StatusOK, map[string]string{"status": "disconnected"}, err)
 }
 
 // appConfig reads connectorID's app registration without its secret.

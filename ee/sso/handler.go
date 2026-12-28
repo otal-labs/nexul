@@ -198,15 +198,7 @@ func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	detail, err := h.svc.Check(r.Context(), r.URL.Query().Get("check"), p)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	if detail == "" {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"detail": detail})
+	httpx.Detail(w, detail, err)
 }
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {

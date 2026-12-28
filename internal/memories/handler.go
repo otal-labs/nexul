@@ -87,11 +87,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if projectID := r.URL.Query().Get("project_id"); projectID != "" {
 		ms, err := h.svc.ListForProject(r.Context(), projectID)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, ms)
+		httpx.Reply(w, http.StatusOK, ms, err)
 		return
 	}
 	ms, err := h.svc.List(r.Context(), r.URL.Query().Get("workspace_id"))
@@ -182,11 +178,7 @@ type reviewSetting struct {
 func (h *Handler) getReview(w http.ResponseWriter, r *http.Request) {
 	projectID := r.URL.Query().Get("project_id")
 	on, err := h.svc.ReviewRequired(r.Context(), projectID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, reviewSetting{ProjectID: projectID, ReviewRequired: on})
+	httpx.Reply(w, http.StatusOK, reviewSetting{ProjectID: projectID, ReviewRequired: on}, err)
 }
 
 func (h *Handler) setReview(w http.ResponseWriter, r *http.Request) {
@@ -200,11 +192,7 @@ func (h *Handler) setReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	on, err := h.svc.SetReviewRequired(own, req.ProjectID, req.ReviewRequired)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, reviewSetting{ProjectID: req.ProjectID, ReviewRequired: on})
+	httpx.Reply(w, http.StatusOK, reviewSetting{ProjectID: req.ProjectID, ReviewRequired: on}, err)
 }
 
 func (h *Handler) clone(w http.ResponseWriter, r *http.Request) {

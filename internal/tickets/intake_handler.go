@@ -21,11 +21,7 @@ func (h *Handler) IntakeRoutes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("GET /api/projects/{id}/intake-form", func(w http.ResponseWriter, r *http.Request) {
 		out, err := h.svc.IntakeForm(r.Context(), r.PathValue("id"))
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, out)
+		httpx.Reply(w, http.StatusOK, out, err)
 	})
 	mux.HandleFunc("PUT /api/projects/{id}/intake-form", func(w http.ResponseWriter, r *http.Request) {
 		var in IntakeFormInput
@@ -38,11 +34,7 @@ func (h *Handler) IntakeRoutes() http.Handler {
 			return
 		}
 		out, err := h.svc.SaveIntakeForm(own, r.PathValue("id"), in)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, out)
+		httpx.Reply(w, http.StatusOK, out, err)
 	})
 	return mux
 }

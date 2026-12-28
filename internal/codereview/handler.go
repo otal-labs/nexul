@@ -31,11 +31,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if ticketID := q.Get("ticket_id"); ticketID != "" {
 		rs, err := h.svc.ListByTicket(r.Context(), ticketID)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, rs)
+		httpx.Reply(w, http.StatusOK, rs, err)
 		return
 	}
 	if repo := q.Get("repo"); repo != "" {
@@ -45,11 +41,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rs, err := h.svc.ListByPR(r.Context(), repo, number)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, rs)
+		httpx.Reply(w, http.StatusOK, rs, err)
 		return
 	}
 	httpx.WriteError(w, fmt.Errorf("%w: ticket_id or repo+number is required", apperrs.ErrInvalid))

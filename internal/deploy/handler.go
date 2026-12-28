@@ -11,7 +11,6 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -155,49 +154,27 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Query().Get("service") != "":
 		ds, err := h.svc.ListByService(r.Context(), r.URL.Query().Get("service"))
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, ds)
+		httpx.Reply(w, http.StatusOK, ds, err)
 		return
 	case stackOrServiceID(r) != "":
 		ds, err := h.svc.ListByStackID(r.Context(), stackOrServiceID(r))
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, ds)
+		httpx.Reply(w, http.StatusOK, ds, err)
 		return
 	case r.URL.Query().Get("status") != "":
 		ds, err := h.svc.ListByStatus(r.Context(), Status(r.URL.Query().Get("status")))
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, ds)
+		httpx.Reply(w, http.StatusOK, ds, err)
 		return
 	default:
 		ds, err := h.svc.List(r.Context())
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, ds)
+		httpx.Reply(w, http.StatusOK, ds, err)
 	}
 }
 
 func (h *Handler) page(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
 	f := DeployFilter{StackID: stackOrServiceID(r), Service: q.Get("service"), Status: Status(q.Get("status")), WorkspaceID: q.Get("workspace_id")}
-	ds, total, err := h.svc.PageDeploys(r.Context(), f, paging.Window{Offset: offset, Limit: limit})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, deployPage{Items: ds, Total: total})
+	ds, total, err := h.svc.PageDeploys(r.Context(), f, httpx.Window(r))
+	httpx.Reply(w, http.StatusOK, deployPage{Items: ds, Total: total}, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
@@ -221,11 +198,8 @@ func (h *Handler) log(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) cancel(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Cancel(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusAccepted, map[string]string{"id": r.PathValue("id"), "status": "cancelling"})
+	err := h.svc.Cancel(r.Context(), r.PathValue("id"))
+	httpx.Reply(w, http.StatusAccepted, map[string]string{"id": r.PathValue("id"), "status": "cancelling"}, err)
 }
 
 func (h *Handler) retry(w http.ResponseWriter, r *http.Request) {
@@ -264,11 +238,7 @@ func (h *Handler) createStack(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusCreated, createStackResponse{Stack: stack, DeployError: httpx.Message(err)})
 		return
 	}
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, createStackResponse{Stack: stack, Deploy: d})
+	httpx.Reply(w, http.StatusCreated, createStackResponse{Stack: stack, Deploy: d}, err)
 }
 
 func (h *Handler) listStacks(w http.ResponseWriter, r *http.Request) {
@@ -285,9 +255,7 @@ type orphanedCopiesResponse struct {
 
 func (h *Handler) listOrphanedCopies(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
-	items, total, err := h.svc.OrphanedCopies(r.Context(), stackFilter(q.Get("project_id"), q.Get("workspace_id")), paging.Window{Offset: offset, Limit: limit})
+	items, total, err := h.svc.OrphanedCopies(r.Context(), stackFilter(q.Get("project_id"), q.Get("workspace_id")), httpx.Window(r))
 	httpx.Reply(w, http.StatusOK, orphanedCopiesResponse{Items: items, Total: total}, err)
 }
 
@@ -298,9 +266,7 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request) {
 	f := stackFilter(q.Get("project_id"), q.Get("workspace_id"))
 	f.Query, f.Health, f.Failing = strings.TrimSpace(q.Get("q")), q.Get("health"), ScorecardRule(q.Get("failing"))
 	if q.Has("limit") || q.Has("offset") {
-		offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-		limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
-		page, err := h.svc.PageCatalog(r.Context(), f, paging.Window{Offset: offset, Limit: limit}.Clamped())
+		page, err := h.svc.PageCatalog(r.Context(), f, httpx.Window(r).Clamped())
 		httpx.Reply(w, http.StatusOK, page, err)
 		return
 	}
@@ -479,7 +445,7 @@ func (h *Handler) acknowledge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	timeline, err := h.svc.AcknowledgeEpisode(own, r.PathValue("id"), r.PathValue("episode_id"))
-	writeTimeline(w, timeline, err)
+	httpx.Reply(w, http.StatusOK, timeline, err)
 }
 
 func (h *Handler) unacknowledge(w http.ResponseWriter, r *http.Request) {
@@ -488,7 +454,7 @@ func (h *Handler) unacknowledge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	timeline, err := h.svc.UnacknowledgeEpisode(own, r.PathValue("id"), r.PathValue("episode_id"))
-	writeTimeline(w, timeline, err)
+	httpx.Reply(w, http.StatusOK, timeline, err)
 }
 
 func (h *Handler) onCall(w http.ResponseWriter, r *http.Request) {
@@ -622,10 +588,6 @@ func (h *Handler) writeRetrospective(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, status, retro)
 }
 
-func writeTimeline(w http.ResponseWriter, timeline *EpisodeTimeline, err error) {
-	httpx.Reply(w, http.StatusOK, timeline, err)
-}
-
 // stackUpdate is a Stack whose rules tell a sign-in switched off from one left out.
 type stackUpdate struct {
 	Stack
@@ -661,11 +623,8 @@ func (h *Handler) updateStack(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) deleteStack(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteStack(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"id": r.PathValue("id"), "status": "deleted"})
+	err := h.svc.DeleteStack(r.Context(), r.PathValue("id"))
+	httpx.Reply(w, http.StatusOK, map[string]string{"id": r.PathValue("id"), "status": "deleted"}, err)
 }
 
 func (h *Handler) rollback(w http.ResponseWriter, r *http.Request) {
@@ -683,11 +642,7 @@ func (h *Handler) unwatch(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) setWatching(w http.ResponseWriter, r *http.Request, watching bool) {
 	watching, err := h.svc.SetWatching(r.Context(), r.PathValue("id"), watching)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, watchingResponse{Watching: watching})
+	httpx.Reply(w, http.StatusOK, watchingResponse{Watching: watching}, err)
 }
 
 func (h *Handler) addRunbook(w http.ResponseWriter, r *http.Request) {
@@ -725,25 +680,15 @@ func (h *Handler) updateOwnership(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeRunbooks(w http.ResponseWriter, runbooks []Runbook, err error) {
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, runbooksResponse{Runbooks: runbooks})
+	httpx.Reply(w, http.StatusOK, runbooksResponse{Runbooks: runbooks}, err)
 }
 
 func (h *Handler) listStackDeploys(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	// Without a paging parameter the route answers the whole history, as callers before paging expect.
 	if q.Has("limit") || q.Has("offset") || q.Has("status") {
-		offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-		limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
-		page, err := h.svc.PageStackDeploys(r.Context(), r.PathValue("id"), Status(q.Get("status")), paging.Window{Offset: offset, Limit: limit})
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, page)
+		page, err := h.svc.PageStackDeploys(r.Context(), r.PathValue("id"), Status(q.Get("status")), httpx.Window(r))
+		httpx.Reply(w, http.StatusOK, page, err)
 		return
 	}
 	ds, err := h.svc.ListByStackID(r.Context(), r.PathValue("id"))

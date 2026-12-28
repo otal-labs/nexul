@@ -13,11 +13,7 @@ func projectDetailHandler(reader composite.ProjectReader) http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("GET /api/projects/{id}/detail", func(w http.ResponseWriter, r *http.Request) {
 		d, err := reader.Detail(r.Context(), r.PathValue("id"))
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, d)
+		httpx.Reply(w, http.StatusOK, d, err)
 	})
 	return mux
 }

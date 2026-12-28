@@ -2,11 +2,9 @@ package workspace
 
 import (
 	"net/http"
-	"strconv"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // NotificationHandler is mounted behind RequireAuth by the composition root.
@@ -39,10 +37,8 @@ func (h *NotificationHandler) list(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, apperrs.ErrUnauthorized)
 		return
 	}
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))   //nolint:errcheck // not a number reads as the default size
-	offset, _ := strconv.Atoi(r.URL.Query().Get("offset")) //nolint:errcheck // not a number reads as the first page
 	f := InboxFilter{WorkspaceID: r.URL.Query().Get("workspace_id"), UnreadOnly: r.URL.Query().Get("unread_only") == "true"}
-	ns, _, err := h.svc.Page(r.Context(), userID, f, paging.Window{Offset: offset, Limit: limit})
+	ns, _, err := h.svc.Page(r.Context(), userID, f, httpx.Window(r))
 	httpx.Reply(w, http.StatusOK, ns, err)
 }
 
@@ -108,11 +104,7 @@ func (h *NotificationHandler) shippedDigest(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	on, err := h.svc.ShippedDigestOn(r.Context(), userID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, shippedDigestState{On: on})
+	httpx.Reply(w, http.StatusOK, shippedDigestState{On: on}, err)
 }
 
 func (h *NotificationHandler) setShippedDigest(w http.ResponseWriter, r *http.Request) {
@@ -126,9 +118,6 @@ func (h *NotificationHandler) setShippedDigest(w http.ResponseWriter, r *http.Re
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.SetShippedDigest(r.Context(), userID, req.On); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, req)
+	err := h.svc.SetShippedDigest(r.Context(), userID, req.On)
+	httpx.Reply(w, http.StatusOK, req, err)
 }

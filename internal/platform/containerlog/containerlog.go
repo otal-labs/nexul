@@ -130,11 +130,7 @@ func ServeSnapshot(w http.ResponseWriter, r *http.Request, open Open, what strin
 		return
 	}
 	lines, err := Snapshot(r.Context(), open, tail, what)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, Lines{Lines: lines})
+	httpx.Reply(w, http.StatusOK, Lines{Lines: lines}, err)
 }
 
 // ServeSocket serves one viewer's live tail for as long as may lets them read it; a refusal answers before the upgrade,

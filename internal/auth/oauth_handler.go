@@ -182,9 +182,5 @@ func (h *Handler) decideOAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect, err := h.svc.DecideOAuth(r.Context(), currentUserID(r), req.OAuthRequest, req.Approve)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"redirect_to": redirect})
+	httpx.Reply(w, http.StatusOK, map[string]string{"redirect_to": redirect}, err)
 }
