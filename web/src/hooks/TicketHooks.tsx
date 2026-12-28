@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { TicketRole } from "@nexul/client-core/ticketPeople";
 import { createAfterBurst, burstQuietMs } from "@nexul/client-core/afterBurst";
 import { requires } from "@nexul/client-core/requires";
+import type { OrderChange, TicketMove } from "@nexul/client-core/ticketOrder";
 import { isTrailActive } from "@nexul/client-core/trail";
 
 import { api, errorMessage } from "@/api/client";
@@ -21,8 +22,10 @@ import {
   ticketFetched,
   ticketProjectMoved,
   ticketRemoved,
+  ticketPlaced,
   ticketsReordered,
   ticketStagesMoved,
+  type CategoryMove,
   type TicketEdit,
 } from "@/hooks/TicketCache";
 import { getTestTargetKey } from "@/hooks/TicketTestHooks";
@@ -148,7 +151,7 @@ export const useDeleteTicket = () => {
 };
 
 // A field edit shows in every view on the click; a refusal puts the old value back and offers to send it again.
-// silent: one step of a board drop, which shows the move itself and refetches once at the end (useBoardActions).
+// silent: one step of a board drop, which shows the move itself and takes the answers at the end (useBoardActions).
 const useTicketEdit = <V extends { id: string; silent?: boolean }>(
   send: (vars: V) => Promise<Ticket>,
   fields: (vars: V, before: Ticket | undefined) => Partial<Ticket>,
@@ -247,18 +250,13 @@ export const useRemoveLabel = () =>
   );
 
 // Named by the cards around it, so somebody else's drag a moment earlier isn't undone. The card animating in is feedback enough for a toast.
-export const useUpdateTicketPosition = () => {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: requires("tickets:write", async ({ id, after, before }: { id: string; after?: string | undefined; before?: string | undefined; silent?: boolean }) =>
-      (await api.patch<Ticket>(`/api/tickets/${id}/position`, { after_id: after, before_id: before }, ticketMoveRequest)).data),
-    onSuccess: async (ticket, vars) => {
-      if (vars.silent) return;
-      await ticketChanged(client, ticket);
-    },
+// One step of a board drop, which takes the answer into the cache (useBoardActions).
+export const useUpdateTicketPosition = () =>
+  useMutation({
+    mutationFn: requires("tickets:write", async ({ id, after, before }: { id: string; after?: string | undefined; before?: string | undefined }) =>
+      (await api.patch<Ticket & { order?: OrderChange }>(`/api/tickets/${id}/position`, { after_id: after, before_id: before }, ticketMoveRequest)).data),
     onError: (error) => toast.error(errorMessage(error)),
   });
-};
 
 export const useFetchTicketLinks = (id: string | undefined) =>
   useQuery({
@@ -322,11 +320,6 @@ const changedTopics = [
   "ticket.claimed", "ticket.claim_released", "ticket.claim_expired", "ticket.labels_changed", "ticket.field_changed",
 ];
 
-interface PositionPayload {
-  ticket_id: string;
-  project_id: string;
-}
-
 const afterDrag = createAfterBurst(burstQuietMs);
 
 export const ticketFollower: LiveFollower = {
@@ -335,9 +328,11 @@ export const ticketFollower: LiveFollower = {
   ...followEach(["ticket.status_changed", "ticket.finished"], ({ ticket }: TicketPayload, { client }) => ticketChanged(client, ticket, undefined, true)),
   "ticket.project_changed": ({ ticket_id, project_id, previous_project_id }: { ticket_id: string; project_id: string; previous_project_id: string }, { client }) =>
     ticketProjectMoved(client, ticket_id, project_id, previous_project_id),
-  "ticket.category_changed": ({ ticket_id, category_id }: { ticket_id: string; category_id: string }, { client, again }) => ticketCategoryMoved(client, ticket_id, category_id, again),
-  // A drag sends a frame per card it moved, and one card can push others down, so the board is read once when they stop.
-  "ticket.position_changed": ({ project_id }: PositionPayload, { client }) => afterDrag(project_id, () => void ticketsReordered(client, project_id)),
+  "ticket.category_changed": (move: CategoryMove, { client, again }) => ticketCategoryMoved(client, move, again),
+  // A drag that can't be followed in place, or whose frame is followed again, reads the board once when the frames stop.
+  "ticket.position_changed": (move: TicketMove, { client, again }) => {
+    if (again || !ticketPlaced(client, move)) afterDrag(move.project_id, () => void ticketsReordered(client, move.project_id));
+  },
   "ticket.deleted": ({ id }: { id: string }, { client }) => ticketRemoved(client, id),
   // A deleted lane's cards move to the uncategorized one, at its end.
   "category.deleted": ({ category }: { category: { project_id: string } }, { client }) => ticketsReordered(client, category.project_id),

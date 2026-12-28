@@ -74,6 +74,8 @@ export interface Ticket {
   priority?: TicketPriority;
   created_at: string;
   updated_at: string;
+  // One more with every write to the ticket itself; absent where a view shows a change the server hasn't answered.
+  revision?: number | undefined;
   finished_at?: string | null;
   // The gateway serializes labels as null when a ticket has none, so the type must say so.
   labels: string[] | null;

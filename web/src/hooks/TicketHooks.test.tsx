@@ -20,8 +20,10 @@ import {
   useUpdateTicketStatus,
   ticketFollower,
 } from "@/hooks/TicketHooks";
+import { ticketEdited } from "@/hooks/TicketCache";
 import { TicketStatus, type Ticket } from "@/models/Ticket";
 import { queryClient } from "@/lib/queryClient";
+import { dropCard, type Row } from "@nexul/client-core/testing/liveWorld";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 vi.mock("@/api/client", () => ({
   api: {
@@ -180,17 +182,12 @@ describe.each([
 });
 
 describe("useUpdateTicketPosition", () => {
-  it("takes the server's new position into the board without a success toast", async () => {
+  it("names the cards around the slot and gives the answer to the drop, without a success toast", async () => {
     vi.mocked(api.patch).mockResolvedValue({ data: { ...ticket, position: 3 } });
     vi.mocked(toast.success).mockClear();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(["getTicketsByProject", "p-1"], [ticket]);
-    const { result } = renderHook(() => useUpdateTicketPosition(), {
-      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
-    });
-    await result.current.mutateAsync({ id: "t-1", after: "t-2", before: "t-3" });
+    const { result } = renderHook(() => useUpdateTicketPosition(), { wrapper });
+    await expect(result.current.mutateAsync({ id: "t-1", after: "t-2", before: "t-3" })).resolves.toMatchObject({ position: 3 });
     expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/position", { after_id: "t-2", before_id: "t-3" }, ticketMoveRequest);
-    expect(client.getQueryData<{ position: number }[]>(["getTicketsByProject", "p-1"])?.[0]?.position).toBe(3);
     expect(toast.success).not.toHaveBeenCalled();
   });
 });
@@ -220,23 +217,66 @@ describe("the ticket follower", () => {
     expect([["getTicketsByProject", "p-2"], ["getTicket", "t-2"]].map((key) => isStale(client, key))).toEqual([false, false]);
   });
 
-  it("moves a ticket to the end of its column in the new category without a request", async () => {
-    const card = (id: string, category_id: string, position: number) => ({ ...inColumn(id, "st-1"), category_id, position });
-    const client = seeded([
-      [["getTicketsByProject", "p-1"], [card("t-1", "cat-a", 0), card("t-2", "cat-b", 0), card("t-3", "cat-b", 4), { ...card("t-4", "cat-b", 9), status: "st-2" }]],
-      [["getTicket", "t-1"], card("t-1", "cat-a", 0)],
-    ]);
-    await followFrame(ticketFollower, "ticket.category_changed", { ticket_id: "t-1", category_id: "cat-b", project_id: "p-1" }, client);
-    const moved = client.getQueryData<Ticket[]>(["getTicketsByProject", "p-1"])?.find((t) => t.id === "t-1");
-    expect([moved?.category_id, moved?.position]).toEqual(["cat-b", 5]);
-    expect(client.getQueryData<Ticket>(["getTicket", "t-1"])?.category_id).toBe("cat-b");
-    expect([["getTicketsByProject", "p-1"], ["getTicket", "t-1"]].map((key) => isStale(client, key))).toEqual([false, false]);
-  });
+  describe("a ticket moved to another category", () => {
+    const card = (id: string, category_id: string, position: number, revision = 4) =>
+      ({ ...inColumn(id, "st-1"), category_id, position, revision, updated_at: "2026-10-01T10:00:00Z" }) as Row;
+    const board = [card("t-1", "cat-a", 0), card("t-2", "cat-b", 0), card("t-3", "cat-b", 1)];
+    const key = ["getTicketsByProject", "p-1"];
+    const frame = { ticket_id: "t-1", category_id: "cat-b", project_id: "p-1", position: 2, revision: 5, updated_at: "2026-10-01T10:00:09Z" };
+    const inLane = { ...card("t-1", "cat-b", 2, 5), updated_at: frame.updated_at };
 
-  it("refetches the lists holding a moved ticket when its project's list is not loaded", async () => {
-    const client = seeded([[["getTicketsByDoc", "doc-1"], [{ ...inColumn("t-1", "st-1"), doc_id: "doc-1" }]]]);
-    await followFrame(ticketFollower, "ticket.category_changed", { ticket_id: "t-1", category_id: "cat-b", project_id: "p-1" }, client);
-    expect(isStale(client, ["getTicketsByDoc", "doc-1"])).toBe(true);
+    it("stands where the server put it and is dragged on from there, without a request", async () => {
+      const client = seeded([[key, board], [["getTicket", "t-1"], board[0]]]);
+      await followFrame(ticketFollower, "ticket.category_changed", frame, client);
+      expect(client.getQueryData(key)).toEqual([inLane, ...board.slice(1)]);
+      expect(client.getQueryData(["getTicket", "t-1"])).toEqual(inLane);
+      const { rows, move } = dropCard([inLane, ...board.slice(1)], inLane, { after_id: "t-2" }, "2026-10-01T10:00:19Z");
+      await followFrame(ticketFollower, "ticket.position_changed", move, client);
+      expect(client.getQueryData(key)).toEqual(rows);
+      expect([key, ["getTicket", "t-1"]].map((view) => isStale(client, view))).toEqual([false, false]);
+    });
+
+    it("still follows its next change when the board had read the move before the frame came", async () => {
+      const client = seeded([[key, [card("t-1", "cat-c", 0, 6)]]]);
+      await followFrame(ticketFollower, "ticket.category_changed", frame, client);
+      expect(client.getQueryData(key)).toEqual([card("t-1", "cat-c", 0, 6)]);
+      const finished = { ...card("t-1", "cat-c", 0, 7), status: "st-2" };
+      await followFrame(ticketFollower, "ticket.status_changed", { ticket: finished }, client);
+      expect(client.getQueryData(key)).toEqual([finished]);
+    });
+
+    it("keeps the title the board shows when a page opened earlier missed the rename, and that page is read", async () => {
+      const client = seeded([[key, [{ ...card("t-1", "cat-a", 0), title: "Renamed" }]], [["getTicket", "t-1"], card("t-1", "cat-a", 0, 3)]]);
+      await followFrame(ticketFollower, "ticket.category_changed", frame, client);
+      expect(client.getQueryData(key)).toEqual([{ ...inLane, title: "Renamed" }]);
+      expect([key, ["getTicket", "t-1"]].map((view) => isStale(client, view))).toEqual([false, true]);
+    });
+
+    it("keeps the columns the viewer just moved it to on screen, and is read once the last of them is saved", async () => {
+      const client = seeded([[key, board]]);
+      const shown = () => client.getQueryData<Row[]>(key)?.[0]?.status;
+      const first = await ticketEdited(client, "t-1", () => ({ status: "st-2" }));
+      await followFrame(ticketFollower, "ticket.category_changed", frame, client);
+      const second = await ticketEdited(client, "t-1", () => ({ status: "st-3" }));
+      expect([shown(), isStale(client, key)]).toEqual(["st-3", false]);
+      await first.saved({ ...inLane, status: "st-2", revision: 6 } as unknown as Ticket);
+      expect([shown(), isStale(client, key)]).toEqual(["st-3", false]);
+      await second.saved({ ...inLane, status: "st-3", revision: 7 } as unknown as Ticket);
+      expect([shown(), isStale(client, key)]).toEqual(["st-3", true]);
+    });
+
+    it("has its row on the home page read when nothing else holds it", async () => {
+      const rows = ["getTicketRows", "p-1", ["t-1"]];
+      const client = seeded([[rows, [board[0]]]]);
+      await followFrame(ticketFollower, "ticket.category_changed", frame, client);
+      expect(isStale(client, rows)).toBe(true);
+    });
+
+    it("is read when an older server names no place", async () => {
+      const client = seeded([[key, board]]);
+      await followFrame(ticketFollower, "ticket.category_changed", { ticket_id: "t-1", category_id: "cat-b", project_id: "p-1" }, client);
+      expect(isStale(client, key)).toBe(true);
+    });
   });
 
   it("refetches a ticket and its branches once its run ends, and nothing for a run still going or on a doc", async () => {

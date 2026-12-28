@@ -923,7 +923,7 @@ func (r categoryRepo) Reorder(_ context.Context, _ string, ids []string, _ ...ev
 	return r.w.categories.reorder(ids)
 }
 
-func (r categoryRepo) SetTicketCategory(_ context.Context, ticketID, categoryID string, _ ...eventbus.OutboxEvent) error {
+func (r categoryRepo) SetTicketCategory(_ context.Context, ticketID, categoryID string, _ ...func(workspace.TicketPlace) eventbus.OutboxEvent) error {
 	return ticketRepo{w: r.w}.edit(ticketID, func(t *tickets.Ticket) { t.CategoryID = categoryID })
 }
 

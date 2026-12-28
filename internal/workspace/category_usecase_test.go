@@ -92,7 +92,7 @@ func TestMoveTicketToCategory(t *testing.T) {
 		catRepo(s).cats["c-1"] = &Category{ID: "c-1", ProjectID: "p-1"}
 		require.NoError(t, s.MoveTicketToCategory(context.Background(), "t-1", "c-1"))
 		require.Len(t, catRepo(s).moved, 1)
-		assert.Equal(t, TicketCategoryChangedEvent{TicketID: "t-1", CategoryID: "c-1", ProjectID: "p-1"}, catRepo(s).moved[0].Payload)
+		assert.Equal(t, TicketCategoryChangedEvent{TicketID: "t-1", CategoryID: "c-1", ProjectID: "p-1", TicketPlace: TicketPlace{Position: 3, Revision: 8}}, catRepo(s).moved[0].Payload)
 	})
 	t.Run("empty category uncategorizes", func(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
@@ -100,7 +100,7 @@ func TestMoveTicketToCategory(t *testing.T) {
 		repo.projects["p-1"] = &Project{ID: "p-1"}
 		require.NoError(t, s.MoveTicketToCategory(context.Background(), "t-1", "  "))
 		require.Len(t, catRepo(s).moved, 1)
-		assert.Equal(t, TicketCategoryChangedEvent{TicketID: "t-1", CategoryID: "", ProjectID: "p-1"}, catRepo(s).moved[0].Payload)
+		assert.Equal(t, TicketCategoryChangedEvent{TicketID: "t-1", CategoryID: "", ProjectID: "p-1", TicketPlace: TicketPlace{Position: 3, Revision: 8}}, catRepo(s).moved[0].Payload)
 	})
 }
 

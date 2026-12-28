@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { createLiveReplay } from "@nexul/client-core/liveReplay";
-import { livePlans, playLivePlan, ticketSteps, type LiveServer } from "@nexul/client-core/testing/liveWorld";
+import { livePlans, orderSteps, playLivePlan, ticketSteps, type LiveServer } from "@nexul/client-core/testing/liveWorld";
 
 import { api } from "@/api/client";
 import { getChatMessagesKey } from "@/hooks/ChatHooks";
@@ -47,10 +47,11 @@ describe("an open board, ticket and thread on the phone, for every short order o
     ["two steps, during a refetch", livePlans(2), true],
     ["two steps, during the first load", livePlans(2), false],
     ["three steps on the open ticket", livePlans(3, ticketSteps), true],
+    ["three steps on the order of its column", livePlans(3, orderSteps), true],
   ])("end like a fresh read after up to %s", async (_, plans, loaded) => {
     const wrong: unknown[] = [];
     for (const plan of plans) {
-      const { shown, held } = await playLivePlan(openPhone, () => act(() => jest.advanceTimersByTimeAsync(1)), plan, loaded);
+      const { shown, held } = await playLivePlan(openPhone, (ms) => act(() => jest.advanceTimersByTimeAsync(ms)), plan, loaded);
       if (JSON.stringify(shown) !== JSON.stringify(held)) wrong.push({ plan, shown, held });
     }
     expect(wrong.slice(0, 3)).toEqual([]);

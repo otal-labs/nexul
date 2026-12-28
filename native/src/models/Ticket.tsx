@@ -23,6 +23,8 @@ export interface Ticket {
   tester_id?: string;
   created_at: string;
   updated_at: string;
+  // One more with every write to the ticket itself; absent from an older server, and while a move waits for its answer.
+  revision?: number | undefined;
   // The day it is due as YYYY-MM-DD; absent when it has none.
   due_on?: string;
   // Its category, a cycle when that has dates; "" or absent when it has none.

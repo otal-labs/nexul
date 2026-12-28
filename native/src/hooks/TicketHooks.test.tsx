@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react
 import { act, renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
+import { dropCard, type Row } from "@nexul/client-core/testing/liveWorld";
 import { TicketRole } from "@nexul/client-core/ticketPeople";
 
 import { api } from "@/api/client";
@@ -161,4 +162,49 @@ test("a ticket someone files during a move's refetch is on the board once the mo
   expect(observer.getCurrentResult().data).toEqual(board);
   close();
   client.clear();
+});
+
+test("somebody's drag moves the cards on the board with no read, and one after a missed frame reads it once", async () => {
+  const at = "2026-10-01T10:00:00Z";
+  let rows: Row[] = ["t-1", "t-2", "t-3"].map((id, position) => ({
+    id, title: id, status: "todo", category_id: "", project_id: "p-1", doc_id: "", position, revision: 1, updated_at: at,
+  }));
+  const drag = (id: string, before_id: string) => {
+    const dropped = dropCard(rows, rows.find((t) => t.id === id) as Row, { before_id }, at);
+    rows = dropped.rows;
+    return { topic: "ticket.position_changed", type: "event", payload: dropped.move };
+  };
+  const client = new QueryClient();
+  const key = [getTicketsByProjectKey, "p-1"];
+  client.setQueryData(key, rows);
+  const read = jest.fn(async () => rows);
+  const close = new QueryObserver(client, { queryKey: key, queryFn: read, staleTime: Infinity }).subscribe(() => undefined);
+  jest.useFakeTimers();
+  dispatch(client)(drag("t-3", "t-1"));
+  await jest.advanceTimersByTimeAsync(1000);
+  expect(client.getQueryData(key)).toEqual(rows);
+  expect(read).not.toHaveBeenCalled();
+  drag("t-2", "t-3");
+  dispatch(client)(drag("t-1", "t-3"));
+  await jest.advanceTimersByTimeAsync(1000);
+  expect(client.getQueryData(key)).toEqual(rows);
+  expect(read).toHaveBeenCalledTimes(1);
+  jest.useRealTimers();
+  close();
+});
+
+test("a save's answer from before a drag leaves the ticket where the drag put it", () => {
+  const client = new QueryClient();
+  const held = { id: "t-1", project_id: "p-1", title: "Fix", status: "todo", position: 4, revision: 1, updated_at: "2026-10-01T10:00:00Z" };
+  client.setQueryData([getTicketsByProjectKey, "p-1"], [held]);
+  dispatch(client)({ topic: "ticket.updated", type: "event", payload: { ticket: { ...held, title: "Renamed", position: 3, revision: 2 } } });
+  expect(client.getQueryData([getTicketsByProjectKey, "p-1"])).toMatchObject([{ title: "Renamed", position: 4 }]);
+});
+
+test("a ticket that left its column and came back stands where it came back to", () => {
+  const client = new QueryClient();
+  const held = { id: "t-1", project_id: "p-1", title: "Fix", status: "todo", position: 0, revision: 1, updated_at: "2026-10-01T10:00:00Z" };
+  client.setQueryData([getTicketsByProjectKey, "p-1"], [held]);
+  dispatch(client)({ topic: "ticket.updated", type: "event", payload: { ticket: { ...held, position: 3, revision: 4 } } });
+  expect(client.getQueryData([getTicketsByProjectKey, "p-1"])).toMatchObject([{ position: 3 }]);
 });

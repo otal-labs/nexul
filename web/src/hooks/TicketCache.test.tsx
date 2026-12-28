@@ -95,6 +95,23 @@ describe("the ticket cache", () => {
     expect(stale(client, ["getTicketsByDoc", "doc-1"])).toBe(false);
   });
 
+  it("keeps the place a drag gave a ticket when a save's answer from before it comes later", async () => {
+    const client = seeded();
+    const places = [["getTicketsByProject", "p-1"], ["getTicketsByDoc", "doc-1"]];
+    for (const key of places) client.setQueryData(key, [{ ...ticket, position: 4, revision: 1 }]);
+    client.setQueryData(["getTicket", ticket.id], { ...ticket, position: 4, revision: 1 });
+    await ticketChanged(client, { ...ticket, title: "Renamed", position: 3, revision: 2 });
+    for (const key of places) expect(client.getQueryData(key)).toMatchObject([{ title: "Renamed", position: 4 }]);
+    expect(client.getQueryData(["getTicket", ticket.id])).toMatchObject({ title: "Renamed", position: 4 });
+  });
+
+  it("puts a ticket that left its column and came back where it came back to", async () => {
+    const client = new QueryClient();
+    client.setQueryData(["getTicketsByProject", "p-1"], [{ ...ticket, position: 0, revision: 1 }]);
+    await ticketChanged(client, { ...ticket, position: 3, revision: 3 });
+    expect(client.getQueryData(["getTicketsByProject", "p-1"])).toMatchObject([{ position: 3 }]);
+  });
+
   it("drops a deleted ticket from every list and sends its open page to not found", async () => {
     const client = seeded();
     await ticketRemoved(client, ticket.id);
