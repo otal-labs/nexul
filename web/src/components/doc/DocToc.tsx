@@ -13,16 +13,29 @@ interface DocTocProps {
   onJump?: () => void;
 }
 
-// Matches by text+level, not anchor ids, since the body view mounts its own Tiptap instance.
-function findHeadingElement(heading: DocHeading): HTMLElement | null {
-  const els = document.querySelectorAll<HTMLElement>(
-    ".doc-body-view h1, .doc-body-view h2, .doc-body-view h3, .doc-body-view h4, .doc-body-view h5, .doc-body-view h6",
+// The heading's text as the outline reads it: trimmed, and without the mention chips drawn inside it.
+const outlineText = (el: HTMLElement): string => {
+  const copy = el.cloneNode(true) as HTMLElement;
+  for (const chip of copy.querySelectorAll("[contenteditable=false]")) chip.remove();
+  return (copy.textContent ?? "").trim();
+};
+
+// Matches by text and level in the body's order, not by anchor ids, since the body view mounts its own Tiptap instance.
+const headingElements = (headings: DocHeading[]): (HTMLElement | undefined)[] => {
+  const els = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      ".doc-body-view h1, .doc-body-view h2, .doc-body-view h3, .doc-body-view h4, .doc-body-view h5, .doc-body-view h6",
+    ),
+    (el) => ({ el, text: outlineText(el) }),
   );
-  for (const el of els) {
-    if (el.textContent === heading.text && el.tagName === `H${heading.level}`) return el;
-  }
-  return null;
-}
+  let next = 0;
+  return headings.map((heading) => {
+    const at = els.findIndex(({ el, text }, i) => i >= next && text === heading.text && el.tagName === `H${heading.level}`);
+    if (at < 0) return undefined;
+    next = at + 1;
+    return els[at]?.el;
+  });
+};
 
 // The section being read is the last heading above this share of the window's height.
 const READING_LINE = 0.25;
@@ -32,11 +45,10 @@ const headingInView = (headings: DocHeading[], scroller: Element | null): string
   const atEnd = scroller !== null && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
   const line = atEnd ? window.innerHeight : window.innerHeight * READING_LINE;
   let current: string | null = null;
-  for (const heading of headings) {
-    const el = findHeadingElement(heading);
+  for (const [i, el] of headingElements(headings).entries()) {
     if (!el) continue;
     if (el.getBoundingClientRect().top > line) break;
-    current = heading.id;
+    current = headings[i]?.id ?? null;
   }
   return current;
 };
@@ -70,10 +82,10 @@ export const DocToc = ({ headings, onJump }: DocTocProps) => {
   // Indents count from the doc's top heading level, so a doc that starts at h2 doesn't open one step in.
   const topLevel = Math.min(...headings.map((heading) => heading.level));
 
-  const jump = (heading: DocHeading) => {
+  const jump = (heading: DocHeading, index: number) => {
     setActiveId(heading.id);
     onJump?.();
-    const el = findHeadingElement(heading);
+    const el = headingElements(headings)[index];
     if (!el) return;
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     el.scrollIntoView?.({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
@@ -86,13 +98,13 @@ export const DocToc = ({ headings, onJump }: DocTocProps) => {
         On this page
       </h2>
       <ul className="mt-2.5 space-y-0.5 border-l border-border pl-1">
-        {headings.map((heading) => (
+        {headings.map((heading, index) => (
           <li key={heading.id}>
             <a
               href={`#${heading.id}`}
               onClick={(event) => {
                 event.preventDefault();
-                jump(heading);
+                jump(heading, index);
               }}
               title={heading.text}
               aria-current={currentId === heading.id ? "true" : undefined}

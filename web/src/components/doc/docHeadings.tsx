@@ -9,7 +9,6 @@ export interface DocHeading {
   level: number;
 }
 
-// Duplicate heading text gets an index suffix so every row keeps a stable key.
 function slugify(text: string): string {
   const slug = text
     .toLowerCase()
@@ -25,14 +24,17 @@ export function extractDocHeadings(body: string): DocHeading[] {
 
 // Shared by the JSON and live-document walks so both produce the same ids.
 function outlineOf(raw: { text: string; level: number }[]): DocHeading[] {
-  const counts = new Map<string, number>();
+  const ids = new Set<string>();
   const out: DocHeading[] = [];
   for (const { text: untrimmed, level } of raw) {
     const text = untrimmed.trim();
     if (!text) continue;
-    const count = counts.get(text) ?? 0;
-    counts.set(text, count + 1);
-    out.push({ id: `${slugify(text)}${count > 0 ? `-${count}` : ""}`, text, level });
+    // Headings alike, or in a script the slug drops, share a slug, so the suffix counts up until the id is free.
+    const slug = slugify(text);
+    let id = slug;
+    for (let n = 1; ids.has(id); n++) id = `${slug}-${n}`;
+    ids.add(id);
+    out.push({ id, text, level });
   }
   return out;
 }
