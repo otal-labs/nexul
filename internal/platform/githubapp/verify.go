@@ -13,7 +13,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
-// DefaultAPIBase is api.github.com; GHE callers pass their own /api/v3 root.
+// DefaultAPIBase is api.github.com; a test passes its stand-in.
 const DefaultAPIBase = "https://api.github.com"
 
 // Verify confirms slug resolves to an app whose client_id is clientID, and that GitHub accepts clientSecret for it.

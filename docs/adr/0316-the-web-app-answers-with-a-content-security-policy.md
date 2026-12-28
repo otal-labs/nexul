@@ -14,7 +14,7 @@ of its own.
 - **What stays open, and why.** Styles allow `'unsafe-inline'`: the editor, diagrams and the whiteboard write style
   elements at run time. Images load from anywhere, as a doc shows them. `connect-src` names schemes, not hosts,
   because voice connects to whatever LiveKit address the instance is given. `form-action` allows `https:` because
-  setup posts the App's manifest to GitHub or a GitHub Enterprise address. The policy's job is scripts and framing;
+  setup posts the App's manifest to GitHub. The policy's job is scripts and framing;
   these can narrow later without touching it.
 - **HTML pages.** A frame written inline (`srcdoc`) inherits its parent's policy, which would stop every page's script.
   A page's frame now loads the file `/html-page-frame.html`, which answers `sandbox allow-scripts; frame-ancestors

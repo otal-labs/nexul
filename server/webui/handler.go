@@ -51,7 +51,7 @@ func PagePolicy(index []byte) string {
 		"frame-src 'self' blob: https://challenges.cloudflare.com",
 		"object-src 'none'",
 		"base-uri 'self'",
-		// Setup posts the App's manifest to GitHub, or to a GitHub Enterprise address.
+		// Setup posts the App's manifest to GitHub.
 		"form-action 'self' https:",
 		"frame-ancestors 'none'",
 		// A refused load is reported to the instance's own logs, beside the crash reports.

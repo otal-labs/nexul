@@ -54,7 +54,7 @@ func TestSecretScan_ARecordedPushIsReadThroughTheHost(t *testing.T) {
 	router := gitProviderRouter{
 		workspace:  &fakeGitRepoResolver{repos: map[string]workspace.RepoRef{"acme/app": {Owner: "acme", Name: "app", FullName: "acme/app", ConnectorID: "github", ProjectID: "project-general"}}},
 		connectors: &fakeGitTokenResolver{tokens: map[string]string{"github": "token-acme"}},
-		appConfigs: &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ConnectorID: "github", BaseURL: host.URL + "/"}}},
+		appConfigs: &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ConnectorID: "github", StubAPI: host.URL + "/"}}},
 	}
 	svc := secretscan.New(secretscan.Deps{Repo: store.SecretScans, Repos: attachedToGeneral{}, Diffs: secretDiffs{git: router}})
 	_, err = svc.Set(ctx, "project-general", "acme", "app", true)

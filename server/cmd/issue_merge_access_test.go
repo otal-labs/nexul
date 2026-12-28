@@ -29,7 +29,8 @@ func TestIssueMerge_WithNoAccessOnGitHub_KeepsTheLink(t *testing.T) {
 			require.NoError(t, err)
 			srv := httptest.NewServer(http.NotFoundHandler())
 			t.Cleanup(srv.Close)
-			require.NoError(t, f.store.ConnectorAppConfig.SetAppConfig(t.Context(), connectors.AppConfig{ConnectorID: githubConnectorID, ClientID: "Iv1.test", AppSlug: "nexul-app", BaseURL: srv.URL}))
+			require.NoError(t, f.store.ConnectorAppConfig.SetAppConfig(t.Context(), connectors.AppConfig{ConnectorID: githubConnectorID, ClientID: "Iv1.test", AppSlug: "nexul-app"}))
+			f.store.ConnectorAppConfig.StubAPI = srv.URL
 			pemKey := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
 			require.NoError(t, f.store.ConnectorAppConfig.SetPrivateKey(t.Context(), githubConnectorID, string(pemKey)))
 		},

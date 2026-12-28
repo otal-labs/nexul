@@ -506,7 +506,7 @@ func TestGetAppConfig_ReadsBackWithoutTheSecret(t *testing.T) {
 func TestSetAppConfig_OwnerAllowed_NonOwnerForbidden(t *testing.T) {
 	h, appStore := newTestHandlerWithAppConfig(t)
 
-	body := strings.NewReader(`{"client_id":"Iv1.abc","client_secret":"shh","base_url":""}`)
+	body := strings.NewReader(`{"client_id":"Iv1.abc","client_secret":"shh"}`)
 	ownerReq := httptest.NewRequest("PUT", "/api/connectors/github/app-config", body)
 	ownerReq = ownerReq.WithContext(identity.WithUserID(ownerReq.Context(), "owner-1"))
 	ownerRec := httptest.NewRecorder()
@@ -526,7 +526,7 @@ func TestSetAppConfig_OwnerAllowed_NonOwnerForbidden(t *testing.T) {
 		t.Fatalf("stored client secret = %q, want shh", cfg.ClientSecret)
 	}
 
-	nonOwnerBody := strings.NewReader(`{"client_id":"Iv1.other","client_secret":"nope","base_url":""}`)
+	nonOwnerBody := strings.NewReader(`{"client_id":"Iv1.other","client_secret":"nope"}`)
 	nonOwnerReq := httptest.NewRequest("PUT", "/api/connectors/github/app-config", nonOwnerBody)
 	nonOwnerReq = nonOwnerReq.WithContext(identity.WithUserID(nonOwnerReq.Context(), "not-owner"))
 	nonOwnerRec := httptest.NewRecorder()

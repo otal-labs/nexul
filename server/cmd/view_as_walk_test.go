@@ -87,7 +87,8 @@ func newPlantedView(t *testing.T) plantedView {
 	})
 	github := httptest.NewServer(mux)
 	t.Cleanup(github.Close)
-	require.NoError(t, v.f.store.ConnectorAppConfig.SetAppConfig(ctx, connectors.AppConfig{ConnectorID: "github", BaseURL: github.URL, AppSlug: "app"}))
+	require.NoError(t, v.f.store.ConnectorAppConfig.SetAppConfig(ctx, connectors.AppConfig{ConnectorID: "github", AppSlug: "app"}))
+	v.f.store.ConnectorAppConfig.StubAPI = github.URL
 	require.NoError(t, v.f.store.GitHubUserLinks.SaveGitHubLink(ctx, auth.GitHubLink{UserID: uReader, AccessToken: "ghu_x", ConnectedAt: time.Now()}))
 	return v
 }

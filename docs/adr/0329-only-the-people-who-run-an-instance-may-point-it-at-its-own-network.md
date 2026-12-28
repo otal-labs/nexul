@@ -2,7 +2,7 @@
 
 Builds on ADR 0306 and ADR 0328. Settles NEXUL-232.
 
-A self-hosted Nexul often sits beside the services it talks to: a LiveKit server, a GitHub Enterprise, an identity
+A self-hosted Nexul often sits beside the services it talks to: a LiveKit server, an identity
 provider or a log collector on the same LAN or the same machine. Refusing every private address would break that usual
 setup; allowing every one would let anyone who can type a URL make the server reach into the network it runs in. The
 line is drawn by who typed the address, not by which feature dials it.
@@ -12,8 +12,8 @@ Decision:
 - **Owner-set addresses may reach the instance's own network.** An address typed into the instance's or a workspace's
   settings by the instance Owner, or by an admin the Owner gave that settings area, dials through
   `netguard.Client(timeout, netguard.SetByAdmin)`: a public address, a private network (RFC 1918, unique local IPv6,
-  carrier-grade NAT) and this host are all allowed. That covers a connector's server URL (LiveKit's, a GitHub
-  Enterprise base URL), setup's instance URL, single sign-on and the audit stream (ADR 0328). These people already
+  carrier-grade NAT) and this host are all allowed. That covers a connector's server URL (LiveKit's),
+  setup's instance URL, single sign-on and the audit stream (ADR 0328). These people already
   choose what the box runs and what it connects to; a refusal would only send them to a workaround.
 - **Link-local and unroutable space stay refused even for them.** The cloud metadata service answers on link-local
   (its other addresses are refused by name, ADR 0306), and no service a team runs for Nexul lives there or in documentation, multicast or reserved space. Closing those

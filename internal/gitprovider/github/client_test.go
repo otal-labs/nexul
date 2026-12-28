@@ -684,7 +684,7 @@ func TestPRFiles(t *testing.T) {
 }
 
 // TestNew_RefusesALinkLocalEnterpriseBase: go-github's own default client dials anything, so New passes netguard's and
-// an admin-set GitHub Enterprise base on the metadata service's address is refused (ADR 0329).
+// a base on the metadata service's address is refused (ADR 0329).
 func TestNew_RefusesALinkLocalEnterpriseBase(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()

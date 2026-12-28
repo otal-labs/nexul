@@ -107,8 +107,7 @@ func TestGitProviderRouter_ResolvesCorrectConnectorPerRepo(t *testing.T) {
 		}},
 		connectors: tokens,
 		appConfigs: &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{
-			"github": {ConnectorID: "github", BaseURL: srv.URL},
-			"gitlab": {ConnectorID: "gitlab", BaseURL: "https://gitlab.acme.example.com/api/v4/"},
+			"github": {ConnectorID: "github", StubAPI: srv.URL},
 		}},
 	}
 
@@ -132,22 +131,6 @@ func TestGitProviderRouter_ResolvesCorrectConnectorPerRepo(t *testing.T) {
 	var coded *apperrs.Coded
 	require.ErrorAs(t, err, &coded, "an instance nobody connected is told apart from a missing pull request")
 	assert.Equal(t, "git_host_not_connected", coded.Code)
-}
-
-func TestGitProviderRouter_BadBaseURLFailsClearly(t *testing.T) {
-	t.Parallel()
-	router := gitProviderRouter{
-		workspace: &fakeGitRepoResolver{repos: map[string]workspace.RepoRef{
-			"acme/widgets": {Owner: "acme", Name: "widgets", FullName: "acme/widgets", ConnectorID: "github"},
-		}},
-		connectors: &fakeGitTokenResolver{tokens: map[string]string{"github": "token"}},
-		appConfigs: &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{
-			"github": {ConnectorID: "github", BaseURL: "://not a url"},
-		}},
-	}
-	if _, err := router.resolve(context.Background(), "acme", "widgets"); err == nil {
-		t.Fatal("resolve: want error for unparseable base url, got nil")
-	}
 }
 
 func TestGitProviderRouter_RepoNotLinkedFailsClearly(t *testing.T) {
@@ -187,7 +170,7 @@ func TestGitProviderRouter_ReadsAsTheAppOnlyOnceAKeyIsSet(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	appConfigs := &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{
-		"github": {ConnectorID: "github", ClientID: "Iv1.acme", BaseURL: srv.URL},
+		"github": {ConnectorID: "github", ClientID: "Iv1.acme", StubAPI: srv.URL},
 	}}
 	router := gitProviderRouter{
 		workspace: &fakeGitRepoResolver{repos: map[string]workspace.RepoRef{
@@ -250,7 +233,7 @@ func TestGitProviderRouter_InstallationAssignmentConfinesEveryLinkedOperation(t 
 		_, _ = w.Write([]byte(`{"full_name":"globex/api","number":1}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(srv.Close)
-	cfg := &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ConnectorID: "github", ClientID: "Iv1.acme", PrivateKey: pemKey, BaseURL: srv.URL}}}
+	cfg := &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ConnectorID: "github", ClientID: "Iv1.acme", PrivateKey: pemKey, StubAPI: srv.URL}}}
 	scope := &githubInstallationScope{appConfigs: cfg, projects: store.Projects}
 	router := gitProviderRouter{workspace: store.Projects, appConfigs: cfg, apps: &github.AppCache{}, scope: scope}
 	scanner := newRepositoryScanner(router, cfg)
@@ -300,7 +283,7 @@ func TestRepositoryScan_ReadsWithThePersonsOwnTokenAfterValidatingTheName(t *tes
 			})
 			srv := httptest.NewServer(mux)
 			t.Cleanup(srv.Close)
-			cfg := &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ClientID: "Iv1.acme", BaseURL: srv.URL}}}
+			cfg := &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ClientID: "Iv1.acme", StubAPI: srv.URL}}}
 			svc := repository.NewService(repository.Config{Gate: projectWriter{}, People: newGitHubPeople(fakeGitHubTokens{"alice": "ghu_alice"}, cfg)})
 			alice := identity.WithActor(t.Context(), identity.Actor{ID: "alice"})
 			got, err := svc.Scan(alice, "", "acme", name, "main", "")
@@ -342,7 +325,7 @@ func TestGitProviderRouter_RepoToken_MintsAFreshTokenForTheOneRepositoryWithCont
 			"acme/widgets": {Owner: "acme", Name: "widgets", FullName: "acme/widgets", ConnectorID: "github"},
 		}},
 		appConfigs: &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{
-			"github": {ConnectorID: "github", ClientID: "Iv1.acme", PrivateKey: pemKey, BaseURL: srv.URL},
+			"github": {ConnectorID: "github", ClientID: "Iv1.acme", PrivateKey: pemKey, StubAPI: srv.URL},
 		}},
 		apps: &github.AppCache{},
 	}
@@ -375,7 +358,7 @@ func TestPushesRunnersMayClone_AnUnassignedInstallationQueuesNoBuild(t *testing.
 		_, _ = w.Write([]byte(`{"id":9,"account":{"id":77,"login":"globex"}}`)) //nolint:errcheck // test server: write errors are irrelevant
 	}))
 	t.Cleanup(srv.Close)
-	cfg := &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ConnectorID: "github", ClientID: "Iv1.acme", PrivateKey: pemKey, BaseURL: srv.URL}}}
+	cfg := &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ConnectorID: "github", ClientID: "Iv1.acme", PrivateKey: pemKey, StubAPI: srv.URL}}}
 	scope := &githubInstallationScope{appConfigs: cfg, projects: store.Projects}
 	router := gitProviderRouter{workspace: store.Projects, appConfigs: cfg, apps: &github.AppCache{}, scope: scope}
 	scanner := newRepositoryScanner(router, cfg)

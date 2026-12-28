@@ -11,8 +11,8 @@ type AppConfig struct {
 	ConnectorID  string
 	ClientID     string
 	ClientSecret string
-	// BaseURL is the API root for a self-hosted/enterprise provider; empty means the public default.
-	BaseURL string
+	// StubAPI is the address of a test's stand-in for GitHub's API; no setting reaches it, so it is empty on every server.
+	StubAPI string
 	// AppSlug is the provider-assigned GitHub App slug (T13b), needed to build the install+authorize URL.
 	AppSlug string
 	// PrivateKey is the GitHub App's PEM key, which Nexul signs as the App with (ADR 0144); write-only, never sent back.
@@ -28,7 +28,6 @@ func (c AppConfig) Configured() bool {
 type AppConfigStatus struct {
 	Configured bool   `json:"configured"`
 	ClientID   string `json:"client_id,omitempty"`
-	BaseURL    string `json:"base_url,omitempty"`
 	AppSlug    string `json:"app_slug,omitempty"`
 	// PrivateKeySet says Nexul reads GitHub as the App, not as the connected account.
 	PrivateKeySet bool `json:"private_key_set"`
@@ -36,7 +35,7 @@ type AppConfigStatus struct {
 
 // Status derives the safe, secret-free AppConfigStatus view.
 func (c AppConfig) Status() AppConfigStatus {
-	return AppConfigStatus{Configured: c.Configured(), ClientID: c.ClientID, BaseURL: c.BaseURL, AppSlug: c.AppSlug, PrivateKeySet: c.PrivateKey != ""}
+	return AppConfigStatus{Configured: c.Configured(), ClientID: c.ClientID, AppSlug: c.AppSlug, PrivateKeySet: c.PrivateKey != ""}
 }
 
 // AppConfigStore is CredentialsStore's sibling for CN3a: the instance-wide app-level OAuth registration.

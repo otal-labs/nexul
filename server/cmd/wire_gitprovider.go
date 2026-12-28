@@ -207,7 +207,7 @@ func (g gitProviderRouter) githubApp(ctx context.Context) (*github.App, error) {
 	if cfg.PrivateKey == "" {
 		return nil, nil
 	}
-	return g.apps.Get(cfg.ClientID, cfg.PrivateKey, cfg.BaseURL)
+	return g.apps.Get(cfg.ClientID, cfg.PrivateKey, cfg.StubAPI)
 }
 
 // githubForRepo reads owner/name, linked or not, as the App's installation once a key is set, else as the connector.

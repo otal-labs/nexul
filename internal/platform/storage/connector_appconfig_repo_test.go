@@ -26,7 +26,6 @@ func TestConnectorAppConfigRepo_GetAppConfig_NeverSet(t *testing.T) {
 	assert.False(t, got.Configured())
 	assert.Equal(t, "", got.ClientID)
 	assert.Equal(t, "", got.ClientSecret)
-	assert.Equal(t, "", got.BaseURL)
 }
 
 // TestConnectorAppConfigRepo_SetGet_RoundTrip proves the app config
@@ -45,7 +44,6 @@ func TestConnectorAppConfigRepo_SetGet_RoundTrip(t *testing.T) {
 		ConnectorID:  "github",
 		ClientID:     clientID,
 		ClientSecret: clientSecret,
-		BaseURL:      "",
 		AppSlug:      "nexul-test-app",
 	}
 	require.NoError(t, s.ConnectorAppConfig.SetAppConfig(ctx, cfg))
@@ -54,7 +52,6 @@ func TestConnectorAppConfigRepo_SetGet_RoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, clientID, got.ClientID)
 	assert.Equal(t, clientSecret, got.ClientSecret)
-	assert.Equal(t, "", got.BaseURL)
 	assert.Equal(t, "nexul-test-app", got.AppSlug)
 	assert.True(t, got.Configured())
 
@@ -66,13 +63,12 @@ func TestConnectorAppConfigRepo_SetGet_RoundTrip(t *testing.T) {
 	assert.NotEqual(t, clientSecret, rawSecret, "client secret must not be stored as plaintext")
 	assert.NotEmpty(t, rawSecret)
 
-	// Rotating the secret (self-hosted base_url set this time) overwrites
+	// Rotating the secret overwrites
 	// rather than erroring or leaving a second row.
 	cfg2 := connectors.AppConfig{
 		ConnectorID:  "github",
 		ClientID:     "Iv1.new-client-id",
 		ClientSecret: "rotated-secret-value",
-		BaseURL:      "https://ghe.example.com",
 		AppSlug:      "rotated-slug",
 	}
 	require.NoError(t, s.ConnectorAppConfig.SetAppConfig(ctx, cfg2))
@@ -81,13 +77,32 @@ func TestConnectorAppConfigRepo_SetGet_RoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, cfg2.ClientID, got2.ClientID)
 	assert.Equal(t, cfg2.ClientSecret, got2.ClientSecret)
-	assert.Equal(t, cfg2.BaseURL, got2.BaseURL)
 	assert.Equal(t, cfg2.AppSlug, got2.AppSlug)
 
 	var count int
 	require.NoError(t, s.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM connector_app_config WHERE connector_id = ?`, "github").Scan(&count))
 	assert.Equal(t, 1, count, "rotating must overwrite the single row, not add a second")
+}
+
+// An address stored by a version that asked for one steers nothing, so the App goes on working on github.com, and saving
+// the App again leaves it in the row.
+func TestConnectorAppConfigRepo_AStoredServerAddressIsNotRead(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	app := connectors.AppConfig{ConnectorID: "github", ClientID: "Iv1.app", ClientSecret: "secret", AppSlug: "acme"}
+	require.NoError(t, s.ConnectorAppConfig.SetAppConfig(t.Context(), app))
+	_, err := s.db.Exec(`UPDATE connector_app_config SET base_url = 'https://git.example.com'`)
+	require.NoError(t, err)
+
+	got, err := s.ConnectorAppConfig.GetAppConfig(t.Context(), "github")
+	require.NoError(t, err)
+	assert.Equal(t, app, got)
+
+	require.NoError(t, s.ConnectorAppConfig.SetAppConfig(t.Context(), app))
+	var stored string
+	require.NoError(t, s.db.QueryRow(`SELECT base_url FROM connector_app_config`).Scan(&stored))
+	assert.Equal(t, "https://git.example.com", stored)
 }
 
 // TestConnectorAppConfigRepo_SetGet_MultipleConnectorsIndependent proves each

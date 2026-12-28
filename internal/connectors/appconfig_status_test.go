@@ -12,10 +12,10 @@ import (
 func TestSetAppConfig_BlankSecretKeepsTheStoredOne(t *testing.T) {
 	owner := &fakeOwnerGate{ownerIDs: map[string]bool{"owner-1": true}}
 	svc, store := testAppConfigService(t, owner)
-	_, err := svc.SetAppConfig(t.Context(), "owner-1", "github", "Iv1.abc", "shh", "", "old-slug")
+	_, err := svc.SetAppConfig(t.Context(), "owner-1", "github", "Iv1.abc", "shh", "old-slug")
 	require.NoError(t, err)
 
-	got, err := svc.SetAppConfig(t.Context(), "owner-1", "github", "Iv1.abc", "", "", "new-slug")
+	got, err := svc.SetAppConfig(t.Context(), "owner-1", "github", "Iv1.abc", "", "new-slug")
 	require.NoError(t, err)
 
 	assert.Equal(t, "new-slug", got.AppSlug)
@@ -40,11 +40,11 @@ func TestAppConfigStatus(t *testing.T) {
 	})
 	t.Run("a registered app reads back without its secret", func(t *testing.T) {
 		svc, _ := testAppConfigService(t, owner)
-		_, err := svc.SetAppConfig(t.Context(), "owner-1", "github", "Iv1.abc", "shh", "https://ghe.example.com", "my-app")
+		_, err := svc.SetAppConfig(t.Context(), "owner-1", "github", "Iv1.abc", "shh", "my-app")
 		require.NoError(t, err)
 		got, err := svc.AppConfigStatus(t.Context(), "github")
 		require.NoError(t, err)
-		assert.Equal(t, AppConfigStatus{Configured: true, ClientID: "Iv1.abc", BaseURL: "https://ghe.example.com", AppSlug: "my-app"}, got)
+		assert.Equal(t, AppConfigStatus{Configured: true, ClientID: "Iv1.abc", AppSlug: "my-app"}, got)
 	})
 	t.Run("without a store nothing is configured", func(t *testing.T) {
 		svc := NewService(Config{Store: newMemStore(), Gate: owner, Registry: []Connector{{ID: "github", Name: "GitHub"}}})

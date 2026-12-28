@@ -29,7 +29,7 @@ type Client struct {
 // Option configures a Client.
 type Option func(*Client)
 
-// WithBaseURL points the client at a different API root (tests, GHE, Gitea).
+// WithBaseURL points the client at a different API root, a test's stand-in.
 func WithBaseURL(u *url.URL) Option {
 	return func(c *Client) {
 		if u == nil {
@@ -45,7 +45,7 @@ func WithBaseURL(u *url.URL) Option {
 
 // New builds a GitHub client; an empty token sends no auth header, giving unconfigured workspaces public access.
 func New(token string, opts ...Option) *Client {
-	// go-github's own default client dials any address; the base may be an admin-set GitHub Enterprise (ADR 0329).
+	// go-github's own default client dials any address; netguard's refuses what no GitHub address is (ADR 0329).
 	gh := githubapi.NewClient(netguard.Client(time.Minute, netguard.SetByAdmin))
 	if token != "" {
 		gh = gh.WithAuthToken(token)

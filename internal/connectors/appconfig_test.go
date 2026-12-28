@@ -86,7 +86,7 @@ func TestSetAppConfig_VerifierRejects_NothingStored(t *testing.T) {
 		},
 	})
 
-	_, err := svc.SetAppConfig(context.Background(), "owner-1", "github", "Iv1.abc", "wrong", "", "my-app")
+	_, err := svc.SetAppConfig(context.Background(), "owner-1", "github", "Iv1.abc", "wrong", "my-app")
 	if err == nil || !errors.Is(err, apperrs.ErrInvalid) || !strings.Contains(err.Error(), "client secret") {
 		t.Fatalf("SetAppConfig err = %v, want the verifier's ErrInvalid", err)
 	}
@@ -105,7 +105,7 @@ func TestSetAppConfig_OwnerOnly_NonOwnerRejected(t *testing.T) {
 	owner := &fakeOwnerGate{ownerIDs: map[string]bool{"owner-1": true}}
 	svc, store := testAppConfigService(t, owner)
 
-	_, err := svc.SetAppConfig(context.Background(), "not-the-owner", "github", "client-id", "client-secret", "", "")
+	_, err := svc.SetAppConfig(context.Background(), "not-the-owner", "github", "client-id", "client-secret", "")
 	if !errors.Is(err, apperrs.ErrForbidden) {
 		t.Fatalf("SetAppConfig (non-owner) = %v, want ErrForbidden", err)
 	}
@@ -125,7 +125,7 @@ func TestSetAppConfig_OwnerOnly_EmptyUserRejected(t *testing.T) {
 	owner := &fakeOwnerGate{ownerIDs: map[string]bool{"owner-1": true}}
 	svc, _ := testAppConfigService(t, owner)
 
-	_, err := svc.SetAppConfig(context.Background(), "", "github", "client-id", "client-secret", "", "")
+	_, err := svc.SetAppConfig(context.Background(), "", "github", "client-id", "client-secret", "")
 	if !errors.Is(err, apperrs.ErrUnauthorized) {
 		t.Fatalf("SetAppConfig (no user) = %v, want ErrUnauthorized", err)
 	}
@@ -137,10 +137,10 @@ func TestSetAppConfig_MissingClientSecret_Rejected(t *testing.T) {
 	owner := &fakeOwnerGate{ownerIDs: map[string]bool{"owner-1": true}}
 	svc, _ := testAppConfigService(t, owner)
 
-	if _, err := svc.SetAppConfig(context.Background(), "owner-1", "github", "Iv1.abc", "", "", ""); !errors.Is(err, apperrs.ErrInvalid) {
+	if _, err := svc.SetAppConfig(context.Background(), "owner-1", "github", "Iv1.abc", "", ""); !errors.Is(err, apperrs.ErrInvalid) {
 		t.Fatalf("SetAppConfig (empty secret) = %v, want ErrInvalid", err)
 	}
-	if _, err := svc.SetAppConfig(context.Background(), "owner-1", "github", "", "secret", "", ""); !errors.Is(err, apperrs.ErrInvalid) {
+	if _, err := svc.SetAppConfig(context.Background(), "owner-1", "github", "", "secret", ""); !errors.Is(err, apperrs.ErrInvalid) {
 		t.Fatalf("SetAppConfig (empty client id) = %v, want ErrInvalid", err)
 	}
 }
@@ -150,14 +150,14 @@ func TestSetAppConfig_MalformedClientSecretReference_RejectedWithoutEchoingIt(t 
 	owner := &fakeOwnerGate{ownerIDs: map[string]bool{"owner-1": true}}
 	svc, store := testAppConfigService(t, owner)
 
-	_, err := svc.SetAppConfig(context.Background(), "owner-1", "github", "Iv1.abc", "op://vaultonly", "", "")
+	_, err := svc.SetAppConfig(context.Background(), "owner-1", "github", "Iv1.abc", "op://vaultonly", "")
 	if !errors.Is(err, apperrs.ErrInvalid) || strings.Contains(err.Error(), "vaultonly") {
 		t.Fatalf("SetAppConfig (malformed reference) = %v, want ErrInvalid without the value", err)
 	}
 	if len(store.rows) != 0 {
 		t.Fatalf("rows = %+v, want nothing stored", store.rows)
 	}
-	if _, err := svc.SetAppConfig(context.Background(), "owner-1", "github", "Iv1.abc", "op://acme/github/secret", "", ""); err != nil {
+	if _, err := svc.SetAppConfig(context.Background(), "owner-1", "github", "Iv1.abc", "op://acme/github/secret", ""); err != nil {
 		t.Fatalf("SetAppConfig (valid reference) = %v, want nil", err)
 	}
 }
@@ -168,7 +168,7 @@ func TestSetAppConfig_UnknownConnector_Rejected(t *testing.T) {
 	owner := &fakeOwnerGate{ownerIDs: map[string]bool{"owner-1": true}}
 	svc, _ := testAppConfigService(t, owner)
 
-	if _, err := svc.SetAppConfig(context.Background(), "owner-1", "nope", "id", "secret", "", ""); !errors.Is(err, apperrs.ErrNotFound) {
+	if _, err := svc.SetAppConfig(context.Background(), "owner-1", "nope", "id", "secret", ""); !errors.Is(err, apperrs.ErrNotFound) {
 		t.Fatalf("SetAppConfig (unknown connector) = %v, want ErrNotFound", err)
 	}
 }
