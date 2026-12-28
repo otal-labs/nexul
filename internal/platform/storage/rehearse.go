@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -43,7 +44,19 @@ func Rehearse(ctx context.Context, dbPath, version string) (r Rehearsal, err err
 			return r, fmt.Errorf("remove an earlier rehearsal: %w", err)
 		}
 	}
-	copyPath := filepath.Join(dir, rehearsalPrefix+time.Now().UTC().Format("20060102T150405")+".db")
+	r, err = rehearseOn(ctx, dbPath, dir, version, referencesCheck)
+	if !errors.Is(err, errBrokenReference) {
+		return r, err
+	}
+	// Told only at the end, so which migration broke it takes a second copy; the upgrade is stopped either way.
+	if _, named := rehearseOn(ctx, dbPath, dir, version, afterEach); errors.Is(named, errBrokenReference) {
+		return r, named
+	}
+	return r, err
+}
+
+func rehearseOn(ctx context.Context, dbPath, dir, version string, check func([]string, int) func(*sql.Tx) error) (r Rehearsal, err error) {
+	copyPath := filepath.Join(dir, rehearsalPrefix+time.Now().UTC().Format("20060102T150405.000")+".db")
 	defer discardCopy(copyPath)
 	if err := copyLive(ctx, dbPath, copyPath); err != nil {
 		return r, err
@@ -69,7 +82,7 @@ func Rehearse(ctx context.Context, dbPath, version string) (r Rehearsal, err err
 		return r, err
 	}
 	start := time.Now()
-	if err := applyPending(db, pending, func(int, int, string) {}); err != nil {
+	if err := applyPending(db, pending, check, func(int, int, string) {}); err != nil {
 		return r, err
 	}
 	r.Applied, r.Took = len(pending), time.Since(start)

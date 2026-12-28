@@ -49,6 +49,30 @@ func TestRehearse_FailingMigration_NamesItAndChangesNothing(t *testing.T) {
 	assert.Empty(t, left)
 }
 
+// The rehearsal checks the references at the end, so it goes through a second copy to say which migration broke one.
+func TestRehearse_AReferenceBrokenOnTheWay_NamesTheMigrationAndLeavesNoCopy(t *testing.T) {
+	t.Parallel()
+	path, versions := pendingLast(t, 6)
+	db, err := OpenDB(path)
+	require.NoError(t, err)
+	breaksAfter(t, db, versions[1])
+	require.NoError(t, db.Close())
+
+	_, err = Rehearse(t.Context(), path, "v9.9.9")
+	require.ErrorContains(t, err, "migration "+versions[2]+": a broken reference: a row in ticket_labels references a missing tickets")
+	assert.NotContains(t, err.Error(), "or one before it")
+
+	copies, err := filepath.Glob(filepath.Join(filepath.Dir(path), "backups", rehearsalPrefix+"*"))
+	require.NoError(t, err)
+	assert.Empty(t, copies)
+	db, err = OpenDB(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	pending, err := Pending(db)
+	require.NoError(t, err)
+	assert.Equal(t, versions, pending, "the database itself was only read")
+}
+
 func TestRehearse_SchemaNewerThanTheBinary_Refused(t *testing.T) {
 	db := newTestDB(t)
 	_, err := db.Exec(`INSERT INTO schema_migrations (version, applied_at) VALUES ('9999_from_the_future', ?)`, time.Now().Unix())

@@ -101,3 +101,14 @@ this look no further.
 Not covered: a downgrade after a successful upgrade, and an upgrade without downtime.
 
 Decided: 2026-12-11
+
+Amended: the references are checked in the first and the last pending migration, not after each. A check reads every
+reference in the database. Memory that holds what it reads makes that half a second for 2 GB; memory that doesn't reads
+it from the disk again each time, and an upgrade took one check per migration, twice over with the rehearsal. The last
+one answers for all of them: it runs before that migration commits, so a broken row leaves it pending, no server
+starts, and a start killed at any moment checks again. The first keeps a database whose rows were broken before the
+upgrade as it was, for the release it came from. Between them a broken row is found later than it was, with the
+migrations before the last already committed. Only a start that nothing rehearsed can get there (a new container image, a
+binary put in place by hand), and its way back is what it was: the snapshot the message names. A rehearsal that finds
+one runs a second copy with a check after each migration, to name the one that broke it. Rows a later migration deletes
+or drops with their table are no longer seen; `make upgrade-check` still checks after each migration, before a release.

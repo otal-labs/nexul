@@ -2,6 +2,7 @@ package storage
 
 import (
 	"database/sql"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -360,7 +361,7 @@ func TestApplyPending_ChecksTheReferencesTwiceHoweverManyMigrations(t *testing.T
 	for pending, want := range map[int]int{1: 1, 2: 2, 12: 2} {
 		path, versions := pendingLast(t, pending)
 		counted, st := countedOver(t, path)
-		require.NoError(t, applyPending(counted, versions, func(int, int, string) {}))
+		require.NoError(t, applyPending(counted, versions, referencesCheck, func(int, int, string) {}))
 		checks := 0
 		for _, text := range st.Texts() {
 			if strings.Contains(text, "foreign_key_check") {
@@ -382,12 +383,54 @@ func TestApplyPending_AReferenceBrokenOnTheWay_IsRefusedByTheLastAndByEveryStart
 			orphan(t, db)
 		}
 	}
-	require.ErrorContains(t, applyPending(db, versions, breakOne), "a row in ticket_labels references a missing tickets")
+	require.ErrorContains(t, applyPending(db, versions, referencesCheck, breakOne), "a row in ticket_labels references a missing tickets")
 
 	left, err := Pending(db)
 	require.NoError(t, err)
 	assert.Equal(t, versions[4:], left, "the last one is not recorded, so no server serves this database")
-	require.ErrorContains(t, applyPending(db, left, func(int, int, string) {}), "references a missing tickets", "nor does the next start")
+	script, err := migrationFS.ReadFile("migrations/" + left[0] + ".sql")
+	require.NoError(t, err)
+	killed := errors.New("killed before the check")
+	require.ErrorIs(t, applyScript(db, left[0], string(script), func(*sql.Tx) error { return killed }), killed)
+	require.ErrorContains(t, applyPending(db, left, referencesCheck, func(int, int, string) {}), "references a missing tickets", "nor does a start after one killed there")
+}
+
+// A start that nothing rehearsed, such as a new container image's: the way back is the snapshot from before its first
+// migration, also once a second start has tried.
+func TestMigrateWithBackup_AReferenceBrokenOnTheWay_NamesTheSnapshotFromBeforeEveryTime(t *testing.T) {
+	t.Parallel()
+	path, versions := pendingLast(t, 5)
+	db, err := OpenDB(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	breaksAfter(t, db, versions[1])
+	dir := filepath.Join(t.TempDir(), "backups")
+	for range 2 {
+		_, err = MigrateWithBackup(db, dir, "v9.9.9", nil)
+		require.ErrorContains(t, err, "references a missing tickets")
+		snapshots, serr := snapshotNames(dir)
+		require.NoError(t, serr)
+		require.Len(t, snapshots, 1)
+		assert.ErrorContains(t, err, snapshots[0])
+		before, serr := OpenDB(filepath.Join(dir, snapshots[0]))
+		require.NoError(t, serr)
+		pending, serr := Pending(before)
+		require.NoError(t, serr)
+		require.NoError(t, before.Close())
+		assert.Equal(t, versions, pending)
+	}
+}
+
+func TestMigrateWithBackup_NothingPending_ChecksNoReference(t *testing.T) {
+	t.Parallel()
+	path, versions := pendingLast(t, 1)
+	db, st := countedOver(t, path)
+	require.NoError(t, applyPending(db, versions, referencesCheck, func(int, int, string) {}))
+	st.Reset()
+	applied, err := MigrateWithBackup(db, t.TempDir(), "v9.9.9", nil)
+	require.NoError(t, err)
+	assert.Zero(t, applied)
+	assert.NotContains(t, strings.Join(st.Texts(), "\n"), "foreign_key_check")
 }
 
 func TestApplyPending_AReferenceBrokenBefore_LeavesTheDatabaseToTheReleaseItCameFrom(t *testing.T) {
@@ -397,7 +440,7 @@ func TestApplyPending_AReferenceBrokenBefore_LeavesTheDatabaseToTheReleaseItCame
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	orphan(t, db)
-	require.ErrorContains(t, applyPending(db, versions, func(int, int, string) {}), "references a missing tickets")
+	require.ErrorContains(t, applyPending(db, versions, referencesCheck, func(int, int, string) {}), "references a missing tickets")
 	left, err := Pending(db)
 	require.NoError(t, err)
 	assert.Equal(t, versions, left, "no migration was applied")
@@ -413,6 +456,15 @@ func orphan(t *testing.T, db *sql.DB) {
 		require.NoError(t, err)
 	}
 	require.NoError(t, conn.Close())
+}
+
+// breaksAfter has the database break a reference as version is recorded, so the next migration's check would be the first to
+// see it. A copy of the database does the same.
+func breaksAfter(t *testing.T, db *sql.DB, version string) {
+	t.Helper()
+	_, err := db.Exec(`CREATE TRIGGER breaks AFTER INSERT ON schema_migrations WHEN NEW.version = '` + version + `' BEGIN
+INSERT INTO ticket_labels (ticket_id, label) VALUES ('t-gone', 'x'); END`)
+	require.NoError(t, err)
 }
 
 // pendingLast is a database file with only the last n migrations still to apply, and their versions.
