@@ -40,7 +40,7 @@ export const slugify = (name: string): string =>
 
 // The top-level paths the server and this app own; mirrors internal/tenancy's reservedSlugs, which the server enforces.
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
-  "api", "assets", "auth", "hooks", "invite", "login", "logout", "mcp", "onboarding", "openobserve", "pub",
+  "api", "assets", "auth", "book", "hooks", "invite", "login", "logout", "mcp", "oauth", "onboarding", "openobserve", "pub",
   "settings", "setup", "static", "swagger", "wizard", "ws",
 ]);
 
@@ -86,7 +86,7 @@ export const replaceWorkspaceSlug = (pathname: string, from: string, to: string)
 // The workspace slug a path opens in, or "" on the app's own top-level pages ("/", "/settings", "/oauth/authorize").
 export const pathWorkspaceSlug = (pathname: string): string => {
   const segment = pathname.split("/")[1] ?? "";
-  return RESERVED_SLUGS.has(segment) || segment === "oauth" ? "" : segment;
+  return RESERVED_SLUGS.has(segment) ? "" : segment;
 };
 
 // Prefixes a workspace-relative path ("/board", "/tickets/WEB-1") with the workspace's slug.

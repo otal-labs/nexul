@@ -684,6 +684,7 @@ func TestRename(t *testing.T) {
 		{"keeps its own slug", "default", nil},
 		{"refuses another workspace's slug", "other", apperrs.ErrConflict},
 		{"refuses a reserved path", "settings", apperrs.ErrInvalid},
+		{"refuses the booking pages' path", "book", apperrs.ErrInvalid},
 		{"refuses uppercase", "Acme", apperrs.ErrInvalid},
 		{"refuses a double dash", "acme--labs", apperrs.ErrInvalid},
 	} {

@@ -170,7 +170,8 @@ func (s *Service) Rename(ctx context.Context, userID, id string, name, slug *str
 			return nil, err
 		}
 	}
-	if slug != nil {
+	// One a workspace already has stays, though a later release may have come to need it.
+	if slug != nil && *slug != current.Slug {
 		if err := s.checkSlugFor(ctx, id, *slug); err != nil {
 			return nil, err
 		}

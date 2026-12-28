@@ -125,7 +125,7 @@ func Handler(assets fs.FS, transforms ...IndexTransform) http.Handler {
 
 func isReserved(p string) bool {
 	for _, prefix := range reservedPrefixes {
-		if strings.HasPrefix(p, prefix) {
+		if p == prefix || strings.HasPrefix(p, prefix+"/") {
 			return true
 		}
 	}
