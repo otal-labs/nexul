@@ -4,6 +4,7 @@ import { createAfterBurst, burstQuietMs } from "@nexul/client-core/afterBurst";
 import { requires } from "@nexul/client-core/requires";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import { pauseReads } from "@nexul/client-core/pausedReads";
+import { isOlderCopy, keepPlace, moveTicketInList, withShownFields, type TicketMove } from "@nexul/client-core/ticketOrder";
 import type { TicketRole } from "@nexul/client-core/ticketPeople";
 
 import { api } from "@/api/client";
@@ -13,8 +14,6 @@ import type { Ticket } from "@/models/Ticket";
 
 export const getTicketsByProjectKey = "getTicketsByProject";
 export const getTicketKey = "getTicket";
-
-const isOlder = (incoming: Ticket, held: Ticket) => Date.parse(incoming.updated_at) < Date.parse(held.updated_at);
 
 // A frame or a write's answer carries the whole ticket; a payload without one refetches the entries it names, else all.
 const whole = (ticket: Partial<Ticket> | undefined): ticket is Ticket => !!ticket?.id && !!ticket.updated_at;
@@ -28,8 +27,8 @@ const takeIntoLists = (client: QueryClient, ticket: Partial<Ticket> | undefined)
   const listed = { ...ticket, body: "" };
   client.setQueriesData<Ticket[]>({ queryKey: [getTicketsByProjectKey, ticket.project_id], exact: true }, (list) => {
     const held = list?.find((t) => t.id === ticket.id);
-    if (!list || !held || isOlder(ticket, held)) return list;
-    return list.map((t) => (t.id === ticket.id ? listed : t));
+    if (!list || !held || isOlderCopy(ticket, held)) return list;
+    return list.map((t) => (t.id === ticket.id ? keepPlace(listed, t) : t));
   });
   client.setQueriesData<Ticket[]>({ queryKey: [getTicketsByProjectKey], predicate: (q) => q.queryKey[1] !== ticket.project_id }, (list) =>
     list?.some((t) => t.id === ticket.id) ? list.filter((t) => t.id !== ticket.id) : list,
@@ -39,7 +38,7 @@ const takeIntoLists = (client: QueryClient, ticket: Partial<Ticket> | undefined)
 const takeIntoRecord = (client: QueryClient, ticket: Partial<Ticket> | undefined) => {
   if (!whole(ticket)) return void client.invalidateQueries(ticket?.id ? recordQueries(getTicketKey, ticket.id) : { queryKey: [getTicketKey] });
   // claim is absent once released, so the merge must not keep the old one.
-  client.setQueriesData<Ticket>(recordQueries(getTicketKey, ticket.id), (old) => (old && !isOlder(ticket, old) ? { ...old, ...ticket, claim: ticket.claim } : old));
+  client.setQueriesData<Ticket>(recordQueries(getTicketKey, ticket.id), (old) => (old && !isOlderCopy(ticket, old) ? { ...old, ...ticket, claim: ticket.claim } : old));
 };
 
 // Every view holding the ticket takes the copy a write answered with, so a move or an assignment refetches nothing.
@@ -59,6 +58,17 @@ const readAfterDrag = {
   // A frame that names no project is read as every board's.
   patch: (client: QueryClient, p: { project_id?: string }) =>
     afterDrag(p.project_id ?? "", () => void client.invalidateQueries({ queryKey: [getTicketsByProjectKey, ...(p.project_id ? [p.project_id] : [])] })),
+};
+
+// The board moves the card and those that made room for it in place, unless its order can't be proved (ADR 0610).
+const followDrag = {
+  patch: (client: QueryClient, p: TicketMove, again: boolean) => {
+    const key = [getTicketsByProjectKey, p.project_id];
+    const board = again ? undefined : client.getQueryData<Ticket[]>(key);
+    const placed = board && moveTicketInList(board, p);
+    if (!placed) return readAfterDrag.patch(client, p);
+    client.setQueryData<Ticket[]>(key, placed);
+  },
 };
 
 const intoLists = { patch: (client: QueryClient, p: { ticket?: unknown }) => takeIntoLists(client, p.ticket as Partial<Ticket> | undefined) };
@@ -85,8 +95,7 @@ const ticketsByProjectQuery = defineQuery({
     // The move also puts the card at the end of its new lane, which only the list knows.
     "ticket.category_changed": readAfterDrag,
     "ticket.labels_changed": intoLists,
-    // A drag sends a frame per card it moved, and one card can push others down, so the board is read once when they stop.
-    "ticket.position_changed": readAfterDrag,
+    "ticket.position_changed": followDrag,
     // A merge closes the duplicate without a status frame, and an un-merge reopens it.
     "ticket.merged": { key: (p) => p.project_id },
     "ticket.unmerged": { key: (p) => p.project_id },
@@ -147,7 +156,7 @@ export const useUpdateTicketStatus = () => {
     onMutate: async ({ id, status }) => {
       const askAgain = await pauseReads(client, { queryKey: [getTicketsByProjectKey] });
       client.setQueriesData<Ticket[]>({ queryKey: [getTicketsByProjectKey] }, (old) =>
-        old?.map((ticket) => (ticket.id === id ? { ...ticket, status } : ticket)),
+        old?.map((ticket) => (ticket.id === id ? withShownFields(ticket, { status }) : ticket)),
       );
       return askAgain;
     },

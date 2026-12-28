@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -124,13 +125,41 @@ func TestCategoriesRepo_SetTicketCategory_SameCategoryIsNoOpForPosition(t *testi
 
 	// Re-sending t-1's current category (a redundant move, e.g. a drop back
 	// into the same lane) must not bump it to the end of the pair.
-	moved := eventbus.OutboxEvent{ID: "e-moved", Topic: workspace.TopicTicketCategoryChanged, Payload: workspace.TicketCategoryChangedEvent{TicketID: "t-1", CategoryID: "c-1", ProjectID: "p-1"}}
+	moved := func(workspace.TicketPlace) eventbus.OutboxEvent {
+		return eventbus.OutboxEvent{ID: "e-moved", Topic: workspace.TopicTicketCategoryChanged, Payload: workspace.TicketCategoryChangedEvent{TicketID: "t-1", CategoryID: "c-1", ProjectID: "p-1"}}
+	}
 	require.NoError(t, s.Categories.SetTicketCategory(ctx, "t-1", "c-1", moved))
 	assert.Empty(t, outboxPayload(t, s, workspace.TopicTicketCategoryChanged), "nobody is told of a move that did not happen")
 	got, err := s.Tickets.GetByID(ctx, "t-1")
 	require.NoError(t, err)
 	assert.Equal(t, "c-1", got.CategoryID)
 	assert.Equal(t, 7, got.Position, "same-category move leaves manual position untouched")
+}
+
+// An open board follows the event without reading, so it has to name the ticket as it is stored.
+func TestCategoriesRepo_SetTicketCategory_TheEventNamesTheStoredPlace(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
+	require.NoError(t, s.Categories.Create(ctx, newTestCategory("c-1", "p-1", "Sprint 1", 0)))
+	for id, category := range map[string]string{"t-1": "", "t-2": "c-1"} {
+		require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{
+			ID: id, ProjectID: "p-1", Title: "x", Status: "open", CategoryID: category, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+		})))
+	}
+	require.NoError(t, s.Tickets.SetPosition(ctx, "t-2", 6, time.Now(), positionMoved("t-2")))
+
+	for _, category := range []string{"c-1", ""} {
+		var got workspace.TicketPlace
+		require.NoError(t, s.Categories.SetTicketCategory(ctx, "t-1", category, func(at workspace.TicketPlace) eventbus.OutboxEvent {
+			got = at
+			return eventbus.OutboxEvent{ID: ids.New(), Topic: workspace.TopicTicketCategoryChanged, Payload: workspace.TicketCategoryChangedEvent{TicketID: "t-1", TicketPlace: at}}
+		}))
+		stored, err := s.Tickets.GetByID(ctx, "t-1")
+		require.NoError(t, err)
+		assert.Equal(t, workspace.TicketPlace{Position: stored.Position, Revision: stored.Revision, UpdatedAt: stored.UpdatedAt}, got)
+	}
 }
 
 func TestCategoriesRepo_SetTicketCategory_MissingTicket(t *testing.T) {

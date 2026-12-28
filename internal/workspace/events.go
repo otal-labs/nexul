@@ -200,6 +200,14 @@ type TicketCategoryChangedEvent struct {
 	TicketID   string `json:"ticket_id"`
 	CategoryID string `json:"category_id"`
 	ProjectID  string `json:"project_id,omitempty" jsonschema:"The ticket's project."`
+	TicketPlace
+}
+
+// TicketPlace is where a ticket stands after its category changed, as the write stored it.
+type TicketPlace struct {
+	Position  int       `json:"position" jsonschema:"The ticket's place in its column and category after the move: the end."`
+	Revision  int       `json:"revision" jsonschema:"The ticket's revision after the move."`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // TicketProjectChangedEvent is the payload for ticket.project_changed.

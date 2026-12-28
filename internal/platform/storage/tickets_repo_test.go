@@ -494,7 +494,7 @@ func TestTicketsRepo_Page_ReadsBodiesOnlyWhenAsked(t *testing.T) {
 // positionMoved is the event a reorder of id publishes, one per call.
 func positionMoved(id string) func(tickets.Cell) eventbus.OutboxEvent {
 	return func(at tickets.Cell) eventbus.OutboxEvent {
-		return eventbus.OutboxEvent{ID: ids.New(), Topic: tickets.TopicPositionChanged, Payload: tickets.PositionChangedEvent{TicketID: id, ProjectID: at.ProjectID, Status: at.Status, CategoryID: at.CategoryID, Revision: at.Revision}}
+		return eventbus.OutboxEvent{ID: ids.New(), Topic: tickets.TopicPositionChanged, Payload: tickets.PositionChangedEvent{TicketID: id, ProjectID: at.ProjectID, Status: at.Status, CategoryID: at.CategoryID, Position: at.Position, Revision: at.Revision, Order: &at.Order}}
 	}
 }
 

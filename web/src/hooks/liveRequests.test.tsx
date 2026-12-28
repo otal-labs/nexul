@@ -72,9 +72,9 @@ const server: Record<string, unknown> = {
     parent: null,
     children: [],
   },
-  "/api/tickets": [{ id: "t-1", project_id: "p-1", doc_id: "", category_id: "cat-1", status: "st-1", position: 0, title: "Login", updated_at: "" }],
+  "/api/tickets": [{ id: "t-1", project_id: "p-1", doc_id: "", category_id: "cat-1", status: "st-1", position: 0, title: "Login", updated_at: "", revision: 1 }],
   "/api/tickets/t-2": { id: "t-2", project_id: "p-1", doc_id: "", category_id: "cat-1", status: "st-1", position: 1, number: 2, title: "Checkout", updated_at: "" },
-  "/api/tickets/t-1": { id: "t-1", project_id: "p-1", doc_id: "", category_id: "cat-1", status: "st-1", position: 0, title: "Login", updated_at: "" },
+  "/api/tickets/t-1": { id: "t-1", project_id: "p-1", doc_id: "", category_id: "cat-1", status: "st-1", position: 0, title: "Login", updated_at: "", revision: 1 },
   "/api/projects/p-1/access": { access: [] },
   "/api/projects/p-2/access": { access: [] },
   "/api/projects/p-1/people": { people: [] },
@@ -335,7 +335,7 @@ describe("requests a live frame sends", () => {
       }),
       respond,
     );
-    expect(await requestsAfter("ticket.category_changed", { ticket_id: "t-1", category_id: "cat-2", project_id: "p-1" })).toEqual([]);
+    expect(await requestsAfter("ticket.category_changed", { ticket_id: "t-1", category_id: "cat-2", project_id: "p-1", position: 0, revision: 2, updated_at: "2026-10-01T10:00:05Z" })).toEqual([]);
   });
 
   it("refetches the board it left, the board it joined and the ticket itself when a ticket moves to another project", async () => {

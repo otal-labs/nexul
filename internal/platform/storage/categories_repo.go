@@ -122,14 +122,18 @@ func (r *CategoriesRepo) Reorder(ctx context.Context, projectID string, ids []st
 }
 
 // SetTicketCategory moves a ticket (empty categoryID uncategorizes), appended to the end of its new order.
-func (r *CategoriesRepo) SetTicketCategory(ctx context.Context, ticketID, categoryID string, evts ...eventbus.OutboxEvent) error {
+func (r *CategoriesRepo) SetTicketCategory(ctx context.Context, ticketID, categoryID string, moved ...func(workspace.TicketPlace) eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		moved, err := moveTicketCategory(ctx, tx, ticketID, categoryID)
+		place, err := moveTicketCategory(ctx, tx, ticketID, categoryID)
 		if err != nil {
 			return fmt.Errorf("move ticket %s to category %s: %w", ticketID, categoryID, err)
 		}
-		if !moved {
+		if place == nil {
 			return nil
+		}
+		evts := make([]eventbus.OutboxEvent, 0, len(moved))
+		for _, event := range moved {
+			evts = append(evts, event(*place))
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})

@@ -1513,7 +1513,7 @@ func (s *Service) transition(ctx context.Context, id string, to Status, actor Ac
 }
 
 // SetPosition orders a ticket within its (status, category) pair (ADR 0002).
-func (s *Service) SetPosition(ctx context.Context, id string, position int) (*Ticket, error) {
+func (s *Service) SetPosition(ctx context.Context, id string, position int) (*PlacedTicket, error) {
 	if position < 0 {
 		return nil, fmt.Errorf("%w: position must be non-negative", apperrs.ErrInvalid)
 	}
@@ -1529,7 +1529,7 @@ type Neighbours struct {
 }
 
 // SetNeighbours puts a ticket between two others of its (status, category) pair.
-func (s *Service) SetNeighbours(ctx context.Context, id string, next Neighbours) (*Ticket, error) {
+func (s *Service) SetNeighbours(ctx context.Context, id string, next Neighbours) (*PlacedTicket, error) {
 	if next.After == id || next.Before == id {
 		return nil, fmt.Errorf("%w: a ticket can't be placed beside itself", apperrs.ErrInvalid)
 	}
@@ -1538,7 +1538,7 @@ func (s *Service) SetNeighbours(ctx context.Context, id string, next Neighbours)
 	})
 }
 
-func (s *Service) place(ctx context.Context, id string, write func(at time.Time, moved func(Cell) eventbus.OutboxEvent) error) (*Ticket, error) {
+func (s *Service) place(ctx context.Context, id string, write func(at time.Time, moved func(Cell) eventbus.OutboxEvent) error) (*PlacedTicket, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
@@ -1549,16 +1549,18 @@ func (s *Service) place(ctx context.Context, id string, write func(at time.Time,
 	updated := *current
 	// The row keeps seconds, so the frame carries what a fresh read shows.
 	updated.UpdatedAt = s.now().UTC().Truncate(time.Second)
+	placed := &PlacedTicket{Ticket: &updated}
 	moved := func(at Cell) eventbus.OutboxEvent {
-		updated.Position, updated.Revision = at.Position, at.Revision
+		updated.Position, updated.Revision, placed.Order = at.Position, at.Revision, at.Order
 		return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicPositionChanged, Payload: PositionChangedEvent{
 			TicketID: current.ID, ProjectID: at.ProjectID, Status: at.Status, CategoryID: at.CategoryID, Position: at.Position, Revision: at.Revision, UpdatedAt: updated.UpdatedAt, Actor: ActorOf(ctx),
+			Order: &placed.Order,
 		}}
 	}
 	if err := write(updated.UpdatedAt, moved); err != nil {
 		return nil, fmt.Errorf("set position on ticket %s: %w", id, err)
 	}
-	return &updated, nil
+	return placed, nil
 }
 
 // Delete publishes ticket.deleted via the outbox so consumers can react.

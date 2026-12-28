@@ -161,8 +161,10 @@ func (s *Service) MoveTicketToCategory(ctx context.Context, ticketID, categoryID
 	if err != nil {
 		return fmt.Errorf("move ticket %s: %w", ticketID, err)
 	}
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTicketCategoryChanged, Payload: TicketCategoryChangedEvent{TicketID: ticketID, CategoryID: strings.TrimSpace(categoryID), ProjectID: projectID}}
-	if err := s.cats.SetTicketCategory(ctx, ticketID, strings.TrimSpace(categoryID), evt); err != nil {
+	moved := func(at TicketPlace) eventbus.OutboxEvent {
+		return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTicketCategoryChanged, Payload: TicketCategoryChangedEvent{TicketID: ticketID, CategoryID: strings.TrimSpace(categoryID), ProjectID: projectID, TicketPlace: at}}
+	}
+	if err := s.cats.SetTicketCategory(ctx, ticketID, strings.TrimSpace(categoryID), moved); err != nil {
 		return fmt.Errorf("move ticket %s: %w", ticketID, err)
 	}
 	return nil

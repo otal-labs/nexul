@@ -115,8 +115,9 @@ type CategoryRepo interface {
 	Update(ctx context.Context, id string, change ChangeOf[Category]) (*Category, error)
 	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 	Reorder(ctx context.Context, projectID string, ids []string, evts ...eventbus.OutboxEvent) error
-	// SetTicketCategory never changes ticket identity; an empty categoryID uncategorizes.
-	SetTicketCategory(ctx context.Context, ticketID, categoryID string, evts ...eventbus.OutboxEvent) error
+	// SetTicketCategory never changes ticket identity; an empty categoryID uncategorizes. moved builds the events from the
+	// place the write gave the ticket, and is not called when it was there already.
+	SetTicketCategory(ctx context.Context, ticketID, categoryID string, moved ...func(TicketPlace) eventbus.OutboxEvent) error
 }
 
 // TicketTypeRepo is project-scoped; there's no unscoped "all types" concept.

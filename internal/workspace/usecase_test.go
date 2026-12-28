@@ -522,7 +522,7 @@ func (f *fakeCategoryRepo) Reorder(_ context.Context, projectID string, ids []st
 	return nil
 }
 
-func (f *fakeCategoryRepo) SetTicketCategory(_ context.Context, ticketID, _ string, evts ...eventbus.OutboxEvent) error {
+func (f *fakeCategoryRepo) SetTicketCategory(_ context.Context, ticketID, _ string, moved ...func(TicketPlace) eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.moveErr != nil {
@@ -531,7 +531,9 @@ func (f *fakeCategoryRepo) SetTicketCategory(_ context.Context, ticketID, _ stri
 	if ticketID == "missing" {
 		return apperrs.ErrNotFound
 	}
-	f.moved = append(f.moved, evts...)
+	for _, event := range moved {
+		f.moved = append(f.moved, event(TicketPlace{Position: 3, Revision: 8}))
+	}
 	return nil
 }
 

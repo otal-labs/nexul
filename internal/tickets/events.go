@@ -77,7 +77,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicLabelsChanged, Payload: LabelsChangedEvent{}, Description: "A label was added to a ticket or removed from it; a label already on it, or never on it, publishes nothing."},
 		{Name: TopicLabelColorsChanged, Payload: LabelColorsChangedEvent{}, Description: "A label of a project was made, given another color, or deleted; no ticket's labels changed by it."},
 		{Name: TopicCIReportsChanged, Payload: CIReportsChangedEvent{}, Description: "A project's CI test reports were turned on or off."},
-		{Name: TopicPositionChanged, Payload: PositionChangedEvent{}, Description: "A ticket was put at a place by hand within its column and category. When another ticket held that place, it and every one after it moved down one, which publishes nothing of its own. A ticket that changes column or category goes to the end there and publishes that change instead."},
+		{Name: TopicPositionChanged, Payload: PositionChangedEvent{}, Description: "A ticket was put at a place by hand within its column and category. The tickets that made room for it publish nothing of their own; order says which moved and how far. A ticket that changes column or category goes to the end there and publishes that change instead."},
 		{Name: TopicViewChanged, Payload: ViewChangedEvent{}, Description: "A saved view of a project's board was made, changed or deleted. It names the view and never its name or filter, since a private view is its owner's alone."},
 		{Name: TopicReviewPosted, Payload: ReviewPostedEvent{}, Description: "An advisory review comment was posted on a ticket's open linked pull request, pinned to head_sha; each head is reviewed once."},
 		{Name: TopicEvidenceChanged, Payload: EvidenceChangedEvent{}, Description: "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, a pull request was linked, unlinked or closed, a branch was linked or unlinked, a linked pull request's review moved, which moves its lane, or a CI test report landed on its head or linked branch."},
@@ -189,6 +189,7 @@ type Cell struct {
 	CategoryID string
 	Position   int
 	Revision   int
+	Order      OrderChange
 }
 
 // PositionChangedEvent is the payload for ticket.position_changed; it carries the place alone, read in the write.
@@ -201,6 +202,8 @@ type PositionChangedEvent struct {
 	Revision   int       `json:"revision" jsonschema:"The ticket's revision after the move: a copy that takes the place takes this too, or its next save with expected_revision is refused."`
 	UpdatedAt  time.Time `json:"updated_at"`
 	Actor      Actor     `json:"actor,omitzero" jsonschema:"Who moved it: a member, or an automation."`
+	// Order is left out by an older server, whose moves have to be read.
+	Order *OrderChange `json:"order,omitempty" jsonschema:"What the move did to the other tickets there."`
 }
 
 // ViewChangedEvent is the payload for ticket_view.changed.

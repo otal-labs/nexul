@@ -2,6 +2,7 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import type { LinkedTicket, SubProgressByTicket } from "@nexul/client-core/ticketLinks";
 import { pauseReads } from "@nexul/client-core/pausedReads";
+import { isOlderCopy, keepPlace, movedCopy, moveTicketInList, withShownFields, type TicketMove } from "@nexul/client-core/ticketOrder";
 
 import { byStage, isOnYou } from "@/components/home/homeTickets";
 import { getMeKey } from "@/hooks/AuthHooks";
@@ -97,19 +98,19 @@ export const ticketChanged = (
     return settle([refetch(client, [getTicketKey, changed]), ...holders.map(({ key }) => refetch(client, key)), ...rows, ...refetchMentions(client, changed, undefined, false)]);
   }
   // Either a frame or a save's answer can be the older of the two, and the views can be of different ages: ask each.
-  const isNewer = (held: Ticket | undefined) => !!held && Date.parse(changed.updated_at) < Date.parse(held.updated_at);
+  const isNewer = (held: Ticket | undefined) => !!held && isOlderCopy(changed, held);
   const held = cachedTicket(client, changed.id);
   if (isNewer(held)) return settle(refetchMentions(client, changed.id, held, stageMoved));
   for (const edit of pendingOn(client, changed.id)) edit.server = changed;
   // What the viewer just set stays on screen until the server answers it.
-  const ticket = { ...changed, ...pendingFields(client, changed.id) };
-  client.setQueryData<Ticket>([getTicketKey, ticket.id], (old) => old && ticket);
+  const ticket = withShownFields(changed, pendingFields(client, changed.id));
+  client.setQueryData<Ticket>([getTicketKey, ticket.id], (old) => old && keepPlace(ticket, old));
   const work = rowViewsChanged(client, ticket);
   for (const { view, key, list } of cachedLists(client)) {
     if (!list || isNewer(list.find((t) => t.id === ticket.id))) continue;
     const belongs = view.holds(ticket, key[1]);
     const present = list.some((t) => t.id === ticket.id);
-    if (present && belongs) client.setQueryData<Ticket[]>(key, list.map((t) => (t.id === ticket.id ? ticket : t)));
+    if (present && belongs) client.setQueryData<Ticket[]>(key, list.map((t) => (t.id === ticket.id ? keepPlace(ticket, t) : t)));
     if (present && !belongs) client.setQueryData<Ticket[]>(key, list.filter((t) => t.id !== ticket.id));
     if (!present && belongs) work.push(refetch(client, key));
   }
@@ -158,9 +159,9 @@ const rowViewsHolding = (client: QueryClient, id: string): QueryKey[] => [
 export const ticketStagesMoved = (client: QueryClient, projectId: string) => refetch(client, [getTicketsOnYouKey, projectId]);
 
 const patchViews = (client: QueryClient, id: string, fields: Partial<Ticket>) => {
-  client.setQueryData<Ticket>([getTicketKey, id], (old) => old && { ...old, ...fields });
+  client.setQueryData<Ticket>([getTicketKey, id], (old) => old && withShownFields(old, fields));
   for (const { key, list } of cachedLists(client)) {
-    if (list?.some((t) => t.id === id)) client.setQueryData<Ticket[]>(key, list.map((t) => (t.id === id ? { ...t, ...fields } : t)));
+    if (list?.some((t) => t.id === id)) client.setQueryData<Ticket[]>(key, list.map((t) => (t.id === id ? withShownFields(t, fields) : t)));
   }
 };
 
@@ -179,7 +180,7 @@ const pick = (ticket: Ticket | undefined, fields: Partial<Ticket>) =>
 const newest = (answer: Ticket, { fields, server }: PendingEdit, before: Ticket | undefined) => {
   if (!server || server === before) return answer;
   const holdsEdit = JSON.stringify(pick(server, fields)) === JSON.stringify(pick(answer, fields));
-  return holdsEdit || Date.parse(server.updated_at) > Date.parse(answer.updated_at) ? server : answer;
+  return holdsEdit || isOlderCopy(answer, server) ? server : answer;
 };
 
 // An edit shows in every view holding the ticket before the server answers. undo puts back what the server holds now, not
@@ -206,18 +207,30 @@ export const ticketEdited = async (client: QueryClient, id: string, edit: (befor
   };
 };
 
-// A category move appends the ticket to its column in the new category, as the server does; a ticket whose project
-// list is not cached refetches the views holding it instead, and so does a frame followed again: appending twice counts
-// the ticket's own later moves.
-export const ticketCategoryMoved = (client: QueryClient, id: string, categoryId: string, again: boolean): Promise<void> => {
-  if (again) return ticketChanged(client, id);
-  const ticket = cachedTicket(client, id);
-  const siblings = ticket && client.getQueryData<Ticket[]>([getTicketsByProjectKey, ticket.project_id]);
-  if (!ticket || !siblings) return ticketChanged(client, id);
-  if (ticket.category_id === categoryId) return settle([]);
-  const cell = siblings.filter((t) => t.id !== id && t.status === ticket.status && t.category_id === categoryId);
-  const position = cell.length > 0 ? Math.max(...cell.map((t) => t.position)) + 1 : 0;
-  return ticketChanged(client, { ...ticket, category_id: categoryId, position });
+// What ticket.category_changed carries; a server older than the place leaves its three fields out.
+export interface CategoryMove extends Partial<Pick<Ticket, "position" | "revision" | "updated_at">> {
+  ticket_id: string;
+  category_id: string;
+}
+
+// A category move puts the ticket where the server did, in each view by that view's own copy: one from right before the
+// move takes it, one that has it already stays, and one that missed a change before it is read.
+export const ticketCategoryMoved = (client: QueryClient, move: CategoryMove, again: boolean): Promise<void> => {
+  const { ticket_id: id, category_id, position, revision, updated_at } = move;
+  if (again || position === undefined || revision === undefined || updated_at === undefined) return ticketChanged(client, id);
+  const pageKey = [getTicketKey, id];
+  const lists = cachedLists(client).map(({ key, list }) => ({ key, held: list?.find((t) => t.id === id) }));
+  const views = [{ key: pageKey, held: client.getQueryData<Ticket>(pageKey) }, ...lists];
+  return settle(
+    views.flatMap(({ key, held }) => {
+      const at = held?.revision ?? -1;
+      if (!held || at >= revision) return [];
+      if (at !== revision - 1) return [refetch(client, key)];
+      const moved = { ...held, category_id, position, revision, updated_at };
+      client.setQueryData<Ticket | Ticket[]>(key, (old) => (Array.isArray(old) ? old.map((t) => (t.id === id ? moved : t)) : moved));
+      return rowViewsChanged(client, moved);
+    }),
+  );
 };
 
 // A move changes the key the ticket shows under and the boards that hold it, so the project it left, the one it joined,
@@ -237,6 +250,32 @@ export const ticketFetched = (client: QueryClient, ticket: Ticket) => client.set
 export const ticketCreated = (client: QueryClient, ticket: Ticket): Promise<void> => {
   client.setQueryData<Ticket>([getTicketKey, ticket.id], ticket);
   return settle([...cachedLists(client).filter(({ view, key }) => view.holds(ticket, key[1])).map(({ key }) => refetch(client, key)), ...rowViewsChanged(client, ticket)]);
+};
+
+// A card put at a place by hand moves in every view of it, and the cards that made room move with it. False when the
+// project's board isn't cached or can't be proved to follow the move, so it has to be read.
+export const ticketPlaced = (client: QueryClient, move: TicketMove): boolean => {
+  const boardKey = [getTicketsByProjectKey, move.project_id];
+  const board = client.getQueryData<Ticket[]>(boardKey);
+  const placed = board && moveTicketInList(board, move);
+  if (!placed) return false;
+  client.setQueryData<Ticket[]>(boardKey, placed);
+  rowViewsChanged(client, placed.find((t) => t.id === move.ticket_id) as Ticket);
+  const places = new Map(placed.map((t) => [t.id, t.position]));
+  const follow = (held: Ticket) => (held.id === move.ticket_id ? movedCopy(held, move) : { ...held, position: places.get(held.id) ?? held.position });
+  for (const { key, list } of cachedLists(client)) {
+    if (key[0] === getTicketsByProjectKey || !list?.some((t) => places.has(t.id))) continue;
+    const followed = list.map(follow);
+    if (followed.some((t) => !t)) void refetch(client, key);
+    if (followed.every((t) => !!t)) client.setQueryData<Ticket[]>(key, followed);
+  }
+  for (const [key, page] of client.getQueriesData<Ticket>({ queryKey: [getTicketKey] })) {
+    if (!page || !places.has(page.id)) continue;
+    const followed = follow(page);
+    if (!followed) void refetch(client, key);
+    if (followed) client.setQueryData<Ticket>(key, followed);
+  }
+  return true;
 };
 
 // Cards of the project changed places by hand, so its board, and every list or page holding one of its tickets, rereads.
