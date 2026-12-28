@@ -265,7 +265,7 @@ func (f *fakeRepo) CloseTo(context.Context, TicketFilter, TicketScope, *meaning.
 	return nil, nil
 }
 
-func (f *fakeRepo) Search(_ context.Context, query string, limit int) ([]SearchResult, error) {
+func (f *fakeRepo) Search(_ context.Context, scope TicketScope, query string, limit int) ([]SearchResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.searchErr != nil {
@@ -273,6 +273,9 @@ func (f *fakeRepo) Search(_ context.Context, query string, limit int) ([]SearchR
 	}
 	var out []SearchResult
 	for _, t := range f.tickets {
+		if !scope.All && !slices.Contains(scope.ProjectIDs, t.ProjectID) {
+			continue
+		}
 		if strings.Contains(strings.ToLower(t.Title), strings.ToLower(query)) || strings.Contains(strings.ToLower(t.Body), strings.ToLower(query)) {
 			out = append(out, SearchResult{ID: t.ID, Title: t.Title})
 		}

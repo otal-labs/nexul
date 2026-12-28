@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/otal-labs/nexul/internal/workspace"
 
@@ -25,17 +26,17 @@ func (a deployProjectStore) WorkspaceOf(ctx context.Context, projectID string) (
 	return fieldOf(ctx, projectID, a.projects.Get, workspaceOfProject)
 }
 
-func (a deployProjectStore) RepoInProject(ctx context.Context, projectID, owner, name string) (bool, error) {
+func (a deployProjectStore) AttachedRepo(ctx context.Context, projectID, owner, name string) (string, string, error) {
 	repos, err := a.projects.ListRepos(ctx, projectID)
 	if err != nil {
-		return false, err
+		return "", "", err
 	}
 	for _, r := range repos {
-		if r.Owner == owner && r.Name == name {
-			return true, nil
+		if strings.EqualFold(r.Owner, owner) && strings.EqualFold(r.Name, name) {
+			return r.Owner, r.Name, nil
 		}
 	}
-	return false, nil
+	return "", "", nil
 }
 
 func (a deployProjectStore) RepoElsewhere(ctx context.Context, projectID, owner, name string) (bool, error) {
@@ -77,11 +78,11 @@ func (a deployProjectStore) LinkRepo(ctx context.Context, projectID, owner, name
 	if !errors.Is(err, apperrs.ErrConflict) {
 		return err
 	}
-	in, lookupErr := a.RepoInProject(ctx, projectID, owner, name)
+	attached, _, lookupErr := a.AttachedRepo(ctx, projectID, owner, name)
 	if lookupErr != nil {
 		return lookupErr
 	}
-	if in {
+	if attached != "" {
 		return nil
 	}
 	return fmt.Errorf("%w: repository %s/%s already belongs to another project", apperrs.ErrConflict, owner, name)
