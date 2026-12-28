@@ -9,6 +9,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -44,7 +45,7 @@ func (s *Service) Restore(ctx context.Context, id, confirm string) (RestoreState
 	if !s.job.TryLock() {
 		return RestoreState{}, errBusy
 	}
-	state := RestoreState{Name: b.Name, State: RestorePreparing, RequestedBy: actorID(ctx), At: s.cfg.Now().UTC()}
+	state := RestoreState{Name: b.Name, State: RestorePreparing, RequestedBy: identity.ActorID(ctx), At: s.cfg.Now().UTC()}
 	if err := s.setRestore(ctx, state); err != nil {
 		s.job.Unlock()
 		return RestoreState{}, err

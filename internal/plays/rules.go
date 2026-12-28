@@ -63,7 +63,7 @@ func (r *Runner) requireRules(ctx context.Context, workspaceID string, action pe
 	if r.rules == nil {
 		return fmt.Errorf("%w: rules for agents are not available on this server", apperrs.ErrNotFound)
 	}
-	return allowed(ctx, r.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action))
+	return allowed(ctx, r.perm, identity.ActorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action))
 }
 
 // ListRunRules returns the workspace's rules, a project's only to whoever is in it (plays:read).
@@ -86,7 +86,7 @@ func (r *Runner) ListRunRules(ctx context.Context, workspaceID string) ([]RunRul
 }
 
 func (r *Runner) inProject(ctx context.Context, workspaceID, projectID string) bool {
-	return r.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.Member, resourceTypeProject, projectID)
+	return r.perm.HasPermission(ctx, identity.ActorID(ctx), workspaceID, permissions.Member, resourceTypeProject, projectID)
 }
 
 // AddRunRule adds a rule to the workspace, or to one project of it (plays:rules). A rule only ever refuses, so adding one
@@ -123,7 +123,7 @@ func (r *Runner) AddRunRule(ctx context.Context, workspaceID, projectID string, 
 		return RunRule{}, fmt.Errorf("%w: that rule is there already", apperrs.ErrConflict)
 	}
 	rule.ID = ids.New()
-	added := RunRule{Rule: rule, WorkspaceID: workspaceID, ProjectID: projectID, CreatedBy: actorID(ctx), CreatedAt: r.now().UTC().Truncate(time.Second)}
+	added := RunRule{Rule: rule, WorkspaceID: workspaceID, ProjectID: projectID, CreatedBy: identity.ActorID(ctx), CreatedAt: r.now().UTC().Truncate(time.Second)}
 	if err := r.rules.AddRunRule(ctx, added, rulesChanged(added, "added", added.CreatedBy)); err != nil {
 		return RunRule{}, fmt.Errorf("add a rule for agents to workspace %s: %w", workspaceID, err)
 	}
@@ -140,13 +140,13 @@ func (r *Runner) RemoveRunRule(own identity.OwnDevice, id string) error {
 	if err != nil {
 		return fmt.Errorf("get rule %s: %w", id, err)
 	}
-	if !r.perm.HasPermission(ctx, actorID(ctx), rule.WorkspaceID, permissions.PlaysRead, "", "") || rule.ProjectID != "" && !r.inProject(ctx, rule.WorkspaceID, rule.ProjectID) {
+	if !r.perm.HasPermission(ctx, identity.ActorID(ctx), rule.WorkspaceID, permissions.PlaysRead, "", "") || rule.ProjectID != "" && !r.inProject(ctx, rule.WorkspaceID, rule.ProjectID) {
 		return fmt.Errorf("get rule %s: %w", id, apperrs.ErrNotFound)
 	}
 	if err := r.requireRules(ctx, rule.WorkspaceID, permissions.PlaysRules); err != nil {
 		return err
 	}
-	if err := r.rules.RemoveRunRule(ctx, rule.ID, rulesChanged(rule, "removed", actorID(ctx))); err != nil {
+	if err := r.rules.RemoveRunRule(ctx, rule.ID, rulesChanged(rule, "removed", identity.ActorID(ctx))); err != nil {
 		return fmt.Errorf("remove rule %s: %w", id, err)
 	}
 	return nil

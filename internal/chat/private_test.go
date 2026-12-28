@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -21,7 +22,7 @@ import (
 type refuseGate map[string][]permissions.Action
 
 func (g refuseGate) Require(ctx context.Context, _ string, action permissions.Action) error {
-	if slices.Contains(g[actorID(ctx)], action) {
+	if slices.Contains(g[identity.ActorID(ctx)], action) {
 		return apperrs.ErrForbidden
 	}
 	return nil
@@ -75,7 +76,7 @@ type fakeThreads struct {
 }
 
 func (f fakeThreads) RequireTicket(ctx context.Context, ticketID string, _ permissions.Action) error {
-	if actorID(ctx) != "" && slices.Contains(f.hiddenTickets, ticketID) {
+	if identity.ActorID(ctx) != "" && slices.Contains(f.hiddenTickets, ticketID) {
 		return apperrs.ErrNotFound
 	}
 	return nil
@@ -96,7 +97,7 @@ func (f fakeThreads) TicketProjects(context.Context, permissions.Action) ([]stri
 }
 
 func (f fakeThreads) RequireProject(ctx context.Context, projectID string, _ permissions.Action) error {
-	if actorID(ctx) != "" && slices.Contains(f.hiddenProjects, projectID) {
+	if identity.ActorID(ctx) != "" && slices.Contains(f.hiddenProjects, projectID) {
 		return apperrs.ErrNotFound
 	}
 	return nil

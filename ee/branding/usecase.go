@@ -119,7 +119,7 @@ func (s *Service) Update(ctx context.Context, p Patch) (Settings, error) {
 		return Settings{}, err
 	}
 	now := s.now()
-	rec.UpdatedBy, rec.UpdatedAt = actorID(ctx), now
+	rec.UpdatedBy, rec.UpdatedAt = identity.ActorID(ctx), now
 	if err := s.repo.Save(ctx, rec, s.changed(ctx, false)); err != nil {
 		return Settings{}, err
 	}
@@ -188,7 +188,7 @@ func (s *Service) SetLogo(ctx context.Context, data []byte) (Settings, error) {
 	}
 	sum := sha256.Sum256(data)
 	version := hex.EncodeToString(sum[:6])
-	if err := s.repo.SetLogo(ctx, contentType, data, version, actorID(ctx), s.now(), s.changed(ctx, false)); err != nil {
+	if err := s.repo.SetLogo(ctx, contentType, data, version, identity.ActorID(ctx), s.now(), s.changed(ctx, false)); err != nil {
 		return Settings{}, err
 	}
 	return s.Get(ctx)
@@ -199,7 +199,7 @@ func (s *Service) RemoveLogo(ctx context.Context) (Settings, error) {
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return Settings{}, err
 	}
-	if err := s.repo.ClearLogo(ctx, actorID(ctx), s.now(), s.changed(ctx, false)); err != nil {
+	if err := s.repo.ClearLogo(ctx, identity.ActorID(ctx), s.now(), s.changed(ctx, false)); err != nil {
 		return Settings{}, err
 	}
 	return s.Get(ctx)
@@ -228,12 +228,7 @@ func (s *Service) Logo(ctx context.Context) (contentType string, data []byte, er
 }
 
 func (s *Service) changed(ctx context.Context, cleared bool) eventbus.OutboxEvent {
-	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChanged, Payload: ChangedEvent{Cleared: cleared, ChangedBy: actorID(ctx), ChangedAt: s.now().UTC()}}
-}
-
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChanged, Payload: ChangedEvent{Cleared: cleared, ChangedBy: identity.ActorID(ctx), ChangedAt: s.now().UTC()}}
 }
 
 // sniffLogo names the image type from the bytes, never from what the uploader claimed.

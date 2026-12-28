@@ -68,3 +68,8 @@ func TestOwnDeviceFrom_OnlyAPersonOnTheirOwnDevice(t *testing.T) {
 
 	assert.Panics(t, func() { OwnDevice{}.Context() }, "a proof nobody made carries no request to act on")
 }
+
+func TestActorID(t *testing.T) {
+	assert.Empty(t, ActorID(t.Context()), "the server's own work")
+	assert.Equal(t, "u-alice", ActorID(WithActor(t.Context(), Actor{ID: "u-alice", Automation: &AutomationRef{ID: "a-1"}})), "the person, not the automation")
+}

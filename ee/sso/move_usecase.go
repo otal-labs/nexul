@@ -85,14 +85,14 @@ func (s *Service) moveSignIn(ctx context.Context, guard func(...string) error, p
 	if err := guard(fromID, toID); err != nil {
 		return err
 	}
-	return s.cfg.Accounts.MoveSignIn(ctx, fromID, toID, actorID(ctx))
+	return s.cfg.Accounts.MoveSignIn(ctx, fromID, toID, identity.ActorID(ctx))
 }
 
 // ownerGuard returns the check that keeps a holder who is not an instance Owner off every instance Owner's account, since
 // moving a sign-in onto one, off one, or expecting one for it would hand them that Owner's way in. The server's own
 // calls pass.
 func (s *Service) ownerGuard(ctx context.Context) (func(...string) error, error) {
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	if actor == "" {
 		return func(...string) error { return nil }, nil
 	}
@@ -218,7 +218,7 @@ func (s *Service) ExpectSignIn(own identity.OwnDevice, accountID, email string) 
 	if err := guard(accountID); err != nil {
 		return ExpectedLink{}, err
 	}
-	link := ExpectedLink{Account: MoveAccount{ID: accountID, Email: email}, CreatedBy: actorID(ctx), CreatedAt: s.cfg.Now().UTC()}
+	link := ExpectedLink{Account: MoveAccount{ID: accountID, Email: email}, CreatedBy: identity.ActorID(ctx), CreatedAt: s.cfg.Now().UTC()}
 	evt := s.expectedChanged(ExpectedChangedEvent{AccountID: accountID, Email: email, ChangedBy: link.CreatedBy})
 	if err := s.cfg.Moves.Expect(ctx, link, pub.Protocol, evt); err != nil {
 		return ExpectedLink{}, err
@@ -242,7 +242,7 @@ func (s *Service) RemoveExpected(own identity.OwnDevice, accountID string) error
 	if i < 0 {
 		return fmt.Errorf("%w: account %s expects no sign-in", apperrs.ErrNotFound, accountID)
 	}
-	evt := s.expectedChanged(ExpectedChangedEvent{AccountID: accountID, Email: links[i].Account.Email, Removed: true, ChangedBy: actorID(ctx)})
+	evt := s.expectedChanged(ExpectedChangedEvent{AccountID: accountID, Email: links[i].Account.Email, Removed: true, ChangedBy: identity.ActorID(ctx)})
 	return s.cfg.Moves.Unexpect(ctx, accountID, evt)
 }
 

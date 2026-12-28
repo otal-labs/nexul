@@ -172,7 +172,7 @@ func (s *Service) State(ctx context.Context, conversationID, connection string) 
 	}
 	out.Running = &Running{
 		TranscriptID: t.ID, StartedBy: t.StartedBy, StartedByName: s.name(ctx, t.StartedBy), StartedAt: t.StartedAt, SentTo: t.SentTo,
-		Readers: ReadersConversation, SummaryAgent: t.SummaryAgent, Standing: ses.standing(actorID(ctx), connection),
+		Readers: ReadersConversation, SummaryAgent: t.SummaryAgent, Standing: ses.standing(identity.ActorID(ctx), connection),
 	}
 	if t.MeetingID != "" {
 		out.Running.Readers = ReadersMeeting
@@ -212,7 +212,7 @@ func (s *Service) open(ctx context.Context, ses *session, conversationID string)
 		return fmt.Errorf("%w: call notes need the address of a speech service, which the Owner sets in the instance settings", apperrs.ErrInvalid)
 	}
 	ses.service = st
-	userID := actorID(ctx)
+	userID := identity.ActorID(ctx)
 	seat, err := s.calls.Join(ctx, conversationID, userID, notetaker.Events{
 		People: ses.sync, Sound: ses.sound, Away: ses.away, Gone: ses.gone,
 	})
@@ -269,7 +269,7 @@ func (s *Service) Seen(own identity.OwnDevice, conversationID string, req SeenRe
 	if ses.id() != req.TranscriptID {
 		return State{}, errNotRunning
 	}
-	if err := ses.see(actorID(ctx), req.Connection, req.SummaryAgent); err != nil {
+	if err := ses.see(identity.ActorID(ctx), req.Connection, req.SummaryAgent); err != nil {
 		return State{}, err
 	}
 	return s.State(ctx, conversationID, req.Connection)
@@ -309,11 +309,11 @@ func (s *Service) leaveOut(ctx context.Context, conversationID string, rooms []s
 	var clearing []Transcript
 	var errs []error
 	for _, room := range rooms {
-		ts, err := s.repo.OptOut(stored, conversationID, room, actorID(ctx), s.now().UTC())
+		ts, err := s.repo.OptOut(stored, conversationID, room, identity.ActorID(ctx), s.now().UTC())
 		clearing, errs = append(clearing, ts...), append(errs, err)
 	}
 	for _, ses := range s.sessionsOf(conversationID) {
-		ses.leaveOut(actorID(ctx))
+		ses.leaveOut(identity.ActorID(ctx))
 	}
 	for _, t := range clearing {
 		s.stopSummary(t.ID)
@@ -398,8 +398,8 @@ func (s *Service) Stop(own identity.OwnDevice, conversationID string) error {
 		return err
 	}
 	ses.mu.Lock()
-	p := ses.people[actorID(ctx)]
-	may := ses.t.StartedBy == actorID(ctx) || (p != nil && p.connection != "")
+	p := ses.people[identity.ActorID(ctx)]
+	may := ses.t.StartedBy == identity.ActorID(ctx) || (p != nil && p.connection != "")
 	ses.mu.Unlock()
 	if !may {
 		return errNotInCall
@@ -514,7 +514,7 @@ func (s *Service) get(ctx context.Context, id string) (Transcript, error) {
 	if err != nil {
 		return Transcript{}, err
 	}
-	t.Summary = t.Summary.shownTo(actorID(ctx))
+	t.Summary = t.Summary.shownTo(identity.ActorID(ctx))
 	if t.MeetingID != "" {
 		return t, s.requireMeeting(ctx, t)
 	}
@@ -528,14 +528,14 @@ func (s *Service) requireMeeting(ctx context.Context, t Transcript) error {
 	if err != nil {
 		return err
 	}
-	if actor := actorID(ctx); m.Repeating && actor != m.OrganiserID && actor != t.StartedBy {
+	if actor := identity.ActorID(ctx); m.Repeating && actor != m.OrganiserID && actor != t.StartedBy {
 		return fmt.Errorf("transcript of meeting %s: %w", t.MeetingID, apperrs.ErrNotFound)
 	}
 	return nil
 }
 
 func (s *Service) mayDelete(ctx context.Context, t Transcript) (bool, error) {
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	if actor == t.StartedBy {
 		return true, nil
 	}
@@ -642,9 +642,4 @@ func (s *Service) name(ctx context.Context, userID string) string {
 		return "Someone"
 	}
 	return name
-}
-
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
 }

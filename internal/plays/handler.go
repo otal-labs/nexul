@@ -123,7 +123,7 @@ func (h *Handler) listApplicable(w http.ResponseWriter, r *http.Request) {
 		s := Stage(raw)
 		stage = &s
 	}
-	list, err := h.svc.ListApplicable(r.Context(), r.PathValue("workspaceID"), actorIDFromRequest(r), q.Get("project_id"), Type(typeStr), stage)
+	list, err := h.svc.ListApplicable(r.Context(), r.PathValue("workspaceID"), identity.ActorID(r.Context()), q.Get("project_id"), Type(typeStr), stage)
 	httpx.Reply(w, http.StatusOK, list, err)
 }
 
@@ -173,13 +173,6 @@ func (h *Handler) renameImpact(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	httpx.NoContent(w, h.svc.Delete(r.Context(), r.PathValue("workspaceID"), r.PathValue("playID")))
-}
-
-func actorIDFromRequest(r *http.Request) string {
-	if a, ok := identity.ActorFromCtx(r.Context()); ok {
-		return a.ID
-	}
-	return ""
 }
 
 func createInputFrom(req playRequest) CreateInput {

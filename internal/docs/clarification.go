@@ -105,7 +105,7 @@ func (s *Service) canClose(ctx context.Context, d *Doc) bool {
 }
 
 func (s *Service) canRunClarify(ctx context.Context, d *Doc) bool {
-	return s.clarify != nil && s.clarify.CanRunClarify(ctx, actorID(ctx), d.ProjectID)
+	return s.clarify != nil && s.clarify.CanRunClarify(ctx, identity.ActorID(ctx), d.ProjectID)
 }
 
 // AnswerQuestion saves picked options and text, or a skip, as the answer to one of the doc's questions, replacing any

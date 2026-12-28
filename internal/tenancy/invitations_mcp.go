@@ -75,7 +75,7 @@ func invitationCreateTool(s *InvitationService) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			created, err := s.Create(ctx, actorID(ctx), CreateInvitationInput{Grants: grants, ExpiresInDays: in.ExpiresInDays, Email: in.Email})
+			created, err := s.Create(ctx, identity.ActorID(ctx), CreateInvitationInput{Grants: grants, ExpiresInDays: in.ExpiresInDays, Email: in.Email})
 			if err != nil {
 				return nil, err
 			}
@@ -90,7 +90,7 @@ func invitationListTool(s *InvitationService) mcptool.Tool {
 			"Use invitation_create for a new link and invitation_delete to revoke one.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in invitationListIn) (any, error) {
-			list, err := s.List(ctx, actorID(ctx))
+			list, err := s.List(ctx, identity.ActorID(ctx))
 			if err != nil {
 				return nil, err
 			}
@@ -113,7 +113,7 @@ func invitationDeleteTool(s *InvitationService) mcptool.Tool {
 			"Returns {id, deleted: true}.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in invitationDeleteIn) (any, error) {
-			if err := s.Revoke(ctx, actorID(ctx), in.ID); err != nil {
+			if err := s.Revoke(ctx, identity.ActorID(ctx), in.ID); err != nil {
 				return nil, err
 			}
 			return mcptool.Gone(in.ID), nil
@@ -157,9 +157,4 @@ func toInvitationResult(inv *Invitation) invitationResult {
 		out.Grants[i] = invitationGrantResult{WorkspaceID: g.WorkspaceID, WorkspaceName: g.WorkspaceName, Roles: roles}
 	}
 	return out
-}
-
-func actorID(ctx context.Context) string {
-	actor, _ := identity.ActorFromCtx(ctx)
-	return actor.ID
 }

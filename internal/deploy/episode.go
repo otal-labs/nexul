@@ -247,7 +247,7 @@ func (s *Service) EpisodeTimeline(ctx context.Context, stackID, episodeID, befor
 	if !sight.stack && ticket == nil {
 		return nil, fmt.Errorf("%w: episode %s", apperrs.ErrNotFound, episodeID)
 	}
-	out := &EpisodeTimeline{Episode: ep, StackID: stack.ID, StackName: stack.Name, Ticket: ticket, Partial: !sight.deploys || hiddenTicket, DeploysHidden: !sight.deploys, PagedYou: sight.stack && wasPaged(ep, actorID(ctx))}
+	out := &EpisodeTimeline{Episode: ep, StackID: stack.ID, StackName: stack.Name, Ticket: ticket, Partial: !sight.deploys || hiddenTicket, DeploysHidden: !sight.deploys, PagedYou: sight.stack && wasPaged(ep, identity.ActorID(ctx))}
 	if ep.Degraded != nil {
 		if err := s.hideHealthOutput(ctx, stack, ep.Degraded); err != nil {
 			return nil, err

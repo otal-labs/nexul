@@ -9,6 +9,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -166,7 +167,7 @@ func (s *Service) RunNow(ctx context.Context) (Backup, error) {
 	if !st.Configured() {
 		return Backup{}, fmt.Errorf("%w: save the bucket and its keys before taking a backup", apperrs.ErrInvalid)
 	}
-	return s.begin(ctx, st, OriginManual, actorID(ctx))
+	return s.begin(ctx, st, OriginManual, identity.ActorID(ctx))
 }
 
 // begin writes the running row and hands the work to a goroutine Wait joins.

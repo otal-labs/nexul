@@ -9,6 +9,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -124,7 +125,7 @@ func (s *Service) ReorderCategories(ctx context.Context, projectID string, order
 		return err
 	}
 	return s.cats.Reorder(ctx, projectID, order, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCategoryReordered, Payload: CategoryReorderedEvent{
-		ProjectID: projectID, CategoryIDs: order, ActorID: actorID(ctx),
+		ProjectID: projectID, CategoryIDs: order, ActorID: identity.ActorID(ctx),
 	}})
 }
 

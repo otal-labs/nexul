@@ -39,7 +39,7 @@ func (h *Handler) listGrants(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, fmt.Errorf("%w: resource_id is required", apperrs.ErrInvalid))
 			return
 		}
-		grants, err := h.svc.ListRules(r.Context(), actorID(r), resourceType, resourceID)
+		grants, err := h.svc.ListRules(r.Context(), identity.ActorID(r.Context()), resourceType, resourceID)
 		httpx.Reply(w, http.StatusOK, map[string]any{"resource_type": resourceType, "resource_id": resourceID, "grants": grants}, err)
 		return
 	}
@@ -51,7 +51,7 @@ func (h *Handler) listGrants(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, fmt.Errorf("%w: doc_id is required", apperrs.ErrInvalid))
 		return
 	}
-	grants, err := h.svc.ListGrants(r.Context(), actorID(r), docID)
+	grants, err := h.svc.ListGrants(r.Context(), identity.ActorID(r.Context()), docID)
 	httpx.Reply(w, http.StatusOK, map[string]any{"doc_id": docID, "grants": grants}, err)
 }
 
@@ -64,7 +64,7 @@ func (h *Handler) GridRoutes() http.Handler {
 }
 
 func (h *Handler) grid(w http.ResponseWriter, r *http.Request) {
-	g, err := h.svc.Grid(r.Context(), actorID(r), r.PathValue("workspaceID"))
+	g, err := h.svc.Grid(r.Context(), identity.ActorID(r.Context()), r.PathValue("workspaceID"))
 	httpx.Reply(w, http.StatusOK, g, err)
 }
 
@@ -74,7 +74,7 @@ func (h *Handler) saveGrid(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	httpx.NoContent(w, h.svc.SaveGrid(r.Context(), actorID(r), r.PathValue("workspaceID"), req))
+	httpx.NoContent(w, h.svc.SaveGrid(r.Context(), identity.ActorID(r.Context()), r.PathValue("workspaceID"), req))
 }
 
 // catalog is the full grid in display order, which roles, tokens, and rules pick from, and the instance areas rules
@@ -92,16 +92,16 @@ func (h *Handler) explain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if roleID := q.Get("role_id"); roleID != "" {
-		out, err := h.svc.ExplainRole(r.Context(), actorID(r), q.Get("resource_type"), q.Get("resource_id"), roleID)
+		out, err := h.svc.ExplainRole(r.Context(), identity.ActorID(r.Context()), q.Get("resource_type"), q.Get("resource_id"), roleID)
 		httpx.Reply(w, http.StatusOK, out, err)
 		return
 	}
-	out, err := h.svc.Explain(r.Context(), actorID(r), q.Get("resource_type"), q.Get("resource_id"), q.Get("user_id"))
+	out, err := h.svc.Explain(r.Context(), identity.ActorID(r.Context()), q.Get("resource_type"), q.Get("resource_id"), q.Get("user_id"))
 	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *Handler) listUsers(w http.ResponseWriter, r *http.Request) {
-	users, err := h.svc.ListUsers(r.Context(), actorID(r))
+	users, err := h.svc.ListUsers(r.Context(), identity.ActorID(r.Context()))
 	httpx.Reply(w, http.StatusOK, map[string]any{"users": users}, err)
 }
 
@@ -140,7 +140,7 @@ func (h *Handler) setGrants(w http.ResponseWriter, r *http.Request) {
 		resourceType, resourceIDs = resourceTypeDoc, req.DocIDs
 	}
 	to := Targets{UserIDs: req.UserIDs, RoleIDs: req.RoleIDs}
-	changes, err := h.svc.ApplyRules(r.Context(), actorID(r), resourceType, resourceIDs, to, actions, req.state(resourceType))
+	changes, err := h.svc.ApplyRules(r.Context(), identity.ActorID(r.Context()), resourceType, resourceIDs, to, actions, req.state(resourceType))
 	httpx.Reply(w, http.StatusOK, changes, err)
 }
 
@@ -154,11 +154,4 @@ func parseActions(raw []string) ([]permissions.Action, error) {
 		actions = append(actions, a)
 	}
 	return actions, nil
-}
-
-func actorID(r *http.Request) string {
-	if a, ok := identity.ActorFromCtx(r.Context()); ok {
-		return a.ID
-	}
-	return ""
 }

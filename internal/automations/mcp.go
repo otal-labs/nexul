@@ -178,7 +178,7 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 				if in.ID != "" {
 					return readAutomation(ctx, svc, in)
 				}
-				list, err := s.List(ctx, actorIDFromCtx(ctx), in.WorkspaceID)
+				list, err := s.List(ctx, identity.ActorID(ctx), in.WorkspaceID)
 				if err != nil {
 					return nil, err
 				}
@@ -204,7 +204,7 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 				"automation_update once its code has dialed in. Needs automations:write in that workspace.",
 			mcptool.Hints{Additive: true, Local: true, MintsCredential: true},
 			func(ctx context.Context, in automationCreateIn) (any, error) {
-				a, token, err := s.Create(ctx, actorIDFromCtx(ctx), in.WorkspaceID, in.Name, in.Scopes)
+				a, token, err := s.Create(ctx, identity.ActorID(ctx), in.WorkspaceID, in.Name, in.Scopes)
 				if err != nil {
 					return nil, err
 				}
@@ -218,7 +218,7 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 			mcptool.Hints{Local: true},
 			func(ctx context.Context, in automationUpdateIn) (any, error) {
 				if in.DryRun != nil {
-					run, err := svc.DryRuns.Run(ctx, actorIDFromCtx(ctx), in.ID, *in.DryRun)
+					run, err := svc.DryRuns.Run(ctx, identity.ActorID(ctx), in.ID, *in.DryRun)
 					if err != nil {
 						return nil, err
 					}
@@ -237,7 +237,7 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 				"Needs automations:run in its workspace.",
 			mcptool.Hints{},
 			func(ctx context.Context, in automationRunIn) (any, error) {
-				run, err := svc.ByHand.Run(ctx, actorIDFromCtx(ctx), in.ID, in.Inputs)
+				run, err := svc.ByHand.Run(ctx, identity.ActorID(ctx), in.ID, in.Inputs)
 				if err != nil {
 					return nil, notFoundHint(err)
 				}
@@ -249,7 +249,7 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 				"false. Needs automations:delete in the automation's workspace.",
 			mcptool.Hints{Idempotent: true, Local: true},
 			func(ctx context.Context, in automationIDIn) (any, error) {
-				if err := s.Delete(ctx, actorIDFromCtx(ctx), in.ID); err != nil {
+				if err := s.Delete(ctx, identity.ActorID(ctx), in.ID); err != nil {
 					return nil, notFoundHint(err)
 				}
 				return mcptool.Gone(in.ID), nil
@@ -261,7 +261,7 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 				"use automation_update with revoke_token instead. Needs automations:write in the automation's workspace.",
 			mcptool.Hints{Local: true, MintsCredential: true},
 			func(ctx context.Context, in automationIDIn) (any, error) {
-				a, token, err := s.MintToken(ctx, actorIDFromCtx(ctx), in.ID)
+				a, token, err := s.MintToken(ctx, identity.ActorID(ctx), in.ID)
 				if err != nil {
 					return nil, notFoundHint(err)
 				}
@@ -275,7 +275,7 @@ const maxVersionBody = 32 << 10
 
 // readAutomation returns one automation, or the run, version or versions of it the call names.
 func readAutomation(ctx context.Context, svc MCPServices, in automationListIn) (any, error) {
-	actor := actorIDFromCtx(ctx)
+	actor := identity.ActorID(ctx)
 	if in.RunID != "" && svc.Runs != nil {
 		run, err := svc.Runs.Get(ctx, actor, in.ID, in.RunID)
 		if err != nil {
@@ -353,7 +353,7 @@ func activate(ctx context.Context, versions *VersionsService, actor string, in a
 
 // updateAutomation runs one use-case per given field; each commits on its own, so a failure names what already landed.
 func updateAutomation(ctx context.Context, svc MCPServices, in automationUpdateIn) (*automationResult, error) {
-	actor, s := actorIDFromCtx(ctx), svc.Automations
+	actor, s := identity.ActorID(ctx), svc.Automations
 	a, err := s.getChecked(ctx, actor, in.ID, permissions.AutomationsWrite)
 	if err != nil {
 		return nil, err
@@ -434,9 +434,4 @@ func notFoundHint(err error) error {
 		return fmt.Errorf("%w; automation_list shows every automation's id", err)
 	}
 	return err
-}
-
-func actorIDFromCtx(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
 }

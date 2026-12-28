@@ -225,7 +225,7 @@ func (s *Service) SaveFeedbackBoard(own identity.OwnDevice, projectID string, in
 		}
 		b.KeepDays = *in.KeepDays
 	}
-	b.Title, b.UpdatedBy, b.UpdatedAt = title, actorOf(ctx), s.now().UTC()
+	b.Title, b.UpdatedBy, b.UpdatedAt = title, identity.ActorID(ctx), s.now().UTC()
 	switch {
 	case !in.Public:
 		b.Site = ""
@@ -444,9 +444,4 @@ func checkVisible(what, text string) error {
 		return fmt.Errorf("%w: the %s holds an invisible character; remove it and try again", apperrs.ErrInvalid, what)
 	}
 	return nil
-}
-
-func actorOf(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
 }

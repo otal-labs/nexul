@@ -191,15 +191,15 @@ func (r *Runner) GoalRuns(ctx context.Context, goalID string) (*GoalRuns, error)
 		playIDs = append(playIDs, p.TrailPlayID, p.QueuePlayID)
 	}
 	slices.Sort(playIDs)
-	sees, err := playsWith(ctx, r.perm, actorID(ctx), workspaceID, permissions.PlaysRead, slices.Compact(playIDs))
+	sees, err := playsWith(ctx, r.perm, identity.ActorID(ctx), workspaceID, permissions.PlaysRead, slices.Compact(playIDs))
 	if err != nil {
 		return nil, err
 	}
 	out.Pieces = goalPieces(rows, func(playID, starterID string) bool {
-		return sees[playID] || starterID != "" && starterID == actorID(ctx)
+		return sees[playID] || starterID != "" && starterID == identity.ActorID(ctx)
 	})
 	if out.Approval != nil {
-		if out.OptedIn, err = r.goals.OptedIn(ctx, actorID(ctx), out.Approval.PlayID); err != nil {
+		if out.OptedIn, err = r.goals.OptedIn(ctx, identity.ActorID(ctx), out.Approval.PlayID); err != nil {
 			return nil, err
 		}
 	}
@@ -282,7 +282,7 @@ func (r *Runner) ApproveGoal(own identity.OwnDevice, goalID string, in GoalAppro
 	if rows[0].GoalDone {
 		return nil, errGoalDone
 	}
-	a := &GoalApproval{GoalID: goalID, PlayID: in.PlayID, MaxParallel: in.MaxParallel, ApprovedBy: actorID(ctx), ApprovedAt: r.now().UTC()}
+	a := &GoalApproval{GoalID: goalID, PlayID: in.PlayID, MaxParallel: in.MaxParallel, ApprovedBy: identity.ActorID(ctx), ApprovedAt: r.now().UTC()}
 	agreed := func([]GoalPieceRow) []GoalAgreement { return nil }
 	if in.Mine {
 		if agreed, err = r.agreedByApprover(ctx, a, rows); err != nil {
@@ -355,7 +355,7 @@ func (r *Runner) AgreeToPiece(own identity.OwnDevice, goalID, ticketID string) (
 	if _, err := r.goalPlay(ctx, a.PlayID, tgt.projectID); err != nil {
 		return nil, err
 	}
-	yes := GoalAgreement{TicketID: p.TicketID, GoalID: a.GoalID, PlayID: a.PlayID, PersonID: actorID(ctx), OnPiece: true, At: r.now().UTC()}
+	yes := GoalAgreement{TicketID: p.TicketID, GoalID: a.GoalID, PlayID: a.PlayID, PersonID: identity.ActorID(ctx), OnPiece: true, At: r.now().UTC()}
 	if err := r.goals.Agree(ctx, yes, func(p GoalPieceRow) error { return p.freeFor(yes.PersonID) }, evt); err != nil {
 		return nil, err
 	}
@@ -389,7 +389,7 @@ func (r *Runner) WithdrawPiece(ctx context.Context, goalID, ticketID string) (*G
 	if err != nil {
 		return nil, err
 	}
-	person := actorID(ctx)
+	person := identity.ActorID(ctx)
 	if p.QueueItemID != "" && p.QueueItemID == p.ItemID && p.GiverID == person {
 		if _, err := r.CancelQueued(ctx, p.QueueItemID); err != nil {
 			return nil, err
@@ -416,10 +416,10 @@ func (r *Runner) SetGoalOptIn(own identity.OwnDevice, playID string, on bool) er
 	if err != nil {
 		return fmt.Errorf("get play %s: %w", playID, err)
 	}
-	if on && (play.Type != TypeTicket || !r.perm.HasPermission(ctx, actorID(ctx), play.WorkspaceID, permissions.PlaysRun, resourceTypePlay, play.ID)) {
+	if on && (play.Type != TypeTicket || !r.perm.HasPermission(ctx, identity.ActorID(ctx), play.WorkspaceID, permissions.PlaysRun, resourceTypePlay, play.ID)) {
 		return fmt.Errorf("get play %s: %w", playID, apperrs.ErrNotFound)
 	}
-	goals, err := r.goals.GoalsOfDeveloper(ctx, actorID(ctx), play.ID)
+	goals, err := r.goals.GoalsOfDeveloper(ctx, identity.ActorID(ctx), play.ID)
 	if err != nil {
 		return err
 	}
@@ -427,7 +427,7 @@ func (r *Runner) SetGoalOptIn(own identity.OwnDevice, playID string, on bool) er
 	for _, g := range goals {
 		evts = append(evts, goalEvent(g.GoalID, g.ProjectID, g.WorkspaceID))
 	}
-	queued, err := r.goals.SetOptIn(ctx, actorID(ctx), play.ID, on, r.now().UTC(), evts...)
+	queued, err := r.goals.SetOptIn(ctx, identity.ActorID(ctx), play.ID, on, r.now().UTC(), evts...)
 	if err != nil {
 		return err
 	}
@@ -439,7 +439,7 @@ func (r *Runner) SetGoalOptIn(own identity.OwnDevice, playID string, on bool) er
 }
 
 func (r *Runner) requireGoalWrite(ctx context.Context, workspaceID, projectID string) error {
-	return allowed(ctx, r.perm, actorID(ctx), workspaceID, permissions.TicketsWrite, resourceTypeProject, projectID, fmt.Errorf("%w: %s required", apperrs.ErrForbidden, permissions.TicketsWrite))
+	return allowed(ctx, r.perm, identity.ActorID(ctx), workspaceID, permissions.TicketsWrite, resourceTypeProject, projectID, fmt.Errorf("%w: %s required", apperrs.ErrForbidden, permissions.TicketsWrite))
 }
 
 // goalPlay is a ticket play the caller may run in the project.
@@ -451,7 +451,7 @@ func (r *Runner) goalPlay(ctx context.Context, playID, projectID string) (*Play,
 	if play.Type != TypeTicket {
 		return nil, fmt.Errorf("%w: %q is a %s play; a goal's pieces run a ticket play", apperrs.ErrInvalid, play.Label, play.Type)
 	}
-	return play, r.checkPlay(ctx, actorID(ctx), play, projectID)
+	return play, r.checkPlay(ctx, identity.ActorID(ctx), play, projectID)
 }
 
 // goalPiece reads an approved goal's piece as the caller, with the event a change to it sends.

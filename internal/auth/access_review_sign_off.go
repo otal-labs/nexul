@@ -46,10 +46,10 @@ type AccessReviewSignOffStore interface {
 // SignOffAccessReview records that the instance Owner on this device finished an access review now.
 func (s *Service) SignOffAccessReview(own identity.OwnDevice) error {
 	ctx := own.Context()
-	if err := s.requireReviewOwner(ctx, actorID(ctx)); err != nil {
+	if err := s.requireReviewOwner(ctx, identity.ActorID(ctx)); err != nil {
 		return err
 	}
-	id, userID := ids.New(), actorID(ctx)
+	id, userID := ids.New(), identity.ActorID(ctx)
 	ev := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicAccessReviewSignedOff, Payload: AccessReviewSignedOffEvent{SignOffID: id, UserID: userID}}
 	return s.cfg.ReviewSignOffs.AddAccessReviewSignOff(ctx, id, userID, s.cfg.Now(), ev)
 }
@@ -74,7 +74,7 @@ func (s *Service) AccessReviewReminderOn(ctx context.Context, actorID string) (b
 // SetAccessReviewReminder turns the monthly reminder to every instance Owner on or off; the first is due next month.
 func (s *Service) SetAccessReviewReminder(own identity.OwnDevice, on bool) error {
 	ctx := own.Context()
-	if err := s.requireReviewOwner(ctx, actorID(ctx)); err != nil {
+	if err := s.requireReviewOwner(ctx, identity.ActorID(ctx)); err != nil {
 		return err
 	}
 	ev := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicAccessReviewReminderChanged, Payload: AccessReviewReminderChangedEvent{On: on}}

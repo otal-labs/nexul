@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/otal-labs/nexul/internal/harness"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -84,7 +85,7 @@ func (o *trailObserver) recordMemoryRead(e ActivityEntry) {
 // withFoundMemories fills the memories the run read that it was not told to read, for a caller who may read the
 // project's memories; anyone else gets none.
 func (r *Runner) withFoundMemories(ctx context.Context, t *Trail) error {
-	if t.ProjectID == "" || !r.perm.HasPermission(ctx, actorID(ctx), t.WorkspaceID, permissions.MemoriesRead, resourceTypeProject, t.ProjectID) {
+	if t.ProjectID == "" || !r.perm.HasPermission(ctx, identity.ActorID(ctx), t.WorkspaceID, permissions.MemoriesRead, resourceTypeProject, t.ProjectID) {
 		return nil
 	}
 	read, err := r.trails.ListMemoryReads(ctx, t.ID)

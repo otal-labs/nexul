@@ -199,7 +199,7 @@ func computerListTool(s *Service) mcptool.Tool {
 			"permission_overwrite_update on resource_type computer.",
 		mcptool.Hints{ReadOnly: true},
 		func(ctx context.Context, in computerListIn) (any, error) {
-			userID := mcpActorID(ctx)
+			userID := identity.ActorID(ctx)
 			if in.TeamSessions {
 				team, err := s.TeamSessions(ctx)
 				if err != nil {
@@ -429,7 +429,7 @@ func computerCreateTool(s *Service) mcptool.Tool {
 }
 
 func proposeComputer(ctx context.Context, s *Service, in computerCreateIn) (*computerProposal, error) {
-	userID := mcpActorID(ctx)
+	userID := identity.ActorID(ctx)
 	if userID == "" {
 		return nil, fmt.Errorf("%w: user is required", apperrs.ErrUnauthorized)
 	}
@@ -463,7 +463,7 @@ func computerPairTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			if c.Shared != nil {
-				return listedComputer(ctx, s, mcpActorID(ctx), *c, false)
+				return listedComputer(ctx, s, identity.ActorID(ctx), *c, false)
 			}
 			return toComputerResult(*c), nil
 		}).With(
@@ -476,7 +476,7 @@ func computerPairTool(s *Service) mcptool.Tool {
 }
 
 func pairComputer(ctx context.Context, s *Service, in computerPairIn) (*Computer, error) {
-	userID := mcpActorID(ctx)
+	userID := identity.ActorID(ctx)
 	if in.InOrder != nil {
 		return placeShared(ctx, s, userID, in)
 	}
@@ -529,7 +529,7 @@ func computerDeleteTool(s *Service) mcptool.Tool {
 			"keeps the computer, so calling this again retries it.",
 		mcptool.Hints{Idempotent: true},
 		func(ctx context.Context, in computerDeleteIn) (any, error) {
-			if err := s.DeleteComputer(ctx, mcpActorID(ctx), in.ID); err != nil {
+			if err := s.DeleteComputer(ctx, identity.ActorID(ctx), in.ID); err != nil {
 				return nil, err
 			}
 			return mcptool.Gone(in.ID), nil
@@ -548,7 +548,7 @@ func computerProjectCreateTool(s *Service) mcptool.Tool {
 			"cloning existed it fails until computer_pair pairs it again.",
 		mcptool.Hints{Additive: true},
 		func(ctx context.Context, in computerProjectCreateIn) (any, error) {
-			return s.AddProject(ctx, mcpActorID(ctx), in.ID, in.Repository, in.Name)
+			return s.AddProject(ctx, identity.ActorID(ctx), in.ID, in.Repository, in.Name)
 		})
 }
 
@@ -582,9 +582,9 @@ func computerSetupRunTool(s *Service) mcptool.Tool {
 				return nil, fmt.Errorf("%w: providers applies to a run of several providers; with provider pass just that one", apperrs.ErrInvalid)
 			}
 			if in.Provider == "" {
-				return s.StartSetup(ctx, mcpActorID(ctx), in.ComputerID, in.Models, in.ModelOptions, in.Folder, in.Providers)
+				return s.StartSetup(ctx, identity.ActorID(ctx), in.ComputerID, in.Models, in.ModelOptions, in.Folder, in.Providers)
 			}
-			return s.RetrySetupProvider(ctx, mcpActorID(ctx), in.ComputerID, in.Provider, in.Model, in.ModelOptions[in.Provider], in.Folder)
+			return s.RetrySetupProvider(ctx, identity.ActorID(ctx), in.ComputerID, in.Provider, in.Model, in.ModelOptions[in.Provider], in.Folder)
 		})
 }
 
@@ -594,12 +594,12 @@ func stopOrForget(ctx context.Context, s *Service, in computerSetupRunIn) (any, 
 		return nil, fmt.Errorf("%w: stop or forget goes alone with computer_id and provider", apperrs.ErrInvalid)
 	}
 	if in.Forget {
-		if err := s.ForgetSetupProvider(ctx, mcpActorID(ctx), in.ComputerID, in.Provider); err != nil {
+		if err := s.ForgetSetupProvider(ctx, identity.ActorID(ctx), in.ComputerID, in.Provider); err != nil {
 			return nil, err
 		}
 		return map[string]any{"forgotten": in.Provider}, nil
 	}
-	if err := s.StopSetupProvider(ctx, mcpActorID(ctx), in.ComputerID, in.Provider); err != nil {
+	if err := s.StopSetupProvider(ctx, identity.ActorID(ctx), in.ComputerID, in.Provider); err != nil {
 		return nil, err
 	}
 	return map[string]any{"stopped": in.Provider}, nil
@@ -610,7 +610,7 @@ func updateSkills(ctx context.Context, s *Service, in computerSetupRunIn) (*Setu
 	if in.Provider != "" || in.Model != "" || len(in.Providers) > 0 || len(in.Models) > 0 || len(in.ModelOptions) > 0 || in.Folder != "" {
 		return nil, fmt.Errorf("%w: skills_only goes alone with computer_id; it runs on the first confirmed provider with its saved model and folder", apperrs.ErrInvalid)
 	}
-	return s.UpdateSkills(ctx, mcpActorID(ctx), in.ComputerID)
+	return s.UpdateSkills(ctx, identity.ActorID(ctx), in.ComputerID)
 }
 
 func computerSetupUpdateTool(s *Service) mcptool.Tool {
@@ -628,12 +628,12 @@ func computerSetupUpdateTool(s *Service) mcptool.Tool {
 				return nil, fmt.Errorf("%w: skills_version goes alone with computer_id and confirmed true", apperrs.ErrInvalid)
 			}
 			if in.SkillsVersion != "" {
-				return s.RecordSkillsVersion(ctx, mcpActorID(ctx), in.ComputerID, in.SkillsVersion)
+				return s.RecordSkillsVersion(ctx, identity.ActorID(ctx), in.ComputerID, in.SkillsVersion)
 			}
 			if len(in.Skills) > 0 && (in.Provider == "" || !in.Confirmed) {
 				return nil, fmt.Errorf("%w: skills go only with provider and confirmed true", apperrs.ErrInvalid)
 			}
-			return updateSetup(ctx, s, mcpActorID(ctx), in)
+			return updateSetup(ctx, s, identity.ActorID(ctx), in)
 		})
 }
 
@@ -666,7 +666,7 @@ func computerMCPTokenDeleteTool(s *Service) mcptool.Tool {
 			"computer_list shows which computers have one.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in computerIDIn) (any, error) {
-			userID := mcpActorID(ctx)
+			userID := identity.ActorID(ctx)
 			token, err := s.GetMCPToken(ctx, userID, in.ComputerID)
 			if err != nil {
 				return nil, err
@@ -679,13 +679,6 @@ func computerMCPTokenDeleteTool(s *Service) mcptool.Tool {
 			}
 			return mcptool.Gone(token.ID), nil
 		})
-}
-
-func mcpActorID(ctx context.Context) string {
-	if a, ok := identity.ActorFromCtx(ctx); ok {
-		return a.ID
-	}
-	return ""
 }
 
 // placeShared puts a computer shared with userID in their order or takes it out, and returns it as they see it.

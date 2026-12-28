@@ -11,6 +11,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -156,7 +157,7 @@ func (r *Runner) showSteps(ctx context.Context, workspaceID, personID string, li
 	if err != nil {
 		return fmt.Errorf("read the roles of the gates: %w", err)
 	}
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	own := personID != "" && personID == actor
 	sees := map[string]bool{}
 	if !own {
@@ -178,7 +179,7 @@ func (r *Runner) showSteps(ctx context.Context, workspaceID, personID string, li
 // SavePipeline creates a pipeline, or with id replaces one, needing plays:write. The ones already going keep the steps they
 // started with.
 func (r *Runner) SavePipeline(ctx context.Context, id string, in PipelineInput) (*Pipeline, error) {
-	p := &Pipeline{ID: strings.TrimSpace(id), WorkspaceID: strings.TrimSpace(in.WorkspaceID), Name: strings.TrimSpace(in.Name), Steps: in.Steps, UpdatedBy: actorID(ctx), UpdatedAt: r.now().UTC()}
+	p := &Pipeline{ID: strings.TrimSpace(id), WorkspaceID: strings.TrimSpace(in.WorkspaceID), Name: strings.TrimSpace(in.Name), Steps: in.Steps, UpdatedBy: identity.ActorID(ctx), UpdatedAt: r.now().UTC()}
 	var before *Pipeline
 	if p.ID != "" {
 		var err error
@@ -259,7 +260,7 @@ func (r *Runner) stepPlay(ctx context.Context, workspaceID string, s PipelineSte
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		return "", fmt.Errorf("get play %s: %w", s.PlayID, err)
 	}
-	if err != nil || play.WorkspaceID != workspaceID || !r.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, resourceTypePlay, play.ID) {
+	if err != nil || play.WorkspaceID != workspaceID || !r.perm.HasPermission(ctx, identity.ActorID(ctx), workspaceID, permissions.PlaysRead, resourceTypePlay, play.ID) {
 		return "", fmt.Errorf("%w: the workspace has no play %q", apperrs.ErrInvalid, s.PlayID)
 	}
 	if play.Type != TypeTicket {
@@ -303,7 +304,7 @@ func (r *Runner) pipeline(ctx context.Context, id string, action permissions.Act
 	if err != nil {
 		return nil, err
 	}
-	if err := allowed(ctx, r.perm, actorID(ctx), p.WorkspaceID, permissions.PlaysRead, "", "", fmt.Errorf("get pipeline %s: %w", id, apperrs.ErrNotFound)); err != nil {
+	if err := allowed(ctx, r.perm, identity.ActorID(ctx), p.WorkspaceID, permissions.PlaysRead, "", "", fmt.Errorf("get pipeline %s: %w", id, apperrs.ErrNotFound)); err != nil {
 		return nil, err
 	}
 	return p, r.requirePipelines(ctx, p.WorkspaceID, action)
@@ -316,5 +317,5 @@ func (r *Runner) requirePipelines(ctx context.Context, workspaceID string, actio
 	if workspaceID == "" {
 		return fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
 	}
-	return allowed(ctx, r.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action))
+	return allowed(ctx, r.perm, identity.ActorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action))
 }

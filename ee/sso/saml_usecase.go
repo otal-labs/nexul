@@ -118,7 +118,7 @@ func (s *Service) UpdateSAML(own identity.OwnDevice, p SAMLPatch) (SAMLView, err
 	if err := s.validateSAML(ctx, cur, next); err != nil {
 		return SAMLView{}, err
 	}
-	next.UpdatedBy, next.UpdatedAt = actorID(ctx), s.cfg.Now()
+	next.UpdatedBy, next.UpdatedAt = identity.ActorID(ctx), s.cfg.Now()
 	if next.SPKey == "" {
 		if next.SPKey, next.SPCertificate, err = s.spKeyPair(ctx, next.UpdatedAt); err != nil {
 			return SAMLView{}, err
@@ -143,7 +143,7 @@ func (s *Service) turnSAMLOnlyOff(ctx context.Context, p SAMLPatch) (SAMLView, e
 	if !st.Only {
 		return SAMLView{}, errNeedsLicense
 	}
-	st.Only, st.UpdatedBy, st.UpdatedAt = false, actorID(ctx), s.cfg.Now()
+	st.Only, st.UpdatedBy, st.UpdatedAt = false, identity.ActorID(ctx), s.cfg.Now()
 	evt := s.samlChanged(SAMLChangedEvent{DisplayName: st.DisplayName, EntityID: st.IdP.EntityID, ChangedBy: st.UpdatedBy}, st.UpdatedAt)
 	if err := s.cfg.SAML.SetSAML(ctx, st, evt); err != nil {
 		return SAMLView{}, err
@@ -324,7 +324,7 @@ func (s *Service) RemoveSAML(own identity.OwnDevice) (SAMLView, error) {
 	if !cur.Saved() {
 		return s.samlView(ctx, SAMLSettings{})
 	}
-	evt := s.samlChanged(SAMLChangedEvent{Removed: true, ChangedBy: actorID(ctx)}, s.cfg.Now())
+	evt := s.samlChanged(SAMLChangedEvent{Removed: true, ChangedBy: identity.ActorID(ctx)}, s.cfg.Now())
 	if err := s.cfg.SAML.DeleteSAML(ctx, evt); err != nil {
 		return SAMLView{}, err
 	}

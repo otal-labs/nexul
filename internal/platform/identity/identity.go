@@ -77,6 +77,12 @@ func ActorFromCtx(ctx context.Context) (Actor, bool) {
 	return a, ok
 }
 
+// ActorID is the acting actor's id, empty when none is attached. A view-as answers the member viewed, a token its person.
+func ActorID(ctx context.Context) string {
+	a, _ := ActorFromCtx(ctx)
+	return a.ID
+}
+
 type readOnlyKey struct{}
 
 // WithReadOnly marks a request that may change nothing: the store refuses it every write, whoever its actor becomes on

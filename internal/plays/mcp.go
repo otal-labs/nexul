@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 )
@@ -207,7 +208,7 @@ func listPlays(ctx context.Context, s *Service, in playListIn) ([]Listed, error)
 	if in.Type == "" {
 		return s.List(ctx, in.WorkspaceID)
 	}
-	return s.ListApplicable(ctx, in.WorkspaceID, actorID(ctx), in.ProjectID, in.Type, optionalStage(in.Stage))
+	return s.ListApplicable(ctx, in.WorkspaceID, identity.ActorID(ctx), in.ProjectID, in.Type, optionalStage(in.Stage))
 }
 
 // getPlay is play_list with an id: the play, its auto plays, and its recent history; version swaps in older instructions.

@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/cron"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/wake"
@@ -544,7 +545,7 @@ func (r *Runner) seenPlay(ctx context.Context, playID string) (*Play, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get play %s: %w", playID, err)
 	}
-	if err := allowed(ctx, r.perm, actorID(ctx), play.WorkspaceID, permissions.PlaysRead, resourceTypePlay, play.ID, fmt.Errorf("get play %s: %w", playID, apperrs.ErrNotFound)); err != nil {
+	if err := allowed(ctx, r.perm, identity.ActorID(ctx), play.WorkspaceID, permissions.PlaysRead, resourceTypePlay, play.ID, fmt.Errorf("get play %s: %w", playID, apperrs.ErrNotFound)); err != nil {
 		return nil, err
 	}
 	return play, nil

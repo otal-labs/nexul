@@ -28,30 +28,23 @@ func (h *Handler) Routes() http.Handler {
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
-	respond(w)(h.svc.Progress(r.Context(), actorID(r)))
+	respond(w)(h.svc.Progress(r.Context(), identity.ActorID(r.Context())))
 }
 
 func (h *Handler) firstRun(w http.ResponseWriter, r *http.Request) {
-	respond(w)(h.svc.FinishFirstRun(r.Context(), actorID(r)))
+	respond(w)(h.svc.FinishFirstRun(r.Context(), identity.ActorID(r.Context())))
 }
 
 func (h *Handler) skip(w http.ResponseWriter, r *http.Request) {
-	respond(w)(h.svc.Skip(r.Context(), actorID(r), r.PathValue("step")))
+	respond(w)(h.svc.Skip(r.Context(), identity.ActorID(r.Context()), r.PathValue("step")))
 }
 
 func (h *Handler) unskip(w http.ResponseWriter, r *http.Request) {
-	respond(w)(h.svc.Unskip(r.Context(), actorID(r), r.PathValue("step")))
+	respond(w)(h.svc.Unskip(r.Context(), identity.ActorID(r.Context()), r.PathValue("step")))
 }
 
 func respond(w http.ResponseWriter) func(Progress, error) {
 	return func(p Progress, err error) {
 		httpx.Reply(w, http.StatusOK, p, err)
 	}
-}
-
-func actorID(r *http.Request) string {
-	if a, ok := identity.ActorFromCtx(r.Context()); ok {
-		return a.ID
-	}
-	return ""
 }

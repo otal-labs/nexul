@@ -157,7 +157,7 @@ func (s *Service) SaveMirror(own identity.OwnDevice, projectID, repository, dir 
 			return nil, fmt.Errorf("%w: Nexul can't push to %s: give the App Contents: Read and write, then approve it on the installation", apperrs.ErrInvalid, repository)
 		}
 	}
-	m := &Mirror{ProjectID: projectID, Repository: repository, Path: dir, Branch: MirrorBranch, Enabled: enabled, UpdatedBy: actorID(ctx), UpdatedAt: s.now().UTC()}
+	m := &Mirror{ProjectID: projectID, Repository: repository, Path: dir, Branch: MirrorBranch, Enabled: enabled, UpdatedBy: identity.ActorID(ctx), UpdatedAt: s.now().UTC()}
 	if err := s.mirrors.SaveMirror(ctx, m, mirrorChanged(projectID)); err != nil {
 		return nil, err
 	}

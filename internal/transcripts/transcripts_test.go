@@ -336,14 +336,14 @@ type world struct {
 }
 
 func (world) Reads(ctx context.Context, _ string) error {
-	if actorID(ctx) == "mallory" {
+	if identity.ActorID(ctx) == "mallory" {
 		return apperrs.ErrNotFound
 	}
 	return nil
 }
 func (w world) OfCall(context.Context, string) (string, error) { return w.meeting, nil }
 func (world) Open(ctx context.Context, _ string) (Meeting, error) {
-	if id := actorID(ctx); id != "alice" && id != "bob" {
+	if id := identity.ActorID(ctx); id != "alice" && id != "bob" {
 		return Meeting{}, apperrs.ErrNotFound
 	}
 	return Meeting{OrganiserID: "alice"}, nil

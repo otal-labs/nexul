@@ -135,7 +135,7 @@ func (r *Runner) DryRunAutoPlay(ctx context.Context, workspaceID, playID, id str
 // switched on, since a dry run asks what it would do once on.
 func (r *Runner) autoPlayToTest(ctx context.Context, play *Play, id string, in *AutoPlayInput) (*AutoPlay, error) {
 	now := r.now().UTC()
-	a := &AutoPlay{ID: ids.New(), PlayID: play.ID, WorkspaceID: play.WorkspaceID, CreatedBy: actorID(ctx), CreatedAt: now, UpdatedAt: now}
+	a := &AutoPlay{ID: ids.New(), PlayID: play.ID, WorkspaceID: play.WorkspaceID, CreatedBy: identity.ActorID(ctx), CreatedAt: now, UpdatedAt: now}
 	picked := true
 	if id = strings.TrimSpace(id); id != "" {
 		saved, err := r.plays.GetAutoPlay(ctx, id)
@@ -166,7 +166,7 @@ func (r *Runner) autoPlayToTest(ctx context.Context, play *Play, id string, in *
 // dryMatch splits the tickets the caller can open into those a would take, in queue order, and lines for the rest;
 // a ticket in a project they cannot open is never checked, so how many match there cannot be learnt from a test.
 func (r *Runner) dryMatch(ctx context.Context, play *Play, a *AutoPlay, all []TicketFacts, out *DryRun) ([]TicketFacts, []DryRunLine) {
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	opens := map[string]bool{}
 	matched, outs := []TicketFacts{}, []DryRunLine{}
 	for _, t := range all {
@@ -219,7 +219,7 @@ func (r *Runner) dryQueue(ctx context.Context, play *Play, a *AutoPlay, all, mat
 		}
 		return byTicket, nil
 	}
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	for _, t := range matched[:min(len(matched), dryRunWalked)] {
 		m := moment{
 			name: a.Moment, stage: t.Stage, targetType: TargetTicket, targetID: t.ID, projectID: t.ProjectID, causerID: actor,
@@ -306,7 +306,7 @@ func (r *Runner) dryStarted(ctx context.Context, line DryRunLine, rec *dryRecord
 	case <-time.After(dryTurnWait):
 	case <-ctx.Done():
 	}
-	if actorID(ctx) != trail.StarterID {
+	if identity.ActorID(ctx) != trail.StarterID {
 		line.Why = "its prompt and ask-first tools are shown only to " + line.Person
 		return line
 	}

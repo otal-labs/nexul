@@ -135,7 +135,7 @@ func (s *Service) readDeniedFolders(ctx context.Context, projectID string) ([]st
 	if s.access == nil {
 		return nil, nil
 	}
-	reach, err := s.access.DocsWith(ctx, actorID(ctx), projectID, permissions.DocsRead)
+	reach, err := s.access.DocsWith(ctx, identity.ActorID(ctx), projectID, permissions.DocsRead)
 	if err != nil {
 		return nil, fmt.Errorf("folder rules of project %s: %w", projectID, err)
 	}
@@ -162,7 +162,7 @@ func (s *Service) CreateFolder(ctx context.Context, projectID, parentID, name st
 	}
 	now := s.now().UTC()
 	f := &Folder{ID: ids.New(), ProjectID: projectID, ParentID: parentID, Name: name, CreatedAt: now, UpdatedAt: now}
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicFolderCreated, Payload: FolderEvent{Folder: *f, ActorID: actorID(ctx)}}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicFolderCreated, Payload: FolderEvent{Folder: *f, ActorID: identity.ActorID(ctx)}}
 	if err := s.repo.CreateFolder(ctx, f, evt); err != nil {
 		return nil, folderWriteErr(name, err)
 	}
@@ -230,7 +230,7 @@ func (s *Service) MoveFolder(ctx context.Context, id, parentID string) (*Folder,
 func (s *Service) updateFolder(ctx context.Context, from, to *Folder) (*Folder, error) {
 	to.UpdatedAt = s.now().UTC()
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicFolderUpdated, Payload: FolderUpdatedEvent{
-		Folder: *to, PreviousName: from.Name, PreviousParentID: from.ParentID, ActorID: actorID(ctx),
+		Folder: *to, PreviousName: from.Name, PreviousParentID: from.ParentID, ActorID: identity.ActorID(ctx),
 	}}
 	if err := s.repo.UpdateFolder(ctx, to, evt); err != nil {
 		return nil, folderWriteErr(to.Name, err)
@@ -286,12 +286,12 @@ func (s *Service) folderDeletedEvents(ctx context.Context, f *Folder, subtree []
 	if err != nil {
 		return nil, fmt.Errorf("list folders for project %s: %w", f.ProjectID, err)
 	}
-	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicFolderDeleted, Payload: FolderDeletedEvent{Folder: *f, MovedToFolderID: to, ActorID: actorID(ctx)}}}
+	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicFolderDeleted, Payload: FolderDeletedEvent{Folder: *f, MovedToFolderID: to, ActorID: identity.ActorID(ctx)}}}
 	for _, inner := range folders {
 		if inner.ID == f.ID || !slices.Contains(subtree, inner.ID) {
 			continue
 		}
-		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicFolderDeleted, Payload: FolderDeletedEvent{Folder: *inner, MovedToFolderID: to, ActorID: actorID(ctx)}})
+		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicFolderDeleted, Payload: FolderDeletedEvent{Folder: *inner, MovedToFolderID: to, ActorID: identity.ActorID(ctx)}})
 	}
 	return evts, nil
 }
@@ -326,7 +326,7 @@ func (s *Service) MoveToFolder(ctx context.Context, docID, folderID string) (*Do
 	}
 	moved := *d
 	moved.FolderID = to
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMoved, Payload: MovedEvent{Doc: moved, FromFolderID: d.FolderID, ActorID: actorID(ctx)}}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMoved, Payload: MovedEvent{Doc: moved, FromFolderID: d.FolderID, ActorID: identity.ActorID(ctx)}}
 	if err := s.repo.SetDocFolder(ctx, d.ID, to, evt); err != nil {
 		return nil, fmt.Errorf("move doc %s: %w", docID, err)
 	}
