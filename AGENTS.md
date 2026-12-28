@@ -49,4 +49,6 @@ A change to access, stored data, secrets, outbound requests or a release gets a 
 from `REVIEW.md`.
 
 Pull requests carry one topic and are squash-merged; the title is one sentence describing the
-change from the code's point of view.
+change from the code's point of view. Master has a merge queue: `gh pr merge <n>` on a green pull
+request queues it, and the queue tests it on top of master and what is ahead of it, so a branch that is
+only behind needs no update. It has merged when `gh pr view <n> --json state` says `MERGED`.

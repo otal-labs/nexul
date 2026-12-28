@@ -5,6 +5,9 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  # The merge queue's run: a pull request squashed onto master and whatever is queued ahead of it.
+  merge_group:
+    branches: [master]
   # A run over everything merged since a commit, for when merges were gated on local CI instead of this workflow.
   workflow_dispatch:
     inputs:
@@ -43,15 +46,17 @@ jobs:
       # scripts/ci.sh maps changed paths to jobs, so a local run and this workflow pick the same ones.
       - id: jobs
         env:
-          CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
+          CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.merge_group.base_sha || inputs.base || github.event.before }}
           GH_TOKEN: ${{ github.token }}
           GO_MODULES: ${{ hashFiles('go.mod', 'go.sum') }}
+        # Named, it fails on a broken pipe: a failed listing would read as no jobs, and a skipped check counts as passed.
+        shell: bash
         run: |
           day=$(date +%F)
           echo "day=$day" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_EVENT_NAME" = push ] && GO_CACHE_KEY=$GO_MODULES-$day scripts/ci.sh passed; then
             echo repo=true >> "$GITHUB_OUTPUT"
-            echo "The pull request's own run passed on exactly this code, so only repo-check runs again." >> "$GITHUB_STEP_SUMMARY"
+            echo "A run before the merge passed on exactly this code, so only repo-check runs again." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           scripts/ci.sh jobs | sed 's/$/=true/' >> "$GITHUB_OUTPUT"
@@ -67,7 +72,7 @@ jobs:
       # The pull request's text comes in through the environment, never spliced into the script; a bot's quotes upstream release notes.
       - run: scripts/ci.sh repo
         env:
-          CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
+          CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.merge_group.base_sha || inputs.base || github.event.before }}
           PR_TITLE: ${{ github.event.pull_request.user.type != 'Bot' && github.event.pull_request.title || '' }}
           PR_BODY: ${{ github.event.pull_request.user.type != 'Bot' && github.event.pull_request.body || '' }}
           PUBLIC_TEXT_EXTRA: ${{ vars.PUBLIC_TEXT_EXTRA }}
@@ -123,7 +128,7 @@ jobs:
     runs-on: ubuntu-latest
     # The stress step repeats the tests the change touches, read from the diff against the base.
     env:
-      CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
+      CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.merge_group.base_sha || inputs.base || github.event.before }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -226,7 +231,7 @@ jobs:
     if: needs.detect-changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     env:
-      CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
+      CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.merge_group.base_sha || inputs.base || github.event.before }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -405,7 +410,7 @@ jobs:
       - run: scripts/ci.sh crawl
         env:
           CI_CRAWL_PART: ${{ matrix.part }}/${{ strategy.job-total }}
-          CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
+          CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.merge_group.base_sha || inputs.base || github.event.before }}
       - if: failure()
         run: tail -n 200 .ci/*.log
       - if: always()

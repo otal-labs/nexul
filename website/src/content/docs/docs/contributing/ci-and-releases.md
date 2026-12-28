@@ -7,8 +7,9 @@ sidebar:
 
 ## Continuous integration — `.github/workflows/ci.yml`
 
-CI runs on pushes and pull requests against `master`, and only runs the jobs
-a change touches. `scripts/ci.sh` holds both the mapping from paths to jobs
+CI runs on pull requests against `master`, again in the merge queue on top of
+what is ahead of them, and on pushes to `master`. It only runs the jobs a
+change touches. `scripts/ci.sh` holds both the mapping from paths to jobs
 and every job's steps, and the workflow only calls it. So `make ci` on your
 machine runs the same checks for the paths you changed against
 `origin/master`, and `scripts/ci.sh go web` runs the jobs you name. Each step
