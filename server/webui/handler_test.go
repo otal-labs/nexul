@@ -44,6 +44,7 @@ func TestHandler_ReservedPrefix_Returns404(t *testing.T) {
 		{"auth", "/auth"},
 		{"hooks", "/hooks"},
 		{"openobserve", "/openobserve"},
+		{"a path below one", "/api/gone"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -54,6 +55,17 @@ func TestHandler_ReservedPrefix_Returns404(t *testing.T) {
 				t.Fatalf("path %q: code = %d, want 404", tt.path, rec.Code)
 			}
 		})
+	}
+}
+
+// A workspace's address may begin like a reserved path, as "API Team" does, and its pages are the app's.
+func TestHandler_AWorkspaceNamedLikeAReservedPath_ServesTheApp(t *testing.T) {
+	h := Handler(newAssets())
+	for _, path := range []string{"/api-team/board", "/auth-platform", "/hooks-lab/docs/d-1", "/wsg", "/mcps"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		assert.Equal(t, http.StatusOK, rec.Code, path)
+		assert.Contains(t, rec.Body.String(), "root", path)
 	}
 }
 
