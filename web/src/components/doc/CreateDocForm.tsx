@@ -13,6 +13,7 @@ import { useFetchDocFolders } from "@/hooks/DocFolderHooks";
 import { docQuery, useCreateDoc, useUpdateDoc } from "@/hooks/DocHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFileStage } from "@/hooks/useFileStage";
+import { isSendShortcut } from "@/lib/composing";
 import type { SaveDocFormData } from "@/models/Doc";
 import { sitePath } from "@/models/DocFolder";
 
@@ -65,7 +66,7 @@ export const CreateDocForm = ({ defaultProjectId = "" }: CreateDocFormProps) => 
       className="space-y-3"
       // Capture: the body editor would otherwise take Mod-Enter as a line break before the form sees it.
       onKeyDownCapture={(e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        if (isSendShortcut(e)) {
           e.preventDefault();
           e.stopPropagation();
           submit();
