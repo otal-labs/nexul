@@ -103,7 +103,7 @@ func (s *NotificationService) FileShippedDigests(ctx context.Context) (time.Dura
 				return 0, err
 			}
 		}
-		next = minTime(next, end.AddDate(0, 0, 7).UTC())
+		next = wake.Earlier(next, end.AddDate(0, 0, 7).UTC())
 	}
 	return next.Sub(now), nil
 }
@@ -211,11 +211,4 @@ func weekEnd(now time.Time, timezone string) time.Time {
 	t := now.In(loc)
 	back := (int(t.Weekday()) + 6) % 7
 	return time.Date(t.Year(), t.Month(), t.Day()-back, 0, 0, 0, 0, loc)
-}
-
-func minTime(a, b time.Time) time.Time {
-	if b.Before(a) {
-		return b
-	}
-	return a
 }

@@ -14,9 +14,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/otal-labs/nexul/internal/platform/fence"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 )
 
 // The caps on what one event keeps, the most the ticket and the Errors tab show; maxSampleBytes holds a group's
@@ -308,14 +308,7 @@ func withoutQuery(raw string) string {
 
 // clip scrubs s and cuts it to at most n bytes on a rune boundary.
 func clip(s string, n int) string {
-	s = scrub(strings.TrimSpace(s))
-	if len(s) <= n {
-		return s
-	}
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return s[:n]
+	return limits.CutBytes(scrub(strings.TrimSpace(s)), n)
 }
 
 // scrub hides what ingested text most often leaks: a URL's userinfo and its query.

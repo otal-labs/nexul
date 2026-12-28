@@ -401,7 +401,7 @@ func cutReplies(out []Handoff, size int) {
 		share := budget / (len(order) - k)
 		if lens[i] > share {
 			// An escape never shrinks a byte, so cutting the excess as raw bytes cuts at least as much JSON.
-			out[i].Reply = harness.CapBytes(out[i].Reply, max(len(out[i].Reply)-(lens[i]-share), 0))
+			out[i].Reply = limits.CutBytes(out[i].Reply, max(len(out[i].Reply)-(lens[i]-share), 0))
 			lens[i] = share
 		}
 		budget -= lens[i]

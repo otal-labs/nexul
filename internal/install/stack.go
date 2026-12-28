@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -141,12 +142,7 @@ func (h *Host) pickLogsPorts(env map[string]string, webPort int) error {
 	return nil
 }
 
-// waitHealthy polls the server until it reads its database, so the summary never points at a server still booting.
-func (h *Host) waitHealthy(ctx context.Context, port int, u Unit) error {
-	return h.waitHealthyFor(ctx, port, u, h.HealthTimeout)
-}
-
-// waitHealthyFor is waitHealthy with its own bound.
+// waitHealthyFor polls the server until it reads its database, so the summary never points at a server still booting.
 func (h *Host) waitHealthyFor(ctx context.Context, port int, u Unit, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -355,13 +351,8 @@ func readEnvFile(path string) (map[string]string, error) {
 
 // writeEnvFile writes env sorted by key, readable by root only since it holds the logs credentials.
 func writeEnvFile(path string, env map[string]string) error {
-	keys := make([]string, 0, len(env))
-	for k := range env {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
 	var b strings.Builder
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(env)) {
 		fmt.Fprintf(&b, "%s=%s\n", k, env[k])
 	}
 	if err := osfile.WriteFile(path, []byte(b.String()), 0o600); err != nil {

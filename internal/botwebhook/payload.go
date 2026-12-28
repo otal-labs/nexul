@@ -1,6 +1,7 @@
 package botwebhook
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -178,7 +179,7 @@ func (e Embed) check(at string) (*Embed, int, error) {
 		Title: strings.TrimSpace(e.Title), Description: strings.TrimSpace(e.Description),
 		URL: strings.TrimSpace(e.URL), Timestamp: strings.TrimSpace(e.Timestamp),
 	}
-	if err := firstErr(
+	if err := cmp.Or(
 		atMost(at+".title", out.Title, maxTitle), atMost(at+".description", out.Description, maxDescription),
 		httpURL(at+".url", out.URL),
 	); err != nil {
@@ -235,7 +236,7 @@ func (e Embed) textLen() int {
 
 func (f EmbedField) check(at string) (EmbedField, error) {
 	out := EmbedField{Name: strings.TrimSpace(f.Name), Value: strings.TrimSpace(f.Value), Inline: f.Inline}
-	return out, firstErr(
+	return out, cmp.Or(
 		required(at+".name", out.Name), atMost(at+".name", out.Name, maxFieldName),
 		required(at+".value", out.Value), atMost(at+".value", out.Value, maxFieldValue),
 	)
@@ -246,7 +247,7 @@ func (f *EmbedFooter) check(at string) (*EmbedFooter, error) {
 		return nil, nil
 	}
 	out := &EmbedFooter{Text: strings.TrimSpace(f.Text), IconURL: strings.TrimSpace(f.IconURL)}
-	return out, firstErr(required(at+".text", out.Text), atMost(at+".text", out.Text, maxFooterText), httpURL(at+".icon_url", out.IconURL))
+	return out, cmp.Or(required(at+".text", out.Text), atMost(at+".text", out.Text, maxFooterText), httpURL(at+".icon_url", out.IconURL))
 }
 
 func (a *EmbedAuthor) check(at string) (*EmbedAuthor, error) {
@@ -254,7 +255,7 @@ func (a *EmbedAuthor) check(at string) (*EmbedAuthor, error) {
 		return nil, nil
 	}
 	out := &EmbedAuthor{Name: strings.TrimSpace(a.Name), URL: strings.TrimSpace(a.URL), IconURL: strings.TrimSpace(a.IconURL)}
-	return out, firstErr(
+	return out, cmp.Or(
 		required(at+".name", out.Name), atMost(at+".name", out.Name, maxEmbedAuthorName),
 		httpURL(at+".url", out.URL), httpURL(at+".icon_url", out.IconURL),
 	)
@@ -265,7 +266,7 @@ func (i *EmbedImage) check(at string) (*EmbedImage, error) {
 		return nil, nil
 	}
 	out := &EmbedImage{URL: strings.TrimSpace(i.URL)}
-	return out, firstErr(required(at+".url", out.URL), httpURL(at+".url", out.URL))
+	return out, cmp.Or(required(at+".url", out.URL), httpURL(at+".url", out.URL))
 }
 
 func chars(s string) int { return utf8.RuneCountInString(s) }
@@ -292,15 +293,6 @@ func httpURL(field, s string) error {
 	u, err := url.Parse(s)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return fmt.Errorf("%w: %s must be an http or https URL", apperrs.ErrInvalid, field)
-	}
-	return nil
-}
-
-func firstErr(errs ...error) error {
-	for _, err := range errs {
-		if err != nil {
-			return err
-		}
 	}
 	return nil
 }

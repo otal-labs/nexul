@@ -168,15 +168,11 @@ func meetingUpdateTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			d.AddInviteeIDs, d.RemoveInviteeIDs = in.AddInviteeIDs, in.RemoveInviteeIDs
-			c := Change{Details: d, Cancelled: in.Cancelled, Scope: Scope(in.Scope)}
-			if in.Slot != "" {
-				slot, err := parseTime(in.Slot, "slot")
-				if err != nil {
-					return nil, err
-				}
-				c.Slot = &slot
+			slot, err := optionalTime(in.Slot, "slot")
+			if err != nil {
+				return nil, err
 			}
-			m, err := s.Update(ctx, in.ID, c)
+			m, err := s.Update(ctx, in.ID, Change{Details: d, Cancelled: in.Cancelled, Scope: Scope(in.Scope), Slot: slot})
 			if err != nil {
 				return nil, slotHint(err)
 			}

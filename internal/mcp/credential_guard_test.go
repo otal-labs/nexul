@@ -56,7 +56,6 @@ var notCredentials = map[string]string{
 	"url_host":                    "a notification destination's host alone; its URL and secret are never returned",
 	"build_command":               "how a build without a Dockerfile runs, readable to whoever reads the stack; a value goes into its environment",
 	"start_command":               "how such an app starts, the same",
-	"new_secret":                  "a notification destination's signing secret: it signs messages to an outside receiver and opens nothing in Nexul",
 	"stack_update check.ping_url": "a heartbeat's ping address, which writes a check's state: the use-case hands it only to a person's own web session and refuses a sign-in grant or a token",
 
 	"attachment_create url":                         "the attachment's path, which needs the reader's own sign-in",

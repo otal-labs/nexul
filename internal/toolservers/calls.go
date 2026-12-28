@@ -12,6 +12,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
@@ -327,11 +328,7 @@ func cut(text string) string {
 	if len(text) <= maxAnswer {
 		return text
 	}
-	end := maxAnswer
-	for end > 0 && !utf8.RuneStart(text[end]) {
-		end--
-	}
-	return text[:end] + fmt.Sprintf("\n[cut: the answer was %d characters long]", utf8.RuneCountInString(text))
+	return limits.CutBytes(text, maxAnswer) + fmt.Sprintf("\n[cut: the answer was %d characters long]", utf8.RuneCountInString(text))
 }
 
 // newsOf is the event of a re-read that brought something for a person to look at; an unchanged list says nothing.

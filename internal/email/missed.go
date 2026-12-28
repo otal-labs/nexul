@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/mail"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 const (
@@ -110,7 +111,7 @@ func (s *Service) SendMissed(ctx context.Context) (time.Duration, error) {
 	next := now.Add(missedIdle)
 	for _, p := range opted {
 		if until := s.putOff[mailTo{p.UserID, p.Address}].next; until.After(now) {
-			next = minTime(next, until)
+			next = wake.Earlier(next, until)
 			continue
 		}
 		items, err := s.visibleMissed(ctx, p)
@@ -121,12 +122,12 @@ func (s *Service) SendMissed(ctx context.Context) (time.Duration, error) {
 			continue
 		}
 		if at := items[0].CreatedAt.Add(MissedDelay); at.After(now) {
-			next = minTime(next, at)
+			next = wake.Earlier(next, at)
 			continue
 		}
 		items, held := unheld(items, now)
 		if len(items) == 0 {
-			next = minTime(next, held)
+			next = wake.Earlier(next, held)
 			continue
 		}
 		through, err := s.mailMissed(ctx, p, items, now.Add(-missedSettle))
@@ -136,7 +137,7 @@ func (s *Service) SendMissed(ctx context.Context) (time.Duration, error) {
 			if err != nil {
 				return 0, err
 			}
-			next = minTime(next, until)
+			next = wake.Earlier(next, until)
 			continue
 		}
 		if err != nil {
@@ -295,11 +296,4 @@ func kindLabel(kind string) string {
 // oneLine keeps a title from breaking the Subject header.
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
-}
-
-func minTime(a, b time.Time) time.Time {
-	if b.Before(a) {
-		return b
-	}
-	return a
 }

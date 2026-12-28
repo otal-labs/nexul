@@ -31,8 +31,7 @@ func openAlicePage(t *testing.T, h *harness) *BookingPage {
 
 func solved(t *testing.T, h *harness) (string, string) {
 	t.Helper()
-	c, err := h.svc.guard.challenge(h.now)
-	require.NoError(t, err)
+	c := h.svc.guard.challenge(h.now)
 	for i := 0; ; i++ {
 		if Solves(c.Token, strconv.Itoa(i), c.Bits) {
 			return c.Token, strconv.Itoa(i)

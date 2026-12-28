@@ -15,6 +15,7 @@ import (
 	"golang.org/x/time/rate"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // NotionVersion is the Notion-Version every request sends, the latest the API accepts.
@@ -51,14 +52,10 @@ func NewNotionClient(base string, client *http.Client, perSecond float64) *Notio
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
+	if !wake.Sleep(ctx, max(d, 0), nil) {
 		return ctx.Err()
-	case <-t.C:
-		return nil
 	}
+	return nil
 }
 
 // call sends one request with token and decodes the answer into out; the token never reaches an error or a log.
@@ -142,11 +139,10 @@ type notionList[T any] struct {
 
 // notionParent is where a page, database or block sits.
 type notionParent struct {
-	Type         string `json:"type"`
-	PageID       string `json:"page_id"`
-	DatabaseID   string `json:"database_id"`
-	DataSourceID string `json:"data_source_id"`
-	BlockID      string `json:"block_id"`
+	Type       string `json:"type"`
+	PageID     string `json:"page_id"`
+	DatabaseID string `json:"database_id"`
+	BlockID    string `json:"block_id"`
 }
 
 // notionPage is a page or a database row, as search and the page endpoints return it.

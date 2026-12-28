@@ -209,16 +209,9 @@ func (d *ticketDetail) addLinks(ctx context.Context, t *tickets.Service, id stri
 	if err != nil {
 		return err
 	}
-	if set.FoundIn != nil {
-		found := linked(*set.FoundIn)
-		d.FoundIn = &found
-	}
 	d.OriginUnknown, d.Blocked = set.OriginUnknown, set.Blocked
 	d.BugsFound, d.BlockedBy, d.Blocks = linkedAll(set.BugsFound), linkedAll(set.BlockedBy), linkedAll(set.Blocks)
-	if set.Parent != nil {
-		parent := linked(*set.Parent)
-		d.Parent = &parent
-	}
+	d.FoundIn, d.Parent = linkedPtr(set.FoundIn), linkedPtr(set.Parent)
 	d.Children = linkedAll(set.Children)
 	d.MergedFrom = linkedAll(set.MergedFrom)
 	d.MergedInto, d.MergeProposed = linkedPtr(set.MergedInto), linkedPtr(set.MergeProposedInto)

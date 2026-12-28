@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
@@ -422,18 +423,7 @@ func (a Activity) Failed() bool { return strings.HasSuffix(a.Summary, FailedSuff
 // CapDetail masks secrets in s and cuts it at MaxActivityDetail bytes on a rune boundary; masking comes first because
 // a cut JSON detail is no longer JSON, and a cut token no longer has its shape.
 func CapDetail(s string) string {
-	return CapBytes(redact.Tokens(s), MaxActivityDetail)
-}
-
-// CapBytes cuts s at n bytes on a rune boundary.
-func CapBytes(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return s[:n]
+	return limits.CutBytes(redact.Tokens(s), MaxActivityDetail)
 }
 
 // Preview masks secrets in s and flattens it to one line for a row label, cut to n runes and an ellipsis when longer.

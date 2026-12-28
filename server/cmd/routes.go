@@ -277,7 +277,6 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		Email:         svc.emailSvc,
 		Backups:       svc.backupsSvc,
 		PlayTraces:    svc.traceSvc,
-		ImageScans:    svc.deploySvc,
 		Hosts: map[string]composite.HostKind{
 			"runner":      runnerHostKind{svc: runnerSvc},
 			"automations": automationsHostKind{svc: svc.automationHostsSvc},

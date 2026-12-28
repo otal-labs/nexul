@@ -42,12 +42,7 @@ func (h *Host) ctlPath() string {
 }
 
 // commandName is the nexul binary's file name on this OS.
-func (h *Host) commandName() string {
-	if h.GOOS == "windows" {
-		return "nexul.exe"
-	}
-	return "nexul"
-}
+func (h *Host) commandName() string { return h.exeName("nexul") }
 
 // executable resolves the running binary's real path, following symlinks.
 func (h *Host) executable() (string, error) {

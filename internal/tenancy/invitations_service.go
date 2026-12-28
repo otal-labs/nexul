@@ -2,7 +2,6 @@ package tenancy
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -364,9 +363,6 @@ func (s *InvitationService) AcceptanceFromToken(ctx context.Context, rawToken st
 }
 
 func (s *InvitationService) AcceptanceFromHash(ctx context.Context, acceptanceHash string) (*Invitation, error) {
-	if !validCredentialHash(acceptanceHash) {
-		return nil, invalidInvitation()
-	}
 	invitation, err := s.repo.GetByAcceptanceHash(ctx, acceptanceHash, s.now().UTC())
 	return s.stillGivable(ctx, invitation, err)
 }
@@ -439,14 +435,6 @@ func invitationDuration(days int) (time.Duration, error) {
 		return 7 * 24 * time.Hour, nil
 	}
 	return 0, fmt.Errorf("%w: invitation expiry must be one or seven days", apperrs.ErrInvalid)
-}
-
-func validCredentialHash(value string) bool {
-	if len(value) != 64 {
-		return false
-	}
-	_, err := hex.DecodeString(value)
-	return err == nil
 }
 
 // ErrExistingAccount refuses an identity that already has an account: an invitation is only for someone new.

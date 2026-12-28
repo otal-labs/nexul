@@ -83,22 +83,9 @@ func (s *Service) Create(ctx context.Context, repo string, number int) (*CodeRev
 // ApplyReviewSubmitted is the git.pr_review_submitted consumer; the latest review wins (ADR 0034).
 func (s *Service) ApplyReviewSubmitted(ctx context.Context, repo string, number int, state, reviewer string) (*CodeReview, error) {
 	repo = strings.TrimSpace(repo)
-	if repo == "" {
-		return nil, fmt.Errorf("%w: repo is required", apperrs.ErrInvalid)
-	}
-	if number < 1 {
-		return nil, fmt.Errorf("%w: pr number must be a positive integer", apperrs.ErrInvalid)
-	}
-	review, err := s.byPR(ctx, repo, number)
+	review, err := s.recordOf(ctx, repo, number)
 	if err != nil {
-		if !isNotFound(err) {
-			return nil, err
-		}
-		created, err := s.Create(ctx, repo, number)
-		if err != nil {
-			return nil, err
-		}
-		review = created
+		return nil, err
 	}
 	switch state {
 	case "approved":
@@ -116,12 +103,6 @@ func (s *Service) ApplyReviewSubmitted(ctx context.Context, repo string, number 
 // the check landed before the pull request's own event, and publishes review.checks_changed when their state or head commit moves.
 func (s *Service) ApplyCheckRun(ctx context.Context, repo string, number int, run CheckRun) (*CodeReview, error) {
 	repo = strings.TrimSpace(repo)
-	if repo == "" {
-		return nil, fmt.Errorf("%w: repo is required", apperrs.ErrInvalid)
-	}
-	if number < 1 {
-		return nil, fmt.Errorf("%w: pr number must be a positive integer", apperrs.ErrInvalid)
-	}
 	if run.ID < 1 || strings.TrimSpace(run.Name) == "" || run.HeadSHA == "" {
 		return nil, fmt.Errorf("%w: a check run needs an id, a name and a commit", apperrs.ErrInvalid)
 	}
@@ -233,7 +214,7 @@ func (s *Service) SetHeadChecks(ctx context.Context, repo string, number int, sh
 	return nil
 }
 
-// recordOf is a pull request's record, made when its checks landed before its own event.
+// recordOf is a pull request's record, made when its checks or a review landed before its own event.
 func (s *Service) recordOf(ctx context.Context, repo string, number int) (*CodeReview, error) {
 	review, err := s.byPR(ctx, repo, number)
 	if !isNotFound(err) {
@@ -259,9 +240,6 @@ func checksChanged(review *CodeReview, head, sha string, runs []CheckRun) []even
 
 // withChecks reads the record's check state from its runs.
 func withChecks(r *CodeReview) *CodeReview {
-	if r.CheckRuns == nil {
-		r.CheckRuns = []CheckRun{}
-	}
 	r.Checks = checkState(r.CheckRuns)
 	return r
 }
