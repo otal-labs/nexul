@@ -1,9 +1,11 @@
 package richtext
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestForOutside(t *testing.T) {
@@ -35,6 +37,12 @@ func TestForOutside(t *testing.T) {
 		{"an attachment image points at the instance", "![shot.png](/api/attachments/a-1)", "![shot.png](https://nexul.example.com/api/attachments/a-1)"},
 		{"an absolute link stays", "[docs](https://example.com/x)", "[docs](https://example.com/x)"},
 		{"fenced code is left alone", "```\n@sam [x](/tickets/t-1)\n```\n@sam", "```\n@sam [x](/tickets/t-1)\n```\n**Sam Lee**"},
+		{"a fence inside a longer one ends nothing", "````\n```\n@sam\n````\n@sam", "````\n```\n@sam\n````\n**Sam Lee**"},
+		{"nor does one of the other kind", "~~~\n```\n@sam\n~~~\n@sam", "~~~\n```\n@sam\n~~~\n**Sam Lee**"},
+		{"nor one indented as code is", "```\n    ```\n@sam\n```\n@sam", "```\n    ```\n@sam\n```\n**Sam Lee**"},
+		{"a list item that starts with code", "- ```\n  @sam\n  ```\n\n  @sam", "- ```\n  @sam\n  ```\n\n  **Sam Lee**"},
+		{"a line that starts with a long code span", "```a `` @sam``` and\n@sam", "```a `` @sam``` and\n**Sam Lee**"},
+		{"a backtick in each of two cells is no code span", "| a | b |\n| - | - |\n| ` @sam | ` |", "| a | b |\n| - | - |\n| ` **Sam Lee** | ` |"},
 		{"a code span is left alone", "run `ssh @sam now` then ask @sam", "run `ssh @sam now` then ask **Sam Lee**"},
 	}
 	for _, tt := range tests {
@@ -49,4 +57,17 @@ func TestForOutside_ABodyLeavesBareHandles(t *testing.T) {
 	assert.Equal(t, "@sam wrote this on GitHub, [x](https://nexul.example.com/tickets/t-1)",
 		ForOutside("@sam wrote this on GitHub, [x](/tickets/t-1)", "https://nexul.example.com", people, false),
 		"a body's mentions are links, so a plain @handle in it is someone's on GitHub")
+}
+
+// What the editor stores goes through ToMarkdown first, which lengthens a fence around code that holds one.
+func TestForOutside_ACodeBlockShowingAFence_LeavesNoLoginBehindIt(t *testing.T) {
+	people := func(string, string) (Outsider, bool) { return Outsider{Name: "Sam Lee"}, true }
+	code := Node{Type: "codeBlock", Content: []Node{{Type: "text", Text: "```"}}}
+	person := Node{Type: "paragraph", Content: []Node{{Type: "text", Text: "@sam@example.com", Marks: []Mark{{Type: "link", Attrs: map[string]any{"href": "/people/u-sam"}}}}}}
+	body, err := json.Marshal(Doc{Type: "doc", Content: []Node{code, person}})
+	require.NoError(t, err)
+	md, err := ToMarkdown(string(body))
+	require.NoError(t, err)
+	require.Contains(t, md, "@sam@example.com")
+	assert.NotContains(t, ForOutside(md, "https://nexul.example.com", people, false), "sam@example.com")
 }
