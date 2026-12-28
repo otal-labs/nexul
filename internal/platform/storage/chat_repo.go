@@ -111,6 +111,21 @@ func (r *ChatRepo) RemoveParticipants(ctx context.Context, id string, userIDs []
 				return fmt.Errorf("remove participant %s from conversation %s: %w", uid, id, err)
 			}
 		}
+		// Two members who leave at the same moment each read the other as staying.
+		left, err := q.ListParticipantsByConversationIDs(ctx, []string{id})
+		if err != nil {
+			return fmt.Errorf("list who stays in conversation %s: %w", id, err)
+		}
+		if len(left) > 0 {
+			return enqueueChatOutbox(ctx, tx, evts)
+		}
+		c, err := q.GetConversation(ctx, id)
+		if err != nil {
+			return fmt.Errorf("get conversation %s: %w", id, notFoundIfNoRows(err))
+		}
+		if c.Private != 0 {
+			return chat.LastMemberStays(c.Name)
+		}
 		return enqueueChatOutbox(ctx, tx, evts)
 	})
 }

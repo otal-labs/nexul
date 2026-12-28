@@ -484,6 +484,11 @@ func (s *Service) AddChannelMembers(ctx context.Context, id string, userIDs []st
 	return &updated, nil
 }
 
+// LastMemberStays refuses emptying a private channel, which nobody in it could open again.
+func LastMemberStays(channel string) error {
+	return fmt.Errorf("%w: the last member cannot leave #%s; make it public or delete it instead", apperrs.ErrInvalid, channel)
+}
+
 // RemoveChannelMembers removes people from a private channel; removing anyone but yourself takes channels:write.
 func (s *Service) RemoveChannelMembers(ctx context.Context, id string, userIDs []string) (*Conversation, error) {
 	c, err := s.privateChannel(ctx, id)
@@ -506,7 +511,7 @@ func (s *Service) RemoveChannelMembers(ctx context.Context, id string, userIDs [
 	}
 	remaining := slices.DeleteFunc(slices.Clone(c.ParticipantIDs), func(id string) bool { return slices.Contains(removed, id) })
 	if len(remaining) == 0 {
-		return nil, fmt.Errorf("%w: the last member cannot leave #%s; make it public or delete it instead", apperrs.ErrInvalid, c.Name)
+		return nil, LastMemberStays(c.Name)
 	}
 	updated := *c
 	updated.ParticipantIDs = remaining
