@@ -1,25 +1,20 @@
 import { act, render, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 
-import { RelativeTime } from "@/components/RelativeTime";
+import { TimeAgo } from "@/components/RelativeTime";
 import { useClockStore } from "@/stores/clockStore";
 
-const created = "2026-09-28T12:00:00Z";
-const at = (iso: string) => Date.parse(iso);
-
-test("a rendered age moves forward when the clock ticks", async () => {
-  const now = jest.spyOn(Date, "now").mockReturnValue(at("2026-09-28T12:04:00Z"));
-  await act(async () => useClockStore.getState().tick());
+test("an age in a sentence reads just now under a minute, then follows the clock", async () => {
+  const at = Date.parse("2026-12-28T10:00:00Z");
+  useClockStore.setState({ now: at + 20_000 });
   await render(
     <Text>
-      <RelativeTime iso={created} />
+      last <TimeAgo iso="2026-12-28T10:00:00Z" />
     </Text>,
   );
-  expect(screen.getByText("4m")).toBeTruthy();
+  expect(screen.getByText("last just now")).toBeTruthy();
 
-  now.mockReturnValue(at("2026-09-28T12:05:00Z"));
-  await act(async () => useClockStore.getState().tick());
+  await act(async () => useClockStore.setState({ now: at + 5 * 60_000 }));
 
-  expect(screen.getByText("5m")).toBeTruthy();
-  now.mockRestore();
+  expect(screen.getByText("last 5m ago")).toBeTruthy();
 });

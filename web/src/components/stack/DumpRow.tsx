@@ -1,6 +1,7 @@
+import { formatBytes } from "@nexul/client-core/fileSize";
+
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { RestoreDatabaseDialog } from "@/components/stack/RestoreDatabaseDialog";
-import { formatBytes } from "@/models/Attachment";
 import type { Stack } from "@/models/Stack";
 import { type DatabaseDump, dumpState, type StackDatabase } from "@/models/StackDatabase";
 import { formatAheadTime, formatFullTime } from "@/utils/TimeUtility";

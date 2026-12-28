@@ -1,7 +1,9 @@
 import { FileText } from "lucide-react";
 
+import { formatBytes } from "@nexul/client-core/fileSize";
+
 import { DialogPill } from "@/components/DialogPill";
-import { formatBytes, type Attachment } from "@/models/Attachment";
+import type { Attachment } from "@/models/Attachment";
 
 interface NotePillProps {
   file: Attachment;

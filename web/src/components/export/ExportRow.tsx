@@ -1,11 +1,11 @@
 import { exportContents, exportStateLabel, exportTone, type Export } from "@nexul/client-core/exports";
+import { formatBytes } from "@nexul/client-core/fileSize";
 import { Download } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { useDownloadExport } from "@/hooks/ExportHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
-import { formatBytes } from "@/models/Attachment";
 import { inSentence } from "@/models/Schedule";
 import { formatAheadTime, formatRelativeTime } from "@/utils/TimeUtility";
 
