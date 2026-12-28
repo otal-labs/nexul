@@ -97,7 +97,7 @@ func TestAccessProviderFor_Wiring(t *testing.T) {
 // storedServiceToken is an instance whose token pairing through a tunnel once minted, stored and at Cloudflare.
 func storedServiceToken() (*fakeRepo, *fakeAccessProvider) {
 	repo := newFakeRepo()
-	repo.svcToken = &ServiceToken{ID: "st-1", ClientID: "cid-st-1", ClientSecret: "sealed"}
+	repo.svcToken = &ServiceToken{ID: "st-1"}
 	access := newFakeAccessProvider()
 	access.tokens["st-1"] = "secret-1"
 	return repo, access

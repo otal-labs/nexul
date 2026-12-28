@@ -32,11 +32,7 @@ func (h *Handler) startPasskeyLogin(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := passkeyCtx(r)
 	defer cancel()
 	options, ceremony, err := h.svc.StartPasskeyLogin(WithDevice(ctx, DeviceFromRequest(r)), h.spaOrigin(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ceremony": ceremony, "options": options})
+	httpx.Reply(w, http.StatusOK, map[string]any{"ceremony": ceremony, "options": options}, err)
 }
 
 func (h *Handler) finishPasskeyLogin(w http.ResponseWriter, r *http.Request) {
@@ -48,11 +44,7 @@ func (h *Handler) finishPasskeyLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, err := h.svc.FinishPasskeyLogin(WithDevice(ctx, DeviceFromRequest(r)), h.spaOrigin(r), req.Ceremony, req.Credential)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"token": token})
+	httpx.Reply(w, http.StatusOK, map[string]string{"token": token}, err)
 }
 
 func (h *Handler) listPasskeys(w http.ResponseWriter, r *http.Request) {
@@ -61,11 +53,7 @@ func (h *Handler) listPasskeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	passkeys, err := h.svc.ListPasskeys(r.Context(), currentUserID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"passkeys": passkeys, "available": h.svc.PasskeysAvailable(h.spaOrigin(r))})
+	httpx.Reply(w, http.StatusOK, map[string]any{"passkeys": passkeys, "available": h.svc.PasskeysAvailable(h.spaOrigin(r))}, err)
 }
 
 func (h *Handler) startPasskeyRegistration(w http.ResponseWriter, r *http.Request) {
@@ -76,11 +64,7 @@ func (h *Handler) startPasskeyRegistration(w http.ResponseWriter, r *http.Reques
 	ctx, cancel := passkeyCtx(r)
 	defer cancel()
 	options, ceremony, err := h.svc.StartPasskeyRegistration(WithDevice(ctx, DeviceFromRequest(r)), currentUserID(r), h.spaOrigin(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ceremony": ceremony, "options": options})
+	httpx.Reply(w, http.StatusOK, map[string]any{"ceremony": ceremony, "options": options}, err)
 }
 
 func (h *Handler) addPasskey(w http.ResponseWriter, r *http.Request) {

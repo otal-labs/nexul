@@ -69,7 +69,7 @@ func (r *GitHostsRepo) Create(ctx context.Context, h *githosts.Host, evts ...eve
 		if err != nil {
 			return fmt.Errorf("connect git host %s: %w", h.Key, classifyWriteErr(err))
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -99,7 +99,7 @@ func (r *GitHostsRepo) Update(ctx context.Context, id string, change func(*githo
 		}); err != nil {
 			return fmt.Errorf("update git host %s: %w", id, err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	if err != nil {
 		return nil, err
@@ -114,7 +114,7 @@ func (r *GitHostsRepo) Delete(ctx context.Context, id string, evts ...eventbus.O
 		if err := affectedOne(n, err, "disconnect git host %s", id); err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

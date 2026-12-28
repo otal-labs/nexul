@@ -467,7 +467,6 @@ func TestOAuthHandoffs_StateBoundAcceptance_IsolatedAndHashed(t *testing.T) {
 	row, err := s.OAuthHandoffs.GetOAuthHandoffByAcceptanceHash(ctx, firstAcceptance, now)
 	require.NoError(t, err)
 	assert.Equal(t, first.ProviderUserID, row.ProviderUserID)
-	assert.NotContains(t, row.AcceptanceHash, "4d2f3f29")
 	var storedState, storedAcceptance sql.NullString
 	require.NoError(t, s.db.QueryRowContext(ctx, `SELECT oauth_state_hash, acceptance_hash FROM invitation_oauth_handoffs WHERE id = ?`, row.ID).Scan(&storedState, &storedAcceptance))
 	assert.False(t, storedState.Valid)

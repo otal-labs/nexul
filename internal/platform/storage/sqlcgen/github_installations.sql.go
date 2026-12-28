@@ -67,35 +67,6 @@ func (q *Queries) DropGoneGitHubInstallation(ctx context.Context, accountID sql.
 	return err
 }
 
-const listGitHubAssignedAccounts = `-- name: ListGitHubAssignedAccounts :many
-SELECT DISTINCT account_id FROM github_installation_workspaces
-WHERE account_id IS NOT NULL AND gone_at IS NULL
-ORDER BY account_id
-`
-
-func (q *Queries) ListGitHubAssignedAccounts(ctx context.Context) ([]sql.NullInt64, error) {
-	rows, err := q.db.QueryContext(ctx, listGitHubAssignedAccounts)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []sql.NullInt64
-	for rows.Next() {
-		var account_id sql.NullInt64
-		if err := rows.Scan(&account_id); err != nil {
-			return nil, err
-		}
-		items = append(items, account_id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listGitHubAssignedAccountsIn = `-- name: ListGitHubAssignedAccountsIn :many
 SELECT DISTINCT account_id FROM github_installation_workspaces
 WHERE workspace_id IN (SELECT value FROM json_each(?)) AND account_id IS NOT NULL AND gone_at IS NULL

@@ -40,11 +40,7 @@ func (h *Handler) listGrants(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		grants, err := h.svc.ListRules(r.Context(), actorID(r), resourceType, resourceID)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"resource_type": resourceType, "resource_id": resourceID, "grants": grants})
+		httpx.Reply(w, http.StatusOK, map[string]any{"resource_type": resourceType, "resource_id": resourceID, "grants": grants}, err)
 		return
 	}
 	docID := q.Get("doc_id")
@@ -56,11 +52,7 @@ func (h *Handler) listGrants(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	grants, err := h.svc.ListGrants(r.Context(), actorID(r), docID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"doc_id": docID, "grants": grants})
+	httpx.Reply(w, http.StatusOK, map[string]any{"doc_id": docID, "grants": grants}, err)
 }
 
 // GridRoutes returns a workspace's Access page endpoints, mounted under /api/workspaces/{workspaceID}/access.
@@ -101,11 +93,7 @@ func (h *Handler) explain(w http.ResponseWriter, r *http.Request) {
 	}
 	if roleID := q.Get("role_id"); roleID != "" {
 		out, err := h.svc.ExplainRole(r.Context(), actorID(r), q.Get("resource_type"), q.Get("resource_id"), roleID)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, out)
+		httpx.Reply(w, http.StatusOK, out, err)
 		return
 	}
 	out, err := h.svc.Explain(r.Context(), actorID(r), q.Get("resource_type"), q.Get("resource_id"), q.Get("user_id"))
@@ -114,11 +102,7 @@ func (h *Handler) explain(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listUsers(w http.ResponseWriter, r *http.Request) {
 	users, err := h.svc.ListUsers(r.Context(), actorID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"users": users})
+	httpx.Reply(w, http.StatusOK, map[string]any{"users": users}, err)
 }
 
 type setGrantsRequest struct {

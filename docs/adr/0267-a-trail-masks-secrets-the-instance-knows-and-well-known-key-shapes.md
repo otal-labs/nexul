@@ -71,8 +71,10 @@ masks two more kinds of secret, with `[masked secret]`. A token Nexul minted kee
   the password where it is used.
 - **Cost.** Every shape starts with a literal, so Go's regexp jumps between its occurrences with `strings.Index`. A
   1 MB tool result scans in about 8 ms with no allocation. A 1 MB trail through `redact.JSON`, decoded, checked for
-  duplicate keys, walked and encoded again, takes about 19 ms and 7,900 allocations (a trail at its cap of 300 steps
-  of 8 KiB costs about 50 ms and 41 MB of garbage per save); the two token patterns this replaces cost about 46 ms on the
+  duplicate keys, walked and encoded again, takes about 19 ms and 7,900 allocations. A run saves its whole trail on
+  every step, so each step is masked once and kept masked while the run goes on, and all of them are masked again when
+  the instance learns another secret: a save at the cap of 300 steps of 8 KiB masks in about 0.1 ms where it took 42 ms
+  and 36 MB of garbage. The two token patterns this replaces cost about 46 ms on the
   same megabyte. A test fails when the scan allocates, when head lookups or HMACs grow beyond the windows that share a
   learned value's head, or when a shape loses its literal prefix.
 - **The count.** A trail's `masked` is how many placeholders its saved steps hold, counted on read: per occurrence, and

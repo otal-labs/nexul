@@ -49,7 +49,7 @@ func (th *testHost) newInstance(t *testing.T, dir string) (started func()) {
 		}
 		enrolled[kind] = true
 		assert.NoError(t, os.Remove(codeFile(kind)))
-		assert.NoError(t, json.NewEncoder(w).Encode(enrollResponse{ID: "i", Name: "instance", Credential: "cred"}))
+		assert.NoError(t, json.NewEncoder(w).Encode(enrollResponse{Name: "instance", Credential: "cred"}))
 	}))
 	t.Cleanup(th.web.Close)
 	return func() {

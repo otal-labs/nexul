@@ -47,11 +47,6 @@ func (r *TopologyRepo) Save(ctx context.Context, environment string, c *topology
 		if err != nil {
 			return fmt.Errorf("save topology %s: %w", environment, err)
 		}
-		for _, evt := range evts {
-			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-				return err
-			}
-		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }

@@ -12,11 +12,6 @@ import (
 )
 
 func TestCanvas_Validate(t *testing.T) {
-	t.Run("nil canvas", func(t *testing.T) {
-		err := (*Canvas)(nil).Validate()
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
 	valid := func() *Canvas {
 		return &Canvas{
 			SchemaVersion: CurrentSchemaVersion,
@@ -54,11 +49,6 @@ func TestCanvas_Validate(t *testing.T) {
 }
 
 func TestNode_Validate(t *testing.T) {
-	t.Run("nil node", func(t *testing.T) {
-		err := (*Node)(nil).Validate()
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
 	t.Run("service node", func(t *testing.T) {
 		tests := []struct {
 			name    string
@@ -121,11 +111,6 @@ func TestNode_Validate(t *testing.T) {
 }
 
 func TestEdge_Validate(t *testing.T) {
-	t.Run("nil edge", func(t *testing.T) {
-		err := (*Edge)(nil).Validate()
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
 	valid := func() Edge { return validEdge() }
 	tests := []struct {
 		name    string

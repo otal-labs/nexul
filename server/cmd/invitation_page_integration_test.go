@@ -23,7 +23,7 @@ func TestIntegration_InvitePage_NamesProjectsOnlyAfterSignIn(t *testing.T) {
 	ctx := t.Context()
 	_, err := f.store.Settings.Set(ctx, "https://nexul.example.com")
 	require.NoError(t, err)
-	_, err = f.store.Settings.SetGitHubOAuth(ctx, "client", "secret")
+	_, err = f.store.Settings.SetProviderOAuth(ctx, auth.ProviderGitHub, "client", "secret")
 	require.NoError(t, err)
 	_, err = f.db.Exec(`UPDATE roles SET description = 'Reads what is shared.' WHERE id = 'role-reader';
 INSERT INTO projects (id, name, position, workspace_id, created_at, updated_at) VALUES

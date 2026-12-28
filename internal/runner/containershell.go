@@ -314,12 +314,12 @@ func (h *Handler) OpenContainerTerminal(ctx context.Context, runnerID, id string
 }
 
 // RunContainerShell sends a person's command to runnerID, to run inside in under the runner's own commands switch.
-func (h *Handler) RunContainerShell(ctx context.Context, runnerID string, in shelljob.Container, run ShellRun, sink ShellSink) error {
+func (h *Handler) RunContainerShell(ctx context.Context, runnerID string, in shelljob.Container, run shelljob.Run, sink shelljob.Sink) error {
 	c, err := h.containerShellConn(runnerID)
 	if err != nil {
 		return err
 	}
 	return h.subscribeShell(ctx, c, Frame{
-		Type: FrameContainerRun, ID: run.ID, Container: in.Name, StackSlug: in.StackSlug, Script: run.Script, TimeoutSeconds: int(run.Timeout / time.Second), Switched: true,
+		Type: FrameContainerRun, ID: run.ID, Container: in.Name, StackSlug: in.StackSlug, Script: run.Command, TimeoutSeconds: int(run.Timeout / time.Second), Switched: true,
 	}, sink)
 }

@@ -23,21 +23,16 @@ var (
 // oauthScopes requests refresh tokens plus read+edit on DNS records; the OAuth client must offer these names.
 const oauthScopes = "offline_access DNS Read DNS Write"
 
-// InstanceURLReader resolves the instance's public URL live, since redirect_uri must track the current setting.
-type InstanceURLReader interface {
-	GetInstanceURL(ctx context.Context) (string, error)
-}
-
 // OAuthClient implements connectors.OAuthClient for one connector id against its currently stored AppConfig.
 type OAuthClient struct {
 	connectorID string
 	store       connectors.AppConfigStore
-	instanceURL InstanceURLReader
+	instanceURL connectors.SettingsReader
 	httpc       *http.Client
 }
 
 // New wires the Cloudflare OAuth client; hc defaults to a 15s-timeout client when nil.
-func New(connectorID string, store connectors.AppConfigStore, instanceURL InstanceURLReader, hc *http.Client) *OAuthClient {
+func New(connectorID string, store connectors.AppConfigStore, instanceURL connectors.SettingsReader, hc *http.Client) *OAuthClient {
 	if hc == nil {
 		hc = &http.Client{Timeout: 15 * time.Second}
 	}

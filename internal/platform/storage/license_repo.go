@@ -37,7 +37,7 @@ func (r *LicenseRepo) SetKey(ctx context.Context, key, setBy string, at time.Tim
 		if err != nil {
 			return fmt.Errorf("set license key: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -47,7 +47,7 @@ func (r *LicenseRepo) DeleteKey(ctx context.Context, evts ...eventbus.OutboxEven
 		if err := r.q.WithTx(tx).DeleteLicenseKey(ctx); err != nil {
 			return fmt.Errorf("delete license key: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -74,6 +74,6 @@ func (r *LicenseRepo) SetAutoRefresh(ctx context.Context, on bool, setBy string,
 		if err != nil {
 			return fmt.Errorf("set license auto-refresh: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }

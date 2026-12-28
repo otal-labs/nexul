@@ -131,10 +131,10 @@ func TestIntegration_CompletedJobPumpsQueue(t *testing.T) {
 
 	// Publish two builds before any runner connects so both queue.
 	require.NoError(t, bus.Publish(ctx, TopicDeployRequested, DeployRequestedEvent{
-		ID: "build-1", Kind: RequestBuild, Repo: "org/app", Ref: "main", Steps: []string{"go build"},
+		ID: "build-1", Kind: RequestBuild, Repo: "org/app", Ref: "main",
 	}))
 	require.NoError(t, bus.Publish(ctx, TopicDeployRequested, DeployRequestedEvent{
-		ID: "build-2", Kind: RequestBuild, Repo: "org/app", Ref: "main", Steps: []string{"go build"},
+		ID: "build-2", Kind: RequestBuild, Repo: "org/app", Ref: "main",
 	}))
 	require.Len(t, h.Queue(), 2)
 
@@ -182,7 +182,7 @@ func TestIntegration_RunnerShowsRunningJobThenIdle(t *testing.T) {
 	})
 
 	require.NoError(t, bus.Publish(ctx, TopicDeployRequested, DeployRequestedEvent{
-		ID: "build-1", Kind: RequestBuild, Repo: "org/app", Ref: "main", Steps: []string{"go build"},
+		ID: "build-1", Kind: RequestBuild, Repo: "org/app", Ref: "main",
 	}))
 	select {
 	case <-started:

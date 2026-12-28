@@ -98,7 +98,7 @@ func seedLargeDocs(t *testing.T, db *sql.DB, n, size int) {
 	for i := range n {
 		_, err := tx.Exec(`INSERT INTO docs (id, project_id, folder_id, title, body, body_md, snippet, version, created_at, updated_at)
 			VALUES (?, 'project-general', '', ?, ?, ?, ?, 1, ?, ?)`,
-			fmt.Sprintf("doc-%04d", i), fmt.Sprintf("Doc %d", i), body, richtext.SearchText(body), docSnippet(body), i, i)
+			fmt.Sprintf("doc-%04d", i), fmt.Sprintf("Doc %d", i), body, richtext.ToMarkdown(body), docSnippet(body), i, i)
 		require.NoError(t, err)
 	}
 	require.NoError(t, tx.Commit())

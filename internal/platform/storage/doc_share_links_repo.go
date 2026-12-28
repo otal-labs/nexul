@@ -19,7 +19,7 @@ func (r *DocsRepo) CreateShareLink(ctx context.Context, l *docs.ShareLink, token
 		if err != nil {
 			return fmt.Errorf("insert share link of doc %s: %w", l.DocID, classifyWriteErr(err))
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -48,7 +48,7 @@ func (r *DocsRepo) DeleteShareLink(ctx context.Context, docID, id string, evts .
 		if found = n > 0; !found {
 			return nil
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return found, err
 }

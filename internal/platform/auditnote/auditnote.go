@@ -32,46 +32,33 @@ func With(ctx context.Context) context.Context {
 
 // Computer records that the request acted on computerID, owned by ownerID; a later call wins.
 func Computer(ctx context.Context, computerID, ownerID string) {
-	h, ok := ctx.Value(key{}).(*holder)
-	if !ok {
-		return
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.note.ComputerID, h.note.OwnerID = computerID, ownerID
+	set(ctx, func(n *Note) { n.ComputerID, n.OwnerID = computerID, ownerID })
 }
 
 // Job records the command the request started on the computer it names.
 func Job(ctx context.Context, computerID, ownerID, jobID string) {
-	h, ok := ctx.Value(key{}).(*holder)
-	if !ok {
-		return
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.note = Note{ComputerID: computerID, OwnerID: ownerID, JobID: jobID}
+	set(ctx, func(n *Note) { *n = Note{ComputerID: computerID, OwnerID: ownerID, JobID: jobID} })
 }
 
 // Ran records which code the request ran.
 func Ran(ctx context.Context, code string) {
-	h, ok := ctx.Value(key{}).(*holder)
-	if !ok {
-		return
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.note.Ran = code
+	set(ctx, func(n *Note) { n.Ran = code })
 }
 
 // Did records what the request did.
 func Did(ctx context.Context, what string) {
+	set(ctx, func(n *Note) { n.Did = what })
+}
+
+// set changes the request's note; without one it does nothing.
+func set(ctx context.Context, change func(*Note)) {
 	h, ok := ctx.Value(key{}).(*holder)
 	if !ok {
 		return
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.note.Did = what
+	change(&h.note)
 }
 
 // Read is the note the request left; empty without one.

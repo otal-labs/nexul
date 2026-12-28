@@ -82,7 +82,7 @@ func (r *BrandingRepo) Save(ctx context.Context, rec branding.Record, evts ...ev
 		if err != nil {
 			return fmt.Errorf("save instance branding: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -105,7 +105,7 @@ func (r *BrandingRepo) SetLogo(ctx context.Context, contentType string, data []b
 		if err != nil {
 			return fmt.Errorf("set instance branding logo: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -115,7 +115,7 @@ func (r *BrandingRepo) ClearLogo(ctx context.Context, by string, at time.Time, e
 		if err := r.q.WithTx(tx).ClearInstanceBrandingLogo(ctx, sqlcgen.ClearInstanceBrandingLogoParams{UpdatedBy: by, UpdatedAt: at.Unix()}); err != nil {
 			return fmt.Errorf("clear instance branding logo: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -125,6 +125,6 @@ func (r *BrandingRepo) Delete(ctx context.Context, evts ...eventbus.OutboxEvent)
 		if err := r.q.WithTx(tx).DeleteInstanceBranding(ctx); err != nil {
 			return fmt.Errorf("delete instance branding: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }

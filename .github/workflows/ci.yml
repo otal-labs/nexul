@@ -15,6 +15,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  actions: read
 
 # A new push to a pull request stops the run of the commit it replaces; every push to master keeps its own run.
 concurrency:
@@ -43,9 +44,17 @@ jobs:
       - id: jobs
         env:
           CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          GO_MODULES: ${{ hashFiles('go.mod', 'go.sum') }}
         run: |
+          day=$(date +%F)
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = push ] && GO_CACHE_KEY=$GO_MODULES-$day scripts/ci.sh passed; then
+            echo repo=true >> "$GITHUB_OUTPUT"
+            echo "The pull request's own run passed on exactly this code, so only repo-check runs again." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           scripts/ci.sh jobs | sed 's/$/=true/' >> "$GITHUB_OUTPUT"
-          echo "day=$(date +%F)" >> "$GITHUB_OUTPUT"
 
   repo-check:
     needs: detect-changes
@@ -126,11 +135,14 @@ jobs:
       - uses: actions/cache/restore@v6
         id: cache
         with:
-          path: *static-cache
-          key: go-static-${{ hashFiles('go.mod', 'go.sum') }}-${{ needs.detect-changes.outputs.day }}
+          # Its repeated tests build with -race, and share 1 of go-tests, which saves this cache, builds storage without.
+          path: &race-cache |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-race-${{ hashFiles('go.mod', 'go.sum') }}-${{ needs.detect-changes.outputs.day }}
           restore-keys: |
-            go-static-${{ hashFiles('go.mod', 'go.sum') }}-
-            go-static-
+            go-race-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-race-
       # Ubuntu refuses root inside a user namespace its rights, and the tests of commands run as root need them.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: scripts/ci.sh go_repeat
@@ -154,9 +166,7 @@ jobs:
       - uses: actions/cache/restore@v6
         id: cache
         with:
-          path: &race-cache |
-            ~/.cache/go-build
-            ~/go/pkg/mod
+          path: *race-cache
           key: go-race-${{ hashFiles('go.mod', 'go.sum') }}-${{ needs.detect-changes.outputs.day }}
           restore-keys: |
             go-race-${{ hashFiles('go.mod', 'go.sum') }}-

@@ -139,7 +139,7 @@ type stackJobRunner struct {
 func (r stackJobRunner) Online(machine string) bool { return r.handler.MachineOnline(machine) }
 
 func (r stackJobRunner) RunInContainer(ctx context.Context, in shelljob.Container, run shelljob.Run, sink shelljob.Sink) error {
-	return r.handler.RunInContainer(ctx, in, runner.ShellRun{ID: run.ID, Script: run.Command, Timeout: run.Timeout}, runner.JobSink(sink))
+	return r.handler.RunInContainer(ctx, in, run, sink)
 }
 
 func (r stackJobRunner) StopRun(ctx context.Context, runID string) error {

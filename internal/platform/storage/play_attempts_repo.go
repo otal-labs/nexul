@@ -56,7 +56,7 @@ func (r *PlayAttemptsRepo) Create(ctx context.Context, a *plays.Attempts, it *pl
 		if err := countAttempt(ctx, q, it); err != nil {
 			return err
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return queued && err == nil, err
 }
@@ -211,7 +211,7 @@ func (r *PlayAttemptsRepo) Enqueue(ctx context.Context, it *plays.QueueItem, evt
 		if err := countAttempt(ctx, q, it); err != nil {
 			return err
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return queued && err == nil, err
 }
@@ -221,7 +221,7 @@ func (r *PlayAttemptsRepo) End(ctx context.Context, id string, evts ...eventbus.
 		if err := r.q.WithTx(tx).EndPlayAttempts(ctx, id); err != nil {
 			return fmt.Errorf("end attempts %s: %w", id, classifyWriteErr(err))
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -270,7 +270,7 @@ func (r *PlayAttemptsRepo) archive(ctx context.Context, tx *sql.Tx, id, kept str
 	if err := followAttempt(ctx, r.q.WithTx(tx), id); err != nil {
 		return err
 	}
-	return enqueuePlaysOutbox(ctx, tx, evts)
+	return insertOutboxRows(ctx, tx, evts)
 }
 
 // followAttempt has the ticket's thread go on in the agent session of the newest attempt that is not put away.

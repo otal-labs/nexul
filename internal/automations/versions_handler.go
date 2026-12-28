@@ -49,11 +49,7 @@ func (h *Handler) history(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) getVersion(w http.ResponseWriter, r *http.Request) {
 	if sequence, err := strconv.Atoi(r.PathValue("versionID")); err == nil {
 		out, err := h.versions.VersionBody(r.Context(), actorID(r), r.PathValue("id"), sequence)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, out)
+		httpx.Reply(w, http.StatusOK, out, err)
 		return
 	}
 	v, err := h.versions.Get(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("versionID"))
@@ -68,11 +64,7 @@ type diffResponse struct {
 
 func (h *Handler) diffVersions(w http.ResponseWriter, r *http.Request) {
 	active, pending, err := h.versions.Diff(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, diffResponse{Active: active, Pending: pending})
+	httpx.Reply(w, http.StatusOK, diffResponse{Active: active, Pending: pending}, err)
 }
 
 // activateVersion is both a merge and a rollback: each makes the version it names the active one.

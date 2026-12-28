@@ -135,7 +135,7 @@ func (r *MCPServersRepo) Create(ctx context.Context, s *toolservers.Server, evts
 		if err != nil {
 			return fmt.Errorf("create MCP server: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -175,7 +175,7 @@ func (r *MCPServersRepo) Update(ctx context.Context, id string, change func(*too
 		}); err != nil {
 			return fmt.Errorf("update MCP server %s: %w", id, err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	if err != nil {
 		return nil, err
@@ -193,7 +193,7 @@ func (r *MCPServersRepo) Delete(ctx context.Context, id string, evts ...eventbus
 		if n == 0 {
 			return fmt.Errorf("MCP server %s: %w", id, apperrs.ErrNotFound)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -267,7 +267,7 @@ func (r *MCPServersRepo) SetTicks(ctx context.Context, playID string, ticks []to
 				return fmt.Errorf("add MCP server %s to play %s: %w", t.ServerID, playID, classifyWriteErr(err))
 			}
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

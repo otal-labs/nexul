@@ -197,7 +197,7 @@ func (s *Service) FinishSignIn(own identity.OwnDevice, back SignInBack) (*View, 
 	release, err := s.hold(ctx, srv.ID)
 	if err != nil {
 		s.revoke(ctx, &grant)
-		return nil, err
+		return nil, fmt.Errorf("%w: %s %w", apperrs.ErrConflict, srv.Name, err)
 	}
 	defer release()
 	var before *Grant

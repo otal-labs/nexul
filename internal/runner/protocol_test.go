@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"strings"
@@ -211,9 +212,7 @@ func TestFrame_Encode(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			g := tt.got()
-			data, err := g.Encode()
-			require.NoError(t, err)
-			assert.JSONEq(t, tt.want, string(data))
+			assert.JSONEq(t, tt.want, string(encoded(t, g)))
 		})
 	}
 }
@@ -291,7 +290,7 @@ func TestFrame_Encode_Invalid(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := tt.f.Encode()
+			err := tt.f.Validate()
 			require.Error(t, err)
 			assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 		})
@@ -303,7 +302,7 @@ func TestParseFrame(t *testing.T) {
 		frames := []Frame{
 			{Type: FrameHeartbeat, TS: 1700000000},
 			{Type: FrameUninstall},
-			{Type: FrameAssignBuild, ID: "b1", Repo: "org/app", Ref: "main", Steps: []string{"a", "b"}},
+			{Type: FrameAssignBuild, ID: "b1", Repo: "org/app", Ref: "main"},
 			{Type: FrameCancel, ID: "b1"},
 			{Type: FrameBuildProgress, ID: "b1", Step: 1, Total: 2, Log: "x"},
 			{Type: FrameBuildResult, ID: "b1", Status: BuildStatusFailed, Error: "boom"},
@@ -322,9 +321,7 @@ func TestParseFrame(t *testing.T) {
 			{Type: FrameContainerEvent, Container: "web", Action: ContainerActionStop},
 		}
 		for _, want := range frames {
-			data, err := (&want).Encode()
-			require.NoError(t, err)
-			got, err := ParseFrame(data)
+			got, err := ParseFrame(encoded(t, want))
 			require.NoError(t, err)
 			assert.Equal(t, want, *got)
 		}
@@ -345,4 +342,13 @@ func TestParseFrame_ExtraFieldsIgnored(t *testing.T) {
 	got, err := ParseFrame([]byte(`{"type":"heartbeat","runner_id":"r-1","ts":1,"wat":"ignored"}`))
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), got.TS)
+}
+
+// encoded is a valid frame as it goes over the wire.
+func encoded(t *testing.T, f Frame) []byte {
+	t.Helper()
+	require.NoError(t, f.Validate())
+	data, err := json.Marshal(f)
+	require.NoError(t, err)
+	return data
 }

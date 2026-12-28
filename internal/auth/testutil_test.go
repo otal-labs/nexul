@@ -14,7 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/still"
 )
 
-// fakeGitHub implements GitHubClient without network access.
+// fakeGitHub implements ProviderClient without network access.
 type fakeGitHub struct {
 	token  string
 	user   *GitHubUser
@@ -416,14 +416,6 @@ func (f *fakeSettings) Set(_ context.Context, instanceURL string, _ ...eventbus.
 	return f.st, nil
 }
 
-func (f *fakeSettings) SetGitHubOAuth(_ context.Context, clientID, clientSecret string) (Settings, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.st.GitHubOAuthClientID = clientID
-	f.st.GitHubOAuthClientSecret = clientSecret
-	return f.st, nil
-}
-
 func (f *fakeSettings) SetProviderOAuth(_ context.Context, provider Provider, clientID, clientSecret string, _ ...eventbus.OutboxEvent) (Settings, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -803,7 +795,8 @@ func (f *fakeInvitationGate) RedeemInvitation(_ context.Context, acceptanceHash 
 }
 
 type fakeOAuthHandoffStore struct {
-	handoff *OAuthHandoff
+	handoff    *OAuthHandoff
+	acceptance string
 }
 
 func (f *fakeOAuthHandoffStore) StartOAuthHandoff(_ context.Context, handoff *OAuthHandoff) error {
@@ -816,30 +809,20 @@ func (f *fakeOAuthHandoffStore) CompleteOAuthCallback(_ context.Context, stateHa
 		return nil, apperrs.ErrNotFound
 	}
 	f.handoff.OAuthStateHash = ""
-	f.handoff.AcceptanceHash = acceptanceHash
+	f.acceptance = acceptanceHash
 	f.handoff.ProviderUserID = identity.ProviderUserID
 	f.handoff.Login = identity.Login
 	f.handoff.Name = identity.Name
 	f.handoff.AvatarURL = identity.AvatarURL
-	f.handoff.ExistingUserID = identity.ExistingUserID
 	f.handoff.ExpiresAt = expiresAt
 	return f.handoff, nil
 }
 
 func (f *fakeOAuthHandoffStore) GetOAuthHandoffByAcceptanceHash(_ context.Context, acceptanceHash string, _ time.Time) (*OAuthHandoff, error) {
-	if f.handoff == nil || f.handoff.AcceptanceHash != acceptanceHash {
+	if f.handoff == nil || f.acceptance != acceptanceHash {
 		return nil, apperrs.ErrNotFound
 	}
 	return f.handoff, nil
-}
-
-func (f *fakeOAuthHandoffStore) CompleteOAuthRedemption(_ context.Context, _, admittedUserID string, now time.Time) error {
-	if f.handoff == nil || f.handoff.AdmittedUserID != "" && f.handoff.AdmittedUserID != admittedUserID {
-		return apperrs.ErrNotFound
-	}
-	f.handoff.AdmittedUserID = admittedUserID
-	f.handoff.CompletedAt = &now
-	return nil
 }
 
 func (f *fakePendingInviteResolver) ResolvePendingInvites(_ context.Context, login, userID string) error {
@@ -894,7 +877,7 @@ type fakePublicAddress struct{ addr PublicAddress }
 
 func (f fakePublicAddress) PublicAddress(context.Context) PublicAddress { return f.addr }
 
-func newTestService(gh GitHubClient, users UserStore, allowlist AllowlistStore, settings SettingsStore) *Service {
+func newTestService(gh ProviderClient, users UserStore, allowlist AllowlistStore, settings SettingsStore) *Service {
 	defaultWorkspace := &fakeDefaultWorkspace{}
 	var perms PermissionGate
 	if store, ok := users.(*fakeUserStore); ok {
@@ -932,7 +915,7 @@ func verify(s *Service, token string) (string, error) {
 }
 
 // newTestHarness wires a service with fresh in-memory fakes and returns them so tests can seed allowlist entries, owners, etc.; Configured()/AuthorizeURL read GitHub OAuth credentials from the returned *fakeSettings (T3/T5), so callers needing Configured() true must seed settings.st.GitHubOAuthClientID/Secret themselves.
-func newTestHarness(gh GitHubClient) (*Service, *fakeUserStore, *fakeAllowlist, *fakeSettings) {
+func newTestHarness(gh ProviderClient) (*Service, *fakeUserStore, *fakeAllowlist, *fakeSettings) {
 	users := newFakeUserStore()
 	allowlist := newFakeAllowlist()
 	settings := newFakeSettings()

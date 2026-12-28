@@ -82,7 +82,6 @@ type RegistryOptions struct {
 	Email         *email.Service
 	Backups       *backups.Service
 	PlayTraces    *traces.Service
-	ImageScans    *deploy.Service
 	// Hosts adapts each host kind (runner, automations host, machine) to the shared host_create and host_delete tools.
 	Hosts          map[string]composite.HostKind
 	DNS            *dns.Service
@@ -189,7 +188,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		stacksync.MCPTools(opts.StackSync),
 		newservice.MCPTools(opts.NewService),
 		runner.MCPTools(opts.Runner),
-		composite.InstanceTools(opts.License, opts.SSO, opts.SSO, opts.Branding, opts.AuditLog, opts.Email, opts.Backups, opts.PlayTraces, opts.ImageScans),
+		composite.InstanceTools(opts.License, opts.SSO, opts.SSO, opts.Branding, opts.AuditLog, opts.Email, opts.Backups, opts.PlayTraces, opts.Deploy),
 		composite.HostTools(opts.Hosts),
 		gitprovider.MCPTools(opts.Git, opts.ChangeContext, opts.GitGate),
 		repository.MCPTools(opts.Repository),
@@ -229,11 +228,7 @@ func docResource(s *docs.Service) resource {
 			if err != nil {
 				return "", err
 			}
-			md, err := richtext.ToMarkdown(d.Body)
-			if err != nil {
-				return "", fmt.Errorf("render doc %s: %w", id, err)
-			}
-			return "# " + d.Title + "\n\n" + md, nil
+			return "# " + d.Title + "\n\n" + richtext.ToMarkdown(d.Body), nil
 		},
 	}
 }
@@ -247,10 +242,7 @@ func ticketResource(s *tickets.Service) resource {
 			if err != nil {
 				return "", err
 			}
-			md, err := richtext.ToMarkdown(t.Body)
-			if err != nil {
-				return "", fmt.Errorf("render ticket %s: %w", id, err)
-			}
+			md := richtext.ToMarkdown(t.Body)
 			stranger, err := s.StrangerWrote(ctx, t.ID)
 			if err != nil {
 				return "", err

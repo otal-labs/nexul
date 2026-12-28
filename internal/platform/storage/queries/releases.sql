@@ -31,9 +31,6 @@ ON CONFLICT (ticket_id) DO UPDATE SET release_id = excluded.release_id, added_at
 -- name: DeleteTicketRelease :exec
 DELETE FROM release_tickets WHERE ticket_id = ?;
 
--- name: ReleaseProjectsShareWorkspace :one
-SELECT COUNT(DISTINCT workspace_id) = 1 FROM projects WHERE id IN (sqlc.arg(a), sqlc.arg(b));
-
 -- name: SearchReleasesInWorkspace :many
 SELECT r.* FROM releases r JOIN projects p ON p.id = r.project_id
 WHERE p.workspace_id = sqlc.arg(workspace_id) AND r.archived = 0 AND instr(lower(r.name), sqlc.arg(needle)) > 0

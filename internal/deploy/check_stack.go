@@ -16,11 +16,7 @@ func (s *Service) ListStacksWithServices(ctx context.Context, projectID string) 
 	if err != nil {
 		return nil, nil, err
 	}
-	stackIDs := make([]string, len(stacks))
-	for i, st := range stacks {
-		stackIDs[i] = st.ID
-	}
-	rows, err := s.services.ListByStacks(ctx, stackIDs)
+	rows, err := s.services.ListByStacks(ctx, stackIDs(stacks))
 	if err != nil {
 		return nil, nil, fmt.Errorf("list services of project %s: %w", projectID, err)
 	}

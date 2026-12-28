@@ -30,12 +30,12 @@ type MachineShellJobs interface {
 
 // MachineShells runs commands on a machine's runners: the WebSocket handler.
 type MachineShells interface {
-	RunMachineShell(ctx context.Context, runnerID string, run ShellRun, sink ShellSink) error
+	RunMachineShell(ctx context.Context, runnerID string, run shelljob.Run, sink shelljob.Sink) error
 	CancelShell(ctx context.Context, jobID string) error
 	OpenMachineTerminal(ctx context.Context, runnerID, id string, size shelljob.TerminalSize) (shelljob.TerminalStream, error)
 	// ContainerRunner names the runner on a machine that takes what runs in its containers, "" when none is connected.
 	ContainerRunner(machine string) string
-	RunContainerShell(ctx context.Context, runnerID string, in shelljob.Container, run ShellRun, sink ShellSink) error
+	RunContainerShell(ctx context.Context, runnerID string, in shelljob.Container, run shelljob.Run, sink shelljob.Sink) error
 	OpenContainerTerminal(ctx context.Context, runnerID, id string, in shelljob.Container, size shelljob.TerminalSize) (shelljob.TerminalStream, error)
 }
 
@@ -278,11 +278,10 @@ func (s *Service) stopRefusedShells(ctx context.Context) error {
 type machineRunners struct{ s *Service }
 
 func (r machineRunners) Start(ctx context.Context, job shelljob.Job, run shelljob.Run, sink shelljob.Sink) error {
-	what := ShellRun{ID: run.ID, Shell: run.Shell, Script: run.Command, Cwd: run.Cwd, Timeout: run.Timeout}
 	if job.Container != "" {
-		return r.s.shells.RunContainerShell(ctx, job.RunnerID, containerOf(job), what, JobSink(sink))
+		return r.s.shells.RunContainerShell(ctx, job.RunnerID, containerOf(job), run, sink)
 	}
-	return r.s.shells.RunMachineShell(ctx, job.RunnerID, what, JobSink(sink))
+	return r.s.shells.RunMachineShell(ctx, job.RunnerID, run, sink)
 }
 
 func (r machineRunners) Cancel(ctx context.Context, jobID string) error {
@@ -340,25 +339,6 @@ func machineShellStartError(err error) string {
 		return "the runner is too old to run commands; it updates itself, then try again"
 	}
 	return "the runner is not connected"
-}
-
-// JobSink hands a runner's shell frames to a shell job queue in its own types.
-func JobSink(sink shelljob.Sink) ShellSink {
-	return jobSink{sink}
-}
-
-type jobSink struct{ sink shelljob.Sink }
-
-func (j jobSink) Output(lines []ContainerLogLine) {
-	out := make([]containerlog.Line, len(lines))
-	for i, l := range lines {
-		out[i] = containerlog.Line(l)
-	}
-	j.sink.Output(out)
-}
-
-func (j jobSink) Done(r ShellResult) {
-	j.sink.Done(shelljob.End{Status: r.Status, ExitCode: r.ExitCode, Error: r.Error, Truncated: r.Truncated})
 }
 
 func machineShellJobEvent(job shelljob.Job) eventbus.OutboxEvent {

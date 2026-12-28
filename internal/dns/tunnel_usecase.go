@@ -100,12 +100,8 @@ func (s *Service) DescribeTunnel(ctx context.Context, tunnelID string) (*TunnelI
 	if err != nil {
 		return nil, err
 	}
-	tracked := false
-	if s.repo != nil {
-		if _, err := s.repo.GetTunnel(ctx, tunnelID); err == nil {
-			tracked = true
-		}
-	}
+	_, err = s.repo.GetTunnel(ctx, tunnelID)
+	tracked := err == nil
 	return &TunnelInfo{ID: t.ID, Name: t.Name, Status: t.Status, Tracked: tracked, Routes: routes, Records: records}, nil
 }
 
@@ -209,15 +205,6 @@ func (s *Service) GetTunnel(ctx context.Context, tunnelID string) (*Tunnel, erro
 	return t, nil
 }
 
-// RouteTunnelHostname adds the ingress rule and creates the CNAME pointing the hostname at the tunnel; with no
-// local service given, the hostname routes to this Nexul instance.
-func (s *Service) RouteTunnelHostname(ctx context.Context, in RouteTunnelInput) (*Tunnel, error) {
-	if err := s.require(ctx, permissions.DNSWrite); err != nil {
-		return nil, err
-	}
-	return s.routeTunnelHostname(ctx, in)
-}
-
 // reserveTunnelHostname saves the tunnel's hostname before it routes it: a sign-in being switched on for the copy it names either sees
 // the row, or is seen here, and then nothing has to be taken back at the provider. undo puts back the row and the route the
 // hostname had, for a hostname that gets no record.
@@ -317,7 +304,12 @@ func tunnelRecord(tunnelID, name string) RecordInput {
 	return RecordInput{Type: RecordCNAME, Name: name, Content: tunnelID + ".cfargotunnel.com", TTL: 1, Proxied: true}
 }
 
-func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) (*Tunnel, error) {
+// RouteTunnelHostname adds the ingress rule and creates the CNAME pointing the hostname at the tunnel; with no
+// local service given, the hostname routes to this Nexul instance.
+func (s *Service) RouteTunnelHostname(ctx context.Context, in RouteTunnelInput) (*Tunnel, error) {
+	if err := s.require(ctx, permissions.DNSWrite); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(in.Service) == "" {
 		in.Service = s.origin
 	}
@@ -463,16 +455,12 @@ func (s *Service) putBack(ctx context.Context, dnsp DNSProvider, zoneID string, 
 // leaveAdopted lets go of a record that was there before its holder, putting back what it was if Nexul changed it, and says
 // its name. One that has been changed again since, or that something else needs as it is, stays as it is.
 func (s *Service) leaveAdopted(ctx context.Context, dnsp DNSProvider, held Record, service string) (string, error) {
-	records, err := dnsp.ListRecords(ctx, held.ZoneID)
-	if err != nil {
-		return "", s.classify(err)
+	now, err := s.recordNow(ctx, dnsp, held)
+	if err != nil || now == nil {
+		return "", err
 	}
-	i := slices.IndexFunc(records, func(r Record) bool { return r.ID == held.ID })
-	if i < 0 {
-		return "", nil
-	}
-	name := records[i].Name
-	if held.before == nil || !records[i].is(name, RecordInput{Type: held.Type, Content: held.Content}) {
+	name := now.Name
+	if held.before == nil || !now.is(name, RecordInput{Type: held.Type, Content: held.Content}) {
 		return name, nil
 	}
 	err = s.recordFree(ctx, held.ID, service, name)
@@ -804,9 +792,6 @@ func (s *Service) deleteTunnelRecord(ctx context.Context, t *Tunnel) (left strin
 // cloudflaredImage is the pinned tunnel-agent image; the token in env selects the tunnel.
 const cloudflaredImage = "cloudflare/cloudflared:latest"
 
-// cloudflaredHealthURL is cloudflared's readiness endpoint on the metrics port the command below opens.
-const cloudflaredHealthURL = "http://localhost:20241/ready"
-
 func cloudflaredCommand() []string {
 	return []string{"tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:20241", "run"}
 }
@@ -872,10 +857,6 @@ func (s *Service) ProvisionTunnelAgent(ctx context.Context, tunnelID string, spe
 	}
 	if spec.Strategy == "" {
 		spec.Strategy = "run"
-	}
-	// Every service definition needs a health URL; cloudflared's /ready answers once the tunnel is connected.
-	if spec.HealthURL == "" {
-		spec.HealthURL = cloudflaredHealthURL
 	}
 	if spec.Env == nil {
 		spec.Env = map[string]string{}

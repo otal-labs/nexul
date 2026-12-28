@@ -23,7 +23,6 @@ type InstallStore interface {
 // TokenStore persists scoped tokens; only the SHA-256 hash is stored, the raw value is returned once at mint time.
 type TokenStore interface {
 	GetByHash(ctx context.Context, hash string) (*IntegrationToken, error)
-	ListByInstall(ctx context.Context, installID string) ([]*IntegrationToken, error)
 	RevokeByInstall(ctx context.Context, installID string) error
 	TouchLastUsed(ctx context.Context, id string) error
 }

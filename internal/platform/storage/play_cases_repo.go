@@ -56,7 +56,7 @@ func (r *PlayCasesRepo) write(ctx context.Context, evts []eventbus.OutboxEvent, 
 		if err := do(r.q.WithTx(tx)); err != nil {
 			return err
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

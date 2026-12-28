@@ -91,12 +91,5 @@ func (r *TicketsRepo) LapseClaims(ctx context.Context, now time.Time, lapsed fun
 // NextClaimDeadline is when the next live claim lapses; ok is false when none is live.
 func (r *TicketsRepo) NextClaimDeadline(ctx context.Context) (time.Time, bool, error) {
 	v, err := r.q.NextTicketClaimDeadline(ctx)
-	if err != nil {
-		return time.Time{}, false, fmt.Errorf("next claim deadline: %w", err)
-	}
-	at, ok, err := optionalInt(v)
-	if err != nil || !ok {
-		return time.Time{}, false, err
-	}
-	return time.Unix(at, 0).UTC(), true, nil
+	return nextAt(v, err, "next claim deadline")
 }

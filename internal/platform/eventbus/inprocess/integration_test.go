@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/backoff"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
@@ -34,7 +35,7 @@ func TestPublishPanic_DeadLetter_Replay(t *testing.T) {
 	bus := New(Options{
 		Logger:           slog.New(slog.NewJSONHandler(&logs, nil)),
 		RetryMaxAttempts: 2,
-		RetryBackoff:     NewBackoff(time.Millisecond, time.Millisecond, nil),
+		RetryBackoff:     backoff.Backoff{Base: time.Millisecond, Max: time.Millisecond, Exact: true},
 		DedupeStore:      pStore,
 		DeadLetterStore:  dlStore,
 	})
@@ -66,7 +67,7 @@ func TestPublishPanic_DeadLetter_Replay(t *testing.T) {
 	bus2 := New(Options{
 		Logger:           testutil.DiscardLogger(),
 		RetryMaxAttempts: 2,
-		RetryBackoff:     NewBackoff(time.Millisecond, time.Millisecond, nil),
+		RetryBackoff:     backoff.Backoff{Base: time.Millisecond, Max: time.Millisecond, Exact: true},
 		DedupeStore:      pStore,
 		DeadLetterStore:  dlStore,
 	})

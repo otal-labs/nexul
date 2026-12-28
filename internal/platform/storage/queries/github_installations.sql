@@ -53,7 +53,3 @@ WHERE gone_at IS NULL AND workspace_id = sqlc.arg(workspace_id)
 -- name: DropGoneGitHubInstallation :exec
 DELETE FROM github_installation_workspaces WHERE account_id = ? AND gone_at IS NOT NULL;
 
--- name: ListGitHubAssignedAccounts :many
-SELECT DISTINCT account_id FROM github_installation_workspaces
-WHERE account_id IS NOT NULL AND gone_at IS NULL
-ORDER BY account_id;

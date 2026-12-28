@@ -310,6 +310,21 @@ describe("requests a session sends", () => {
     },
   );
 
+  // No status frame comes with any of these, so the lanes would keep a ticket that closed or miss one that opened.
+  test.each([
+    ["ticket.merged", { ticket_id: "t-1", into_id: "t-2", project_id: "p-1" }, true],
+    ["ticket.unmerged", { ticket_id: "t-1", into_id: "t-2", project_id: "p-1" }, true],
+    ["status.updated", { status: { id: "st-1", project_id: "p-1", kind: "done" }, previous_kind: "progress" }, true],
+    ["status.updated", { status: { id: "st-1", project_id: "p-1", kind: "done" }, previous_kind: "done" }, false],
+    ["status.deleted", { status: { id: "st-1", project_id: "p-1", kind: "done" } }, true],
+  ])("%s with %j refetches the lanes: %s", async (topic, payload, moves) => {
+    const client = await renderSession();
+
+    const gets = await requestsDuring(client, () => dispatch(client)({ topic, type: "event", payload }));
+
+    expect(gets.includes(LANE)).toBe(moves);
+  });
+
   // The server owns a new ticket's place, so a ticket the list doesn't hold yet refetches that list once.
   test("a frame for a ticket the board doesn't hold yet refetches the board's list, nothing else", async () => {
     const client = await renderSession();

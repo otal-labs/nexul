@@ -46,8 +46,7 @@ func TestDocUpdate_Edits_WhenRefused_SaveNothing(t *testing.T) {
 			got, err := s.Get(testCtx(), d.ID)
 			require.NoError(t, err)
 			assert.Equal(t, 1, got.Version)
-			md, err := richtext.ToMarkdown(got.Body)
-			require.NoError(t, err)
+			md := richtext.ToMarkdown(got.Body)
 			assert.Equal(t, "Ship the plan on the Friday.", md)
 		})
 	}

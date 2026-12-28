@@ -164,9 +164,7 @@ func reviewWake(reviewer string, pm prMoment, body string) string {
 	if body == "" {
 		body = "(No summary; the requested changes are in the review's comments on the diff.)"
 	}
-	if runes := []rune(body); len(runes) > maxReviewText {
-		body = string(runes[:maxReviewText]) + "…"
-	}
+	body = clip(body, maxReviewText)
 	commit := pm.head
 	if commit == "" {
 		commit = "unknown"

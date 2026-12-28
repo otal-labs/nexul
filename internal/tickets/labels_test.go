@@ -22,6 +22,9 @@ func TestAddLabel(t *testing.T) {
 		got, err := s.AddLabel(context.Background(), created.ID, "bug")
 		require.NoError(t, err)
 		assert.Contains(t, got.Labels, "bug")
+		got, err = s.AddLabel(context.Background(), created.ID, "bug")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"bug"}, got.Labels, "a label the ticket has is not listed twice")
 	})
 }
 
@@ -39,6 +42,14 @@ func TestRemoveLabel(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotContains(t, got.Labels, "bug")
 		assert.Contains(t, got.Labels, "urgent")
+	})
+	t.Run("a ticket with no labels still lists none", func(t *testing.T) {
+		s := newTestService(newFakeRepo())
+		created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
+		require.NoError(t, err)
+		got, err := s.RemoveLabel(context.Background(), created.ID, "bug")
+		require.NoError(t, err)
+		assert.Equal(t, []string{}, got.Labels, "an answer says [], not null")
 	})
 }
 

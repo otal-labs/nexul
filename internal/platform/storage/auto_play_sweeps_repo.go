@@ -29,7 +29,7 @@ func (r *PlayQueueRepo) CreateSweep(ctx context.Context, s *plays.Sweep, evts ..
 			return nil
 		}
 		inserted = true
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return inserted, err
 }
@@ -84,7 +84,7 @@ func (r *PlayQueueRepo) FinishSweep(ctx context.Context, s *plays.Sweep, evts ..
 			return nil
 		}
 		finished = true
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return finished, err
 }
@@ -149,14 +149,7 @@ func (r *PlayQueueRepo) LockOfTrail(ctx context.Context, trailID string) (itemID
 
 func (r *PlayQueueRepo) NextStartBy(ctx context.Context, after time.Time) (time.Time, bool, error) {
 	v, err := r.q.NextPlayQueueStartBy(ctx, sql.NullInt64{Int64: after.Unix(), Valid: true})
-	if err != nil {
-		return time.Time{}, false, err
-	}
-	n, ok, err := optionalInt(v)
-	if err != nil || !ok {
-		return time.Time{}, false, err
-	}
-	return time.Unix(n, 0).UTC(), true, nil
+	return nextAt(v, err, "next queued start-by")
 }
 
 func toSweep(row sqlcgen.AutoPlaySweep) *plays.Sweep {

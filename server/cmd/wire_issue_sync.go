@@ -495,15 +495,11 @@ func (s issueSource) ThreadOf(ctx context.Context, conversationID string) (strin
 // markdown renders a stored body for GitHub, with a chat message's plain @logins as mentions when bare; the instance
 // URL is read per body, as settings can change it at any time.
 func (s issueSource) markdown(ctx context.Context, body string, bare bool) (string, error) {
-	md, err := richtext.ToMarkdown(body)
-	if err != nil {
-		return "", err
-	}
 	base, err := s.instanceURL(ctx)
 	if err != nil {
 		return "", err
 	}
-	return richtext.ForOutside(md, base, func(userID, login string) (richtext.Outsider, bool) { return s.person(ctx, userID, login) }, bare), nil
+	return richtext.ForOutside(richtext.ToMarkdown(body), base, func(userID, login string) (richtext.Outsider, bool) { return s.person(ctx, userID, login) }, bare), nil
 }
 
 // person is who has userID, else Nexul login, as GitHub shows them: their GitHub login when they sign in with GitHub,

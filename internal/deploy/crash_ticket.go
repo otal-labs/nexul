@@ -33,7 +33,7 @@ func (s *Service) SetCrashTickets(desk TicketDesk, links CrashTicketRepo) {
 // HandleContainerStopped is the service.container_stopped consumer: a stack with the switch on gets a ticket for the
 // service, or a comment on the one it already has open, and a stack with a notice conversation gets a post there.
 func (s *Service) HandleContainerStopped(ctx context.Context, ev eventbus.Event) error {
-	p, stack, err := s.crashTarget(ctx, ev)
+	p, stack, err := alertTarget[OutageEvent](ctx, s, ev)
 	if err != nil || stack == nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func (s *Service) HandleContainerStopped(ctx context.Context, ev eventbus.Event)
 // HandleContainerRecovered is the service.container_recovered consumer: it comments on the open ticket and leaves it
 // open, because a crash that stopped is not a crash that was fixed, and posts the follow-up notice.
 func (s *Service) HandleContainerRecovered(ctx context.Context, ev eventbus.Event) error {
-	p, stack, err := s.crashTarget(ctx, ev)
+	p, stack, err := alertTarget[OutageEvent](ctx, s, ev)
 	if err != nil || stack == nil {
 		return err
 	}
@@ -63,21 +63,25 @@ func (s *Service) HandleContainerRecovered(ctx context.Context, ev eventbus.Even
 	return s.postCrashNotice(ctx, stack, ev.ID, ticketID, recoveredNotice(p))
 }
 
-// crashTarget parses an outage event and answers the stack to act on: nil unless the stack still exists, still has a
-// project, and still has crash tickets or crash notices on.
-func (s *Service) crashTarget(ctx context.Context, ev eventbus.Event) (OutageEvent, *Stack, error) {
-	var p OutageEvent
+// alertTarget parses an alert event and answers the stack to act on, or nil (alertStack).
+func alertTarget[P interface{ stackID() string }](ctx context.Context, s *Service, ev eventbus.Event) (P, *Stack, error) {
+	var p P
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
 		return p, nil, apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
 	}
-	stack, err := s.alertStack(ctx, p.StackID)
+	stack, err := s.alertStack(ctx, p.stackID())
 	return p, stack, err
 }
+
+func (e OutageEvent) stackID() string      { return e.StackID }
+func (e ErrorRateEvent) stackID() string   { return e.StackID }
+func (e CheckEvent) stackID() string       { return e.StackID }
+func (e CertificateEvent) stackID() string { return e.StackID }
 
 // HandleErrorRateCrossed is the stack.error_rate_crossed consumer: a stack with the switch on gets a ticket for the
 // episode, or a comment on the one it already has open, and a stack with a notice conversation gets a post there.
 func (s *Service) HandleErrorRateCrossed(ctx context.Context, ev eventbus.Event) error {
-	p, stack, err := s.errorRateTarget(ctx, ev)
+	p, stack, err := alertTarget[ErrorRateEvent](ctx, s, ev)
 	if err != nil || stack == nil {
 		return err
 	}
@@ -96,7 +100,7 @@ func (s *Service) HandleErrorRateCrossed(ctx context.Context, ev eventbus.Event)
 // HandleErrorRateRecovered is the stack.error_rate_recovered consumer: it comments on the open ticket and leaves it
 // open, because errors that stopped are not errors that were fixed, and posts the follow-up notice.
 func (s *Service) HandleErrorRateRecovered(ctx context.Context, ev eventbus.Event) error {
-	p, stack, err := s.errorRateTarget(ctx, ev)
+	p, stack, err := alertTarget[ErrorRateEvent](ctx, s, ev)
 	if err != nil || stack == nil {
 		return err
 	}
@@ -105,15 +109,6 @@ func (s *Service) HandleErrorRateRecovered(ctx context.Context, ev eventbus.Even
 		return err
 	}
 	return s.postCrashNotice(ctx, stack, ev.ID, ticketID, errorRateRecoveredNotice(p))
-}
-
-func (s *Service) errorRateTarget(ctx context.Context, ev eventbus.Event) (ErrorRateEvent, *Stack, error) {
-	var p ErrorRateEvent
-	if err := json.Unmarshal(ev.Payload, &p); err != nil {
-		return p, nil, apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
-	}
-	stack, err := s.alertStack(ctx, p.StackID)
-	return p, stack, err
 }
 
 // alertStack is the stack a crash ticket or notice may be raised for: nil unless it still exists, still has a project,

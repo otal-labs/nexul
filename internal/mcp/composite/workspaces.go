@@ -150,18 +150,16 @@ type agentRuleIn struct {
 }
 
 type workspaceUpdateResult struct {
-	ID                    string                 `json:"id"`
-	Name                  string                 `json:"name"`
-	Slug                  string                 `json:"slug"`
-	GitHubAccountsChanged []string               `json:"github_accounts_changed,omitempty"`
-	AccessSetupFinished   bool                   `json:"access_setup_finished,omitempty"`
-	Archived              *bool                  `json:"archived,omitempty"`
-	Destination           *workspace.Destination `json:"destination,omitempty"`
-	NewSecret             string                 `json:"new_secret,omitempty"`
-	TestDelivery          *workspace.Delivery    `json:"test_delivery,omitempty"`
-	RemovedDestination    string                 `json:"removed_destination,omitempty"`
-	AutoRunCaps           *plays.RunCaps         `json:"auto_run_caps,omitempty"`
-	AgentRule             *plays.RunRule         `json:"agent_rule,omitempty"`
+	ID                    string              `json:"id"`
+	Name                  string              `json:"name"`
+	Slug                  string              `json:"slug"`
+	GitHubAccountsChanged []string            `json:"github_accounts_changed,omitempty"`
+	AccessSetupFinished   bool                `json:"access_setup_finished,omitempty"`
+	Archived              *bool               `json:"archived,omitempty"`
+	TestDelivery          *workspace.Delivery `json:"test_delivery,omitempty"`
+	RemovedDestination    string              `json:"removed_destination,omitempty"`
+	AutoRunCaps           *plays.RunCaps      `json:"auto_run_caps,omitempty"`
+	AgentRule             *plays.RunRule      `json:"agent_rule,omitempty"`
 }
 
 // WorkspaceTools lists the caller's workspaces, the ids the project, play, memory, role, and invitation tools are

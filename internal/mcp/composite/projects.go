@@ -396,7 +396,6 @@ func projectDocFolders(ctx context.Context, d DocFolders, projectID string) ([]d
 	return out, nil
 }
 
-// projectMailAddress is the project's mail address, left out for a caller who may not change the project.
 // projectSecretScans is nil for a reader without the project's repositories, as the HTTP route refuses them.
 func projectSecretScans(ctx context.Context, scans SecretScans, projectID string) ([]secretscan.Setting, error) {
 	if scans == nil {
@@ -405,6 +404,7 @@ func projectSecretScans(ctx context.Context, scans SecretScans, projectID string
 	return scans.Settings(ctx, projectID)
 }
 
+// projectMailAddress is the project's mail address, left out for a caller who may not change the project.
 func projectMailAddress(ctx context.Context, mail MailAddresses, projectID string) (*email.ProjectAddress, error) {
 	if mail == nil {
 		return nil, nil
@@ -796,12 +796,10 @@ func (u projectUpdate) ownsFolder(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	for _, f := range folders {
-		if f.ID == id {
-			return nil
-		}
+	if !slices.ContainsFunc(folders, func(f *docs.Folder) bool { return f.ID == id }) {
+		return fmt.Errorf("%w: doc folder %s is not in this project", apperrs.ErrInvalid, id)
 	}
-	return fmt.Errorf("%w: doc folder %s is not in this project", apperrs.ErrInvalid, id)
+	return nil
 }
 
 func (u projectUpdate) rename(ctx context.Context, name, icon *string) error {

@@ -44,8 +44,7 @@ func TestMarkdownToDoc_MentionLinks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			doc, err := MarkdownToDoc(tt.md)
-			require.NoError(t, err)
+			doc := MarkdownToDoc(tt.md)
 			require.Len(t, doc.Content, 1)
 			para := doc.Content[0]
 			var mention *Node
@@ -63,8 +62,7 @@ func TestMarkdownToDoc_MentionLinks(t *testing.T) {
 }
 
 func TestMarkdownToDoc_NonMentionLinksStayLinks(t *testing.T) {
-	doc, err := MarkdownToDoc("see [site](https://example.com) please")
-	require.NoError(t, err)
+	doc := MarkdownToDoc("see [site](https://example.com) please")
 	para := doc.Content[0]
 	for _, n := range para.Content {
 		assert.NotEqual(t, "mention", n.Type)
@@ -80,24 +78,19 @@ func TestMentionMarkdown_RoundTrip(t *testing.T) {
 		"[Design doc](/docs/d-9) covers it",
 		"ping [@nor-wood](/people/u-1) please",
 	} {
-		doc, err := MarkdownToDoc(md)
-		require.NoError(t, err)
-		out, err := MarshalJSON(doc)
-		require.NoError(t, err)
-		got, err := JSONToMarkdown(out)
-		require.NoError(t, err)
+		doc := MarkdownToDoc(md)
+		out := MarshalJSON(doc)
+		got := ToMarkdown(out)
 		assert.Equal(t, md, got)
 	}
 }
 
 func TestPersonMention_MarkdownIsAtLoginAndNodeKeepsTheID(t *testing.T) {
 	body := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"ping "},{"type":"mention","attrs":{"type":"person","id":"u-1","label":"norwooddev"}}]}]}`
-	md, err := JSONToMarkdown(body)
-	require.NoError(t, err)
+	md := ToMarkdown(body)
 	assert.Equal(t, "ping [@norwooddev](/people/u-1)", md)
 
-	doc, err := MarkdownToDoc(md)
-	require.NoError(t, err)
+	doc := MarkdownToDoc(md)
 	mention := doc.Content[0].Content[1]
 	assert.Equal(t, map[string]any{"type": "person", "id": "u-1", "label": "norwooddev"}, mention.Attrs)
 }

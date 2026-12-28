@@ -316,58 +316,42 @@ func (t ticketRef) textMentions() []string {
 
 // serviceOutageEvent mirrors the deploy domain's service.container_stopped and service.container_recovered payloads.
 type serviceOutageEvent struct {
-	WorkspaceID string `json:"workspace_id"`
-	ProjectID   string `json:"project_id"`
-	StackID     string `json:"stack_id"`
-	StackName   string `json:"stack_name"`
-	Service     string `json:"service"`
-	ExitCode    int    `json:"exit_code"`
-	OOM         bool   `json:"oom"`
-	Removed     bool   `json:"removed"`
-	Finished    bool   `json:"finished"`
-}
-
-func (e serviceOutageEvent) stack() stackNotice {
-	return stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}
+	stackNotice
+	StackName string `json:"stack_name"`
+	Service   string `json:"service"`
+	ExitCode  int    `json:"exit_code"`
+	OOM       bool   `json:"oom"`
+	Removed   bool   `json:"removed"`
+	Finished  bool   `json:"finished"`
 }
 
 // degradedEvent mirrors the deploy domain's service.degraded_started and service.degraded_ended payloads.
 type degradedEvent struct {
-	WorkspaceID string `json:"workspace_id"`
-	ProjectID   string `json:"project_id"`
-	StackID     string `json:"stack_id"`
-	StackName   string `json:"stack_name"`
-	Service     string `json:"service"`
-	EndedBy     string `json:"ended_by"`
-}
-
-func (e degradedEvent) stack() stackNotice {
-	return stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}
+	stackNotice
+	StackName string `json:"stack_name"`
+	Service   string `json:"service"`
+	EndedBy   string `json:"ended_by"`
 }
 
 // onCallPagedEvent mirrors the deploy domain's stack.on_call_paged payload.
 type onCallPagedEvent struct {
-	WorkspaceID string   `json:"workspace_id"`
-	ProjectID   string   `json:"project_id"`
-	StackID     string   `json:"stack_id"`
-	StackName   string   `json:"stack_name"`
-	UserID      string   `json:"user_id"`
-	Services    []string `json:"services"`
-	Reason      string   `json:"reason"`
-	Page        int      `json:"page"`
-	Last        bool     `json:"last"`
+	stackNotice
+	StackName string   `json:"stack_name"`
+	UserID    string   `json:"user_id"`
+	Services  []string `json:"services"`
+	Reason    string   `json:"reason"`
+	Page      int      `json:"page"`
+	Last      bool     `json:"last"`
 }
 
 // onCallOverEvent mirrors the deploy domain's stack.on_call_over payload.
 type onCallOverEvent struct {
-	WorkspaceID string `json:"workspace_id"`
-	ProjectID   string `json:"project_id"`
-	StackID     string `json:"stack_id"`
-	StackName   string `json:"stack_name"`
-	UserID      string `json:"user_id"`
-	Service     string `json:"service"`
-	Removed     bool   `json:"removed"`
-	Finished    bool   `json:"finished"`
+	stackNotice
+	StackName string `json:"stack_name"`
+	UserID    string `json:"user_id"`
+	Service   string `json:"service"`
+	Removed   bool   `json:"removed"`
+	Finished  bool   `json:"finished"`
 	// Since is when what was down without a break went down; zero in an event written before it was carried.
 	Since time.Time `json:"since"`
 }
@@ -386,11 +370,10 @@ type onCallHandoverEvent struct {
 
 // onCallAssignedEvent mirrors the deploy domain's stack.on_call_assigned payload.
 type onCallAssignedEvent struct {
-	WorkspaceID string `json:"workspace_id"`
-	ProjectID   string `json:"project_id"`
-	Role        string `json:"role"`
-	ActorID     string `json:"actor_id"`
-	People      []struct {
+	ProjectID string `json:"project_id"`
+	Role      string `json:"role"`
+	ActorID   string `json:"actor_id"`
+	People    []struct {
 		UserID   string    `json:"user_id"`
 		StartsAt time.Time `json:"starts_at"`
 	} `json:"people"`
@@ -410,48 +393,30 @@ type pipelineWaitEvent struct {
 
 // errorRateEvent mirrors the deploy domain's stack.error_rate_crossed and stack.error_rate_recovered payloads.
 type errorRateEvent struct {
-	WorkspaceID   string  `json:"workspace_id"`
-	ProjectID     string  `json:"project_id"`
-	StackID       string  `json:"stack_id"`
+	stackNotice
 	StackName     string  `json:"stack_name"`
 	PeakPercent   float64 `json:"peak_percent"`
 	LimitPercent  float64 `json:"limit_percent"`
 	WindowMinutes int     `json:"window_minutes"`
 }
 
-func (e errorRateEvent) stack() stackNotice {
-	return stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}
-}
-
 // scanCompletedEvent mirrors the deploy domain's stack.scan_completed payload.
 type scanCompletedEvent struct {
-	WorkspaceID    string   `json:"workspace_id"`
-	ProjectID      string   `json:"project_id"`
-	StackID        string   `json:"stack_id"`
+	stackNotice
 	StackName      string   `json:"stack_name"`
 	NewCritical    int      `json:"new_critical"`
 	NewCriticalIDs []string `json:"new_critical_ids"`
 }
 
-func (e scanCompletedEvent) stack() stackNotice {
-	return stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}
-}
-
 // checkEvent mirrors the deploy domain's stack.check_failed and stack.check_recovered payloads.
 type checkEvent struct {
-	WorkspaceID string `json:"workspace_id"`
-	ProjectID   string `json:"project_id"`
-	StackID     string `json:"stack_id"`
-	StackName   string `json:"stack_name"`
-	CheckName   string `json:"check_name"`
-	Hostname    string `json:"hostname"`
-	Kind        string `json:"kind"`
-	Status      string `json:"status"`
-	StatusCode  int    `json:"status_code"`
-}
-
-func (e checkEvent) stack() stackNotice {
-	return stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}
+	stackNotice
+	StackName  string `json:"stack_name"`
+	CheckName  string `json:"check_name"`
+	Hostname   string `json:"hostname"`
+	Kind       string `json:"kind"`
+	Status     string `json:"status"`
+	StatusCode int    `json:"status_code"`
 }
 
 // outcome words the check's newest result as the deploy domain does: up, down with its code, or not reached.
@@ -469,9 +434,7 @@ func (e checkEvent) outcome() string {
 
 // databaseEvent mirrors the deploy domain's stack.database_backup_failed and stack.database_restored payloads.
 type databaseEvent struct {
-	WorkspaceID   string    `json:"workspace_id"`
-	ProjectID     string    `json:"project_id"`
-	StackID       string    `json:"stack_id"`
+	stackNotice
 	StackName     string    `json:"stack_name"`
 	OnlyOnMachine bool      `json:"only_on_machine"`
 	Succeeded     bool      `json:"succeeded"`
@@ -493,12 +456,10 @@ func (e databaseEvent) text(kind Kind) string {
 
 // certificateEvent mirrors the deploy domain's stack.check_certificate_expiring payload.
 type certificateEvent struct {
-	WorkspaceID string `json:"workspace_id"`
-	ProjectID   string `json:"project_id"`
-	StackID     string `json:"stack_id"`
-	StackName   string `json:"stack_name"`
-	Hostname    string `json:"hostname"`
-	DaysLeft    int    `json:"days_left"`
+	stackNotice
+	StackName string `json:"stack_name"`
+	Hostname  string `json:"hostname"`
+	DaysLeft  int    `json:"days_left"`
 }
 
 // machineThresholdEvent mirrors the runner domain's machine.threshold_crossed and machine.threshold_recovered payloads.
@@ -523,7 +484,6 @@ type docRef struct {
 	ID        string `json:"id"`
 	ProjectID string `json:"project_id"`
 	Title     string `json:"title"`
-	Body      string `json:"body"`
 }
 
 // docQuestionsPostedEvent mirrors the docs domain's doc.clarification.round_posted payload.
@@ -709,10 +669,9 @@ func HandleOnCallOver(ctx context.Context, svc *NotificationService, ev eventbus
 
 // onCallEmptyEvent mirrors the deploy domain's stack.on_call_empty payload.
 type onCallEmptyEvent struct {
-	WorkspaceID string `json:"workspace_id"`
-	ProjectID   string `json:"project_id"`
-	Role        string `json:"role"`
-	SetBy       string `json:"set_by"`
+	ProjectID string `json:"project_id"`
+	Role      string `json:"role"`
+	SetBy     string `json:"set_by"`
 }
 
 // HandleOnCallEmpty tells whoever set a rotation that nobody is on it any more.
@@ -760,20 +719,12 @@ func HandlePipelineWaiting(ctx context.Context, svc *NotificationService, ev eve
 
 // HandleErrorRateCrossed tells the stack's watchers its 5xx share went over the rule.
 func HandleErrorRateCrossed(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	e, err := parseErrorRate(ev)
-	if err != nil {
-		return err
-	}
-	return svc.onErrorRateCrossed(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "stack id", func(e errorRateEvent) bool { return e.StackID != "" }, svc.onErrorRateCrossed)
 }
 
 // HandleErrorRateRecovered tells the stack's watchers the share has stayed under the limit.
 func HandleErrorRateRecovered(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
-	e, err := parseErrorRate(ev)
-	if err != nil {
-		return err
-	}
-	return svc.onErrorRateRecovered(CtxWithEventKey(ctx, ev.ID), e)
+	return onEvent(ctx, ev, "stack id", func(e errorRateEvent) bool { return e.StackID != "" }, svc.onErrorRateRecovered)
 }
 
 // HandleScanCompleted tells the stack's watchers of critical vulnerabilities with a fix that no scan told of before.
@@ -795,7 +746,7 @@ func HandleCheckAlert(ctx context.Context, svc *NotificationService, ev eventbus
 			return apperrs.Fatal(fmt.Errorf("parse %s: %v", ev.Topic, err))
 		}
 		message := fmt.Sprintf("The certificate of %s on %s expires in %d days", e.Hostname, e.StackName, e.DaysLeft)
-		return svc.notifyStackWatchers(ctx, stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}, KindCertificateExpiring, message)
+		return svc.notifyStackWatchers(ctx, e.stackNotice, KindCertificateExpiring, message)
 	}
 	e, err := parseCheck(ev)
 	if err != nil {
@@ -803,12 +754,12 @@ func HandleCheckAlert(ctx context.Context, svc *NotificationService, ev eventbus
 	}
 	if ev.Topic == string(KindCheckSwitchedOff) {
 		message := fmt.Sprintf("%s on %s was switched off: %s no longer routes to the stack", e.CheckName, e.StackName, e.Hostname)
-		return svc.notifyStackWatchers(ctx, e.stack(), KindCheckSwitchedOff, message)
+		return svc.notifyStackWatchers(ctx, e.stackNotice, KindCheckSwitchedOff, message)
 	}
 	if ev.Topic == string(KindCheckRecovered) {
-		return svc.notifyStackWatchers(ctx, e.stack(), KindCheckRecovered, fmt.Sprintf("%s on %s passes again", e.CheckName, e.StackName))
+		return svc.notifyStackWatchers(ctx, e.stackNotice, KindCheckRecovered, fmt.Sprintf("%s on %s passes again", e.CheckName, e.StackName))
 	}
-	return svc.notifyStackWatchers(ctx, e.stack(), KindCheckFailed, checkFailedText(e))
+	return svc.notifyStackWatchers(ctx, e.stackNotice, KindCheckFailed, checkFailedText(e))
 }
 
 // HandleStackDatabase tells the stack's people its database was not backed up, or was restored.
@@ -818,7 +769,7 @@ func HandleStackDatabase(ctx context.Context, svc *NotificationService, ev event
 		return err
 	}
 	kind := Kind(ev.Topic)
-	return svc.notifyStackWatchers(CtxWithEventKey(ctx, ev.ID), stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}, kind, e.text(kind))
+	return svc.notifyStackWatchers(CtxWithEventKey(ctx, ev.ID), e.stackNotice, kind, e.text(kind))
 }
 
 func checkFailedText(e checkEvent) string {

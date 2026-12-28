@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
@@ -50,22 +51,10 @@ func scanDiffs(diffs []FileDiff) scanned {
 		total += len(d.Patch)
 		files++
 		for _, r := range addedRuns(d.Patch) {
-			out.found = append(out.found, findingsIn(capPath(d.Path), r)...)
+			out.found = append(out.found, findingsIn(limits.CutBytes(d.Path, maxPath), r)...)
 		}
 	}
 	return out
-}
-
-// capPath keeps a stored path to maxPath bytes, cut on a character's start.
-func capPath(p string) string {
-	if len(p) <= maxPath {
-		return p
-	}
-	cut := maxPath
-	for cut > 0 && !utf8.RuneStart(p[cut]) {
-		cut--
-	}
-	return p[:cut]
 }
 
 func skipPath(p string) bool {

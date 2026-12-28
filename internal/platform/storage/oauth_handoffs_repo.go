@@ -60,7 +60,6 @@ func (r *OAuthHandoffsRepo) CompleteOAuthCallback(ctx context.Context, oauthStat
 			Login:          sql.NullString{String: identity.Login, Valid: identity.Login != ""},
 			Name:           sql.NullString{String: identity.Name, Valid: identity.Name != ""},
 			AvatarUrl:      sql.NullString{String: identity.AvatarURL, Valid: identity.AvatarURL != ""},
-			ExistingUserID: sql.NullString{String: identity.ExistingUserID, Valid: identity.ExistingUserID != ""},
 			ExpiresAt:      expiresAt.Unix(),
 			OauthStateHash: sql.NullString{String: oauthStateHash, Valid: true},
 			ExpiresAt_2:    now.Unix(),
@@ -72,12 +71,10 @@ func (r *OAuthHandoffsRepo) CompleteOAuthCallback(ctx context.Context, oauthStat
 			return apperrs.ErrNotFound
 		}
 		row.OauthStateHash = sql.NullString{}
-		row.AcceptanceHash = sql.NullString{String: acceptanceHash, Valid: true}
 		row.ProviderUserID = sql.NullString{String: identity.ProviderUserID, Valid: true}
 		row.Login = sql.NullString{String: identity.Login, Valid: identity.Login != ""}
 		row.Name = sql.NullString{String: identity.Name, Valid: identity.Name != ""}
 		row.AvatarUrl = sql.NullString{String: identity.AvatarURL, Valid: identity.AvatarURL != ""}
-		row.ExistingUserID = sql.NullString{String: identity.ExistingUserID, Valid: identity.ExistingUserID != ""}
 		row.ExpiresAt = expiresAt.Unix()
 		handoff = toOAuthHandoff(row)
 		return nil
@@ -105,76 +102,10 @@ func (r *OAuthHandoffsRepo) GetOAuthHandoffByAcceptanceHash(ctx context.Context,
 	return toOAuthHandoff(row), nil
 }
 
-func (r *OAuthHandoffsRepo) CompleteOAuthRedemption(ctx context.Context, acceptanceHash, admittedUserID string, now time.Time) error {
-	if !validTokenHash(acceptanceHash) || admittedUserID == "" {
-		return apperrs.ErrNotFound
-	}
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		q := r.q.WithTx(tx)
-		row, err := q.GetOAuthHandoffByAcceptanceHash(ctx, sql.NullString{String: acceptanceHash, Valid: true})
-		if errors.Is(err, sql.ErrNoRows) {
-			return apperrs.ErrNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("get OAuth handoff for completion: %w", err)
-		}
-		if row.ExpiresAt <= now.Unix() {
-			return apperrs.ErrNotFound
-		}
-		if row.CompletedAt.Valid {
-			if row.AdmittedUserID.Valid && row.AdmittedUserID.String == admittedUserID {
-				return nil
-			}
-			return apperrs.ErrNotFound
-		}
-		changed, err := q.CompleteOAuthHandoffRedemption(ctx, sqlcgen.CompleteOAuthHandoffRedemptionParams{
-			AdmittedUserID: sql.NullString{String: admittedUserID, Valid: true},
-			CompletedAt:    sql.NullInt64{Int64: now.Unix(), Valid: true},
-			AcceptanceHash: sql.NullString{String: acceptanceHash, Valid: true},
-			ExpiresAt:      now.Unix(),
-		})
-		if err != nil {
-			return fmt.Errorf("complete OAuth handoff redemption: %w", err)
-		}
-		if changed != 1 {
-			return apperrs.ErrNotFound
-		}
-		return nil
-	})
-}
-
 func toOAuthHandoff(row sqlcgen.InvitationOauthHandoff) *auth.OAuthHandoff {
-	handoff := &auth.OAuthHandoff{
-		ID: row.ID, InvitationID: row.InvitationID, Provider: auth.Provider(row.Provider),
+	return &auth.OAuthHandoff{
+		ID: row.ID, InvitationID: row.InvitationID, OAuthStateHash: row.OauthStateHash.String, Provider: auth.Provider(row.Provider),
+		ProviderUserID: row.ProviderUserID.String, Login: row.Login.String, Name: row.Name.String, AvatarURL: row.AvatarUrl.String,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), ExpiresAt: time.Unix(row.ExpiresAt, 0).UTC(),
 	}
-	if row.OauthStateHash.Valid {
-		handoff.OAuthStateHash = row.OauthStateHash.String
-	}
-	if row.AcceptanceHash.Valid {
-		handoff.AcceptanceHash = row.AcceptanceHash.String
-	}
-	if row.ProviderUserID.Valid {
-		handoff.ProviderUserID = row.ProviderUserID.String
-	}
-	if row.Login.Valid {
-		handoff.Login = row.Login.String
-	}
-	if row.Name.Valid {
-		handoff.Name = row.Name.String
-	}
-	if row.AvatarUrl.Valid {
-		handoff.AvatarURL = row.AvatarUrl.String
-	}
-	if row.ExistingUserID.Valid {
-		handoff.ExistingUserID = row.ExistingUserID.String
-	}
-	if row.AdmittedUserID.Valid {
-		handoff.AdmittedUserID = row.AdmittedUserID.String
-	}
-	if row.CompletedAt.Valid {
-		completedAt := time.Unix(row.CompletedAt.Int64, 0).UTC()
-		handoff.CompletedAt = &completedAt
-	}
-	return handoff
 }

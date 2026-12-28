@@ -117,7 +117,7 @@ func TestIntegration_RunnerConnectAssignBuildPublish(t *testing.T) {
 	})
 
 	require.NoError(t, bus.Publish(ctx, TopicDeployRequested, DeployRequestedEvent{
-		ID: "build-1", Kind: RequestBuild, Repo: "org/app", Ref: "main", Steps: []string{"go build"},
+		ID: "build-1", Kind: RequestBuild, Repo: "org/app", Ref: "main",
 	}))
 
 	eventually(t, 3*time.Second, func() bool { return collector.buildCount() == 1 })
@@ -192,7 +192,7 @@ func TestIntegration_QueuedRequestFlushedOnConnect(t *testing.T) {
 	eventually(t, 3*time.Second, func() bool { return bus.handlerCount(TopicDeployRequested) == 1 })
 
 	require.NoError(t, bus.Publish(ctx, TopicDeployRequested, DeployRequestedEvent{
-		ID: "build-9", Kind: RequestBuild, Repo: "org/app", Ref: "main", Steps: []string{"go build"},
+		ID: "build-9", Kind: RequestBuild, Repo: "org/app", Ref: "main",
 	}))
 
 	collector := &eventCollector{}
@@ -232,7 +232,7 @@ func TestIntegration_FailedBuildPublishesFailure(t *testing.T) {
 		return ok && r.Connected
 	})
 	require.NoError(t, bus.Publish(ctx, TopicDeployRequested, DeployRequestedEvent{
-		ID: "build-f", Kind: RequestBuild, Repo: "org/app", Ref: "main", Steps: []string{"make"},
+		ID: "build-f", Kind: RequestBuild, Repo: "org/app", Ref: "main",
 	}))
 
 	eventually(t, 3*time.Second, func() bool { return collector.buildCount() == 1 })

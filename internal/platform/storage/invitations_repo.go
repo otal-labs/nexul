@@ -45,7 +45,7 @@ func (r *InvitationsRepo) Create(ctx context.Context, invitation *tenancy.Invita
 				}
 			}
 		}
-		return enqueueInvitationEvents(ctx, tx, events)
+		return insertOutboxRows(ctx, tx, events)
 	})
 }
 
@@ -301,7 +301,7 @@ func revokeInvitationRow(ctx context.Context, q *sqlcgen.Queries, tx *sql.Tx, ro
 	if _, err := q.EndInvitation(ctx, sqlcgen.EndInvitationParams{Now: now.Unix(), ID: row.ID}); err != nil {
 		return fmt.Errorf("end invitation %s: %w", row.ID, err)
 	}
-	return enqueueInvitationEvents(ctx, tx, events)
+	return insertOutboxRows(ctx, tx, events)
 }
 
 func (r *InvitationsRepo) ProjectsListingRoles(ctx context.Context, roleIDs []string) ([]tenancy.InvitationProject, error) {
@@ -421,7 +421,7 @@ func (r *InvitationsRepo) Redeem(ctx context.Context, acceptanceHash string, ide
 		if completed != 1 {
 			return invalidInvitation()
 		}
-		if err := enqueueInvitationEvents(ctx, tx, redemptionEvents); err != nil {
+		if err := insertOutboxRows(ctx, tx, redemptionEvents); err != nil {
 			return err
 		}
 		admission = &tenancy.InvitationAdmission{UserID: userID, Created: true}
@@ -642,15 +642,6 @@ func endInvitation(ctx context.Context, q *sqlcgen.Queries, tx *sql.Tx, id, reas
 	}
 	if err := insertOutboxRow(ctx, tx, ids.New(), tenancy.TopicInvitationDeleted, tenancy.InvitationEvent{InvitationID: id, Reason: reason}); err != nil {
 		return fmt.Errorf("record invitation deletion %s: %w", id, err)
-	}
-	return nil
-}
-
-func enqueueInvitationEvents(ctx context.Context, tx *sql.Tx, events []eventbus.OutboxEvent) error {
-	for _, event := range events {
-		if err := insertOutboxRow(ctx, tx, event.ID, event.Topic, event.Payload); err != nil {
-			return err
-		}
 	}
 	return nil
 }

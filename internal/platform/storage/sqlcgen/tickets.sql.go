@@ -300,48 +300,6 @@ func (q *Queries) DeleteTicket(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected()
 }
 
-const deleteTicketBranchLink = `-- name: DeleteTicketBranchLink :exec
-DELETE FROM ticket_branch_links WHERE ticket_id = ? AND branch_owner = ? AND branch_repo = ? AND branch_name = ?
-`
-
-type DeleteTicketBranchLinkParams struct {
-	TicketID    string
-	BranchOwner string
-	BranchRepo  string
-	BranchName  string
-}
-
-func (q *Queries) DeleteTicketBranchLink(ctx context.Context, arg DeleteTicketBranchLinkParams) error {
-	_, err := q.db.ExecContext(ctx, deleteTicketBranchLink,
-		arg.TicketID,
-		arg.BranchOwner,
-		arg.BranchRepo,
-		arg.BranchName,
-	)
-	return err
-}
-
-const deleteTicketPRLink = `-- name: DeleteTicketPRLink :exec
-DELETE FROM ticket_pr_links WHERE ticket_id = ? AND pr_owner = ? AND pr_repo = ? AND pr_number = ?
-`
-
-type DeleteTicketPRLinkParams struct {
-	TicketID string
-	PrOwner  string
-	PrRepo   string
-	PrNumber int64
-}
-
-func (q *Queries) DeleteTicketPRLink(ctx context.Context, arg DeleteTicketPRLinkParams) error {
-	_, err := q.db.ExecContext(ctx, deleteTicketPRLink,
-		arg.TicketID,
-		arg.PrOwner,
-		arg.PrRepo,
-		arg.PrNumber,
-	)
-	return err
-}
-
 const deleteUnusedLabelColor = `-- name: DeleteUnusedLabelColor :execrows
 DELETE FROM label_colors WHERE label_colors.project_id = ?1 AND label_colors.label = ?2
   AND NOT EXISTS (SELECT 1 FROM ticket_labels JOIN tickets ON tickets.id = ticket_labels.ticket_id
@@ -460,60 +418,6 @@ func (q *Queries) LastTicketNumber(ctx context.Context, projectID string) (int64
 	var number int64
 	err := row.Scan(&number)
 	return number, err
-}
-
-const linkTicketBranch = `-- name: LinkTicketBranch :exec
-INSERT INTO ticket_branch_links (ticket_id, branch_owner, branch_repo, branch_name, linked_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT(ticket_id, branch_owner, branch_repo, branch_name) DO NOTHING
-`
-
-type LinkTicketBranchParams struct {
-	TicketID    string
-	BranchOwner string
-	BranchRepo  string
-	BranchName  string
-	LinkedAt    int64
-}
-
-func (q *Queries) LinkTicketBranch(ctx context.Context, arg LinkTicketBranchParams) error {
-	_, err := q.db.ExecContext(ctx, linkTicketBranch,
-		arg.TicketID,
-		arg.BranchOwner,
-		arg.BranchRepo,
-		arg.BranchName,
-		arg.LinkedAt,
-	)
-	return err
-}
-
-const linkTicketPR = `-- name: LinkTicketPR :exec
-INSERT INTO ticket_pr_links (ticket_id, pr_owner, pr_repo, pr_number, pr_title, pr_sha, pr_state, linked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(ticket_id, pr_owner, pr_repo, pr_number) DO NOTHING
-`
-
-type LinkTicketPRParams struct {
-	TicketID string
-	PrOwner  string
-	PrRepo   string
-	PrNumber int64
-	PrTitle  string
-	PrSha    string
-	PrState  string
-	LinkedAt int64
-}
-
-func (q *Queries) LinkTicketPR(ctx context.Context, arg LinkTicketPRParams) error {
-	_, err := q.db.ExecContext(ctx, linkTicketPR,
-		arg.TicketID,
-		arg.PrOwner,
-		arg.PrRepo,
-		arg.PrNumber,
-		arg.PrTitle,
-		arg.PrSha,
-		arg.PrState,
-		arg.LinkedAt,
-	)
-	return err
 }
 
 const listAllTicketLabels = `-- name: ListAllTicketLabels :many

@@ -278,14 +278,7 @@ func saveMeetings(ctx context.Context, q *sqlcgen.Queries, meetings []*calendar.
 
 func (r *MeetingsRepo) NextReminder(ctx context.Context) (time.Time, bool, error) {
 	v, err := r.q.MeetingNextReminder(ctx)
-	if err != nil {
-		return time.Time{}, false, fmt.Errorf("next meeting reminder: %w", err)
-	}
-	at, ok, err := optionalInt(v)
-	if err != nil || !ok {
-		return time.Time{}, false, err
-	}
-	return time.Unix(at, 0).UTC(), true, nil
+	return nextAt(v, err, "next meeting reminder")
 }
 
 func (r *MeetingsRepo) RemindersDue(ctx context.Context, now time.Time) ([]*calendar.Meeting, error) {

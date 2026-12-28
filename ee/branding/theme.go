@@ -1,6 +1,7 @@
 package branding
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"strings"
@@ -169,15 +170,6 @@ func ladder(mode Appearance, canvas lch) surfaces {
 // Notes name the colours of a theme that were moved to stay readable: text, secondary text, accent, error color.
 type Notes []string
 
-func (n *Notes) add(msg string) {
-	for _, have := range *n {
-		if have == msg {
-			return
-		}
-	}
-	*n = append(*n, msg)
-}
-
 // fitInk moves ink toward the readable end until it holds floor on every surface; it returns whether it moved.
 func fitInk(seed lch, mode Appearance, on []rgb, floor float64) (lch, bool) {
 	step := 0.01
@@ -247,21 +239,21 @@ func (t Theme) Roles(accent string) (map[string]string, Notes) {
 	st := ladder(t.Appearance, canvas)
 	on := st.all()
 
-	inkSeed := hexRGB(firstNonEmpty(t.Text, t.Canvas)).lch()
+	inkSeed := hexRGB(cmp.Or(t.Text, t.Canvas)).lch()
 	if t.Text == "" {
 		inkSeed = lch{L: map[Appearance]float64{Dark: 0.95, Light: 0.2}[t.Appearance], C: 0.01, H: canvas.H}
 	}
 	ink, moved := fitInk(inkSeed, t.Appearance, on, textFloor)
 	if moved && t.Text != "" {
-		notes.add("text")
+		notes = append(notes, "text")
 	}
-	mutedSeed := hexRGB(firstNonEmpty(t.TextMuted, t.Text, t.Canvas)).lch()
+	mutedSeed := hexRGB(cmp.Or(t.TextMuted, t.Text, t.Canvas)).lch()
 	if t.TextMuted == "" {
 		mutedSeed = ink.withL(ink.L + map[Appearance]float64{Dark: -0.2, Light: 0.2}[t.Appearance])
 	}
 	muted, moved := fitInk(mutedSeed, t.Appearance, on, mutedFloor)
 	if moved && t.TextMuted != "" {
-		notes.add("secondary text")
+		notes = append(notes, "secondary text")
 	}
 
 	fitted, label := t.accentRoles(accent, on, &notes)
@@ -289,15 +281,6 @@ func inkOverlay(mode Appearance) string {
 	return "oklch(0.2 0.01 265 / 0.06)"
 }
 
-func firstNonEmpty(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
 func hueApart(a, b float64) float64 {
 	d := math.Abs(a - b)
 	return math.Min(d, 360-d)
@@ -305,14 +288,14 @@ func hueApart(a, b float64) float64 {
 
 // accentRoles fits the accent, the instance's own when one is set, else the theme's, else Nexul's ember.
 func (t Theme) accentRoles(accent string, on []rgb, notes *Notes) (lch, lch) {
-	seed := firstNonEmpty(accent, t.Accent)
+	seed := cmp.Or(accent, t.Accent)
 	start := defaultAccent[t.Appearance]
 	if seed != "" {
 		start = hexRGB(seed).lch()
 	}
 	fitted, label, moved := fitAccent(start, t.Appearance, on)
 	if moved && seed != "" {
-		notes.add("accent")
+		*notes = append(*notes, "accent")
 	}
 	return fitted, label
 }
@@ -328,7 +311,7 @@ func (t Theme) errorRole(accent lch, on []rgb, notes *Notes) lch {
 	}
 	fitted, moved := fitInk(seed, t.Appearance, on, accentFloor)
 	if moved && t.Error != "" {
-		notes.add("error color")
+		*notes = append(*notes, "error color")
 	}
 	return fitted
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/attachments"
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/crashintake"
 	"github.com/otal-labs/nexul/internal/docs"
@@ -174,10 +175,6 @@ func (a agentTicketReader) Get(ctx context.Context, id string) (agent.Ticket, er
 	if err != nil {
 		return agent.Ticket{}, err
 	}
-	body, err := richtext.ToMarkdown(t.Body)
-	if err != nil {
-		return agent.Ticket{}, err
-	}
 	prefix := ""
 	if p, err := a.projects.Get(ctx, t.ProjectID); err == nil {
 		prefix = p.Prefix
@@ -191,7 +188,7 @@ func (a agentTicketReader) Get(ctx context.Context, id string) (agent.Ticket, er
 		return agent.Ticket{}, err
 	}
 	reported := t.Reporter == tickets.Reporter{Kind: tickets.ActorKindAutomation, AutomationName: crashintake.Reporter}
-	return agent.Ticket{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.ShownTitle(), Body: body, Done: done, Mailed: stranger,
+	return agent.Ticket{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.ShownTitle(), Body: richtext.ToMarkdown(t.Body), Done: done, Mailed: stranger,
 		Posted: stranger && t.Reporter.Kind != tickets.ReporterKindEmail && t.Reporter.Kind != tickets.ReporterKindPublic &&
 			t.Reporter.Kind != tickets.ReporterKindForm,
 		Requested: stranger && t.Reporter.Kind == tickets.ReporterKindPublic,
@@ -242,19 +239,11 @@ type agentUserReader struct {
 }
 
 func (a agentUserReader) Login(ctx context.Context, userID string) (string, error) {
-	u, err := a.users.GetUserByID(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	return u.Login, nil
+	return fieldOf(ctx, userID, a.users.GetUserByID, func(v *auth.User) string { return v.Login })
 }
 
 func (a agentUserReader) UserID(ctx context.Context, login string) (string, error) {
-	u, err := a.users.GetUserByLogin(ctx, login)
-	if err != nil {
-		return "", err
-	}
-	return u.ID, nil
+	return fieldOf(ctx, login, a.users.GetUserByLogin, func(v *auth.User) string { return v.ID })
 }
 
 // agentMemories adapts memories.Service to the agent pipeline's MemoriesReader seam (ADR 0017: agent never imports memories).

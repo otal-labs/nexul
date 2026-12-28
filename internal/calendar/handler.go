@@ -113,11 +113,7 @@ func (h *Handler) calendar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ms, occurrences, err := h.svc.Calendar(r.Context(), r.PathValue("workspaceID"), from, to)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, calendarResponse{Meetings: ms, Occurrences: occurrences})
+	httpx.Reply(w, http.StatusOK, calendarResponse{Meetings: ms, Occurrences: occurrences}, err)
 }
 
 func parseTime(v, name string) (time.Time, error) {

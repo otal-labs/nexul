@@ -48,7 +48,7 @@ func (r *NotificationsRepo) CreateMany(ctx context.Context, ns []*workspace.Noti
 		for _, n := range ns {
 			rows, err := q.CreateNotificationIfAbsent(ctx, sqlcgen.CreateNotificationIfAbsentParams{
 				ID: n.ID, UserID: n.UserID, WorkspaceID: n.WorkspaceID, Kind: string(n.Kind), SubjectType: string(n.SubjectType),
-				SubjectID: n.SubjectID, SubjectTitle: n.SubjectTitle, Read: int64(boolInt(n.Read)), ReadAt: nullUnixPtr(n.ReadAt), CreatedAt: n.CreatedAt.Unix(),
+				SubjectID: n.SubjectID, SubjectTitle: n.SubjectTitle, Read: boolToInt(n.Read), ReadAt: nullUnixPtr(n.ReadAt), CreatedAt: n.CreatedAt.Unix(),
 			})
 			if err != nil {
 				if errors.Is(classifyWriteErr(err), apperrs.ErrConflict) {
@@ -201,12 +201,7 @@ func (r *NotificationsRepo) Reword(ctx context.Context, userID string, kind work
 		if n == 0 {
 			return nil
 		}
-		for _, evt := range evts {
-			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-				return err
-			}
-		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

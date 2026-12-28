@@ -113,10 +113,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, whenToUse, body 
 	if err := limits.Name("a memory's title", title, ""); err != nil {
 		return nil, err
 	}
-	normalized, err := richtext.Normalize(body)
-	if err != nil {
-		return nil, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
-	}
+	normalized := richtext.Normalize(body)
 	if err := richtext.Fits("a memory", normalized, ""); err != nil {
 		return nil, err
 	}
@@ -328,11 +325,7 @@ func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Ed
 	if current.UnpublishedChanges {
 		return "", 0, fmt.Errorf("%w: this memory has unpublished changes the copy you read doesn't show; read the newest version and send the whole body with expected_version instead of edits", apperrs.ErrConflict)
 	}
-	md, err := richtext.ToMarkdown(current.Body)
-	if err != nil {
-		return "", 0, fmt.Errorf("render memory %s: %w", id, err)
-	}
-	body, err := textedit.Apply(md, edits)
+	body, err := textedit.Apply(richtext.ToMarkdown(current.Body), edits)
 	if err != nil {
 		return "", 0, fmt.Errorf("%w: %w", apperrs.ErrInvalid, err)
 	}
@@ -422,11 +415,7 @@ func (c Content) applyTo(m *Memory) error {
 		m.WhenToUse = capWhenToUse(*c.WhenToUse)
 	}
 	if c.Body != nil {
-		normalized, err := richtext.Normalize(*c.Body)
-		if err != nil {
-			return fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
-		}
-		m.Body = normalized
+		m.Body = richtext.Normalize(*c.Body)
 	}
 	if c.AlwaysIncluded != nil {
 		m.AlwaysIncluded = *c.AlwaysIncluded
@@ -550,11 +539,7 @@ func (s *Service) ExportMarkdown(ctx context.Context, id string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	md, err := richtext.ToMarkdown(m.Body)
-	if err != nil {
-		return "", fmt.Errorf("export memory %s: %w", id, err)
-	}
-	return md, nil
+	return richtext.ToMarkdown(m.Body), nil
 }
 
 // Clone copies a memory into a project as a new, independent memory with fresh version history; its attachments
@@ -585,10 +570,6 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 	if err != nil {
 		return nil, fmt.Errorf("list attachments for memory %s: %w", id, err)
 	}
-	body, err := richtext.RewriteAttachmentRefs(source.Body, idMap)
-	if err != nil {
-		return nil, fmt.Errorf("rewrite attachment refs for memory %s: %w", id, err)
-	}
 	now := s.now().UTC()
 	clone := &Memory{
 		ID:             ids.New(),
@@ -596,7 +577,7 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 		ProjectID:      destinationProjectID,
 		Title:          source.Title,
 		WhenToUse:      source.WhenToUse,
-		Body:           body,
+		Body:           richtext.RewriteAttachmentRefs(source.Body, idMap),
 		AlwaysIncluded: source.AlwaysIncluded,
 		Footer:         source.Footer,
 		Version:        1,

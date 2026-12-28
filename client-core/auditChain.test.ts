@@ -46,6 +46,12 @@ describe("walkAuditChain while it runs", () => {
     expect(page.mock.calls).toEqual([[], [1000]]);
   });
 
+  it("walks past the first page with React Native's signal, which knows only whether it was aborted", async () => {
+    const signal = { aborted: false } as AbortSignal;
+
+    await expect(walkAuditChain(async (after?: number) => pages[after ?? 0]!, { signal })).resolves.toMatchObject({ intact: true, checked: 2003 });
+  });
+
   it("reports the running row count after each page", async () => {
     const seen: number[] = [];
 

@@ -67,7 +67,7 @@ func (r *SSORepo) Set(ctx context.Context, s sso.Settings, evts ...eventbus.Outb
 		if err := needOwnerPasskey(ctx, q, func() error { return setSSO(ctx, q, params) }); err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -94,7 +94,7 @@ func (r *SSORepo) TurnOnOnly(ctx context.Context, s sso.Settings, keepUsers []st
 		if err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, append(evts, revoked...))
+		return insertOutboxRows(ctx, tx, append(evts, revoked...))
 	})
 }
 
@@ -150,7 +150,7 @@ func (r *SSORepo) Delete(ctx context.Context, evts ...eventbus.OutboxEvent) erro
 		if err := q.DeleteSSOGrants(ctx); err != nil {
 			return fmt.Errorf("delete sso grants: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -197,7 +197,7 @@ func (r *SSORepo) Create(ctx context.Context, userID string, id sso.Identity, ro
 		if err := addMemberRole(ctx, q, tenancy.DefaultWorkspaceID, userID, roleID, at); err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, []eventbus.OutboxEvent{
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{
 			{ID: ids.New(), Topic: auth.TopicAccountAdmitted, Payload: auth.AccountLifecycleEvent{AccountID: userID}},
 			{ID: ids.New(), Topic: tenancy.TopicWorkspaceMemberAdded, Payload: tenancy.MemberEvent{UserID: userID, WorkspaceID: tenancy.DefaultWorkspaceID, RoleIDsAdded: []string{roleID}}},
 		})
@@ -306,7 +306,7 @@ func (r *SSORepo) RefuseGrant(ctx context.Context, userID string) (int, error) {
 			return fmt.Errorf("end sso sessions: %w", err)
 		}
 		ended = len(rows)
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return ended, err
 }
@@ -353,7 +353,7 @@ func (r *SSORepo) MoveSignIn(ctx context.Context, fromID, toID, actorID string) 
 		if err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, append(append(evts, resolved...), revoked...))
+		return insertOutboxRows(ctx, tx, append(append(evts, resolved...), revoked...))
 	})
 }
 

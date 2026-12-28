@@ -65,7 +65,7 @@ func (r *StackCredentialsRepo) Save(ctx context.Context, c *deploy.Credential, e
 		if n == 0 {
 			return fmt.Errorf("%w: stack %s has just moved to another project", apperrs.ErrConflict, c.StackID)
 		}
-		return enqueueServicesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -74,7 +74,7 @@ func (r *StackCredentialsRepo) Delete(ctx context.Context, stackID string, evts 
 		if err := r.q.WithTx(tx).DeleteStackCredential(ctx, stackID); err != nil {
 			return fmt.Errorf("delete credential of stack %s: %w", stackID, err)
 		}
-		return enqueueServicesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

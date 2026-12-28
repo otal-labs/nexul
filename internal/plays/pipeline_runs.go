@@ -1,6 +1,7 @@
 package plays
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -584,7 +585,7 @@ func (a PipelineAtPlay) ended() (over bool, failed string) {
 		return false, ""
 	}
 	if a.QueueStatus != QueueStarted {
-		return true, orReason(a.QueueReason, "its run did not start")
+		return true, cmp.Or(a.QueueReason, "its run did not start")
 	}
 	if a.TrailState.Active() {
 		return false, ""
@@ -593,16 +594,9 @@ func (a PipelineAtPlay) ended() (over bool, failed string) {
 		return true, ""
 	}
 	if a.TrailState == TrailInterrupted {
-		return true, orReason(a.TrailError, "its run was stopped")
+		return true, cmp.Or(a.TrailError, "its run was stopped")
 	}
-	return true, orReason(a.TrailError, "its run failed")
-}
-
-func orReason(reason, otherwise string) string {
-	if reason == "" {
-		return otherwise
-	}
-	return reason
+	return true, cmp.Or(a.TrailError, "its run failed")
 }
 
 // queueStep queues the play run is at as an assigned run of its person; one that finds the ticket taken stays unqueued until

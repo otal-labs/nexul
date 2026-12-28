@@ -22,12 +22,9 @@ func TestDefaults_ParseWithUniqueNamesAndSurviveASaveInTheEditor(t *testing.T) {
 			assert.False(t, names[f.Name], "titles are unique")
 			keys[d.Key], names[f.Name] = true, true
 
-			stored, err := richtext.Normalize(f.Body)
-			require.NoError(t, err)
-			saved, err := richtext.ToMarkdown(stored)
-			require.NoError(t, err)
-			again, err := richtext.Normalize(saved)
-			require.NoError(t, err)
+			stored := richtext.Normalize(f.Body)
+			saved := richtext.ToMarkdown(stored)
+			again := richtext.Normalize(saved)
 			assert.JSONEq(t, stored, again, "the editor's markdown converts back to the same document")
 		})
 	}

@@ -54,14 +54,7 @@ func (sc DeployScope) covers(stack *Stack) bool {
 
 // canWrite reports whether the caller may change the stack, which is what makes its env values theirs to read.
 func (s *Service) canWrite(ctx context.Context, stack *Stack) (bool, error) {
-	err := s.requireStack(ctx, stack, permissions.StacksWrite)
-	if err == nil {
-		return true, nil
-	}
-	if permissions.Refused(err) {
-		return false, nil
-	}
-	return false, err
+	return allowed(s.requireStack(ctx, stack, permissions.StacksWrite))
 }
 
 // readableBy empties the env values of a stack the caller can read but not write; the keys stay.

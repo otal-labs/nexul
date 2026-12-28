@@ -515,7 +515,7 @@ func TestPickLogsPorts_SkipsTheWebPortAndEachOther(t *testing.T) {
 func TestWaitHealthy_ServerNeverAnswers_TimesOutWithWhereToLook(t *testing.T) {
 	th := newTestHost(t)
 	th.HealthTimeout = 20 * time.Millisecond
-	err := th.waitHealthy(t.Context(), 1, th.newUnit(kindServer, "", "v0.2.1"))
+	err := th.waitHealthyFor(t.Context(), 1, th.newUnit(kindServer, "", "v0.2.1"), th.HealthTimeout)
 	require.ErrorContains(t, err, "did not answer on port 1; see `journalctl -u nexul-server`")
 }
 
@@ -554,7 +554,7 @@ func TestWaitHealthy_WaitsOnReadinessAndHoldsAnOlderReleaseToTheWebUI(t *testing
 			th.instance.answer("/", tt.web, "")
 			port := th.webPort(t)
 
-			err := th.waitHealthy(ctx, port, th.newUnit(kindServer, "", "v0.2.1"))
+			err := th.waitHealthyFor(ctx, port, th.newUnit(kindServer, "", "v0.2.1"), th.HealthTimeout)
 
 			if tt.wantErr == "" {
 				require.NoError(t, err)

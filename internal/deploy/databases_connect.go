@@ -204,7 +204,7 @@ func (s *Service) ConnectDatabase(ctx context.Context, stackID string, in Connec
 	if err != nil {
 		return nil, fmt.Errorf("%s has its %s, but %s could not join %s: %w", app.Name, in.Variable, stack.Name, network, err)
 	}
-	out.DatabaseDeploy, err = s.Deploy(ctx, DeployRequest{StackID: stack.ID, TriggeredBy: watcherID(ctx)})
+	out.DatabaseDeploy, err = s.Deploy(ctx, DeployRequest{StackID: stack.ID, TriggeredBy: actorID(ctx)})
 	if err != nil {
 		return nil, fmt.Errorf("%s has its %s, but %s has to be deployed to join %s: %w", app.Name, in.Variable, stack.Name, network, err)
 	}

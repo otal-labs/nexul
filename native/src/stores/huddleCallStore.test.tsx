@@ -13,6 +13,7 @@ const mockNative = {
   startAudioSession: jest.fn(async () => undefined),
   stopAudioSession: jest.fn(async () => undefined),
   connect: jest.fn(async () => undefined),
+  micAnswered: jest.fn(async () => undefined),
 };
 jest.mock("@/lib/liveKit", () => ({
   loadLiveKit: async () => {
@@ -41,6 +42,7 @@ jest.mock("livekit-client", () => {
     localParticipant = {
       isMicrophoneEnabled: false,
       setMicrophoneEnabled: async (on: boolean) => {
+        await mockNative.micAnswered();
         this.localParticipant.isMicrophoneEnabled = on;
       },
     };
@@ -78,6 +80,7 @@ describe("huddleCallStore", () => {
     mockNative.startAudioSession.mockReset();
     mockNative.stopAudioSession.mockReset();
     mockNative.connect.mockReset();
+    mockNative.micAnswered.mockReset();
   });
 
   afterEach(() => {
@@ -251,6 +254,53 @@ describe("huddleCallStore", () => {
 
     expect(useHuddleCallStore.getState().status).toBe("idle");
     expect(rooms[0]?.disconnect).toHaveBeenCalled();
+  });
+
+  test("Leave pressed while the microphone is being switched on hangs up and stays out", async () => {
+    const answered = held();
+    mockNative.micAnswered.mockReturnValueOnce(answered.promise);
+    const joining = useHuddleCallStore.getState().join("c1");
+    await waitFor(() => expect(mockNative.micAnswered).toHaveBeenCalled());
+
+    useHuddleCallStore.getState().leave();
+    expect(rooms[0]?.disconnect).toHaveBeenCalled();
+    answered.release(undefined);
+    await joining;
+
+    expect(useHuddleCallStore.getState()).toMatchObject({ status: "idle", room: null, conversationId: null, micOn: false });
+  });
+
+  test("the server ending the call while the microphone is being switched on says why and stays ended", async () => {
+    const answered = held();
+    mockNative.micAnswered.mockReturnValueOnce(answered.promise);
+    const joining = useHuddleCallStore.getState().join("c1");
+    await waitFor(() => expect(mockNative.micAnswered).toHaveBeenCalled());
+
+    rooms[0]?.handlers.get("roomDisconnected")?.(4);
+    answered.release(undefined);
+    await joining;
+
+    expect(useHuddleCallStore.getState()).toMatchObject({
+      status: "idle",
+      room: null,
+      failure: { conversationId: "c1", message: "You were taken out of the huddle: you can no longer open this conversation" },
+    });
+  });
+
+  test("Leave pressed while Android asks for the microphone does not switch it on afterwards", async () => {
+    onAndroid();
+    const request = jest.spyOn(PermissionsAndroid, "request").mockResolvedValueOnce(PermissionsAndroid.RESULTS.DENIED);
+    await useHuddleCallStore.getState().join("c1");
+    const allowed = held<PermissionStatus>();
+    request.mockReturnValueOnce(allowed.promise);
+    const unmuting = useHuddleCallStore.getState().toggleMic();
+
+    useHuddleCallStore.getState().leave();
+    allowed.release(PermissionsAndroid.RESULTS.GRANTED);
+    await unmuting;
+
+    expect(mockNative.micAnswered).not.toHaveBeenCalled();
+    expect(useHuddleCallStore.getState()).toMatchObject({ status: "idle", micOn: false });
   });
 
   test("a connect that fails shows its own error even when the room reports the drop first", async () => {

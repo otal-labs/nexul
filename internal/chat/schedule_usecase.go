@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -62,6 +63,9 @@ func (s *Service) ScheduleMessage(ctx context.Context, conversationID, authorID 
 	if err := s.validSchedule(m, "", true); err != nil {
 		return nil, err
 	}
+	if err := refuseScheduledTurn(ctx, m.Body); err != nil {
+		return nil, err
+	}
 	if err := s.repo.CreateScheduledMessage(ctx, m, scheduledChanged(m, c, false)); err != nil {
 		return nil, fmt.Errorf("schedule message in conversation %s: %w", c.ID, err)
 	}
@@ -116,6 +120,9 @@ func (s *Service) UpdateScheduledMessage(ctx context.Context, id, callerID strin
 	if err := s.validSchedule(m, was, ch.SendAt != nil); err != nil {
 		return nil, err
 	}
+	if err := refuseScheduledTurn(ctx, m.Body); err != nil {
+		return nil, err
+	}
 	err = s.repo.UpdateScheduledMessage(ctx, m, &read, scheduledChanged(m, c, false))
 	if err != nil {
 		return nil, fmt.Errorf("update scheduled message %s: %w", id, scheduleMoved(err))
@@ -147,6 +154,9 @@ func (s *Service) SendScheduledMessageNow(ctx context.Context, id, callerID stri
 		return nil, scheduleMoved(apperrs.ErrConflict)
 	}
 	if err := s.requirePost(ctx, c, callerID); err != nil {
+		return nil, err
+	}
+	if err := refuseScheduledTurn(ctx, m.Body); err != nil {
 		return nil, err
 	}
 	var next time.Time
@@ -304,4 +314,15 @@ func refuseScheduleHeld(ctx context.Context) error {
 		return fmt.Errorf("%w: a token held to projects cannot schedule a post; post it now", apperrs.ErrInvalid)
 	}
 	return nil
+}
+
+// refuseScheduledTurn refuses a caller held to less than their person a scheduled message that starts an @Agent turn: the
+// loop posts it as the person alone, so the turn would run on their full token with none of what holds the caller (ADR 0228,
+// ADR 0236, ADR 0242, ADR 0249, ADR 0298).
+func refuseScheduledTurn(ctx context.Context, body string) error {
+	held := startsNoTurn(ctx) || heldToProjects(ctx) || len(eventbus.HeldTo(ctx)) > 0
+	if !held || !slices.ContainsFunc(ParseMentions(body), isAgentMention) {
+		return nil
+	}
+	return fmt.Errorf("%w: the @Agent turn of a scheduled message is not held to what this token is; leave out @Agent, or have its person schedule it", apperrs.ErrInvalid)
 }

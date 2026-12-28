@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/backoff"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
@@ -18,7 +19,7 @@ var errBoom = errors.New("boom")
 func newTestRetry(max int) eventbus.Middleware {
 	return NewRetry(RetryConfig{
 		MaxAttempts: max,
-		Backoff:     NewBackoff(time.Nanosecond, time.Nanosecond, nil),
+		Backoff:     backoff.Backoff{Base: time.Nanosecond, Max: time.Nanosecond, Exact: true},
 	})
 }
 
@@ -89,7 +90,7 @@ func TestRetry_PlainErrorIsTreatedAsRetryable(t *testing.T) {
 }
 
 func TestRetry_CancelledContext_AbortsBackoff(t *testing.T) {
-	mw := NewRetry(RetryConfig{MaxAttempts: 3, Backoff: NewBackoff(time.Hour, time.Hour, nil)})
+	mw := NewRetry(RetryConfig{MaxAttempts: 3, Backoff: backoff.Backoff{Base: time.Hour, Max: time.Hour, Exact: true}})
 	ctx, cancel := context.WithCancel(context.Background())
 	calls := 0
 	h := mw(func(ctx context.Context, ev eventbus.Event) error {

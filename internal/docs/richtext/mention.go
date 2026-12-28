@@ -59,10 +59,7 @@ func mentionNodeLabel(kind, text string) string {
 func PersonMentions(body string) []string {
 	doc, err := UnmarshalJSON(body)
 	if err != nil {
-		doc, err = MarkdownToDoc(body)
-	}
-	if err != nil {
-		return nil
+		doc = MarkdownToDoc(body)
 	}
 	return personMentions(nil, doc.Content, map[string]bool{})
 }

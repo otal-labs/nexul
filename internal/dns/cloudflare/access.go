@@ -12,12 +12,12 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
-// DeleteAccessApp implements dns.AccessAppProvider.
+// DeleteAccessApp implements dns.AccessProvider.
 func (c *Client) DeleteAccessApp(ctx context.Context, appID string) error {
 	return ignoreNotFound(c.accessDo(ctx, http.MethodDelete, "access/apps/"+url.PathEscape(appID), nil))
 }
 
-// DeleteServiceToken implements dns.ServiceTokenProvider.
+// DeleteServiceToken implements dns.AccessProvider.
 func (c *Client) DeleteServiceToken(ctx context.Context, tokenID string) error {
 	return ignoreNotFound(c.accessDo(ctx, http.MethodDelete, "access/service_tokens/"+url.PathEscape(tokenID), nil))
 }

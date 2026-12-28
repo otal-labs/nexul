@@ -604,9 +604,9 @@ func (h *Host) runUninstall(ctx context.Context, args []string) error {
 	return h.Uninstall(ctx, *purge, *yes)
 }
 
-// loadAll is every unit on this machine and the server install, nil when it has none; it refuses a machine with neither.
-func (h *Host) loadAll() ([]Unit, *installed, error) {
-	units, err := h.loadUnits()
+// loadAll is the units load reads and the server install, nil when it has none; it refuses a machine with neither.
+func (h *Host) loadAll(load func() ([]Unit, error)) ([]Unit, *installed, error) {
+	units, err := load()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -623,7 +623,7 @@ func (h *Host) Uninstall(ctx context.Context, purge, yes bool) error {
 	if err := h.checkUser(); err != nil {
 		return err
 	}
-	units, prev, err := h.loadAll()
+	units, prev, err := h.loadAll(h.loadUnits)
 	if err != nil {
 		return err
 	}
@@ -753,7 +753,7 @@ func (h *Host) Status(ctx context.Context) error {
 	if err := h.checkUser(); err != nil {
 		return err
 	}
-	units, prev, err := h.loadAll()
+	units, prev, err := h.loadAll(h.everyUnit)
 	if err != nil {
 		return err
 	}

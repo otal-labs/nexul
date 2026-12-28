@@ -12,13 +12,14 @@ func FuzzSecrets(f *testing.F) {
 	f.Add(`{"password":"hunter2hunter2","nested":"{\"api_key\":\"abcdefghij\"}"}`)
 	f.Add("-----BEGIN RSA PRIVATE KEY-----\nMIIB\nabc def.\n-----END RSA PRIVATE KEY-----")
 	f.Add("sk-sk-sk-sk-fix-login-redirect https://alice:secret@example.com/?token=abc&token=def")
+	f.Add(`{"in":"{\"cmd\":\"DB_PASSWORD=hunter2hunter2\",\"cmd\":\"ls\"}"}`)
 	f.Add("{\"\":\"&token=\x00\",\"\":\"\"}")
 	f.Add("Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlMTIz")
 	f.Fuzz(func(t *testing.T, s string) {
 		regexpRuns.Store(0)
 		out, n := Secrets(s)
 		runs := regexpRuns.Load()
-		if n == 0 && out != s && !duplicateKeys(s) {
+		if n == 0 && out != s {
 			t.Fatalf("nothing masked yet %q became %q", s, out)
 		}
 		if again, m := Secrets(out); m != 0 || again != out {

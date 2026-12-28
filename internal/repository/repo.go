@@ -14,8 +14,6 @@ type AssignmentReader interface {
 	AssignmentsIn(ctx context.Context, workspaceIDs []string) ([]Assignment, error)
 	// AssignedAccountsIn lists the ids of the accounts assigned, and not gone, to any of workspaceIDs.
 	AssignedAccountsIn(ctx context.Context, workspaceIDs []string) ([]int64, error)
-	// AssignedAccounts lists the ids of the accounts assigned, and not gone, to any workspace.
-	AssignedAccounts(ctx context.Context) ([]int64, error)
 	// HasUnresolvedAssignments reports an assignment still waiting for its account's id.
 	HasUnresolvedAssignments(ctx context.Context) (bool, error)
 }

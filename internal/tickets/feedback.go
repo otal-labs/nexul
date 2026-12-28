@@ -115,12 +115,7 @@ func (s *Service) openFeedback(ctx context.Context, projectID string, r DocRepor
 
 // title is the reporter's first line, never the doc's title, which a ticket reader may not be allowed to see.
 func (r DocReport) title() string {
-	line, _, _ := strings.Cut(r.Text, "\n")
-	line = strings.TrimSpace(line)
-	if utf8.RuneCountInString(line) > feedbackTitleLen {
-		line = string([]rune(line)[:feedbackTitleLen-1]) + "…"
-	}
-	return "Doc feedback: " + line
+	return "Doc feedback: " + firstLine(r.Text)
 }
 
 func (r DocReport) markdown() string {

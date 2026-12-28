@@ -71,8 +71,6 @@ type ReleaseRepo interface {
 	ReleaseOfNotes(ctx context.Context, docID string) (*Release, error)
 	// DeleteRelease removes a release; its tickets leave it and are otherwise untouched.
 	DeleteRelease(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
-	// ShareWorkspace reports whether two projects are in the same workspace.
-	ShareWorkspace(ctx context.Context, projectA, projectB string) (bool, error)
 }
 
 // NotesDocs creates and writes a release's listed draft as the caller, says whether a drafted doc still exists whoever
@@ -302,7 +300,7 @@ func (s *Service) joinable(ctx context.Context, t *Ticket, releaseID string) (*R
 	if r.ProjectID == t.ProjectID {
 		return r, nil
 	}
-	same, err := s.releases.ShareWorkspace(ctx, r.ProjectID, t.ProjectID)
+	same, err := s.repo.SameWorkspace(ctx, r.ProjectID, t.ProjectID)
 	if err != nil {
 		return nil, err
 	}

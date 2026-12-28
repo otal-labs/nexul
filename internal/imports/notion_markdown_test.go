@@ -84,8 +84,7 @@ func TestNotionWriter_ConvertsEverySupportedBlock(t *testing.T) {
 			got := w.blocks(bs)
 			assert.Equal(t, tt.want, got)
 			assert.Zero(t, w.unsupported)
-			doc, err := richtext.MarkdownToDoc(got)
-			require.NoError(t, err)
+			doc := richtext.MarkdownToDoc(got)
 			require.NotEmpty(t, doc.Content)
 			assert.Equal(t, tt.node, doc.Content[0].Type)
 		})
@@ -126,8 +125,7 @@ func TestNotionWriter_ABlockUnderAListItemReadsBackAsItsOwn(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			doc, err := richtext.MarkdownToDoc(testWriter().blocks([]notionBlock{tt.block}))
-			require.NoError(t, err)
+			doc := richtext.MarkdownToDoc(testWriter().blocks([]notionBlock{tt.block}))
 			assert.Equal(t, tt.want, outline(doc.Content))
 		})
 	}
@@ -159,8 +157,7 @@ func TestNotionWriter_KeepsLineBreaksInsideTheirBlock(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := testWriter().blocks(blocksOf(t, tt.raw))
 			assert.Equal(t, tt.want, got)
-			doc, err := richtext.MarkdownToDoc(got)
-			require.NoError(t, err)
+			doc := richtext.MarkdownToDoc(got)
 			require.Len(t, doc.Content, 1)
 			assert.Equal(t, tt.node, doc.Content[0].Type)
 		})

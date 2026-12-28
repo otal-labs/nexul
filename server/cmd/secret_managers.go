@@ -18,16 +18,7 @@ func serverManagerSetups(cfg *config.Config) []secretref.Setup {
 	if cfg.OnePasswordToken == "" {
 		return nil
 	}
-	return []secretref.Setup{{
-		Scheme: "op",
-		Open: func(ctx context.Context) (secretref.Resolver, error) {
-			res, err := onepassword.New(ctx, cfg.OnePasswordToken, version.Version)
-			if err != nil {
-				return nil, err
-			}
-			return res, nil
-		},
-	}}
+	return []secretref.Setup{onepassword.Setup(cfg.OnePasswordToken, version.Version)}
 }
 
 // startSecretManagers opens the managers off the start path: creating the 1Password client costs seconds of CPU, and a

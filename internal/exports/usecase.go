@@ -175,9 +175,9 @@ func (s *Service) Download(own identity.OwnDevice, id string) (*os.File, *Export
 	return f, e, nil
 }
 
-// FileName is what a download saves the zip as.
-func FileName(p string, e *Export) string {
-	return fmt.Sprintf("%s-export-%s.zip", p, e.CreatedAt.Format("2006-01-02"))
+// fileName is what a download saves the zip as.
+func fileName(e *Export) string {
+	return fmt.Sprintf("project-export-%s.zip", e.CreatedAt.Format("2006-01-02"))
 }
 
 // allowed is what a start, and the loop again before it writes, require of the person exporting.

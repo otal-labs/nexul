@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -393,13 +392,9 @@ func (g gitProviderRouter) resolveConnector(ctx context.Context, connectorID str
 	}
 	switch connectorID {
 	case "github":
-		var opts []github.Option
-		if appCfg.BaseURL != "" {
-			u, err := url.Parse(appCfg.BaseURL)
-			if err != nil {
-				return nil, fmt.Errorf("parse connector %s base url: %w", connectorID, err)
-			}
-			opts = append(opts, github.WithBaseURL(u))
+		opts, err := githubOptions(appCfg)
+		if err != nil {
+			return nil, err
 		}
 		return github.New(token, opts...), nil
 	default:

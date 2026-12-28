@@ -325,10 +325,7 @@ func (s *Service) newQuestions(r *ClarificationRound, questions []ClarificationQ
 // WriteNoGaps replaces the doc's body with the running round's no-gaps rewrite, through the lock its run holds
 // (ADR 0121); only the round's starter may send it, holding docs:write, and only instead of questions.
 func (s *Service) WriteNoGaps(ctx context.Context, docID, body string) (*Doc, error) {
-	body, err := richtext.Normalize(body)
-	if err != nil {
-		return nil, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
-	}
+	body = richtext.Normalize(body)
 	d, r, err := s.runningRoundOfCaller(ctx, docID)
 	if err != nil {
 		return nil, err

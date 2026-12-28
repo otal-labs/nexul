@@ -681,7 +681,7 @@ type fakeExecutor struct {
 	deployFn     func(ctx context.Context, req DeployRequestedEvent, send func(Frame))
 	discoverFn   func(ctx context.Context) (DiscoverReport, error)
 	joinNetworks func(ctx context.Context, gatewayContainer string, networks []string, send func(Frame))
-	upgradeFn    func(ctx context.Context, req Frame, send func(Frame) error) error
+	upgradeFn    func(ctx context.Context, req Frame, send func(Frame))
 	logsFn       func(ctx context.Context, req Frame, send func(Frame))
 	containerRun func(ctx context.Context, req Frame, send func(Frame)) Frame
 	uninstalls   []string
@@ -838,15 +838,16 @@ func (f *fakeExecutor) slept(what string) error {
 	return f.sleepErr
 }
 
-func (f *fakeExecutor) Upgrade(ctx context.Context, req Frame, send func(Frame) error) error {
+func (f *fakeExecutor) Upgrade(ctx context.Context, req Frame, send func(Frame)) {
 	f.mu.Lock()
 	f.upgrades = append(f.upgrades, req)
 	fn := f.upgradeFn
 	f.mu.Unlock()
 	if fn == nil {
-		return send(Frame{Type: FrameUpgradeResult, ID: req.ID, Status: UpgradeStatusStarted, Log: "helper-id"})
+		send(Frame{Type: FrameUpgradeResult, ID: req.ID, Status: UpgradeStatusStarted, Log: "helper-id"})
+		return
 	}
-	return fn(ctx, req, send)
+	fn(ctx, req, send)
 }
 
 func (f *fakeExecutor) buildIDs() []string {

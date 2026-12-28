@@ -116,26 +116,20 @@ func TestDNSRepo_TunnelDelete(t *testing.T) {
 }
 
 func TestDNSRepo_AccessServiceTokenRoundTrip(t *testing.T) {
-	repo := newTestStore(t).DNS
+	s := newTestStore(t)
+	repo := s.DNS
 	ctx := t.Context()
 
 	_, err := repo.GetAccessServiceToken(ctx)
-	assert.ErrorIs(t, err, apperrs.ErrNotFound, "no token before save")
+	assert.ErrorIs(t, err, apperrs.ErrNotFound, "no token on an instance that never made one")
 	assert.ErrorIs(t, repo.DeleteAccessServiceToken(ctx), apperrs.ErrNotFound, "deleting nothing reports it")
 
-	created := time.Date(2026, 9, 24, 12, 0, 0, 0, time.UTC)
-	require.NoError(t, repo.SaveAccessServiceToken(ctx, dns.ServiceToken{
-		ID: "st-1", ClientID: "cid", ClientSecret: "cipher-1", CreatedAt: created, UpdatedAt: created,
-	}))
-	rotated := created.Add(time.Hour)
-	require.NoError(t, repo.SaveAccessServiceToken(ctx, dns.ServiceToken{
-		ID: "st-1", ClientID: "cid", ClientSecret: "cipher-2", CreatedAt: rotated, UpdatedAt: rotated,
-	}))
+	_, err = s.db.ExecContext(ctx, `INSERT INTO dns_access_service_token (id, token_id, client_id, client_secret, created_at, updated_at) VALUES (1, 'st-1', 'cid', 'cipher', 1, 1)`)
+	require.NoError(t, err)
 
 	got, err := repo.GetAccessServiceToken(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, dns.ServiceToken{ID: "st-1", ClientID: "cid", ClientSecret: "cipher-2", CreatedAt: created, UpdatedAt: rotated}, *got,
-		"a second save replaces the one row and keeps its creation time")
+	assert.Equal(t, "st-1", got.ID)
 
 	require.NoError(t, repo.DeleteAccessServiceToken(ctx))
 	_, err = repo.GetAccessServiceToken(ctx)

@@ -64,7 +64,7 @@ func (r *CampaignsRepo) Look(ctx context.Context, was deploy.SeenScorecard, fail
 		if n == 0 {
 			return nil
 		}
-		return enqueueServicesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return n > 0, err
 }
@@ -104,7 +104,7 @@ func (r *CampaignsRepo) SetCampaign(ctx context.Context, projectID string, rule 
 		if err != nil {
 			return fmt.Errorf("set the %s campaign of project %s: %w", rule, projectID, classifyWriteErr(err))
 		}
-		return enqueueServicesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

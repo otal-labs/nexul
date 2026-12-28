@@ -71,9 +71,5 @@ type uploadResponse struct {
 // upload keeps the request body, an export as the tool made it, for an import into project_id to read.
 func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 	from, err := h.svc.Upload(r.Context(), r.URL.Query().Get("project_id"), r.Body)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, uploadResponse{From: from})
+	httpx.Reply(w, http.StatusCreated, uploadResponse{From: from}, err)
 }

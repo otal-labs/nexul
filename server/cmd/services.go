@@ -161,10 +161,9 @@ type coreServices struct {
 	searchIndexSvc *searchindex.Service
 	traceSvc       *traces.Service
 
-	gitRouter         gitProviderRouter
-	repoHooks         repoWebhooks
-	repositoryScanner repositoryScanner
-	repositorySvc     *repository.Service
+	gitRouter     gitProviderRouter
+	repoHooks     repoWebhooks
+	repositorySvc *repository.Service
 
 	integrationsSvc *integrations.Service
 	gitHostsSvc     *githosts.Service
@@ -692,10 +691,9 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		brandingSvc:  brandingSvc,
 		auditlogSvc:  auditlogSvc,
 
-		gitRouter:         gitRouter,
-		repoHooks:         repoHooks,
-		repositoryScanner: repoScanner,
-		repositorySvc:     repositorySvc,
+		gitRouter:     gitRouter,
+		repoHooks:     repoHooks,
+		repositorySvc: repositorySvc,
 
 		integrationsSvc: integrationsSvc,
 		gitHostsSvc:     gitHostsSvc,

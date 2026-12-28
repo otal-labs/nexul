@@ -231,11 +231,7 @@ func checkEdits(edits []textedit.Edit) error {
 
 // applyTo is the doc's markdown with edits applied, or why they no longer apply once.
 func applyTo(d *Doc, edits []textedit.Edit) (string, error) {
-	md, err := richtext.ToMarkdown(d.Body)
-	if err != nil {
-		return "", fmt.Errorf("render doc %s: %w", d.ID, err)
-	}
-	return textedit.Apply(md, edits)
+	return textedit.Apply(richtext.ToMarkdown(d.Body), edits)
 }
 
 // ChangeRequestsOf returns the doc's open change requests: their count to anyone who reads the doc, and to a reviewer
@@ -254,9 +250,11 @@ func (s *Service) ChangeRequestsOf(ctx context.Context, docID string) (*ChangeRe
 		return out, nil
 	}
 	out.CanDecide = true
-	if out.Current, err = richtext.ToMarkdown(d.Body); err != nil {
-		return nil, fmt.Errorf("render doc %s: %w", d.ID, err)
+	// Every open doc asks for this, and Current is only what a request is compared with.
+	if len(cs) == 0 {
+		return out, nil
 	}
+	out.Current = richtext.ToMarkdown(d.Body)
 	for _, c := range cs {
 		after, err := textedit.Apply(out.Current, c.Edits)
 		c.After = after

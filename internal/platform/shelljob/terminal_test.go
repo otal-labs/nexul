@@ -303,6 +303,35 @@ func TestTerminalCancelWhere_ClosesOpenTerminals_SayingWhy(t *testing.T) {
 	})
 }
 
+// The browser's socket can fail to open after the terminal was taken for it, its person's access gone in between. Whoever took
+// that access away waits for the terminal to end, so it must, and give its slot back.
+func TestTerminalAttach_TheSocketCannotOpen_EndsTheTerminal(t *testing.T) {
+	for name, revoked := range map[string]bool{"a failed upgrade": false, "access taken away meanwhile": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newTerminalFixture()
+				f.open(t, "t1", "c1")
+				var waiter sync.WaitGroup
+
+				err := f.t.Attach(t.Context(), "t1", "alice", func() (TerminalStream, error) {
+					if revoked {
+						waiter.Go(func() { f.t.CancelWhere(func(Job) bool { return true }, "access revoked") })
+						synctest.Wait()
+					}
+					return nil, errors.New("no upgrade")
+				})
+
+				require.NoError(t, err, "the socket's own refusal is the answer")
+				waiter.Wait()
+				assert.False(t, f.t.Live("t1"))
+				ended := f.store.job("t1")
+				assert.Equal(t, Cancelled, ended.Status)
+				assert.Equal(t, map[bool]string{false: "the terminal could not be opened in the browser", true: "access revoked"}[revoked], ended.Error)
+			})
+		})
+	}
+}
+
 func TestTerminalOpen_NobodyAttaches_ClosesAfterTheWindow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newTerminalFixture()

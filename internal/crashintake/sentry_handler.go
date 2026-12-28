@@ -13,7 +13,6 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // maxEnvelope caps an envelope, compressed or not, as Sentry caps an event at 1 MB.
@@ -63,11 +62,7 @@ func (h *EnvelopeHandler) envelope(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", secs)
 		w.Header().Set("X-Sentry-Rate-Limits", secs+":error;default:key")
 	}
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, struct{}{})
+	httpx.Reply(w, http.StatusOK, struct{}{}, err)
 }
 
 func readEnvelope(w http.ResponseWriter, r *http.Request) ([]byte, error) {
@@ -131,9 +126,7 @@ func (h *TrackingHandler) Routes() http.Handler {
 
 func (h *TrackingHandler) get(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // a bad number reads as the first page, as Clamped does with any other
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // a bad number reads as the default page size, as Clamped does with any other
-	t, err := h.svc.Tracking(r.Context(), r.PathValue("id"), q.Get("archived") == "true", paging.Window{Offset: offset, Limit: limit})
+	t, err := h.svc.Tracking(r.Context(), r.PathValue("id"), q.Get("archived") == "true", httpx.Window(r))
 	httpx.Reply(w, http.StatusOK, t, err)
 }
 

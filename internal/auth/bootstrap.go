@@ -89,7 +89,7 @@ func (s *Service) Bootstrap(ctx context.Context, callerID, instanceURL, clientID
 			return Settings{}, fmt.Errorf("set instance url: %w", err)
 		}
 	}
-	st, err := s.cfg.Settings.SetGitHubOAuth(ctx, clientID, clientSecret)
+	st, err := s.cfg.Settings.SetProviderOAuth(ctx, ProviderGitHub, clientID, clientSecret)
 	if err != nil {
 		return Settings{}, fmt.Errorf("set github oauth: %w", err)
 	}

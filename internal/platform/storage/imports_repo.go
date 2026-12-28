@@ -42,7 +42,7 @@ func (r *ImportsRepo) Create(ctx context.Context, imp *imports.Import, evts ...e
 			ID: imp.ID, WorkspaceID: imp.WorkspaceID, ProjectID: imp.ProjectID, Source: imp.Source, SourceFrom: imp.From,
 			State: string(imp.State), CreatedBy: imp.CreatedBy, CredentialEncrypted: sealed, Total: int64(imp.Total),
 			Done: int64(imp.Done), Failed: int64(imp.Failed), ReportJson: string(report),
-			CreatedAt: imp.CreatedAt.Unix(), UpdatedAt: imp.UpdatedAt.Unix(), FromSession: int64(boolInt(imp.FromSession)),
+			CreatedAt: imp.CreatedAt.Unix(), UpdatedAt: imp.UpdatedAt.Unix(), FromSession: boolToInt(imp.FromSession),
 		})
 		if err != nil {
 			return fmt.Errorf("insert import %s: %w", imp.ID, classifyWriteErr(err))

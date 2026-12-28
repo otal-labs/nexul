@@ -106,13 +106,11 @@ func probe(ctx context.Context, bucket Bucket, check string) error {
 
 // open dials the bucket a form names, reading a secret reference from its manager now.
 func (s *Service) open(ctx context.Context, st Settings) (Bucket, error) {
-	if kind, ref := secretref.Parse(st.SecretAccessKey); s.cfg.Secrets != nil && kind == secretref.Reference {
-		secret, err := s.cfg.Secrets.Read(ctx, st.SecretAccessKey)
-		if err != nil {
-			return nil, fmt.Errorf("%w: secret access key: %s", apperrs.ErrInvalid, secretref.Reason(secretref.ManagerName(ref.Scheme), err))
-		}
-		st.SecretAccessKey = secret
+	secret, err := secretref.ReadForSave(ctx, s.cfg.Secrets, "secret access key", st.SecretAccessKey)
+	if err != nil {
+		return nil, err
 	}
+	st.SecretAccessKey = secret
 	bucket, err := s.cfg.Dial(st)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the bucket could not be reached: %s", apperrs.ErrInvalid, reason(err))

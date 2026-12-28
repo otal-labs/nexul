@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -94,6 +95,17 @@ func TestServiceLogSnapshot_MasksTheStacksEnvValues(t *testing.T) {
 	assert.Equal(t, 50, src.tail)
 	assert.False(t, src.follow)
 	assert.True(t, src.closed, "the snapshot closes its stream")
+}
+
+// The runner cuts a long line before these values are hidden, so one its cut went through is only there by its start.
+func TestServiceLogSnapshot_HidesAValueTheRunnersCutWentThrough(t *testing.T) {
+	start := strings.Repeat("x", containerlog.LineMaxBytes-5)
+	src := &fakeLogSource{lines: []ContainerLogLine{{TS: "t1", Stream: "stdout", Line: start + "hunte…"}}}
+	s := newLogsService(t, src, map[string]string{"DB_PASSWORD": "hunter22"}, Container{ID: "c1", Name: "web", ContainerName: "api-web-1"})
+
+	lines, err := s.ServiceLogSnapshot(t.Context(), "svc-1", "web", 50)
+	require.NoError(t, err)
+	assert.Equal(t, []ContainerLogLine{{TS: "t1", Stream: "stdout", Line: start + "••••…"}}, lines)
 }
 
 func TestServiceLogs_Refusals(t *testing.T) {

@@ -154,6 +154,14 @@ func (e *PartialError) Error() string {
 
 func (e *PartialError) Unwrap() error { return e.Err }
 
+// StepErr says which steps already took effect when a later one failed; with none, err is the whole answer.
+func StepErr(applied []string, step string, err error) error {
+	if len(applied) == 0 {
+		return err
+	}
+	return &PartialError{Applied: applied, Err: fmt.Errorf("%s: %w", step, err)}
+}
+
 // Deleted is what every delete tool returns, so the model can confirm the effect.
 type Deleted struct {
 	ID      string `json:"id"`

@@ -352,9 +352,7 @@ func (f *Server) handleRequest(env clientEnv) {
 	switch env.RPCTag {
 	case "orchestration.subscribeThread":
 		var in map[string]any
-		if err := json.Unmarshal(env.Payload, &in); err != nil {
-			f.t.Errorf("fake: undecodable subscribe payload: %v", err)
-		}
+		f.decode(env, "subscribe", &in)
 		select {
 		case f.SubscribeIn <- in:
 		default:
@@ -406,9 +404,7 @@ func (f *Server) handleServer(env clientEnv) {
 // handleSettings applies an updateSettings call's instance mutation and answers with the settings after it.
 func (f *Server) handleSettings(env clientEnv) {
 	var in map[string]any
-	if err := json.Unmarshal(env.Payload, &in); err != nil {
-		f.t.Errorf("fake: undecodable updateSettings payload: %v", err)
-	}
+	f.decode(env, "updateSettings", &in)
 	select {
 	case f.SettingsUpdates <- in:
 	default:
@@ -477,12 +473,16 @@ func (f *Server) writeShell(requestID string) {
 	refresh(live)
 }
 
+// decode reads a call's payload; one the fake can't read fails the test, and what it asked for is empty.
+func (f *Server) decode(env clientEnv, what string, into any) {
+	if err := json.Unmarshal(env.Payload, into); err != nil {
+		f.t.Errorf("fake: undecodable %s payload: %v", what, err)
+	}
+}
+
 func (f *Server) handleDispatch(env clientEnv) {
 	var cmd map[string]any
-	if err := json.Unmarshal(env.Payload, &cmd); err != nil {
-		f.t.Errorf("fake: undecodable dispatch payload: %v", err)
-		return
-	}
+	f.decode(env, "dispatch", &cmd)
 	maps.Copy(f.Projections, f.AfterCommand[fmt.Sprint(cmd["type"])])
 	cause := f.DispatchCause
 	if c, ok := f.CommandCauses[fmt.Sprint(cmd["type"])]; ok {
@@ -506,9 +506,7 @@ func (f *Server) handleProjection(env clientEnv) {
 	var in struct {
 		ThreadID string `json:"threadId"`
 	}
-	if err := json.Unmarshal(env.Payload, &in); err != nil {
-		f.t.Errorf("fake: undecodable projection payload: %v", err)
-	}
+	f.decode(env, "projection", &in)
 	p, ok := f.Projections[in.ThreadID]
 	if !ok {
 		f.writeFailure(env, []any{map[string]any{"_tag": "Fail", "error": map[string]any{"_tag": "OrchestrationV2GetThreadProjectionError",
@@ -521,10 +519,7 @@ func (f *Server) handleProjection(env clientEnv) {
 // handlePersist stores nothing and answers the way T3 does: one reference per image, with an id the server mints.
 func (f *Server) handlePersist(env clientEnv) {
 	var in map[string]any
-	if err := json.Unmarshal(env.Payload, &in); err != nil {
-		f.t.Errorf("fake: undecodable persist payload: %v", err)
-		return
-	}
+	f.decode(env, "persist", &in)
 	f.Persisted <- in
 	if cause, ok := f.CommandCauses[persistRPC]; ok {
 		f.writeFailure(env, cause)
@@ -542,10 +537,7 @@ func (f *Server) handlePersist(env clientEnv) {
 
 func (f *Server) handleLaunch(env clientEnv) {
 	var in map[string]any
-	if err := json.Unmarshal(env.Payload, &in); err != nil {
-		f.t.Errorf("fake: undecodable launch payload: %v", err)
-		return
-	}
+	f.decode(env, "launch", &in)
 	if cause, ok := f.CommandCauses[launchRPC]; ok {
 		f.writeFailure(env, cause)
 		return
@@ -558,10 +550,7 @@ func (f *Server) handleLaunch(env clientEnv) {
 
 func (f *Server) handleSecret(env clientEnv) {
 	var in map[string]any
-	if err := json.Unmarshal(env.Payload, &in); err != nil {
-		f.t.Errorf("fake: undecodable secret payload: %v", err)
-		return
-	}
+	f.decode(env, "secret", &in)
 	if cause, ok := f.CommandCauses[secretRPC]; ok {
 		f.writeFailure(env, cause)
 		return
@@ -572,10 +561,7 @@ func (f *Server) handleSecret(env clientEnv) {
 
 func (f *Server) handleClone(env clientEnv) {
 	var in map[string]any
-	if err := json.Unmarshal(env.Payload, &in); err != nil {
-		f.t.Errorf("fake: undecodable clone payload: %v", err)
-		return
-	}
+	f.decode(env, "clone", &in)
 	f.clonedID = fmt.Sprint(in["projectId"])
 	f.Cloned <- in
 	if cause, ok := f.CommandCauses[cloneRPC]; ok {
@@ -588,10 +574,7 @@ func (f *Server) handleClone(env clientEnv) {
 
 func (f *Server) handleMutate(env clientEnv) {
 	var in map[string]any
-	if err := json.Unmarshal(env.Payload, &in); err != nil {
-		f.t.Errorf("fake: undecodable mutation payload: %v", err)
-		return
-	}
+	f.decode(env, "mutation", &in)
 	f.Mutated <- in
 	if cause, ok := f.CommandCauses[mutateRPC]; ok {
 		f.writeFailure(env, cause)
@@ -605,9 +588,7 @@ func (f *Server) handleStatus(env clientEnv) {
 	var in struct {
 		Cwd string `json:"cwd"`
 	}
-	if err := json.Unmarshal(env.Payload, &in); err != nil {
-		f.t.Errorf("fake: undecodable status payload: %v", err)
-	}
+	f.decode(env, "status", &in)
 	branch, ok := f.Branches[in.Cwd]
 	if !ok {
 		f.Write(ExitSuccess(idString(env.ID), map[string]any{"isRepo": false, "refName": nil}))
@@ -624,9 +605,7 @@ func (f *Server) handleMetadata(env clientEnv) {
 	var in struct {
 		Paths []string `json:"paths"`
 	}
-	if err := json.Unmarshal(env.Payload, &in); err != nil {
-		f.t.Errorf("fake: undecodable metadata payload: %v", err)
-	}
+	f.decode(env, "metadata", &in)
 	entries := make([]any, len(in.Paths))
 	for i, path := range in.Paths {
 		if !f.GoneFolders[path] {

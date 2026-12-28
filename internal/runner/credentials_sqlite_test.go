@@ -123,9 +123,7 @@ func (e *recordingExecutor) SaveImages(context.Context, []runner.ImageTag, io.Wr
 	return nil
 }
 
-func (e *recordingExecutor) Upgrade(context.Context, runner.Frame, func(runner.Frame) error) error {
-	return nil
-}
+func (e *recordingExecutor) Upgrade(context.Context, runner.Frame, func(runner.Frame)) {}
 
 func (e *recordingExecutor) Logs(context.Context, runner.Frame, func(runner.Frame)) {}
 

@@ -6,14 +6,12 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/toolrules"
 )
 
@@ -394,9 +392,7 @@ func (h *RunHandler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *RunHandler) playRuns(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
-	runs, total, err := h.runner.ListPlayRuns(r.Context(), q.Get("play_id"), q.Get("state") == string(TrailWaiting), paging.Window{Offset: offset, Limit: limit})
+	runs, total, err := h.runner.ListPlayRuns(r.Context(), q.Get("play_id"), q.Get("state") == string(TrailWaiting), httpx.Window(r))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -491,11 +487,7 @@ func (h *RunHandler) active(w http.ResponseWriter, r *http.Request) {
 // running answers how many runs are going in each workspace the caller can see, for the workspace switcher.
 func (h *RunHandler) running(w http.ResponseWriter, r *http.Request) {
 	counts, err := h.runner.RunningByWorkspace(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"workspaces": counts})
+	httpx.Reply(w, http.StatusOK, map[string]any{"workspaces": counts}, err)
 }
 
 func (h *RunHandler) latestChoices(w http.ResponseWriter, r *http.Request) {

@@ -19,11 +19,7 @@ func (h *Handler) FeedRoutes() http.Handler {
 			return
 		}
 		out, err := h.svc.Feed(own)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, out)
+		httpx.Reply(w, http.StatusOK, out, err)
 	})
 	mux.HandleFunc("PUT /api/calendar-feed", func(w http.ResponseWriter, r *http.Request) {
 		own, ok := httpx.OwnDevice(w, r, errFeedOnOwnDevice)

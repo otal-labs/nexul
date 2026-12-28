@@ -49,7 +49,7 @@ func (r *PlayQueueRepo) EnqueueRun(ctx context.Context, it *plays.QueueItem, evt
 			return nil
 		}
 		inserted = true
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return inserted, err
 }
@@ -64,7 +64,7 @@ func (r *PlayQueueRepo) EnqueueAssigned(ctx context.Context, it *plays.QueueItem
 			return err
 		}
 		inserted = true
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return inserted, err
 }
@@ -74,7 +74,7 @@ func insertAssigned(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, it *pla
 	n, err := q.InsertAssignedQueueItem(ctx, sqlcgen.InsertAssignedQueueItemParams{
 		ID: it.ID, WorkspaceID: it.WorkspaceID, ProjectID: it.ProjectID, TargetID: it.TargetID, PlayID: it.PlayID, PlayLabel: it.PlayLabel,
 		PersonID: it.PersonID, RunOn: string(it.RunOn), Moment: string(it.Moment), Via: string(it.Via), Priority: levelPriority[it.Priority],
-		QueuedAt: it.QueuedAt.Unix(), HeldTo: strings.Join(it.HeldTo, ","), Wake: it.Wake, OwnDevice: int64(boolInt(it.OwnDevice)), AttemptsID: it.AttemptsID,
+		QueuedAt: it.QueuedAt.Unix(), HeldTo: strings.Join(it.HeldTo, ","), Wake: it.Wake, OwnDevice: boolToInt(it.OwnDevice), AttemptsID: it.AttemptsID,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("insert assigned queue item %s: %w", it.ID, classifyWriteErr(err))
@@ -127,7 +127,7 @@ func (r *PlayQueueRepo) MoveQueueItem(ctx context.Context, it *plays.QueueItem, 
 		if n == 0 {
 			return fmt.Errorf("update queue item %s: no longer %s on %s: %w", it.ID, from, it.PersonID, apperrs.ErrConflict)
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -142,7 +142,7 @@ func (r *PlayQueueRepo) RepointQueueItem(ctx context.Context, it *plays.QueueIte
 		if n == 0 {
 			return fmt.Errorf("repoint queue item %s: no longer %s: %w", it.ID, plays.QueueQueued, apperrs.ErrConflict)
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -223,14 +223,7 @@ func (r *PlayQueueRepo) ListDue(ctx context.Context, personID string, now time.T
 
 func (r *PlayQueueRepo) NextNotBefore(ctx context.Context, after time.Time) (time.Time, bool, error) {
 	v, err := r.q.NextPlayQueueNotBefore(ctx, after.Unix())
-	if err != nil {
-		return time.Time{}, false, err
-	}
-	n, ok, err := optionalInt(v)
-	if err != nil || !ok {
-		return time.Time{}, false, err
-	}
-	return time.Unix(n, 0).UTC(), true, nil
+	return nextAt(v, err, "next queued not-before")
 }
 
 func (r *PlayQueueRepo) QueuedSince(ctx context.Context, autoPlayID string, targetType plays.TargetType, targetID string, since time.Time) (bool, error) {

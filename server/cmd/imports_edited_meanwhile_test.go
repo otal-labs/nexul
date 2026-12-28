@@ -19,8 +19,7 @@ func TestImport_ADocWrittenInWhileItsFilesCopy_KeepsWhatWasWritten(t *testing.T)
 	body := func(docID string) string {
 		d, err := f.svc.docsSvc.Get(ctx, docID)
 		require.NoError(t, err)
-		md, err := richtext.ToMarkdown(d.Body)
-		require.NoError(t, err)
+		md := richtext.ToMarkdown(d.Body)
 		return md
 	}
 	shelf := &renamingShelf{importShelf: importShelf{docs: f.svc.docsSvc, attachments: f.svc.attachmentsSvc}, meanwhile: func(docID string) {

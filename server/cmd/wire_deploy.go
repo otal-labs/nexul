@@ -18,13 +18,7 @@ type deployProjectStore struct {
 
 func (a deployProjectStore) ProjectExists(ctx context.Context, projectID string) (bool, error) {
 	_, err := a.projects.Get(ctx, projectID)
-	if err != nil {
-		if errors.Is(err, apperrs.ErrNotFound) {
-			return false, nil
-		}
-		return false, err
-	}
-	return true, nil
+	return found(err)
 }
 
 func (a deployProjectStore) WorkspaceOf(ctx context.Context, projectID string) (string, error) {
