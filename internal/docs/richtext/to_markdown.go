@@ -410,6 +410,8 @@ type inlineWriter struct {
 	open    []Mark
 	delims  []string
 	closers string
+	// tripled is whether the asterisks open began as a run of three.
+	tripled bool
 }
 
 func (w *inlineWriter) run(text string, marks []Mark) {
@@ -441,14 +443,14 @@ func (w *inlineWriter) text(text string) {
 	}
 	// Emphasis opens or closes beside punctuation only when what is on its other side is no letter, so a letter there is
 	// written as its character reference, which starts and ends as punctuation.
-	if w.closers == "" && len(fresh) > 0 && isLetter(before) && isMarkup(charAfterOpener(strings.Join(fresh, ""), after)) {
+	if w.closers == "" && len(fresh) > 0 && isLetter(before) && w.needsPunctuation(fresh, after) {
 		w.tail = w.tail[:len(w.tail)-utf8.RuneLen(before)] + characterRef(before)
 		before = ';'
 	}
 	if len(fresh) == 0 && w.closers != "" && isLetter(after) && closesBesidePunctuation(w.closers, before) {
 		text = characterRef(after) + text[size:]
 	}
-	if w.closers != "" || isMarkup(before) {
+	if w.closers != "" || isMarkup(before) || w.tripled {
 		w.apart(fresh)
 	}
 	openers := strings.Join(fresh, "")
@@ -457,14 +459,22 @@ func (w *inlineWriter) text(text string) {
 		w.tail = tail + `\!`
 	}
 	w.flush(openers)
+	w.tripled = strings.Contains(openers, "***") || w.tripled && strings.Contains(strings.Join(w.delims, ""), "*")
 	w.tail, w.delims = text, append(w.delims, fresh...)
 }
 
+// needsPunctuation reports openers that, right after a letter, would not open before text: punctuation is what they stand
+// before, or they are asterisks and what is left of a run of three takes any between two letters for its end.
+func (w *inlineWriter) needsPunctuation(openers []string, text rune) bool {
+	return isMarkup(charAfterOpener(strings.Join(openers, ""), text)) || w.tripled && strings.HasPrefix(openers[0], "*")
+}
+
 // apart writes openers with underscores where asterisks right after punctuation could close a mark still open, or join
-// the ones that just closed; they mean the same and do neither.
+// the ones that just closed; they mean the same and do neither. Right after underscores the asterisks do that.
 func (w *inlineWriter) apart(openers []string) {
 	around := strings.Join(w.delims, "")
-	if !strings.Contains(w.closers+around, "*") || strings.Contains(around, "_") {
+	joined := strings.HasSuffix(w.closers, "_") && strings.HasPrefix(strings.Join(openers, ""), "*")
+	if joined || !strings.Contains(w.closers+around, "*") || strings.Contains(around, "_") {
 		return
 	}
 	for i := range openers {

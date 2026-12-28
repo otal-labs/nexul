@@ -86,6 +86,9 @@ func paragraphReadsBack(text string) string {
 		return ""
 	}
 	paragraph := Node{Type: "paragraph", Content: []Node{{Type: "text", Text: text}}}
+	if legacyTaskMarker.MatchString(text) {
+		return "" // in a list it is a box from before there were task items, and becomes one
+	}
 	for name, doc := range map[string]Node{
 		"paragraph":   paragraph,
 		"list item":   {Type: "bulletList", Content: []Node{{Type: "listItem", Content: []Node{paragraph}}}},
@@ -310,6 +313,45 @@ func TestMarks_ReadBackOnTheSameCharacters(t *testing.T) {
 			t.Fatalf("wrote %q\nread %s\nwant %s", md, got, want)
 		}
 	})
+}
+
+// TestMarks_EveryCombinationInOneWordReadsBack: random runs hardly ever draw the three or four in a row that share marks. In
+// "***ab*cd*ef***" the asterisk before "ef" closed the bold, so an edit elsewhere in the doc left the word with two in its text.
+func TestMarks_EveryCombinationInOneWordReadsBack(t *testing.T) {
+	reads := func(words []string, marks [][]string) {
+		var content []Node
+		for i, word := range words {
+			n := Node{Type: "text", Text: word}
+			for _, kind := range marks[i] {
+				n.Marks = append(n.Marks, Mark{Type: kind})
+			}
+			content = append(content, n)
+		}
+		content = mergeAdjacentText(content)
+		md := ToMarkdown(MarshalJSON(&Doc{Type: "doc", Content: []Node{{Type: "paragraph", Content: content}}}))
+		doc := MarkdownToDoc(md)
+		if got, want := markedText(doc.Content[0].Content), markedText(content); got != want {
+			t.Errorf("wrote %q\nread %s\nwant %s", md, got, want)
+		}
+	}
+	var sets [][]string
+	for of := range 8 {
+		var set []string
+		for i, kind := range []string{"bold", "italic", "strike"} {
+			if of>>i&1 == 1 {
+				set = append(set, kind)
+			}
+		}
+		sets = append(sets, set)
+	}
+	for _, words := range [][]string{{"ab", "cd", "ef", "gh"}, {"a.", "cd", ".e", "gh"}} {
+		for c := range 1 << 12 {
+			reads(words, [][]string{sets[c&7], sets[c>>3&7], sets[c>>6&7], sets[c>>9]})
+		}
+	}
+	// A tag between the letter and the asterisks, in an order of marks the web editor doesn't write.
+	reads([]string{"a.", "cd", ".e"}, [][]string{{"italic", "bold"}, {"italic"}, {"italic", "underline", "bold"}})
+	reads([]string{"ab", ".", "ef", "(g"}, [][]string{{"italic", "bold"}, {"italic"}, {"italic", "bold"}, {"italic", "underline", "bold"}})
 }
 
 func written(s string, marks ...Mark) Node { return Node{Type: "text", Text: s, Marks: marks} }
