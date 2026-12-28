@@ -199,6 +199,9 @@ func (r *Runner) TryRunRules(ctx context.Context, try RuleTry) (RuleTried, error
 		}
 		rules = append(rules, draft)
 	}
+	if len(rules) == 0 { // then nothing is checked, not even whether a command can be read
+		return RuleTried{}, nil
+	}
 	input, err := json.Marshal(map[string]string{"command": try.Command, "path": try.Path})
 	if err != nil {
 		return RuleTried{}, fmt.Errorf("encode the call to test: %w", err)

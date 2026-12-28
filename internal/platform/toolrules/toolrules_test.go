@@ -132,6 +132,12 @@ func TestCheck_ACommandRuleHoldsEveryWayAShellReachesTheCommand(t *testing.T) {
 		"cmd /c git push origin master", `cmd.exe //C "git push origin master"`, "CMD.EXE /c git push origin master", `cmd /s/c "git push origin master"`, `cmd /c"git push origin master"`, "cmd <<EOF\ngit push origin master\nEOF",
 		`cmd /c "C:\Git\bin\git.exe push origin master"`, `cmd /c "C:\Program Files\Git\cmd\git.exe" push origin master`, `cmd /c "git pu^sh origin master"`, `cmd /c "echo # & git push origin master"`,
 		`cmd /c "start git push origin master"`, `cmd /c "call git push origin master"`,
+		`cmd /k "git push origin master"`, `cmd /c "echo it's & git push origin master"`, "cmd /c git,push,origin,master", "cmd /c @git push origin master", "echo git push origin master | cmd",
+		`pwsh -c "saps git 'push origin master'"`, `pwsh -c "Invoke-Expression 'git push origin master'"`, `pwsh -c "'git push origin master' | iex"`, `pwsh -c '$out = git push origin master 2>&1'`,
+		"pwsh <<'EOF'\nif (Test-Path x) {git push `\norigin master}\nEOF", "cmd <<EOF\ngit pu^sh origin master\nEOF", "bash <<EOF 2>&1 | tail -1\ngit push origin master\nEOF",
+		"bash -euo pipefail -c 'git push origin master'", "bash -euxo pipefail -c 'git push origin master'", "fish -C 'git push origin master'", "fish -C 'cd x' -c 'git push origin master'",
+		"bash <<< 'git push origin master'", "echo 'git push origin master' | bash", "printf '%s\\n' 'git push origin master' | sh", "watch -n5 'git push origin master'", "su deploy -c 'git push origin master'",
+		"wsl git push origin master", "git push \\\r\n origin master", "function x { git push origin master; }; x",
 		"GIT push origin master", "bash -ci 'git push origin master'", "bash -c -e 'git push origin master'", "fish --command='git push origin master'", "fish --command 'git push origin master'",
 		"git push origin HEAD:master", "git push origin +master", "git push origin refs/heads/master", "git push origin +HEAD:refs/heads/master", "git push origin :master",
 		"git push origin 'master", "find . -name x -exec rm -rf {} ;", "ls | xargs rm -rf",
@@ -142,6 +148,8 @@ func TestCheck_ACommandRuleHoldsEveryWayAShellReachesTheCommand(t *testing.T) {
 		"git push origin feature/x", "git pull origin master", "echo 'git push origin master'", "git log # git push origin master", "git commit -m \"don't git push origin master\"",
 		"cat > notes.md <<'EOF'\ndon't run: git push origin master\nEOF", "rm -r build", "bash notes.sh git push origin master", "bash --norc", "git push origin feature; git checkout master", "git push origin master:feature",
 		`pwsh -c "echo 'git push origin master'"`, `powershell -Command "Get-ChildItem | Where-Object { $_.Name -like '*.go' }"`, `cmd /c "dir /b & echo done"`, "bash -euo pipefail -c 'go test ./...'",
+		"pwsh ./build.ps1 -e prod", "powershell -File deploy.ps1 -en prod", "pwsh -File ./build -e prod", `cmd /c "echo it's git push origin master"`, "timeout 5 rg pwsh -e b", "ls | xargs rg pwsh -e foobar12", "pwsh notes.ps1 'see git push origin master'",
+		"echo 'git push origin master' | tee notes.md", "echo 'git push origin master' || bash x.sh",
 	} {
 		assert.Nil(t, check(t, rules, call(t, "Bash", map[string]string{"command": line})), line)
 	}
@@ -152,14 +160,36 @@ func TestCheck_ACommandRuleHoldsEveryWayAShellReachesTheCommand(t *testing.T) {
 func TestCheck_ACommandNobodyCanReadIsHeld(t *testing.T) {
 	rules := []Rule{{Kind: KindPath, Pattern: ".env"}}
 	for _, line := range []string{
-		"powershell -EncodedCommand ZwBpAHQA", "pwsh -NoProfile -enc ZwBpAHQA", "pwsh -e ZwBpAHQA",
-		strings.Repeat("eval ", 20) + "make x", strings.Repeat("find cmd /c ", 24), strings.Repeat("find eval ", 24), strings.Repeat("$(", 20) + "x" + strings.Repeat(")", 20),
+		"powershell -EncodedCommand ZwBpAHQA", "pwsh -NoProfile -enc ZwBpAHQA", "pwsh -e ZwBpAHQA", "pwsh -ec ZwBpAHQA", "timeout 5 pwsh -enc ZwBpAHQA", "timeout 5 pwsh -enc $TEXT",
+		"find " + strings.Repeat("pwsh ", 2000), "find " + strings.Repeat("cmd ", 12_000),
+		strings.Repeat("find cmd /c ", 24), strings.Repeat("find eval ", 24), strings.Repeat("$(", 200) + "x" + strings.Repeat(")", 200),
 	} {
 		assert.Same(t, Unread, check(t, rules, call(t, "Bash", map[string]string{"command": line})), line)
 		assert.Less(t, len(splitLine(line, unixShell)), 100_000, "what was read before giving up")
 	}
-	for _, line := range []string{"xargs prettier " + strings.Repeat("web/src/main.tsx ", 5000), "bash -c 'cat > notes.md <<EOF\n" + strings.Repeat("a line of notes\n", 20_000) + "EOF'"} {
+	for _, line := range []string{"xargs prettier " + strings.Repeat("web/src/main.tsx ", 5000), "bash -c 'cat > notes.md <<EOF\n" + strings.Repeat("a line of notes\n", 20_000) + "EOF'",
+		"cd " + strings.Repeat("$(dirname ", 9) + "x" + strings.Repeat(")", 9)} {
 		assert.Nil(t, check(t, rules, call(t, "Bash", map[string]string{"command": line})), "long, but plain")
+	}
+}
+
+// PowerShell's own tool, whose text has its own quotes, escapes and variables.
+func TestCheck_PowerShellIsReadAsPowerShell(t *testing.T) {
+	rules := []Rule{{Kind: KindCommand, Pattern: "git push * master"}, {Kind: KindPath, Pattern: ".env"}}
+	run := func(line string) *Rule {
+		return check(t, rules, call(t, "PowerShell", map[string]string{"command": line}))
+	}
+	for _, line := range []string{
+		"git push ${remote} master", "git push ${env:REMOTE} master", "Get-Content ${root}/.env", `Get-Content ${env:APP}\.env`, "tool --env-file=${root}/.env", "echo x > ${root}/.env",
+		"Write-Host \"say `\"hi`\"\"; git push origin master; Write-Host a`\"b", `Write-Host "C:\"; git push origin master`, "& { git push origin master }", "$null = git push origin master",
+		"start git push,origin,master", "<# it's a note #> git push origin master",
+	} {
+		assert.NotNil(t, run(line), line)
+	}
+	for _, line := range []string{
+		"$h = @'\ndon't run git push origin master\n'@", "<#\ngit push origin master\n#>\ndir", `Write-Output "git push origin master"`, "Get-ChildItem | ForEach-Object { $_.Name }",
+	} {
+		assert.Nil(t, run(line), line)
 	}
 }
 

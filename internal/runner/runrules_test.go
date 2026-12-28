@@ -62,6 +62,21 @@ func TestAnswerHook_LetsASessionNexulDidNotStartThroughUnread(t *testing.T) {
 	assert.Len(t, entries, 1, "and leaves nothing written about it")
 }
 
+// Told not to look for another way, a run would give up on what only needs writing out.
+func TestAnswerHook_ACommandItCannotReadIsAskedForPlainly(t *testing.T) {
+	h := heldRuns{dir: t.TempDir()}
+	require.NoError(t, h.hold("s-1", testRules, true))
+	out, err := ask(t, h, "s-1", "PreToolUse", "Bash", map[string]string{"command": "pwsh -EncodedCommand ZwBpAHQA"})
+	require.NoError(t, err)
+	assert.Contains(t, out, `"permissionDecision":"deny"`)
+	assert.Contains(t, out, "Write it out plainly")
+	assert.NotContains(t, out, "another way")
+	_, refused, err := h.look("s-1", 0)
+	require.NoError(t, err)
+	require.Len(t, refused, 1)
+	assert.Equal(t, "a command that can't be read", refused[0].Rule)
+}
+
 func TestAnswerHook_RefusesWhatARuleNamesAndKeepsItMasked(t *testing.T) {
 	h := heldRuns{dir: t.TempDir()}
 	require.NoError(t, h.hold("s-1", testRules, true))

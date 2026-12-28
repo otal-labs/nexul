@@ -97,7 +97,7 @@ type Call struct {
 var Kept = &Rule{Kind: KindPath}
 
 // Unread is what Check returns for a command it cannot read, encoded or nested too deep, whatever the rules.
-var Unread = &Rule{Kind: KindCommand, Pattern: "(one that can't be read; write it out plainly)"}
+var Unread = &Rule{Kind: KindCommand, Pattern: "a command that can't be read"}
 
 // pathKeys are the inputs agent tools name a file or a folder in.
 var pathKeys = []string{"file_path", "notebook_path", "path"}
