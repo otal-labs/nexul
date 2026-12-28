@@ -130,16 +130,18 @@ list_tests() { # list_tests <binary> <package dir>: the binary's tests, one a li
 export -f run_unit list_tests
 export LOG ROOT BUDGET
 
-# Seconds each heavy package's test processes add up to on a runner, for sharing the packages out; one not listed counts as 10.
-# After a colon, how many pieces its processes are dealt out in, since a share runs whole packages otherwise.
-WEIGHTS='server/cmd=1200:8 internal/platform/storage=790:4 internal/plays=160 internal/deploy=135
-  internal/runner=120 internal/platform/logstore=65 internal/tickets=55 internal/platform/boundaries=50
-  internal/automations=45 internal/backups=40 internal/mcp=35 internal/memories=35 internal/docs/richtext=30'
+# Seconds each heavy package's test processes add up to on a runner, for sharing the packages out; one not listed counts as 3.
+# After a colon, how many pieces its processes are dealt out in, since a share runs whole packages otherwise. Nothing
+# refreshes these: add up the "seconds" files in a run's go-cover-* artifacts by package when the shares drift apart.
+WEIGHTS='server/cmd=745:8 internal/platform/storage=510:4 internal/plays=190 internal/runner=85 internal/deploy=85
+  internal/tickets=70 internal/platform/logstore=60 internal/platform/boundaries=45 internal/backups=35 internal/install=30
+  internal/workspace=30 internal/mcp=30 internal/dns=25 internal/docs/richtext=25 internal/auth=25 internal/automations=25
+  internal/pairing=25 internal/platform/redact=20 internal/platform/toolrules=20 internal/docs=20'
 share() { # share <i> <of>: from the import paths on stdin, prints "<path> <piece> <pieces>" for the i-th of the even shares
   awk -v weights="$WEIGHTS" -v of="$2" '
     BEGIN { split(weights, m, " "); for (i in m) { split(m[i], kv, "[=:]")
       p = "github.com/otal-labs/nexul/" kv[1]; seconds[p] = kv[2]; pieces[p] = kv[3] } }
-    { s = $1 in seconds ? seconds[$1] : 10; n = pieces[$1] ? pieces[$1] : 1
+    { s = $1 in seconds ? seconds[$1] : 3; n = pieces[$1] ? pieces[$1] : 1
       for (j = 0; j < n; j++) print s / n, $1, j, n }' | sort -k1,1nr -k2,3 |
     awk -v i="$1" -v of="$2" '
       { best = 1; for (s = 2; s <= of; s++) if (sum[s] < sum[best]) best = s; sum[best] += $1; if (best == i) print $2, $3, $4 }'
