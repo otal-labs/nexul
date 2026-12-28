@@ -107,6 +107,24 @@ describe("BackupsSection", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("already running");
   });
 
+  it("checking a bucket in its dialog never saves the schedule still being edited behind it", async () => {
+    const user = userEvent.setup();
+    serve(saved, [checked]);
+    mocks.post.mockResolvedValue({ data: {} });
+    mocks.put.mockResolvedValue({ data: { ...saved, keep: 3 } });
+    renderSection();
+    const keep = await screen.findByLabelText("Keep");
+    await user.clear(keep);
+    await user.type(keep, "3");
+
+    await user.click(screen.getByRole("button", { name: "Change bucket" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Verify" }));
+
+    expect(await within(dialog).findByRole("button", { name: "Confirm" })).toBeInTheDocument();
+    expect(mocks.put).not.toHaveBeenCalled();
+  });
+
   it("offers no restore for a backup that failed, and says why it failed", async () => {
     serve(saved, [failed]);
     renderSection();
