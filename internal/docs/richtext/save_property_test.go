@@ -415,6 +415,19 @@ func TestToMarkdown_TwoLinksSideBySideStayTwo(t *testing.T) {
 	}
 }
 
+func TestToMarkdown_AnAddressReadsBackAsItIs(t *testing.T) {
+	for _, href := range []string{"https://example.com/?a=1&copy;=2", `https://example.com/?q="a"`, `https://example.com/a\_b`, "https://example.com/a b(c", "https://example.com/?a=1&b=2"} {
+		want := MarshalJSON(&Doc{Type: "doc", Content: []Node{
+			{Type: "paragraph", Content: []Node{written("here", Mark{Type: "link", Attrs: map[string]any{"href": href}})}},
+			{Type: "image", Attrs: map[string]any{"src": href, "alt": "shot", "title": `say "hi" &amp; \_go`}},
+		}})
+		md := ToMarkdown(want)
+		if got := Normalize(md); got != want {
+			t.Errorf("wrote %q\nwant %s\ngot  %s", md, want, got)
+		}
+	}
+}
+
 // A live room takes a blank body for one with nothing to lose.
 func TestBlank_IsOnlyABodyWithNothingInIt(t *testing.T) {
 	for body, want := range map[string]bool{
