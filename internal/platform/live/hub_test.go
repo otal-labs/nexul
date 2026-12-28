@@ -99,11 +99,6 @@ func TestHub_PublishWithNoAudienceReachesNobody(t *testing.T) {
 	assert.Equal(t, "public", readFrame(t, conn).Topic, "the first frame the socket gets is the one after the audience")
 }
 
-func TestHub_PublishWithNoClientsIsNoOp(t *testing.T) {
-	hub := New(testLogger())
-	require.NoError(t, hub.Publish(context.Background(), "runner.connected", map[string]string{"runner_id": "r-1"}))
-}
-
 func TestHub_PublishUnencodablePayloadErrors(t *testing.T) {
 	hub := New(testLogger())
 	hub.SetAudience(everyone)

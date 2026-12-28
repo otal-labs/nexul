@@ -92,6 +92,7 @@ func TestDocFolders_DeleteTakesTheSubtreeAndItsRules(t *testing.T) {
 	rules, err := s.Access.ListByResource(ctx, "folder", "f-c")
 	require.NoError(t, err)
 	assert.Empty(t, rules, "an inner folder's rules go with it")
+	require.ErrorIs(t, s.Docs.DeleteFolder(ctx, "f-b", "f-a"), apperrs.ErrNotFound)
 }
 
 // TestDocFolders_AFolderDeletedMeanwhileTakesNoDoc: whoever puts a doc in a folder read it before the write, and a delete that

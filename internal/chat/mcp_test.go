@@ -42,28 +42,6 @@ func ticking(s *Service) *Service {
 	return s
 }
 
-func TestMCPTools_Surface(t *testing.T) {
-	var names []string
-	for _, tool := range MCPTools(newTestService(newFakeRepo())) {
-		names = append(names, tool.Name)
-		assert.NotEmpty(t, tool.Title, tool.Name)
-		assert.NotEmpty(t, tool.Description, tool.Name)
-		if tool.Name == "message_post" {
-			assert.ElementsMatch(t, []string{"conversation_id", "doc_id", "ticket_id", "project_id", "workspace_id", "body", "file", "reaction", "queue", "computer_id", "ask", "schedule", "anchor", "reply_to", "diff_line", "resolve"}, keys(tool.InputSchema.Properties))
-			assert.Empty(t, tool.InputSchema.Required, "a replace through file.note_id needs no body")
-		}
-	}
-	assert.Equal(t, []string{"conversation_list", "conversation_create", "conversation_update", "conversation_delete", "message_list", "message_post"}, names)
-}
-
-func keys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	return out
-}
-
 func TestMCPTools_Errors(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestServiceWithDocAccess(repo, newFakeDocAccess("owner:doc-1"))

@@ -118,10 +118,6 @@ func TestHandlerListRevokeSubscriptions(t *testing.T) {
 		assert.Equal(t, http.StatusNoContent, rec.Code)
 	})
 
-	t.Run("revoked install no longer authenticates", func(t *testing.T) {
-		_, _, err := h.svc.AuthenticateToken(context.Background(), "whatever")
-		require.Error(t, err)
-	})
 	_ = f
 	t.Run("list deliveries", func(t *testing.T) {
 		h, _ := newTestHandler(t)

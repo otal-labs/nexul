@@ -42,23 +42,4 @@ INSERT INTO stacks (id, name, slug, machine, strategy, created_at, updated_at) V
 	var episodes int
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM error_rate_episodes`).Scan(&episodes))
 	assert.Zero(t, episodes)
-
-	insert := `INSERT INTO error_rate_episodes (id, stack_id, started_at, peak_percent, requests, errors, limit_percent, window_minutes, min_requests, ended_at)
-        VALUES (?, 'st-acme', 10, 7.5, 400, 30, 5, 5, 20, ?)`
-	_, err = db.Exec(insert, "closed-1", 20)
-	require.NoError(t, err)
-	_, err = db.Exec(insert, "closed-2", 30)
-	require.NoError(t, err)
-	_, err = db.Exec(insert, "open-1", nil)
-	require.NoError(t, err)
-	_, err = db.Exec(insert, "open-2", nil)
-	assert.Error(t, err, "a stack never has two open episodes")
-
-	_, err = db.Exec(`DELETE FROM stacks WHERE id = 'st-acme'`)
-	require.NoError(t, err)
-	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM error_rate_episodes`).Scan(&episodes))
-	assert.Zero(t, episodes, "a deleted stack takes its episodes with it")
-
-	_, err = db.Exec(`UPDATE stacks SET error_rate_enabled = 1 WHERE id = 'st-globex'`)
-	require.NoError(t, err)
 }

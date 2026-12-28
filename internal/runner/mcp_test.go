@@ -29,16 +29,6 @@ func asMember() context.Context {
 	return identity.WithActor(context.Background(), identity.Actor{ID: "member-1"})
 }
 
-func TestMCPTools_Surface(t *testing.T) {
-	var names []string
-	for _, tool := range MCPTools(NewService(newFakeRunnerRepo(), &fakeDispatch{})) {
-		names = append(names, tool.Name)
-		assert.NotEmpty(t, tool.Title, tool.Name)
-		assert.NotEmpty(t, tool.Description, tool.Name)
-	}
-	assert.Equal(t, []string{"machine_list", "machine_discover", "machine_update", "instance_get", "instance_upgrade"}, names)
-}
-
 func TestMCPTools_Errors(t *testing.T) {
 	withVersion(t, "dev")
 	srv := fakeGitHub(t, "v0.2.0", "x")

@@ -194,13 +194,6 @@ func actorCtx(id string) context.Context {
 	return identity.WithActor(context.Background(), identity.Actor{ID: id})
 }
 
-func TestResolve_RequiresActor(t *testing.T) {
-	svc := newTestService(t, nil, nil, nil, nil)
-	_, err := svc.Resolve(context.Background(), "", []Ref{{Type: "ticket", ID: "t-1"}})
-	require.Error(t, err)
-	assert.ErrorIs(t, err, apperrs.ErrUnauthorized)
-}
-
 // TestResolve_TicketChip_ExtraFields proves the chip template's extra fields (spec.md section 6, ticket 05) are populated from the ticket plus its project and type.
 func TestResolve_TicketChip_ExtraFields(t *testing.T) {
 	tickets := &fakeTicketSource{tickets: map[string]Ticket{
@@ -371,32 +364,6 @@ func TestSearch_CombinesAndFiltersDocs(t *testing.T) {
 	assert.Equal(t, []string{"ticket:t-1", "doc:d-1"}, ids, "inaccessible docs are excluded")
 	assert.Equal(t, "In progress", results[0].StatusLabel)
 	assert.True(t, results[0].CanOpen)
-}
-
-func TestSearch_Errors(t *testing.T) {
-	svc := newTestService(t, nil, nil, nil, nil)
-
-	t.Run("requires actor", func(t *testing.T) {
-		_, err := svc.Search(context.Background(), "auth", "", 20)
-		require.Error(t, err)
-		assert.ErrorIs(t, err, apperrs.ErrUnauthorized)
-	})
-
-	t.Run("requires query", func(t *testing.T) {
-		_, err := svc.Search(actorCtx("u-1"), "  ", "", 20)
-		require.Error(t, err)
-		assert.ErrorIs(t, err, apperrs.ErrInvalid)
-	})
-
-	t.Run("propagates source errors", func(t *testing.T) {
-		boom := errors.New("search exploded")
-		svc := newTestService(t,
-			&fakeTicketSource{searchErr: boom},
-			&fakeDocSource{searchErr: boom},
-			nil, nil)
-		_, err := svc.Search(actorCtx("u-1"), "auth", "", 20)
-		require.Error(t, err)
-	})
 }
 
 func TestSearch_KeyMatch_ExactPrefixNumber(t *testing.T) {

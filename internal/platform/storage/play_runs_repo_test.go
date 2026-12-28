@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -177,13 +176,6 @@ func TestPlaysRepo_RunHealth_FindsItsRunsByIndex(t *testing.T) {
 	assert.Contains(t, plan, "SCAN a USING COVERING INDEX idx_play_trails_computer_active", "the active ones")
 	assert.Contains(t, plan, "SEARCH pt USING INDEX idx_play_trails_play (play_id=?)", "the newest one")
 	assert.NotContains(t, plan, "SCAN pt", "never every run")
-}
-
-func TestPlaysRepo_RunHealth_NoPlaysReadsNothing(t *testing.T) {
-	t.Parallel()
-	got, err := newTestStore(t).Plays.RunHealth(context.Background(), nil, plays.RunScope{}, runsBase)
-	require.NoError(t, err)
-	assert.Empty(t, got)
 }
 
 // TestPlayTrailsRepo_PageTrailsByTarget_ListsWhatTheFilterLetsThrough: one target's runs, the caller's own and those of

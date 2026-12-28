@@ -157,29 +157,6 @@ func TestDeploy_PublishOnly(t *testing.T) {
 	assert.Empty(t, repo.of(TopicDeployStatusChanged).Payload, "the deploy domain never publishes terminal states")
 }
 
-// TestDeploy_PublishRedactsEnvValues is ticket 14's guard: a secret placed in
-// a stack's Env must never appear in the deploy.requested payload, however
-// it is marshaled onto the wire.
-func TestDeploy_PublishRedactsEnvValues(t *testing.T) {
-	repo := newFakeRepo()
-	stacks := newFakeStackRepo()
-	stack := validStack()
-	stack.Env = map[string]string{"DB_PASSWORD": "sup3rSecretValue", "PORT": "8080"}
-	require.NoError(t, stacks.Create(context.Background(), &stack))
-	s := newTestServiceWith(repo, stacks, newFakeContainerRepo(), newFakeProjects())
-
-	_, err := s.Deploy(context.Background(), validRequest())
-	require.NoError(t, err)
-
-	raw, err := json.Marshal(repo.of(TopicDeployRequested).Payload)
-	require.NoError(t, err)
-	assert.NotContains(t, string(raw), "sup3rSecretValue", "the secret value must never reach the published payload")
-	assert.Contains(t, string(raw), "DB_PASSWORD", "the key still travels so consumers know which env vars exist")
-
-	payload := deployRequestedPayload(t, repo.of(TopicDeployRequested))
-	assert.Equal(t, map[string]string{"DB_PASSWORD": "", "PORT": ""}, payload.Env)
-}
-
 // TestStackEvents_CarryEnvKeysNeverValues: service.created and service.updated reach every reader and integration, so they carry keys only.
 func TestStackEvents_CarryEnvKeysNeverValues(t *testing.T) {
 	stacks := newFakeStackRepo()

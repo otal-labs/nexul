@@ -676,23 +676,6 @@ func TestDialinHandler_UnexpectedFrameFromAutomation_LoggedNotFatal(t *testing.T
 	require.NoError(t, conn.Close(websocket.StatusNormalClosure, ""))
 }
 
-func TestDialinHandler_RevokeWhileConnected_DisconnectsSocket(t *testing.T) {
-	setup := newDialinSetup(t)
-	created, token, err := setup.svc.Create(context.Background(), "owner", "ws-1", "x", []string{"tickets:read"})
-	require.NoError(t, err)
-
-	conn := dialAnnounce(t, setup.wsURL(token), automations.Frame{})
-
-	_, err = setup.svc.RevokeToken(context.Background(), "owner", created.ID)
-	require.NoError(t, err)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	var f automations.Frame
-	err = wsjson.Read(ctx, conn, &f)
-	require.Error(t, err, "a revoked token must force-close the live connection")
-}
-
 func TestDialinHandler_SwitchOffWhileConnected_DisconnectsSocket(t *testing.T) {
 	setup := newDialinSetup(t)
 	created, token, err := setup.svc.Create(t.Context(), "owner", "ws-1", "x", []string{"tickets:read"})

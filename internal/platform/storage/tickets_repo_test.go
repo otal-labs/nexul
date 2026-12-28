@@ -156,18 +156,6 @@ func TestTicketsRepo_UpdatePerson(t *testing.T) {
 	require.ErrorIs(t, s.Tickets.UpdatePerson(ctx, "missing", tickets.RoleTester, tickets.Person{Login: "x"}, nil), apperrs.ErrNotFound)
 }
 
-func TestTicketsRepo_List_ReturnsAll(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	require.NoError(t, s.Docs.Create(context.Background(), newTestDoc("doc-1")))
-	require.NoError(t, s.Tickets.Create(context.Background(), newTestTicket("t-1", "doc-1")))
-	require.NoError(t, s.Tickets.Create(context.Background(), newTestTicket("t-2", "doc-1")))
-
-	got, err := s.Tickets.List(context.Background())
-	require.NoError(t, err)
-	assert.Len(t, got, 2)
-}
-
 func TestTicketsRepo_ListByDoc_ScopesToDoc(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

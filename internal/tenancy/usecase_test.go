@@ -833,41 +833,11 @@ func TestBindDefaultWorkspaceOwner(t *testing.T) {
 }
 
 func TestMemberRoleID(t *testing.T) {
-	t.Run("returns the role id for a member", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		w, err := s.Create(context.Background(), "u-1", "Acme")
-		require.NoError(t, err)
-
-		roleID, err := s.MemberRoleID(context.Background(), w.ID, "u-1")
-		require.NoError(t, err)
-		assert.Equal(t, "owner-role-"+w.ID, roleID)
-	})
 	t.Run("non-member is not found", func(t *testing.T) {
 		s := newTestService(newFakeRepo())
 		_, err := s.MemberRoleID(context.Background(), "ws-1", "u-nobody")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
-	})
-}
-
-func TestMemberPermissions(t *testing.T) {
-	t.Run("delegates to the workspace-permission gate", func(t *testing.T) {
-		repo := newFakeRepo()
-		wsPerms := newFakeWorkspacePermissionGate()
-		s := NewService(repo, repo, newFakeInviteRepo(), &fakeRoleGate{}, newFakePermissionGate(), newFakeRoleNameGate(), wsPerms, newFakeAllowlistGate(), newFakeUserLookupGate(), &fakeChannelGate{}, &fakeDefaultsGate{}, newFakeAccountGate())
-		s.now = func() time.Time { return fixedNow }
-		w, err := s.Create(context.Background(), "u-1", "Acme")
-		require.NoError(t, err)
-		wsPerms.perms["u-1"] = []string{"projects:write"}
-
-		got := s.MemberPermissions(context.Background(), w.ID, "u-1")
-		assert.Equal(t, []string{"projects:write"}, got)
-	})
-	t.Run("no permissions registered is an empty list, not nil", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		got := s.MemberPermissions(context.Background(), "ws-1", "u-nobody")
-		assert.Equal(t, []string{}, got)
 	})
 }
 

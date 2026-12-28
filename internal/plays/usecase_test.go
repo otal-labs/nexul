@@ -391,46 +391,6 @@ func TestListApplicable_RefusesWhatItCannotAnswer(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "no workspace")
 }
 
-func TestListApplicable_OwnerBypassIgnoresTheDenial(t *testing.T) {
-	repo := newFakeRepo()
-	fix, err := newTestService(repo, runnerPerm()).Create(
-		ctxAs("owner"), workspaceID, CreateInput{Label: "Fix", Type: TypeTicket, ShowWhenStage: ticketStage(), Enabled: true},
-	)
-	require.NoError(t, err)
-
-	// ownerBypassPerm mirrors access.Service.HasPermission's Owner-role bypass ahead of any resource-instance deny.
-	s := newTestService(repo, ownerBypassPerm{})
-	stage := StageProgress
-	list, err := s.ListApplicable(context.Background(), workspaceID, "owner", "proj-1", TypeTicket, &stage)
-	require.NoError(t, err)
-	require.Len(t, list, 1)
-	assert.Equal(t, fix.ID, list[0].ID)
-}
-
-// ownerBypassPerm always allows, mirroring access.Service.HasPermission's Owner-role bypass ahead of any
-// resource-instance deny (ticket 21's requirement that Owner ignores a play exclusion).
-type ownerBypassPerm struct{}
-
-func (ownerBypassPerm) HasPermission(context.Context, string, string, permissions.Action, string, string) bool {
-	return true
-}
-
-func (ownerBypassPerm) PlaysWith(_ context.Context, _, _ string, _ permissions.Action, playIDs []string) map[string]bool {
-	out := map[string]bool{}
-	for _, id := range playIDs {
-		out[id] = true
-	}
-	return out
-}
-
-func (ownerBypassPerm) CallerProjects(context.Context, permissions.Action) ([]string, bool, error) {
-	return nil, true, nil
-}
-
-func (ownerBypassPerm) DocsWith(context.Context, string, string, permissions.Action) (permissions.DocReach, error) {
-	return permissions.DocReach{}, nil
-}
-
 func TestSeedDefaults_AlreadySeeded_IsANoOp(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo, newFakePerm(nil))

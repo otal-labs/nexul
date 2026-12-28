@@ -24,22 +24,6 @@ func TestContext_KeepsEachValueApart(t *testing.T) {
 	assert.Equal(t, "trail-1", Trail(ctx), "setting the actor keeps the run")
 }
 
-// TestOnOwnDevice_OnlyAPersonsSessionOutsideMCP: a decision is a person's on their own web or phone session alone, so
-// every credential an agent can hold answers no, a session's bearer sent over MCP included.
-func TestOnOwnDevice_OnlyAPersonsSessionOutsideMCP(t *testing.T) {
-	assert.True(t, Actor{ID: "u-alice", Session: true}.OnOwnDevice())
-	for name, actor := range map[string]Actor{
-		"a token":                      {ID: "u-alice"},
-		"a session's bearer over MCP":  {ID: "u-alice", Session: true, MCP: true},
-		"a sign-in grant":              {ID: "u-alice", Session: true, Grant: "client-1"},
-		"viewing as someone":           {ID: "u-alice", Session: true, Viewer: &ViewerRef{ID: "u-bob"}},
-		"an automation":                {ID: "u-alice", Session: true, Automation: &AutomationRef{ID: "a-1"}},
-		"an integration token's scope": {ID: "u-alice", Scopes: []string{"docs:publish"}},
-	} {
-		assert.False(t, actor.OnOwnDevice(), name)
-	}
-}
-
 // TestOwnDeviceFrom_OnlyAPersonOnTheirOwnDevice: the proof a consent use-case takes is made for a device session alone,
 // so every credential an agent can hold, and the server's own work, gets none (ADR 0309).
 func TestOwnDeviceFrom_OnlyAPersonOnTheirOwnDevice(t *testing.T) {

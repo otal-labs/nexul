@@ -156,36 +156,6 @@ func TestWebhookHandler_Merged(t *testing.T) {
 	assert.True(t, got.PR.Merged)
 }
 
-func TestWebhookHandler_ClosedWithoutMerge_PublishesPRClosed(t *testing.T) {
-	bus := newFakeBus()
-	h := NewWebhookHandler("shhh", bus)
-	rec := serveWebhook(t, h, signedWebhookRequest(t, "shhh", "pull_request", prEventPayload("closed", false)))
-
-	assert.Equal(t, http.StatusOK, rec.Code)
-	ev := bus.lastPublished()
-	assert.Equal(t, TopicPRClosed, ev.Topic)
-	var got PREvent
-	require.NoError(t, json.Unmarshal(ev.Payload, &got))
-	assert.Equal(t, "acme", got.Owner)
-	assert.Equal(t, "app", got.Repo)
-	assert.Equal(t, 7, got.PR.Number)
-}
-
-func TestWebhookHandler_UnknownEventType_PublishesEnvelope(t *testing.T) {
-	bus := newFakeBus()
-	h := NewWebhookHandler("shhh", bus)
-	rec := serveWebhook(t, h, signedWebhookRequest(t, "shhh", "workflow_run", []byte(`{"repository":{"name":"app","full_name":"acme/app","owner":{"login":"acme"},"html_url":"https://github.com/acme/app","default_branch":"main"}}`)))
-
-	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.Len(t, bus.published, 1)
-	env := envelopeFrom(t, bus)
-	assert.Equal(t, "github", env.Provider)
-	assert.Equal(t, "workflow_run", env.EventType)
-	assert.Equal(t, "delivery-123", env.DeliveryID)
-	assert.Equal(t, "acme", env.Repository.Owner)
-	assert.Equal(t, "app", env.Repository.Name)
-}
-
 func pushEventPayload(ref, before, after string, deleted bool) []byte {
 	payload, _ := json.Marshal(map[string]any{ //nolint:errcheck // marshalling plain test values cannot fail
 		"ref":     ref,
@@ -355,19 +325,6 @@ func TestWebhookHandler_UnsignedWithConfiguredSecret_Rejected(t *testing.T) {
 	assert.Empty(t, bus.published)
 }
 
-func TestWebhookHandler_UnsupportedContentType_Rejected(t *testing.T) {
-	bus := newFakeBus()
-	h := NewWebhookHandler("shhh", bus)
-	req := httptest.NewRequest(http.MethodPost, "/hooks/github", bytes.NewReader(prEventPayload("opened", false)))
-	req.Header.Set("Content-Type", "text/plain")
-	req.Header.Set(githubapi.EventTypeHeader, "pull_request")
-	req.Header.Set(githubapi.SHA256SignatureHeader, "sha256=deadbeef")
-	rec := serveWebhook(t, h, req)
-
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Empty(t, bus.published)
-}
-
 func TestWebhookHandler_NoSecret_AcceptsDevDelivery(t *testing.T) {
 	bus := newFakeBus()
 	h := NewWebhookHandler("", bus)
@@ -420,10 +377,6 @@ func TestWebhookHandler_ReviewSubmitted(t *testing.T) {
 		[]any{got.PR.ReviewID, got.PR.Body, got.PR.CommitID, got.PR.Bot, got.PR.AuthorAssociation, got.PR.Fork})
 }
 
-func issueCommentPayload(isPR bool, body, author string) []byte {
-	return issueCommentPayloadWithAction("created", isPR, body, author)
-}
-
 func issueCommentPayloadWithAction(action string, isPR bool, body, author string) []byte {
 	issue := map[string]any{"number": 7}
 	if isPR {
@@ -446,23 +399,6 @@ func issueCommentPayloadWithAction(action string, isPR bool, body, author string
 		},
 	})
 	return payload
-}
-
-func TestWebhookHandler_IssueCommentOnPR_PublishesPRComment(t *testing.T) {
-	bus := newFakeBus()
-	h := NewWebhookHandler("shhh", bus)
-	rec := serveWebhook(t, h, signedWebhookRequest(t, "shhh", "issue_comment", issueCommentPayload(true, "/deploy", "oscar")))
-
-	assert.Equal(t, http.StatusOK, rec.Code)
-	ev := bus.lastPublished()
-	assert.Equal(t, TopicPRCommentCreated, ev.Topic)
-	var got PRCommentEvent
-	require.NoError(t, json.Unmarshal(ev.Payload, &got))
-	assert.Equal(t, "acme", got.Owner)
-	assert.Equal(t, "app", got.Repo)
-	assert.Equal(t, 7, got.PR.Number)
-	assert.Equal(t, "/deploy", got.Comment.Body)
-	assert.Equal(t, "oscar", got.Comment.Author)
 }
 
 func reviewCommentPayload(body, author string) []byte {
@@ -511,6 +447,7 @@ func TestWebhookHandler_EventsWithoutADomainEvent_PublishOnlyTheEnvelope(t *test
 		event   string
 		payload []byte
 	}{
+		{"an event type nothing reads", "workflow_run", repoOnly("completed")},
 		{"a pull request action nothing listens for", "pull_request", prEventPayload("edited", false)},
 		{"a pull request event without its pull request", "pull_request", repoOnly("opened")},
 		{"a pushed tag", "push", pushEventPayload("refs/tags/v1.0.0", "before123", "after456", false)},

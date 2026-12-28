@@ -338,20 +338,6 @@ func TestRemoveSAML_WorksWithoutAKeyAndBringsTheOtherSignInsBack(t *testing.T) {
 	assert.Len(t, h.saml.events, 1, "removing nothing publishes nothing")
 }
 
-func TestSAMLRoutes_NeedTheirPermissions(t *testing.T) {
-	t.Parallel()
-	h := samlHarness(t, true, nil)
-	h.svc.cfg.Gate = fakeGate{err: apperrs.ErrForbidden}
-	for name, call := range map[string]func() error{
-		"view":   func() error { _, err := h.svc.SAMLView(asActor(t)); return err },
-		"update": func() error { _, err := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), SAMLPatch{}); return err },
-		"check":  func() error { _, err := h.svc.CheckSAML(asActor(t), "email", SAMLPatch{}); return err },
-		"remove": func() error { _, err := h.svc.RemoveSAML(identitytest.OwnDevice(asActor(t))); return err },
-	} {
-		require.ErrorIs(t, call(), apperrs.ErrForbidden, name)
-	}
-}
-
 func TestCheckSAML(t *testing.T) {
 	t.Parallel()
 	cert := testCertificate(t)
@@ -442,7 +428,7 @@ func TestSAMLHandlers_AnswerAsTheUseCasesDo(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, serve(t, NewHandler(h.svc, &fakeBrowser{}).PublicRoutes(), http.MethodGet, "/auth/saml/metadata", "").Code)
 }
 
-func TestSAMLHandlers_AFailedReadIsAnError(t *testing.T) {
+func TestSAMLRoutes_NeedTheirPermissions(t *testing.T) {
 	t.Parallel()
 	h := samlHarness(t, true, nil)
 	h.svc.cfg.Gate = fakeGate{err: apperrs.ErrForbidden}

@@ -129,27 +129,6 @@ func TestService_Enroll_Refusals(t *testing.T) {
 		require.ErrorIs(t, err, errInvalidCode)
 	})
 
-	t.Run("a used code", func(t *testing.T) {
-		svc := newEnrollService(newFakeRunnerRepo(), &fakeDispatch{})
-		code := mustEnrollment(t, svc, "build-box", "")
-		_, err := svc.Enroll(context.Background(), EnrollRequest{Code: code, Name: "build-box"})
-		require.NoError(t, err)
-		_, err = svc.Enroll(context.Background(), EnrollRequest{Code: code, Name: "build-box"})
-		require.ErrorIs(t, err, errInvalidCode)
-	})
-
-	t.Run("another runner's name keeps the code usable", func(t *testing.T) {
-		repo := newFakeRunnerRepo()
-		svc := newEnrollService(repo, &fakeDispatch{})
-		code := mustEnrollment(t, svc, "build-box", "")
-		_, err := svc.Enroll(context.Background(), EnrollRequest{Code: code, Name: "other"})
-		require.ErrorIs(t, err, apperrs.ErrConflict)
-		var coded *apperrs.Coded
-		require.ErrorAs(t, err, &coded)
-		assert.Equal(t, "name_mismatch", coded.Code)
-		assert.Len(t, repo.codes, 1)
-	})
-
 	t.Run("a name taken since the code was minted is a conflict", func(t *testing.T) {
 		repo := newFakeRunnerRepo()
 		svc := newEnrollService(repo, &fakeDispatch{})

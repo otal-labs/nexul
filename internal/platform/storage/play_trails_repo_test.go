@@ -113,13 +113,6 @@ func TestPlayTrailsRepo_Create_Duplicate_Conflicts(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 }
 
-func TestPlayTrailsRepo_Get_NotFound(t *testing.T) {
-	t.Parallel()
-	s := newTrailStore(t)
-	_, err := s.PlayTrails.GetTrail(context.Background(), "missing")
-	require.ErrorIs(t, err, apperrs.ErrNotFound)
-}
-
 func TestPlayTrailsRepo_Update_PersistsTheRunsMovingParts(t *testing.T) {
 	t.Parallel()
 	s := newTrailStore(t)
@@ -200,13 +193,6 @@ func TestPlayTrailsRepo_Get_LegacyLineActivity_ReadsAsOtherSteps(t *testing.T) {
 		{Kind: harness.ActivityOther, Summary: "Read main.go"},
 		{Kind: harness.ActivityOther, Summary: "Bash go test"},
 	}, got.Activity)
-}
-
-func TestPlayTrailsRepo_Update_Missing_NotFound(t *testing.T) {
-	t.Parallel()
-	s := newTrailStore(t)
-	err := s.PlayTrails.UpdateTrail(context.Background(), newTestTrail("ghost", time.Now()))
-	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
 func TestPlayTrailsRepo_Claim_MovesOnlyFromTheStateItWasRead(t *testing.T) {

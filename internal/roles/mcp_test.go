@@ -51,7 +51,6 @@ func TestMCPTools_Errors(t *testing.T) {
 		{"an unknown permission is invalid", "u-owner", "role_update", `{"workspace_id":"ws-src","name":"X","permissions":["docs:fly"]}`, apperrs.ErrInvalid},
 		{"create without a name is invalid", "u-owner", "role_update", `{"workspace_id":"ws-src"}`, apperrs.ErrInvalid},
 		{"clone with a description is invalid", "u-owner", "role_update", `{"workspace_id":"ws-dst","clone_from_id":"role-editors","description":"X"}`, apperrs.ErrInvalid},
-		{"clone with a name is invalid", "u-owner", "role_update", `{"workspace_id":"ws-dst","clone_from_id":"role-editors","name":"X"}`, apperrs.ErrInvalid},
 		{"clone with permissions is invalid", "u-owner", "role_update", `{"workspace_id":"ws-dst","clone_from_id":"role-editors","permissions":[]}`, apperrs.ErrInvalid},
 		{"clone with an id is invalid", "u-owner", "role_update", `{"workspace_id":"ws-dst","clone_from_id":"role-editors","id":"role-editors"}`, apperrs.ErrInvalid},
 		{"clone into its own workspace is invalid", "u-owner", "role_update", `{"workspace_id":"ws-src","clone_from_id":"role-editors"}`, apperrs.ErrInvalid},

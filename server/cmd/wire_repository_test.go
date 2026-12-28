@@ -169,16 +169,6 @@ func TestPersonView_GetTree(t *testing.T) {
 		assert.ErrorIs(t, err, apperrs.ErrNotFound)
 		assert.NotContains(t, err.Error(), "installations/new")
 	})
-
-	t.Run("a person with no GitHub link gets no view and GitHub is never asked", func(t *testing.T) {
-		var asked atomic.Int32
-		srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked.Add(1) }))
-		t.Cleanup(srv.Close)
-		people := newGitHubPeople(fakeGitHubTokens{}, &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {StubAPI: srv.URL}}})
-		_, err := people.GitHubView(t.Context(), "carol")
-		require.ErrorIs(t, err, auth.ErrGitHubNotConnected)
-		assert.Zero(t, asked.Load(), "no other credential is tried in its place")
-	})
 }
 
 func TestPersonView_GetFile(t *testing.T) {

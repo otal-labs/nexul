@@ -120,13 +120,6 @@ func TestInvitationsRepo_List_NamesEveryRoleAGrantGives(t *testing.T) {
 	assert.Empty(t, listed)
 }
 
-func TestInvitationsRepo_GetByTokenHash_RejectsInvalidTokenShape(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	_, err := s.Invitations.GetByTokenHash(t.Context(), "not-a-uuid", time.Now())
-	assert.ErrorIs(t, err, apperrs.ErrNotFound)
-}
-
 func TestUsersRepo_AccountStatus_RoundTrip(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
@@ -144,22 +137,15 @@ func TestUsersRepo_AccountStatus_RoundTrip(t *testing.T) {
 	assert.Equal(t, auth.AccountDisabled, user.AccountStatus)
 }
 
-func TestMigration_PrivateInvitationFoundation_IsPresentAndBackfillsActiveUsers(t *testing.T) {
+func TestUsers_AnUnknownAccountStatusIsRefused(t *testing.T) {
 	t.Parallel()
 	db := newTestDB(t)
 	ctx := t.Context()
 	_, err := db.ExecContext(ctx, `INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-1', 'alice', 1, 1)`)
 	require.NoError(t, err)
-	var status string
-	require.NoError(t, db.QueryRowContext(ctx, `SELECT account_status FROM users WHERE id = 'u-1'`).Scan(&status))
-	assert.Equal(t, string(auth.AccountActive), status)
 	_, err = db.ExecContext(ctx, `UPDATE users SET account_status = 'unknown' WHERE id = 'u-1'`)
 	assert.Error(t, err)
-	for _, table := range []string{"invitations", "invitation_grants", "allowlist", "workspace_invites"} {
-		var count int
-		require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&count))
-		assert.Equal(t, 1, count, table)
-	}
+
 }
 
 func TestInvitationsRepo_Create_RollsBackOutboxWithInvitation(t *testing.T) {

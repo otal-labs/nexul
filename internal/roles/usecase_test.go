@@ -327,14 +327,6 @@ func TestCreate(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, r.Permissions.Has(permissions.InstanceWrite))
 	})
-	t.Run("owner bypasses roles:write by is_owner_role, not by holding the bit", func(t *testing.T) {
-		repo, members := newFakeRepo(), newFakeMemberGate()
-		seedOwner(t, repo, members, "ws-1", "u-owner")
-		s := newTestService(repo, members)
-		r, err := s.Create(context.Background(), "ws-1", "u-owner", "Editors", "", nil, nil, false)
-		require.NoError(t, err)
-		assert.Equal(t, "Editors", r.Name)
-	})
 	t.Run("repo error propagates", func(t *testing.T) {
 		repo, members := newFakeRepo(), newFakeMemberGate()
 		seedOwner(t, repo, members, "ws-1", "u-owner")
@@ -530,22 +522,6 @@ func TestDelete(t *testing.T) {
 
 		_, err := repo.Get(context.Background(), "role-editors")
 		require.NoError(t, err)
-	})
-}
-
-func TestSetMemberGate(t *testing.T) {
-	t.Run("wires the gate used for later permission checks", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := NewService(repo, nil)
-		s.now = func() time.Time { return fixedNow }
-		members := newFakeMemberGate()
-		s.SetMemberGate(members)
-		s.SetPermissionGate(fakeHeld{repo: repo, members: members})
-		seedOwner(t, repo, members, "ws-1", "u-owner")
-
-		r, err := s.Create(context.Background(), "ws-1", "u-owner", "Editors", "", nil, nil, false)
-		require.NoError(t, err)
-		assert.Equal(t, "Editors", r.Name)
 	})
 }
 

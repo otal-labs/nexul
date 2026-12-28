@@ -65,6 +65,11 @@ func TestRepos_AnIdNobodyStoredIsNotFound(t *testing.T) {
 		{"OutagesRepo.GetOpen", func(ctx context.Context) error { return ign(s.Outages.GetOpen(ctx, "stack-1", "web")) }},
 		{"OutboxRepo.MarkPublished", func(ctx context.Context) error { return s.Outbox.MarkPublished(ctx, "missing") }},
 		{"PATsRepo.GetByHash", func(ctx context.Context) error { return ign(s.PATs.GetByHash(ctx, "missing")) }},
+		{"PairingRepo.DeleteComputer", func(ctx context.Context) error { return s.Pairing.DeleteComputer(ctx, "u1", "missing") }},
+		{"PlayTrailsRepo.GetTrail", func(ctx context.Context) error { return ign(s.PlayTrails.GetTrail(ctx, "missing")) }},
+		{"PlayTrailsRepo.UpdateTrail", func(ctx context.Context) error {
+			return s.PlayTrails.UpdateTrail(ctx, newTestTrail("ghost", time.Now()))
+		}},
 		{"PlaysRepo.Get", func(ctx context.Context) error { return ign(s.Plays.Get(ctx, "missing")) }},
 		{"PlaysRepo.Update", func(ctx context.Context) error {
 			return s.Plays.Update(ctx, newTestPlay("missing", "ws-1"), plays.Revision{})

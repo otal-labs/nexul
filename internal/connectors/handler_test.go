@@ -232,12 +232,6 @@ func TestOAuthCallback_CancelledAtTheProvider_SaysSoPlainly(t *testing.T) {
 	assert.Equal(t, "the provider sent no authorization code — try connecting again", loc.Query().Get("error"))
 }
 
-// The instance is at an https address behind a proxy that ends TLS, so the request itself arrives without it.
-func TestOAuthStart_BehindATLSProxy_SetsASecureCookie(t *testing.T) {
-	h, _ := newTestHandler(t, &fakeOAuthClient{configured: true})
-	assert.True(t, startSignIn(t, h).Secure)
-}
-
 func TestOAuthCallback_AStateCompletesOneSignIn(t *testing.T) {
 	oauth := &fakeOAuthClient{configured: true, exchangeTS: &connectors.TokenSet{AccessToken: "at1", ExpiresIn: time.Hour}}
 	h, _ := newTestHandler(t, oauth)

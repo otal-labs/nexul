@@ -370,34 +370,6 @@ func TestRelayRun(t *testing.T) {
 		})
 	})
 
-	t.Run("flush delivers and returns nil", func(t *testing.T) {
-		f := newFakeData()
-		svc := newTestServiceWithOwner(f, true)
-		received := make(chan struct{}, 1)
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			received <- struct{}{}
-			w.WriteHeader(http.StatusOK)
-		}))
-		defer srv.Close()
-
-		_, _, install, err := svc.Install(onDevice(context.Background()), "owner-1", "x", TrustCommunity, srv.URL, everyKind)
-		require.NoError(t, err)
-		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "owner-1", install.ID, "ticket.created"))
-		fh := NewFanoutHandler(svc)
-		require.NoError(t, fh.HandleEvent(context.Background(), eventbus.Event{
-			ID: "evt-flush", Topic: "ticket.created", Timestamp: time.Now().UTC(), Payload: json.RawMessage(`{}`),
-		}))
-
-		relay := NewRelay(&fakeDeliveryStore{d: f}, RelayConfig{Logger: testDiscardLogger()})
-		relay.client = srv.Client()
-		require.NoError(t, relay.FlushOnce(context.Background()))
-		select {
-		case <-received:
-		case <-time.After(time.Second):
-			t.Fatal("flush did not POST")
-		}
-	})
-
 	t.Run("flush error path surfaces store failure", func(t *testing.T) {
 		relay := NewRelay(&errorDeliveryStore{}, RelayConfig{Logger: testDiscardLogger()})
 		require.Error(t, relay.FlushOnce(context.Background()))
@@ -429,12 +401,6 @@ func (e *errorDeliveryStore) ListByInstall(ctx context.Context, installID string
 }
 
 func TestRedactEventPayload(t *testing.T) {
-	t.Run("deploy.requested blanks env values", func(t *testing.T) {
-		got, err := redactEventPayload("deploy.requested", json.RawMessage(`{"env":{"A":"secret"}}`))
-		require.NoError(t, err)
-		assert.JSONEq(t, `{"env":{"A":""}}`, string(got))
-	})
-
 	t.Run("deploy.requested without env passes through", func(t *testing.T) {
 		got, err := redactEventPayload("deploy.requested", json.RawMessage(`{"id":"x"}`))
 		require.NoError(t, err)

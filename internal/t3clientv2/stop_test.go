@@ -176,25 +176,6 @@ func TestInterruptAndAnswer_ThreadT3CannotLoad_FailWithoutACommand(t *testing.T)
 	assert.Empty(t, f.Dispatched)
 }
 
-// The setup turn stops at its first question; a live question keeps the run running, so Stop interrupts it.
-func TestInterrupt_AfterStartTurn_StopsThatTurnsRunNotTheNewest(t *testing.T) {
-	t.Parallel()
-	f, h := newFake(t, 2)
-	done := begin(t, h, laptop(f), "th-1")
-	f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread"), snapshotWith(t, nil)))
-	messageID, _ := t3rpctest.WaitFor(t, f.Dispatched, "message.dispatch")["messageId"].(string)
-	s := <-done
-	require.NoError(t, s.err)
-	require.Equal(t, messageID, s.result.TurnID, "a turn is named by the message whose run it is")
-	f.Projections = map[string]any{"th-1": projectionWith(t, []any{runAt(1, messageID, "running"), runAt(2, "msg-x", runQueued)},
-		map[string]any{"id": "rq-1", "status": "pending", "responseCapability": map[string]any{"type": "live", "providerSessionId": "ps-1"}})}
-
-	require.NoError(t, h.Interrupt(t.Context(), harness.Target{Session: laptop(f), SessionID: "th-1", TurnID: s.result.TurnID}))
-	cmd := t3rpctest.WaitFor(t, f.Dispatched, "run.interrupt")
-	assert.Equal(t, "run.interrupt", cmd["type"])
-	assert.Equal(t, "run:thread:th-1:ordinal:1", cmd["runId"], "the turn's own run, though a newer one is queued")
-}
-
 func TestInterrupt_TwoTurnsOnOneThread_EachStopsOnlyItsOwnRunAndHandOffs(t *testing.T) {
 	t.Parallel()
 	f, h := newFake(t, 2)

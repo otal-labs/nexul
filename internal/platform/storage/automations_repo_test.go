@@ -134,13 +134,6 @@ func TestToAutomation_MalformedListColumn_ReturnsError(t *testing.T) {
 	assert.Contains(t, err.Error(), "decode subscriptions for automation auto-bad")
 }
 
-func TestToAutomation_NilListColumns_DecodeAsEmpty(t *testing.T) {
-	got, err := toAutomation(sqlcgen.Automation{ID: "auto-nil", Subscriptions: nil, Scopes: nil})
-	require.NoError(t, err)
-	assert.Empty(t, got.Subscriptions)
-	assert.Empty(t, got.Scopes)
-}
-
 func TestAutomationsRepo_List_EmptyListColumns_ListsWithEmptyLists(t *testing.T) {
 	ctx := context.Background()
 	s := newTestStore(t)

@@ -862,9 +862,6 @@ func TestGetSetup_Turns_ShowEachProviderNewestTurnOverHTTP(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), `"run_id":"`+retry.RunID+`"`)
 	assert.Contains(t, rec.Body.String(), `"updated_at":"`)
 	assert.NotContains(t, rec.Body.String(), "Transcript", "the read never carries a transcript")
-	rec = doRequest(routes, http.MethodGet, "/api/pairing/computers/"+f.computer.ID+"/setup", "u2", nil)
-	assert.Equal(t, http.StatusNotFound, rec.Code, "only the owner reads a computer's setup turns")
-
 	f.repo.mu.Lock()
 	f.repo.listTurnsErr = errBoom
 	f.repo.mu.Unlock()

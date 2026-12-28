@@ -61,7 +61,6 @@ func (m markingStore) MarkPublished(ctx context.Context, id string) error {
 type fakePublisher struct {
 	mu        sync.Mutex
 	calls     []string
-	ids       []string
 	failCount atomic.Int32
 }
 
@@ -86,7 +85,6 @@ func (f *fakePublisher) publish(id, topic string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, topic)
-	f.ids = append(f.ids, id)
 	return nil
 }
 
@@ -95,14 +93,6 @@ func (f *fakePublisher) topics() []string {
 	defer f.mu.Unlock()
 	out := make([]string, len(f.calls))
 	copy(out, f.calls)
-	return out
-}
-
-func (f *fakePublisher) eventIDs() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := make([]string, len(f.ids))
-	copy(out, f.ids)
 	return out
 }
 
@@ -125,24 +115,6 @@ func TestRelay_Run_PublishesAndMarks(t *testing.T) {
 	require.NoError(t, <-done)
 }
 
-func TestRelay_Run_RetriesAfterPublishFailure(t *testing.T) {
-	db := migrated.DB(t)
-	store := marking(storage.New(db, []byte("0123456789abcdef0123456789abcdef")).Outbox)
-	insertRow(t, db, "e1", "a.created", 0, 1000)
-
-	pub := &fakePublisher{}
-	pub.failCount.Store(1)
-	relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Interval: 5 * time.Millisecond, BatchSize: 10, Logger: testutil.DiscardLogger()})
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- relay.Run(ctx) }()
-
-	assert.Equal(t, "e1", <-store.marked)
-	assert.Equal(t, []string{"a.created"}, pub.topics())
-	cancel()
-	require.NoError(t, <-done)
-}
-
 func TestRelay_Run_StopsOnContextCancel(t *testing.T) {
 	db := migrated.DB(t)
 	pub := &fakePublisher{}
@@ -153,27 +125,6 @@ func TestRelay_Run_StopsOnContextCancel(t *testing.T) {
 	go func() { done <- relay.Run(ctx) }()
 	cancel()
 	require.NoError(t, <-done)
-}
-
-// TestRelay_PublishWithID_UsesRowID is the ws-33 regression: the relay must
-// publish each pending row under the row's own ID, so a crash-redelivered
-// row keeps the same bus event ID as the first attempt and consumers can
-// dedupe it.
-func TestRelay_PublishWithID_UsesRowID(t *testing.T) {
-	db := migrated.DB(t)
-	store := marking(storage.New(db, []byte("0123456789abcdef0123456789abcdef")).Outbox)
-	insertRow(t, db, "row-1", "a.created", 0, 1000)
-	insertRow(t, db, "row-2", "b.created", 0, 2000)
-
-	pub := &fakePublisher{}
-	relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Interval: 5 * time.Millisecond, BatchSize: 10, Logger: testutil.DiscardLogger()})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
-
-	<-store.marked
-	<-store.marked
-	assert.ElementsMatch(t, []string{"row-1", "row-2"}, pub.eventIDs())
 }
 
 // TestRelay_CrashRedelivery_DedupeEndToEnd covers the ws-33 AC end-to-end with

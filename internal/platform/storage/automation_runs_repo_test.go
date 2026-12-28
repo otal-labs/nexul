@@ -93,16 +93,6 @@ func TestAutomationRunsRepo_DeleteOlderThan_RemovesOnlyOldRows(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestAutomationRunsRepo_DeleteOlderThan_NothingToDelete_ReturnsZero(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	require.NoError(t, s.AutomationRuns.Create(context.Background(), newTestRun("recent", "a1", time.Now().UTC())))
-
-	n, err := s.AutomationRuns.DeleteOlderThan(context.Background(), time.Now().Add(-30*24*time.Hour), 100)
-	require.NoError(t, err)
-	assert.Equal(t, int64(0), n)
-}
-
 func TestAutomationRunsRepo_ListFailedByAutomation_KeepsFailuresAndCrashesNewestFirst(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

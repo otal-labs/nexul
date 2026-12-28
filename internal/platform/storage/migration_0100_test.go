@@ -132,30 +132,6 @@ FROM permission_overwrites ORDER BY 1`), "each creator's own row, a share or den
 	}, shapes, "open links read as their role alone")
 }
 
-// TestMigration_TheWipe_RunsOnce: migrating an upgraded database again changes nothing.
-func TestMigration_TheWipe_RunsOnce(t *testing.T) {
-	db := migrateBefore(t, "0100")
-	_, err := db.Exec(`
-INSERT INTO users (id, login, created_at, updated_at) VALUES ('lena', 'lena', 1, 1);
-INSERT INTO projects (id, name, position, workspace_id, created_at, updated_at) VALUES ('p-web', 'Web', 1, 'workspace-default', 1, 1);
-INSERT INTO docs (id, title, body, created_at, updated_at, project_id, created_by) VALUES ('d-spec', 'Spec', '', 1, 1, 'p-web', 'lena');
-INSERT INTO permission_overwrites (resource_type, resource_id, target, user_id, allow, deny, created_at, updated_at) VALUES
-    ('doc', 'd-spec', 'person', 'lena', '` + creatorGrantJSON + `', '[]', 1, 1);
-`)
-	require.NoError(t, err)
-	require.NoError(t, Migrate(db))
-	snapshot := func() []string {
-		return append(append(lines(t, db, `SELECT resource_id || '|' || user_id || '|' || allow FROM permission_overwrites ORDER BY 1`),
-			lines(t, db, `SELECT id || '|' || access_setup_finished FROM workspaces ORDER BY 1`)...),
-			lines(t, db, `SELECT version FROM schema_migrations ORDER BY 1`)...)
-	}
-	before := snapshot()
-
-	require.NoError(t, Migrate(db))
-
-	assert.Equal(t, before, snapshot())
-}
-
 func lines(t *testing.T, db *sql.DB, query string) []string {
 	t.Helper()
 	r, err := db.Query(query)

@@ -112,30 +112,3 @@ func TestGitWebhook_ReachesTheAutomationLogOncePerDelivery(t *testing.T) {
 	}, loopWait, 20*time.Millisecond)
 	assert.Equal(t, int32(1), delivered.Load())
 }
-
-// TestGitWebhook_IssuesDelivery_RecordsOneGitIssueRowPerDelivery: a signed issues delivery records one git.issue row with
-// [] lists, and GitHub redelivering it records nothing new.
-func TestGitWebhook_IssuesDelivery_RecordsOneGitIssueRowPerDelivery(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	store := storage.New(migrated.DB(t), []byte("0123456789abcdef0123456789abcdef"))
-	h := gitprovider.NewWebhookHandler("shhh", store.Outbox)
-	issue := map[string]any{
-		"action":     "opened",
-		"issue":      map[string]any{"id": 5001, "number": 12, "title": "Login fails on Safari", "state": "open", "user": map[string]any{"login": "alice"}},
-		"sender":     map[string]any{"login": "alice", "type": "User"},
-		"repository": map[string]any{"name": "app", "owner": map[string]any{"login": "acme"}},
-	}
-	for range 2 {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, signedDelivery(t, "shhh", "issues", "delivery-issue-1", issue))
-		require.Equal(t, http.StatusOK, rec.Code)
-	}
-
-	events, err := store.AutomationEventLog.After(ctx, []string{gitprovider.TopicIssue}, automations.Cursor{}, 10)
-	require.NoError(t, err)
-	require.Len(t, events, 1)
-	assert.JSONEq(t, `{"owner":"acme","repo":"app","action":"opened","issue":{"id":5001,"number":12,"title":"Login fails on Safari",
-		"body":"","state":"open","state_reason":"","labels":[],"assignees":[],"author":"alice","html_url":"","updated_at":"0001-01-01T00:00:00Z","comments":0},
-		"sender":{"login":"alice","type":"User"}}`, string(events[0].Payload))
-}

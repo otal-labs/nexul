@@ -17,8 +17,6 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
-	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
-	"github.com/otal-labs/nexul/internal/platform/eventbus/testutil"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -97,33 +95,6 @@ func seedStack(t *testing.T, store *storage.Store) *deploy.Stack {
 	}
 	require.NoError(t, store.Stacks.Create(context.Background(), stack))
 	return stack
-}
-
-// TestIntegration_RunnerOnlyFlow covers the runner-only wiring: Deploy validates,
-// persists a pending record, and enqueues deploy.requested; the terminal state
-// lands exclusively via deploy.status_changed, all over real SQLite.
-func TestIntegration_RunnerOnlyFlow(t *testing.T) {
-	store := openStore(t)
-	svc := newService(t, store)
-	seedStack(t, store)
-
-	got, err := svc.Deploy(context.Background(), deploy.DeployRequest{StackID: "svc-1", Image: "ghcr.io/oscar/api:v1"})
-	require.NoError(t, err)
-	assert.Equal(t, deploy.StatusPending, got.Status)
-	assert.Equal(t, "svc-1", got.StackID)
-	assert.True(t, outboxTopics(t, store)[deploy.TopicDeployRequested], "deploy.requested written via the outbox")
-
-	stored, err := store.Deploys.GetByID(context.Background(), got.ID)
-	require.NoError(t, err)
-	assert.Equal(t, deploy.StatusPending, stored.Status)
-
-	require.NoError(t, svc.HandleStatusChanged(context.Background(), eventbus.Event{
-		Payload: json.RawMessage(`{"id":"` + got.ID + `","status":"healthy"}`),
-	}))
-
-	stored, err = store.Deploys.GetByID(context.Background(), got.ID)
-	require.NoError(t, err)
-	assert.Equal(t, deploy.StatusHealthy, stored.Status)
 }
 
 // TestIntegration_OneActivePerStack proves the one-active-deploy guard over real SQLite:
@@ -278,58 +249,6 @@ func TestIntegration_DeployRequestedEnvNeverOnTheWire(t *testing.T) {
 	require.NotEmpty(t, raw, "deploy.requested must be in the outbox")
 	assert.NotContains(t, string(raw), "sup3rSecretValue", "the raw outbox row is what every subscriber sees; it must never carry the secret")
 	assert.Contains(t, string(raw), "API_TOKEN", "the key still travels")
-}
-
-// TestIntegration_StatusChanged_FansOutToAllConsumers is the ws-33 production
-// wiring regression: with the real bus + dedupe (the production configuration),
-// one deploy.status_changed event must reach all four consumers — the deploy
-// domain, live push, automations, and integrations fan-out — not just whichever
-// one wins the dedupe race.
-func TestIntegration_StatusChanged_FansOutToAllConsumers(t *testing.T) {
-	store := openStore(t)
-	svc := newService(t, store)
-	seedStack(t, store)
-	ctx := context.Background()
-
-	got, err := svc.Deploy(ctx, deploy.DeployRequest{StackID: "svc-1", Image: "ghcr.io/oscar/api:v1"})
-	require.NoError(t, err)
-
-	bus := inprocess.New(inprocess.Options{
-		Logger:      testutil.DiscardLogger(),
-		DedupeStore: store.ProcessedEvents,
-	})
-	defer func() { require.NoError(t, bus.Close()) }()
-
-	handled := make(chan string, 4)
-	require.NoError(t, bus.SubscribeWithConsumer(ctx, "deploy.live_status", deploy.TopicDeployStatusChanged, func(ctx context.Context, ev eventbus.Event) error {
-		if err := svc.HandleStatusChanged(ctx, ev); err != nil {
-			return err
-		}
-		handled <- "deploy.live_status"
-		return nil
-	}))
-	require.NoError(t, bus.SubscribeWithConsumer(ctx, "live.push", deploy.TopicDeployStatusChanged, func(ctx context.Context, ev eventbus.Event) error {
-		handled <- "live.push"
-		return nil
-	}))
-	require.NoError(t, bus.SubscribeWithConsumer(ctx, "automations", deploy.TopicDeployStatusChanged, func(ctx context.Context, ev eventbus.Event) error {
-		handled <- "automations"
-		return nil
-	}))
-	require.NoError(t, bus.SubscribeWithConsumer(ctx, "integrations.fanout", deploy.TopicDeployStatusChanged, func(ctx context.Context, ev eventbus.Event) error {
-		handled <- "integrations.fanout"
-		return nil
-	}))
-
-	require.NoError(t, bus.Publish(ctx, deploy.TopicDeployStatusChanged, deploy.DeployStatusChangedEvent{
-		ID: got.ID, Status: string(deploy.StatusHealthy),
-	}))
-
-	require.ElementsMatch(t, []string{"deploy.live_status", "live.push", "automations", "integrations.fanout"}, []string{<-handled, <-handled, <-handled, <-handled},
-		"all four consumers must process the event")
-	stored, err := store.Deploys.GetByID(ctx, got.ID)
-	require.NoError(t, err)
-	assert.Equal(t, deploy.StatusHealthy, stored.Status)
 }
 
 // GET /api/stacks?workspace_id= lists only that workspace's stacks, so a workspace-scoped client never shows another's.

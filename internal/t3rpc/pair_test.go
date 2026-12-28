@@ -126,22 +126,6 @@ func TestExchange_Unreachable(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrRetryable)
 }
 
-func TestDescribe_Success(t *testing.T) {
-	t.Parallel()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, wellKnownEnvironmentPath, r.URL.Path)
-		_ = json.NewEncoder(w).Encode(map[string]any{ //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
-			"environmentId": "env-1", "label": "home", "platform": "linux",
-			"serverVersion": "0.0.34", "capabilities": []string{},
-		})
-	}))
-	defer srv.Close()
-
-	d, err := Describe(context.Background(), srv.Client(), srv.URL)
-	require.NoError(t, err)
-	assert.Equal(t, "0.0.34", d.ServerVersion)
-}
-
 func TestDescribe_MissingField(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

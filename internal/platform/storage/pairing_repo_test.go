@@ -98,6 +98,16 @@ func TestPairingRepo_ComputerWrites_ChangeTheirOwnColumnsAndNeverBringARemovedCo
 		}, func(c *pairing.Computer) { c.Name = "alice-laptop" }},
 		{"forgetting the session keeps the rest", "home", func(r *PairingRepo, userID string) error { return r.ForgetSession(t.Context(), userID, "c1", at) },
 			func(c *pairing.Computer) { c.BearerToken, c.TokenExpiresAt = "", time.Time{} }},
+		{"commands are switched off", "home", func(r *PairingRepo, userID string) error {
+			return r.SetComputerShell(t.Context(), userID, "c1", false, at)
+		},
+			func(c *pairing.Computer) { c.ShellEnabled = false }},
+		{"plays are switched off", "home", func(r *PairingRepo, userID string) error {
+			return r.SetComputerPlaysOff(t.Context(), userID, "c1", true, at)
+		}, func(c *pairing.Computer) { c.PlaysOff = true }},
+		{"labels are set beside the derived ones", "home", func(r *PairingRepo, userID string) error {
+			return r.SetComputerLabels(t.Context(), userID, "c1", []string{"gpu", "windows-vm"}, at)
+		}, func(c *pairing.Computer) { c.Labels = []string{"gpu", "windows-vm"} }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -110,6 +120,7 @@ func TestPairingRepo_ComputerWrites_ChangeTheirOwnColumnsAndNeverBringARemovedCo
 			require.NoError(t, s.Pairing.CreateComputer(t.Context(), newTestComputer("c1", "u1", tt.start)))
 			want, err := s.Pairing.GetComputer(t.Context(), "u1", "c1")
 			require.NoError(t, err)
+			assert.Equal(t, []any{true, false, []string{}}, []any{want.ShellEnabled, want.PlaysOff, want.Labels}, "it starts taking commands and plays, with no labels")
 
 			require.ErrorIs(t, tt.write(s.Pairing, "u2"), apperrs.ErrNotFound, "another person's computer")
 			require.NoError(t, tt.write(s.Pairing, "u1"))
@@ -307,31 +318,6 @@ func TestPairingRepo_ListComputers_Empty(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, list)
 	assert.Empty(t, list)
-}
-
-func TestPairingRepo_DeleteComputer(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
-	require.NoError(t, err)
-	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
-
-	require.NoError(t, s.Pairing.DeleteComputer(ctx, "u1", "c1"))
-
-	_, err = s.Pairing.GetComputer(ctx, "u1", "c1")
-	require.ErrorIs(t, err, apperrs.ErrNotFound)
-}
-
-func TestPairingRepo_DeleteComputer_NotFound(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "oscar97"))
-	require.NoError(t, err)
-
-	err = s.Pairing.DeleteComputer(ctx, "u1", "missing")
-	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
 func TestPairingRepo_ProjectLink_RoundTrip(t *testing.T) {

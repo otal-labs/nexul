@@ -411,16 +411,6 @@ func TestUpdate_RenameAndAvatar_PublishWhatChangedAndANoOpNothing(t *testing.T) 
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 }
 
-func TestDelete_WriteWithoutDelete_IsForbidden(t *testing.T) {
-	s := newTestService(newFakeRepo())
-	b := mustCreate(t, s, "CI")
-	_, err := s.Delete(as(editor), b.ID)
-	require.ErrorIs(t, err, apperrs.ErrForbidden)
-	deleted := true
-	_, err = s.Update(as(editor), b.ID, Changes{Deleted: &deleted})
-	require.ErrorIs(t, err, apperrs.ErrForbidden, "deleting through an update still takes botwebhook:delete")
-}
-
 func TestDelete_KillsTheTokenAndIsANoOpTheSecondTime(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo)

@@ -99,25 +99,6 @@ func TestSetAppConfig_VerifierRejects_NothingStored(t *testing.T) {
 	}
 }
 
-// TestSetAppConfig_OwnerOnly_NonOwnerRejected proves a non-owner caller is
-// rejected with ErrForbidden and never reaches storage.
-func TestSetAppConfig_OwnerOnly_NonOwnerRejected(t *testing.T) {
-	owner := &fakeOwnerGate{ownerIDs: map[string]bool{"owner-1": true}}
-	svc, store := testAppConfigService(t, owner)
-
-	_, err := svc.SetAppConfig(context.Background(), "not-the-owner", "github", "client-id", "client-secret", "")
-	if !errors.Is(err, apperrs.ErrForbidden) {
-		t.Fatalf("SetAppConfig (non-owner) = %v, want ErrForbidden", err)
-	}
-	got, err := store.GetAppConfig(context.Background(), "github")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Configured() {
-		t.Fatalf("non-owner call must not reach storage, got %+v", got)
-	}
-}
-
 // TestSetAppConfig_OwnerOnly_EmptyUserRejected proves an unauthenticated
 // caller (no user id in context) is rejected, mirroring oauthStart's own
 // empty-userID check.

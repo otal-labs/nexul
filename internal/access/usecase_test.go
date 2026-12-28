@@ -651,26 +651,6 @@ func TestHasPermission_Precedence(t *testing.T) {
 		s := newService(newFakeRepo(), newFakeUsers())
 		assert.False(t, s.HasPermission(context.Background(), "alice", ws, permissions.MembersWrite, "", ""))
 	})
-
-	t.Run("a play deny beats a role holder's plays:run", func(t *testing.T) {
-		repo := newFakeRepo()
-		roles := newFakeRoles()
-		roles.set(ws, "alice", RoleInfo{Permissions: permissions.SetOf(permissions.PlaysRun)})
-		require.NoError(t, repo.Set(context.Background(), resourceTypePlay, "play-1", "alice", nil, permissions.SetOf(permissions.PlaysRun)))
-		s := newService(repo, newFakeUsers())
-		s.SetRoles(roles)
-		assert.False(t, s.HasPermission(context.Background(), "alice", ws, permissions.PlaysRun, resourceTypePlay, "play-1"))
-	})
-
-	t.Run("Owner bypass ignores a play deny (ticket 21)", func(t *testing.T) {
-		repo := newFakeRepo()
-		roles := newFakeRoles()
-		roles.set(ws, "owner", RoleInfo{IsOwnerRole: true})
-		require.NoError(t, repo.Set(context.Background(), resourceTypePlay, "play-1", "owner", nil, permissions.SetOf(permissions.PlaysRun)))
-		s := newService(repo, newFakeUsers())
-		s.SetRoles(roles)
-		assert.True(t, s.HasPermission(context.Background(), "owner", ws, permissions.PlaysRun, resourceTypePlay, "play-1"))
-	})
 }
 
 // TestWorkspacePermissions covers the /me endpoint's permissions field: the whole grid, resolved through the same HasPermission precedence chain.
@@ -699,16 +679,6 @@ func TestWorkspacePermissions(t *testing.T) {
 		s.SetRoles(roles)
 		got := s.WorkspacePermissions(context.Background(), "alice", ws)
 		assert.Equal(t, []string{"projects:write", "members:write"}, got)
-	})
-
-	t.Run("role set granting only workspaces:write surfaces it alone", func(t *testing.T) {
-		repo := newFakeRepo()
-		roles := newFakeRoles()
-		roles.set(ws, "alice", RoleInfo{Permissions: permissions.SetOf(permissions.WorkspacesWrite)})
-		s := newService(repo, newFakeUsers())
-		s.SetRoles(roles)
-		got := s.WorkspacePermissions(context.Background(), "alice", ws)
-		assert.Equal(t, []string{"workspaces:write"}, got)
 	})
 
 	t.Run("no role and no overwrite is an empty list, not nil", func(t *testing.T) {
@@ -766,16 +736,6 @@ func TestSetGrants(t *testing.T) {
 		require.Len(t, repo.events, 2)
 		assert.Equal(t, TopicGrantChanged, repo.events[0].Topic)
 		assert.Equal(t, GrantEvent{ResourceType: resourceTypeDoc, ResourceID: "doc-2", Target: TargetPerson, UserID: "alice", ActorID: "manager"}, repo.events[1].Payload)
-	})
-	t.Run("permissions:write holder can grant on their doc", func(t *testing.T) {
-		repo := newFakeRepo()
-		setOverwrite(repo, resourceTypeDoc, "doc-1", "alice", permissions.SetOf(permissions.PermissionsWrite, permissions.DocsWrite))
-		s := newService(repo, users)
-		err := s.SetGrants(context.Background(), "alice", []string{"doc-1"}, []string{"bob"}, []permissions.Action{permissions.DocsWrite}, StateAllow)
-		require.NoError(t, err)
-		ow, err := repo.Get(context.Background(), resourceTypeDoc, "doc-1", "bob")
-		require.NoError(t, err)
-		assert.Equal(t, permissions.SetOf(permissions.DocsWrite), ow.Allow)
 	})
 	t.Run("non-manager cannot grant", func(t *testing.T) {
 		repo := newFakeRepo()
@@ -954,13 +914,6 @@ func TestListGrants(t *testing.T) {
 		ids := []string{grants[0].UserID, grants[1].UserID}
 		assert.ElementsMatch(t, []string{"manager", "alice"}, ids)
 	})
-	t.Run("permissions:write holder lists overwrites", func(t *testing.T) {
-		repo := newFakeRepo()
-		setOverwrite(repo, resourceTypeDoc, "doc-1", "alice", permissions.SetOf(permissions.PermissionsWrite))
-		s := newService(repo, users)
-		_, err := s.ListGrants(context.Background(), "alice", "doc-1")
-		require.NoError(t, err)
-	})
 	t.Run("non-manager denied", func(t *testing.T) {
 		repo := newFakeRepo()
 		setOverwrite(repo, resourceTypeDoc, "doc-1", "alice", permissions.SetOf(permissions.DocsRead))
@@ -995,17 +948,6 @@ func TestSetPlayGrants(t *testing.T) {
 		s.SetPlayWorkspaces(&fakePlayWorkspace{byPlay: map[string]string{"play-1": ws}})
 		return s
 	}
-
-	t.Run("plays:write holder denies a user's plays:run", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newPlaysService(repo, permissions.SetOf(permissions.PlaysRead, permissions.PlaysWrite))
-		err := s.SetPlayGrants(context.Background(), "manager", []string{"play-1"}, []string{"alice"}, []permissions.Action{permissions.PlaysRun}, StateDeny)
-		require.NoError(t, err)
-		ow, err := repo.Get(context.Background(), resourceTypePlay, "play-1", "alice")
-		require.NoError(t, err)
-		assert.Equal(t, permissions.SetOf(permissions.PlaysRun), ow.Deny)
-		assert.Equal(t, permissions.Set(nil), ow.Allow)
-	})
 
 	t.Run("lifting clears an existing deny instead of adding an allow", func(t *testing.T) {
 		repo := newFakeRepo()

@@ -1,7 +1,6 @@
 package automations
 
 import (
-	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -58,14 +57,4 @@ func TestParseFrame_InvalidFrame_ReturnsError(t *testing.T) {
 	_, err := ParseFrame([]byte(`{"type":"bogus"}`))
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apperrs.ErrInvalid)
-}
-
-func TestFrame_Encode_ValidFrame_Roundtrips(t *testing.T) {
-	f := Frame{Type: FrameRunFinished, RunID: "r1", Outcome: OutcomeSuccess}
-	data, err := json.Marshal(f)
-	require.NoError(t, err)
-
-	got, err := ParseFrame(data)
-	require.NoError(t, err)
-	assert.Equal(t, f, *got)
 }
