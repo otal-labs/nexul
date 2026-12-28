@@ -507,12 +507,13 @@ func (q *pageQuery) developedBy(login *string) {
 const ticketStage = `COALESCE((SELECT st.kind FROM statuses st WHERE st.id = t.status AND st.project_id = t.project_id),
 	CASE t.status WHEN 'open' THEN 'backlog' WHEN 'closed' THEN 'backlog' WHEN 'in_progress' THEN 'progress' WHEN 'done' THEN 'done' ELSE '' END)`
 
-// stillOpen leaves out the tickets in a done column. Most tickets of an old project are done, so it first drops them by the
-// status index alone, before any of their rows is read; ticketStage then decides.
-func (q *pageQuery) stillOpen() {
-	q.where("t.rowid IN (SELECT x.rowid FROM tickets x WHERE x.status NOT IN (SELECT id FROM statuses WHERE kind = 'done'))")
-	q.where(ticketStage + " != 'done'")
-}
+// notDone tells a status id in no done column. ticketStage still decides, since only it knows the ticket's project and legacy statuses.
+const notDone = "NOT IN (SELECT id FROM statuses WHERE kind = 'done')"
+
+// openOfPerson finds the open tickets one login, bound four times, develops or tests, reading idx_tickets_developer_status
+// and idx_tickets_tester_status alone.
+const openOfPerson = `SELECT x.rowid FROM tickets x WHERE x.developer ` + personIn + ` AND x.status ` + notDone + `
+	UNION SELECT x.rowid FROM tickets x WHERE x.tester ` + personIn + ` AND x.status ` + notDone
 
 // waitingOn narrows the page to the open tickets whose next move is login's, the tester's while testing and else the
 // developer's, matched as developedBy matches; ordered, without a query, by stage and then the newest change.
@@ -520,7 +521,8 @@ func (q *pageQuery) waitingOn(login string, ordered bool) {
 	if login == "" {
 		return
 	}
-	q.stillOpen()
+	q.where("t.rowid IN ("+openOfPerson+")", login, login, login, login)
+	q.where(ticketStage + " != 'done'")
 	q.where("(CASE "+ticketStage+" WHEN 'testing' THEN t.tester ELSE t.developer END) IN (SELECT id FROM users WHERE login = ? UNION SELECT ?)", login, login)
 	if ordered {
 		q.order = "CASE " + ticketStage + " WHEN 'progress' THEN 0 WHEN 'review' THEN 1 WHEN 'testing' THEN 2 WHEN 'backlog' THEN 3 ELSE 4 END, t.updated_at DESC, t.id"

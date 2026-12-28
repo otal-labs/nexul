@@ -255,6 +255,7 @@ INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, up
 		{"t-theirs", "in_progress", "sam", "u-lena"},
 		{"t-unknown-status", "gone", "u-lena", ""},
 		{"t-foreign-status", "st-foreign", "u-lena", "sam"},
+		{"t-both", "st-qa", "u-lena", "u-lena"},
 	} {
 		ticket := newTestTicket(tk.id, "")
 		ticket.Developer, ticket.Tester = tk.developer, tk.tester
@@ -268,14 +269,14 @@ INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, up
 
 	ts, total, err := s.Tickets.Page(t.Context(), tickets.TicketFilter{WaitingOn: "lena"}, all, paging.Window{Limit: 50})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"t-doing-new", "t-doing-old", "t-review", "t-testing-mine", "t-backlog", "t-foreign-status", "t-unknown-status"}, dueIDs(ts),
+	assert.Equal(t, []string{"t-doing-new", "t-doing-old", "t-review", "t-both", "t-testing-mine", "t-backlog", "t-foreign-status", "t-unknown-status"}, dueIDs(ts),
 		"work in motion first and the newest first in a stage; a column of another project counts as no column")
-	assert.Equal(t, 7, total)
+	assert.Equal(t, 8, total)
 
 	page, total, err := s.Tickets.Page(t.Context(), tickets.TicketFilter{WaitingOn: "lena"}, all, paging.Window{Limit: 2, Offset: 2})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"t-review", "t-testing-mine"}, dueIDs(page))
-	assert.Equal(t, 7, total)
+	assert.Equal(t, []string{"t-review", "t-both"}, dueIDs(page))
+	assert.Equal(t, 8, total)
 
 	ts, total, err = s.Tickets.Page(t.Context(), tickets.TicketFilter{WaitingOn: "lena"}, tickets.TicketScope{ProjectIDs: []string{"p-other"}}, paging.Window{Limit: 50})
 	require.NoError(t, err)
@@ -284,9 +285,9 @@ INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, up
 
 	ts, total, err = s.Tickets.Page(t.Context(), tickets.TicketFilter{WaitingOn: "lena", Query: "storage"}, all, paging.Window{Limit: 50})
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"t-doing-new", "t-doing-old", "t-review", "t-testing-mine", "t-backlog", "t-foreign-status", "t-unknown-status"}, dueIDs(ts),
+	assert.ElementsMatch(t, []string{"t-doing-new", "t-doing-old", "t-review", "t-both", "t-testing-mine", "t-backlog", "t-foreign-status", "t-unknown-status"}, dueIDs(ts),
 		"a search narrows the same tickets")
-	assert.Equal(t, 7, total)
+	assert.Equal(t, 8, total)
 
 	ts, _, err = s.Tickets.Page(t.Context(), tickets.TicketFilter{IDs: []string{"t-done", "t-theirs", "t-missing"}}, all, paging.Window{Limit: 50})
 	require.NoError(t, err)

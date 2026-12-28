@@ -70,9 +70,11 @@ func laneReason(login string) (string, []any) {
 // laneCandidates narrows the page to login's open tickets: those whose next move is theirs, as waitingOn reads it, those
 // carrying a run they started, and those they claimed.
 func (q *pageQuery) laneCandidates(login string) {
-	// The conditions below imply this one: it reads no other table per ticket, so a stage is looked up only for tickets login is on.
-	q.where("(t.developer "+personIn+" OR t.tester "+personIn+" OR t.claimed_by = ? OR t.id IN ("+activeTargets+"))", login, login, login, login, login)
-	q.stillOpen()
+	// The conditions below imply this one: it finds login's tickets by index, so nobody else's row or stage is read for them.
+	q.where("t.rowid IN ("+openOfPerson+`
+		UNION SELECT x.rowid FROM tickets x WHERE x.claimed_by = ? AND x.rowid IN (SELECT o.rowid FROM tickets o WHERE o.status `+notDone+`)
+		UNION SELECT x.rowid FROM tickets x WHERE x.id IN (`+activeTargets+`) AND x.status `+notDone+`)`, login, login, login, login, login)
+	q.where(ticketStage + " != 'done'")
 	q.where("((CASE "+ticketStage+" WHEN 'testing' THEN t.tester ELSE t.developer END) "+personIn+
 		" OR EXISTS ("+activeRun+" AND "+starterIn+") OR ("+claimedBy+"))", login, login, login, login)
 }
