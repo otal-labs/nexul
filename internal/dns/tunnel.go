@@ -125,9 +125,9 @@ type AgentSpec struct {
 	// Mounts are host→container bind mounts, e.g. a proxy gateway's Traefik watching the Docker socket.
 	Mounts []string `json:"mounts,omitempty"`
 	// Command overrides the image's default command; cloudflared needs `tunnel run` to connect.
-	Command   []string          `json:"command,omitempty"`
-	Image     string            `json:"image,omitempty"`
-	Env       map[string]string `json:"env,omitempty"`
+	Command []string          `json:"command,omitempty"`
+	Image   string            `json:"image,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
 }
 
 // AgentProvisioned is the result of provisioning an entry-path agent.
