@@ -20,7 +20,7 @@ const (
 // file provider reloads on change, and reports the outcome on a gateway_routes_result frame.
 func (e *ShellExecutor) SetRoutes(ctx context.Context, gatewayContainer, routes string, send func(Frame)) {
 	result := Frame{Type: FrameGatewayRoutesResult, GatewayContainer: gatewayContainer, Status: BuildStatusSuccess}
-	if err := setGatewayRoutes(ctx, e.cmd, gatewayContainer, routes); err != nil {
+	if err := e.setGatewayRoutes(ctx, gatewayContainer, routes); err != nil {
 		e.log.Warn("gateway_routes failed", "gateway_container", gatewayContainer, "error", err)
 		result.Status = BuildStatusFailed
 		result.Error = err.Error()
@@ -30,18 +30,18 @@ func (e *ShellExecutor) SetRoutes(ctx context.Context, gatewayContainer, routes 
 
 // setGatewayRoutes reads the container's base config from its environment, merges routes into it and swaps the file in
 // by rename, so Traefik never reads a half-written one.
-func setGatewayRoutes(ctx context.Context, cmd CommandRunner, container, routes string) error {
-	var base strings.Builder
-	if err := cmd(ctx, "", func(l string) { base.WriteString(l) }, "docker", "exec", container, "printenv", gatewayConfigEnv); err != nil {
+func (e *ShellExecutor) setGatewayRoutes(ctx context.Context, container, routes string) error {
+	base, err := e.output(ctx, "docker", "exec", container, "printenv", gatewayConfigEnv)
+	if err != nil {
 		return fmt.Errorf("read the gateway's base config: %w", err)
 	}
-	merged, err := mergeRoutes(base.String(), routes)
+	merged, err := mergeRoutes(base, routes)
 	if err != nil {
 		return err
 	}
 	// ponytail: the config travels as one argument, capped near 128KiB by the kernel (about 300 exposures per gateway).
 	script := `printf '%s' "$1" > ` + gatewayConfigFile + `.tmp && mv ` + gatewayConfigFile + `.tmp ` + gatewayConfigFile
-	if err := cmd(ctx, "", discardLog, "docker", "exec", container, "sh", "-c", script, "sh", merged); err != nil {
+	if err := e.cmd(ctx, "", discardLog, "docker", "exec", container, "sh", "-c", script, "sh", merged); err != nil {
 		return fmt.Errorf("write the gateway's config: %w", err)
 	}
 	return nil
