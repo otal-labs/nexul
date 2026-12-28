@@ -83,6 +83,9 @@ func setSSO(ctx context.Context, q *sqlcgen.Queries, params sqlcgen.SetSSOSettin
 			return fmt.Errorf("delete sso grants: %w", err)
 		}
 	}
+	if params.ClientSecret == "" {
+		params.ClientSecret = cur.ClientSecret
+	}
 	if err := q.SetSSOSettings(ctx, params); err != nil {
 		return fmt.Errorf("set sso settings: %w", err)
 	}
@@ -141,7 +144,7 @@ func sessionRevokedEvent(row sqlcgen.Session) eventbus.OutboxEvent {
 }
 
 func (r *SSORepo) settingsParams(s sso.Settings) (sqlcgen.SetSSOSettingsParams, error) {
-	sealed, err := crypto.Encrypt(r.encKey, []byte(s.ClientSecret))
+	sealed, err := r.sealUnlessLost(s.ClientSecret)
 	if err != nil {
 		return sqlcgen.SetSSOSettingsParams{}, fmt.Errorf("encrypt sso client secret: %w", err)
 	}
@@ -149,6 +152,14 @@ func (r *SSORepo) settingsParams(s sso.Settings) (sqlcgen.SetSSOSettingsParams, 
 		IssuerUrl: s.IssuerURL, ClientID: s.ClientID, ClientSecret: sealed, DisplayName: s.DisplayName,
 		JoinRoleID: s.JoinRoleID, SsoOnly: boolToInt(s.Only), UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt.Unix(),
 	}, nil
+}
+
+// sealUnlessLost seals a secret, "" for an empty one: only a lost one is saved empty, and it stays as it is stored.
+func (r *SSORepo) sealUnlessLost(secret string) (string, error) {
+	if secret == "" {
+		return "", nil
+	}
+	return crypto.Encrypt(r.encKey, []byte(secret))
 }
 
 // Delete removes the settings and every grant, with its events in the same transaction.
