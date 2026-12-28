@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -189,18 +190,11 @@ const launchdPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/s
 // launchdPlist inlines the env because launchd has no env file; the plist is 0600 for that reason.
 func launchdPlist(label string, u Unit, logPath string) string {
 	env := map[string]string{"PATH": launchdPath}
-	for k, v := range u.Env {
-		env[k] = v
-	}
-	keys := make([]string, 0, len(env))
-	for k := range env {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
+	maps.Copy(env, u.Env)
 	var b strings.Builder
 	plistHead(&b, label, u.Exec)
 	b.WriteString("  <key>EnvironmentVariables</key>\n  <dict>\n")
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(env)) {
 		fmt.Fprintf(&b, "    <key>%s</key>\n    <string>%s</string>\n", xmlText(k), xmlText(env[k]))
 	}
 	b.WriteString("  </dict>\n")

@@ -338,10 +338,7 @@ func shapePage(ctx context.Context, t *tickets.Service, n *names, page mcptool.P
 
 // linkedKey names a linked ticket by its key, or by its id when its project has no prefix.
 func linkedKey(l tickets.LinkedTicket) string {
-	if k := ticketKey(l.Prefix, l.Number); k != "" {
-		return k
-	}
-	return l.ID
+	return cmp.Or(ticketKey(l.Prefix, l.Number), l.ID)
 }
 
 type ticketCreateIn struct {

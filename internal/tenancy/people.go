@@ -2,13 +2,13 @@ package tenancy
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/still"
 )
 
 // ListPeople needs only membership of workspaceID, never members:write: seeing who you work with is not managing them (ADR 0086).
@@ -169,7 +169,7 @@ func (s *Service) Avatar(ctx context.Context, actorID, userID string) (contentTy
 	if picture == "" {
 		return "", nil, fmt.Errorf("%w: %s has not uploaded a picture", apperrs.ErrNotFound, a.Login)
 	}
-	return decodeAvatar(picture)
+	return still.Decode(picture)
 }
 
 func (s *Service) requireSeesPerson(ctx context.Context, actorID, userID string) error {
@@ -197,22 +197,4 @@ func (s *Service) requireSeesPerson(ctx context.Context, actorID, userID string)
 		}
 	}
 	return fmt.Errorf("%w: you share no workspace with this person", apperrs.ErrForbidden)
-}
-
-// decodeAvatar serves only raster images as themselves; anything else goes out as opaque bytes.
-func decodeAvatar(dataURI string) (string, []byte, error) {
-	meta, payload, ok := strings.Cut(strings.TrimPrefix(dataURI, "data:"), ",")
-	contentType, isBase64 := strings.CutSuffix(meta, ";base64")
-	if !ok || !isBase64 {
-		return "", nil, fmt.Errorf("stored avatar is not a base64 data URI")
-	}
-	data, err := base64.StdEncoding.DecodeString(payload)
-	if err != nil {
-		return "", nil, fmt.Errorf("decode stored avatar: %w", err)
-	}
-	switch contentType {
-	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif":
-		return contentType, data, nil
-	}
-	return "application/octet-stream", data, nil
 }

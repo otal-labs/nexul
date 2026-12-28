@@ -1,14 +1,13 @@
 package connectors
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -143,7 +142,6 @@ func (h *Handler) redirectSPAError(w http.ResponseWriter, r *http.Request, conne
 		http.StatusFound)
 }
 
-// saveManual is the non-OAuth connect path; Verify runs before anything is stored, so a bad credential never saves.
 // verifyManual runs the provider check only (204 or the provider's error), leaving storage to saveManual.
 func (h *Handler) verifyManual(w http.ResponseWriter, r *http.Request) {
 	if identity.UserID(r.Context()) == "" {
@@ -171,6 +169,7 @@ func (h *Handler) verifyManual(w http.ResponseWriter, r *http.Request) {
 	httpx.NoContent(w, h.svc.VerifyManualCredentials(r.Context(), r.PathValue("id"), fields))
 }
 
+// saveManual is the non-OAuth connect path; Verify runs before anything is stored, so a bad credential never saves.
 func (h *Handler) saveManual(w http.ResponseWriter, r *http.Request) {
 	connectorID := r.PathValue("id")
 	userID := identity.UserID(r.Context())
@@ -257,10 +256,4 @@ func (h *Handler) removePrivateKey(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, http.StatusOK, st, err)
 }
 
-func newNonce() (string, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate oauth state: %w", err)
-	}
-	return hex.EncodeToString(b), nil
-}
+func newNonce() string { return crypto.RandomHex(16) }

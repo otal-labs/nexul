@@ -180,13 +180,9 @@ func (s *Service) PublicBookingPage(ctx context.Context, slug string) (*PublicBo
 	if err != nil {
 		return nil, fmt.Errorf("read person %s: %w", p.UserID, err)
 	}
-	challenge, err := s.guard.challenge(now)
-	if err != nil {
-		return nil, err
-	}
 	return &PublicBookingPage{
 		Slug: p.Slug, Name: person.Name, Timezone: p.Timezone, DurationMinutes: p.DurationMinutes,
-		Slots: slots, Challenge: challenge, EmailInvites: s.MailReady(ctx), TurnstileSiteKey: s.bots.SiteKey(ctx),
+		Slots: slots, Challenge: s.guard.challenge(now), EmailInvites: s.MailReady(ctx), TurnstileSiteKey: s.bots.SiteKey(ctx),
 	}, nil
 }
 

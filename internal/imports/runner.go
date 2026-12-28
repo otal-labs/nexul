@@ -224,7 +224,7 @@ func (s *Service) archiveUnfilled(ctx context.Context, imp *Import) {
 
 func (s *Service) job(imp *Import) Job {
 	return Job{
-		ImportID: imp.ID, WorkspaceID: imp.WorkspaceID, ProjectID: imp.ProjectID, From: imp.From,
+		ProjectID: imp.ProjectID, From: imp.From,
 		Credential: imp.Credential, Cursor: imp.Report.Cursor, File: s.uploadPath(imp.WorkspaceID, imp.From),
 	}
 }

@@ -756,6 +756,7 @@ func fenced(lang, code string) string {
 	return fmt.Sprintf("%s%s\n%s\n%s", fence, strings.ReplaceAll(lang, "plain text", ""), code, fence)
 }
 
+// joinBlocks is a body of the non-empty parts, a blank line apart.
 func joinBlocks(parts ...string) string {
 	kept := slices.DeleteFunc(slices.Clone(parts), func(p string) bool { return strings.TrimSpace(p) == "" })
 	return strings.Join(kept, "\n\n")

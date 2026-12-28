@@ -4,13 +4,13 @@ import (
 	"cmp"
 	"context"
 	"crypto/subtle"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/still"
 )
 
 // ErrUnknownWebhook answers every refused URL alike: a wrong id, a wrong or old token, a deleted bot.
@@ -101,21 +101,7 @@ func (s *Service) Avatar(ctx context.Context, id string) (contentType string, da
 	if b.Avatar == "" {
 		return "", nil, fmt.Errorf("%w: bot %s has no avatar", apperrs.ErrNotFound, b.ID)
 	}
-	return decodeAvatar(b.Avatar)
-}
-
-// decodeAvatar serves only raster images as themselves; anything else goes out as opaque bytes.
-func decodeAvatar(dataURI string) (string, []byte, error) {
-	meta, payload, _ := strings.Cut(strings.TrimPrefix(dataURI, "data:"), ",")
-	data, err := base64.StdEncoding.DecodeString(payload)
-	if err != nil {
-		return "", nil, fmt.Errorf("decode stored avatar: %w", err)
-	}
-	switch contentType := strings.TrimSuffix(meta, ";base64"); contentType {
-	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif":
-		return contentType, data, nil
-	}
-	return "application/octet-stream", data, nil
+	return still.Decode(b.Avatar)
 }
 
 // Notify posts content into a live bot's conversation as the bot, for the server's own notices, which reach no URL; a

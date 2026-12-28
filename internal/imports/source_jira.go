@@ -104,7 +104,6 @@ type jiraComment struct {
 
 type jiraComments struct {
 	Comments []jiraComment `json:"comments"`
-	StartAt  int           `json:"startAt"`
 	Total    int           `json:"total"`
 }
 
@@ -292,7 +291,7 @@ func JiraTicket(site string, i jiraIssue) Ticket {
 	if f.Assignee != nil && t.Assignee.Zero() {
 		parts = append(parts, assignedLine("Jira", Person{Name: f.Assignee.DisplayName}))
 	}
-	t.Body = joinParts(parts)
+	t.Body = joinBlocks(parts...)
 	if f.Priority != nil {
 		t.Priority = jiraPriority(f.Priority.Name)
 	}

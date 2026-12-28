@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -58,11 +59,6 @@ func hostCreateTool(kinds map[string]HostKind) mcptool.Tool {
 		})
 }
 
-type hostDeleted struct {
-	ID      string `json:"id"`
-	Deleted bool   `json:"deleted"`
-}
-
 func hostDeleteTool(kinds map[string]HostKind) mcptool.Tool {
 	return mcptool.New("host_delete", "Remove host",
 		"Removes a runner or automations host, deletes a machine, or with code_id revokes an unused runner enrollment "+
@@ -90,7 +86,7 @@ func hostDeleteTool(kinds map[string]HostKind) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			return hostDeleted{ID: in.ID, Deleted: true}, nil
+			return mcptool.Gone(in.ID), nil
 		})
 }
 
@@ -106,17 +102,13 @@ func revokeCode(ctx context.Context, kind HostKind, in hostDeleteIn) (any, error
 	if err != nil {
 		return nil, err
 	}
-	return hostDeleted{ID: in.CodeID, Deleted: true}, nil
+	return mcptool.Gone(in.CodeID), nil
 }
 
 func hostKind(kinds map[string]HostKind, name string) (HostKind, error) {
 	if kind, ok := kinds[name]; ok {
 		return kind, nil
 	}
-	known := make([]string, 0, len(kinds))
-	for k := range kinds {
-		known = append(known, k)
-	}
-	slices.Sort(known)
+	known := slices.Sorted(maps.Keys(kinds))
 	return nil, fmt.Errorf("%w: kind %q cannot be enrolled or removed here; use one of: %s", apperrs.ErrInvalid, name, strings.Join(known, ", "))
 }

@@ -70,11 +70,7 @@ func (h *Host) fetchSmall(ctx context.Context, url string) ([]byte, error) {
 
 // assetName is a release binary's file name for this host, e.g. nexul-runner-linux-amd64 or nexul-windows-amd64.exe.
 func (h *Host) assetName(binary string) string {
-	name := fmt.Sprintf("%s-%s-%s", binary, h.GOOS, h.GOARCH)
-	if h.GOOS == "windows" {
-		return name + ".exe"
-	}
-	return name
+	return h.exeName(fmt.Sprintf("%s-%s-%s", binary, h.GOOS, h.GOARCH))
 }
 
 // fetchChecksum reads a sha256sum-format file and returns the digest listed for name.

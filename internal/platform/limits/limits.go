@@ -113,3 +113,14 @@ func closeFence(text string) string {
 	}
 	return "\n" + open
 }
+
+// CutBytes is s cut to at most n bytes, never inside a character.
+func CutBytes(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}

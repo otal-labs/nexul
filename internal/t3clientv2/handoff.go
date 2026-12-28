@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/otal-labs/nexul/internal/harness"
+	"github.com/otal-labs/nexul/internal/platform/limits"
 )
 
 const (
@@ -128,7 +129,7 @@ func (ps *pills) item(p *pill, it turnItem) []harness.Update {
 	if step == nil {
 		return nil
 	}
-	step.Detail = harness.CapBytes(step.Detail, maxChildDetail)
+	step.Detail = limits.CutBytes(step.Detail, maxChildDetail)
 	p.step(*step)
 	if !asks || !open || ps.asked[it.RequestID] {
 		return nil
@@ -164,7 +165,7 @@ func (p *pill) step(a harness.Activity) {
 }
 
 func (p *pill) handoff() harness.Handoff {
-	prompt := harness.CapBytes(p.row.Prompt, maxPrompt)
+	prompt := limits.CutBytes(p.row.Prompt, maxPrompt)
 	h := harness.Handoff{ID: p.row.ID, Driver: p.row.Driver, Model: p.row.Model, Title: p.row.Title, Prompt: prompt,
 		State: p.state(), Reply: p.row.Result, Steps: slices.Clone(p.steps)}
 	if h.Model == "" {

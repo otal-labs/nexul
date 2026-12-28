@@ -127,11 +127,7 @@ func made(r *Role, actorUserID string) eventbus.OutboxEvent {
 
 // Get returns a role scoped to workspaceID; a role from another workspace is reported not found, never leaked.
 func (s *Service) Get(ctx context.Context, workspaceID, roleID string) (*Role, error) {
-	r, err := s.getInWorkspace(ctx, workspaceID, roleID)
-	if err != nil {
-		return nil, err
-	}
-	return r, nil
+	return s.getInWorkspace(ctx, workspaceID, roleID)
 }
 
 // List returns every role in workspaceID (Owner included).
