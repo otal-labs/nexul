@@ -25,9 +25,6 @@ const maxAttr = 128
 // toolName is what a tool's name may look like to be sent; any other reads as other, so no text shapes someone's dashboards.
 var toolName = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
 
-// failedSuffix is how a harness marks a failed step's summary (harness.Activity.Summary).
-const failedSuffix = " · failed"
-
 type turn struct {
 	start, end time.Time
 	steps      []plays.ActivityEntry
@@ -148,7 +145,7 @@ func toolSpan(traceID, id, parent []byte, a plays.ActivityEntry, start, end time
 		TraceId: traceID, SpanId: id, ParentSpanId: parent, Name: name, Kind: tracepb.Span_SPAN_KIND_INTERNAL,
 		StartTimeUnixNano: nanos(start), EndTimeUnixNano: nanos(end), Attributes: attrs,
 	}
-	if strings.HasSuffix(a.Summary, failedSuffix) {
+	if strings.HasSuffix(a.Summary, harness.FailedSuffix) {
 		s.Attributes = append(s.Attributes, strAttr("error.type", "tool_error"))
 		s.Status = &tracepb.Status{Code: tracepb.Status_STATUS_CODE_ERROR}
 	}

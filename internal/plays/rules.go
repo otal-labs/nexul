@@ -63,10 +63,7 @@ func (r *Runner) requireRules(ctx context.Context, workspaceID string, action pe
 	if r.rules == nil {
 		return fmt.Errorf("%w: rules for agents are not available on this server", apperrs.ErrNotFound)
 	}
-	if err := allowed(ctx, r.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action)); err != nil {
-		return err
-	}
-	return nil
+	return allowed(ctx, r.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action))
 }
 
 // ListRunRules returns the workspace's rules, a project's only to whoever is in it (plays:read).

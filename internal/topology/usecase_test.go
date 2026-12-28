@@ -557,8 +557,7 @@ func TestRemoveServiceNode(t *testing.T) {
 func TestMigrate(t *testing.T) {
 	t.Run("current version is unchanged", func(t *testing.T) {
 		c := &Canvas{SchemaVersion: CurrentSchemaVersion, Nodes: []Node{validNode()}}
-		got, changed := Migrate(c)
-		assert.False(t, changed)
+		got := Migrate(c)
 		assert.Same(t, c, got)
 	})
 	t.Run("v1 service nodes gain the service_id anchor", func(t *testing.T) {
@@ -571,8 +570,7 @@ func TestMigrate(t *testing.T) {
 				Data:     NodeData{Name: "api", Status: ServiceRunning},
 			}},
 		}
-		got, changed := Migrate(c)
-		require.True(t, changed)
+		got := Migrate(c)
 		assert.Equal(t, CurrentSchemaVersion, got.SchemaVersion)
 		require.Len(t, got.Nodes, 1)
 		assert.Equal(t, "svc-api", got.Nodes[0].Data.ServiceID)

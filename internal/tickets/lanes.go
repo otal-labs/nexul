@@ -56,16 +56,6 @@ var LaneReasons = map[Lane][]LaneReason{
 	LaneReadyToMerge: {ReasonApproved},
 }
 
-// LaneOf is the lane reason puts a ticket in, or "" for a ticket in none.
-func LaneOf(reason LaneReason) Lane {
-	for lane, reasons := range LaneReasons {
-		if slices.Contains(reasons, reason) {
-			return lane
-		}
-	}
-	return ""
-}
-
 // LanePR is the open pull request a reason is about.
 type LanePR struct {
 	Owner  string `json:"owner"`
@@ -134,12 +124,10 @@ func (s *Service) PageLane(ctx context.Context, f TicketFilter, w paging.Window)
 		return LanePage{}, fmt.Errorf("count lanes: %w", err)
 	}
 	counts := make(map[Lane]int, len(Lanes))
-	for _, lane := range Lanes {
+	for lane, reasons := range LaneReasons {
 		counts[lane] = 0
-	}
-	for reason, n := range byReason {
-		if lane := LaneOf(reason); lane != "" {
-			counts[lane] += n
+		for _, reason := range reasons {
+			counts[lane] += byReason[reason]
 		}
 	}
 	details, err := s.repo.LaneDetails(ctx, f.WaitingOn, ticketIDsOf(ts))

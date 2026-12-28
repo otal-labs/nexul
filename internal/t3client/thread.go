@@ -639,7 +639,7 @@ func (c *conn) toolActivity(a wireActivity) *harness.Activity {
 		summary = a.Summary
 	}
 	if a.Kind == "tool.completed" && p.Status == "failed" {
-		summary += " · failed"
+		summary += harness.FailedSuffix
 	}
 	at, err := time.Parse(time.RFC3339Nano, a.CreatedAt)
 	if err != nil {

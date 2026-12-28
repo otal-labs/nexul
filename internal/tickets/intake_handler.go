@@ -149,7 +149,7 @@ func (h *IntakeHandler) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	sub, err := readSubmission(r)
 	if err != nil {
-		h.refuse(w, r, widget, f.Title, &sub, http.StatusBadRequest, "The report could not be read; send it again with smaller images.")
+		h.refuse(w, r, widget, f.Title, sub, http.StatusBadRequest, "The report could not be read; send it again with smaller images.")
 		return
 	}
 	// The hidden field only a bot fills: it is thanked and nothing is filed.
@@ -158,9 +158,9 @@ func (h *IntakeHandler) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case errors.Is(err, apperrs.ErrRateLimited):
-		h.refuse(w, r, widget, f.Title, &sub, http.StatusTooManyRequests, sentence(httpx.Message(err)))
+		h.refuse(w, r, widget, f.Title, sub, http.StatusTooManyRequests, sentence(httpx.Message(err)))
 	case errors.Is(err, apperrs.ErrInvalid):
-		h.refuse(w, r, widget, f.Title, &sub, http.StatusBadRequest, sentence(httpx.Message(err)))
+		h.refuse(w, r, widget, f.Title, sub, http.StatusBadRequest, sentence(httpx.Message(err)))
 	case err != nil:
 		h.fail(w, r, err)
 	case widget:
@@ -171,12 +171,12 @@ func (h *IntakeHandler) submit(w http.ResponseWriter, r *http.Request) {
 }
 
 // refuse answers the widget in plain text and a reader with the form again, their text kept.
-func (h *IntakeHandler) refuse(w http.ResponseWriter, r *http.Request, widget bool, title string, sub *IntakeSubmission, code int, msg string) {
-	if widget || sub == nil {
+func (h *IntakeHandler) refuse(w http.ResponseWriter, r *http.Request, widget bool, title string, sub IntakeSubmission, code int, msg string) {
+	if widget {
 		http.Error(w, msg, code)
 		return
 	}
-	h.render(w, r, code, intakeView{Title: title, Error: msg, In: *sub})
+	h.render(w, r, code, intakeView{Title: title, Error: msg, In: sub})
 }
 
 // sentence starts an error's text with a capital and ends it with a full stop, for a reader.

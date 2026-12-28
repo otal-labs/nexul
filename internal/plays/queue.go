@@ -185,22 +185,11 @@ func (r *Runner) PageQueue(ctx context.Context, targetType TargetType, targetID 
 // QueuedForPlay returns what waits for a play, in queue order, where the caller may open the project (autoplays:read); on a
 // ticket they don't read, only what is theirs.
 func (r *Runner) QueuedForPlay(ctx context.Context, playID string) ([]*QueueItem, error) {
-	playID = strings.TrimSpace(playID)
-	if playID == "" {
-		return nil, fmt.Errorf("%w: play id is required", apperrs.ErrInvalid)
-	}
-	if r.queue == nil {
-		return nil, fmt.Errorf("%w: auto plays are not running on this server", apperrs.ErrNotFound)
-	}
-	play, err := r.plays.Get(ctx, playID)
+	play, err := r.seenPlay(ctx, playID)
 	if err != nil {
-		return nil, fmt.Errorf("get play %s: %w", playID, err)
-	}
-	actor := actorID(ctx)
-	if err := allowed(ctx, r.perm, actor, play.WorkspaceID, permissions.PlaysRead, resourceTypePlay, play.ID, fmt.Errorf("get play %s: %w", playID, apperrs.ErrNotFound)); err != nil {
 		return nil, err
 	}
-	if err := allowed(ctx, r.perm, actor, play.WorkspaceID, permissions.AutoplaysRead, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, permissions.AutoplaysRead)); err != nil {
+	if err := r.requireWorkspace(ctx, play.WorkspaceID, permissions.AutoplaysRead); err != nil {
 		return nil, err
 	}
 	projectIDs, all, err := r.perm.CallerProjects(ctx, permissions.Member)
@@ -218,13 +207,7 @@ func (r *Runner) QueuedForPlay(ctx context.Context, playID string) ([]*QueueItem
 // and of the plays they can see (autoplays:read), so a plays list reads every play's queue in one request.
 func (r *Runner) QueuedInWorkspace(ctx context.Context, workspaceID string) ([]*QueueItem, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
-	if workspaceID == "" {
-		return nil, fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
-	}
-	if r.queue == nil {
-		return nil, fmt.Errorf("%w: auto plays are not running on this server", apperrs.ErrNotFound)
-	}
-	if err := allowed(ctx, r.perm, actorID(ctx), workspaceID, permissions.AutoplaysRead, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, permissions.AutoplaysRead)); err != nil {
+	if err := r.requireWorkspace(ctx, workspaceID, permissions.AutoplaysRead); err != nil {
 		return nil, err
 	}
 	projectIDs, all, err := r.perm.CallerProjects(ctx, permissions.Member)

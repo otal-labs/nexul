@@ -648,13 +648,6 @@ func interviewBlock(tgt target) string {
 	return fmt.Sprintf("Interview for project %q (project id %s).\nWhere its tests live, as answered in the project wizard: %s.", tgt.title, tgt.projectID, tests)
 }
 
-func stageName(s *Stage) string {
-	if s == nil {
-		return "(none)"
-	}
-	return string(*s)
-}
-
 // shuttingDown is whether the server is stopping, when a lost harness says nothing about the run on it.
 func (r *Runner) shuttingDown() bool {
 	select {

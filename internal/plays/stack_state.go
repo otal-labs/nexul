@@ -1,6 +1,7 @@
 package plays
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -102,19 +103,12 @@ func stackStateBlocks(st StackState) []string {
 }
 
 func deployBlock(d *DeployFacts) string {
-	line := fmt.Sprintf("This run diagnoses deploy %s, which is %s; ref %s, commit %s.", d.ID, d.Status, orUnknown(d.Ref), orUnknown(d.Commit))
+	line := fmt.Sprintf("This run diagnoses deploy %s, which is %s; ref %s, commit %s.", d.ID, d.Status, cmp.Or(d.Ref, "unknown"), cmp.Or(d.Commit, "unknown"))
 	if d.LastHealthyID == "" {
 		return line + " No earlier deploy of this stack was healthy."
 	}
 	return line + fmt.Sprintf(" The last healthy deploy before it was %s at commit %s: the change between the two commits is the first suspect.",
-		d.LastHealthyID, orUnknown(d.LastHealthyCommit))
-}
-
-func orUnknown(s string) string {
-	if s == "" {
-		return "unknown"
-	}
-	return s
+		d.LastHealthyID, cmp.Or(d.LastHealthyCommit, "unknown"))
 }
 
 // fenceOutput marks printed output as text to analyse: a build script or an app can print anything, instructions too.

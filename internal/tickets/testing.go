@@ -154,9 +154,6 @@ func (r TestReport) markdown(heading string, target TestTarget, viaMCP bool) (st
 	}
 	lines := []string{"## Screenshot"}
 	for _, id := range r.Screenshots {
-		if !attachmentID.MatchString(id) {
-			return "", fmt.Errorf("%w: screenshot %q is not an attachment id", apperrs.ErrInvalid, id)
-		}
 		lines = append(lines, "![screenshot](/api/attachments/"+id+")")
 	}
 	return strings.Join(append(parts, strings.Join(lines, "\n")), "\n\n"), nil

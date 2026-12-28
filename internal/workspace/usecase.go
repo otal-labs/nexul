@@ -129,7 +129,7 @@ func (s *Service) create(ctx context.Context, workspaceID, name, prefix string, 
 		return nil, fmt.Errorf("%w: project prefix must be 2-5 letters or digits, starting with a letter", apperrs.ErrInvalid)
 	}
 	icon = ProjectIcon(strings.TrimSpace(string(icon)))
-	if icon != "" && !validProjectIcons[icon] {
+	if icon != "" && !slices.Contains(projectIcons, icon) {
 		return nil, fmt.Errorf("%w: project icon must be one of the suggested icons", apperrs.ErrInvalid)
 	}
 	position, err := s.nextPosition(ctx, workspaceID, prefix)
@@ -278,7 +278,7 @@ func (s *Service) Rename(ctx context.Context, id string, name *string, icon *Pro
 	}
 	if icon != nil {
 		trimmed := ProjectIcon(strings.TrimSpace(string(*icon)))
-		if trimmed != "" && !validProjectIcons[trimmed] {
+		if trimmed != "" && !slices.Contains(projectIcons, trimmed) {
 			return nil, fmt.Errorf("%w: project icon must be one of the suggested icons", apperrs.ErrInvalid)
 		}
 		icon = &trimmed

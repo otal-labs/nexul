@@ -61,7 +61,6 @@ type userQuestion struct {
 
 const (
 	summaryRunes = 160
-	failedSuffix = harness.FailedSuffix
 	// questionTool is Claude's tool for asking; its row is a question step, while user_input_request carries the question.
 	questionTool = "AskUserQuestion"
 )
@@ -129,7 +128,7 @@ func step(it turnItem, tool string, open bool) *harness.Activity {
 	}
 	summary := harness.Preview(firstNonEmpty(it.FileName, pattern, it.ViewedImagePath, inputSummary(it.Input), it.Title, it.Prompt), summaryRunes)
 	if failed(it) {
-		summary += failedSuffix
+		summary += harness.FailedSuffix
 	}
 	detail := ""
 	if s := string(it.Input); s != "" && s != "null" {
