@@ -8,7 +8,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 
-import type { MentionChipData } from "@nexul/client-core/mention";
 import { textRoom, type TextRoom } from "@nexul/client-core/textLimits";
 
 import { BodyLimit, loadsBody, readBody } from "@/components/doc/bodyLimit";
@@ -227,12 +226,7 @@ export const RichTextEditor = ({
   const refs = useMemo(() => extractMentionRefs(parseBodyToJSON(value)), [value]);
   const { data } = useResolveMentions(refs);
 
-  useEffect(() => {
-    const map = new Map<string, MentionChipData>();
-    for (const chip of data ?? []) map.set(`${chip.type}:${chip.id}`, chip);
-    publishChips(map);
-    return () => publishChips(new Map());
-  }, [data]);
+  useEffect(() => data && publishChips(data), [data]);
 
   const { isEmpty } = useEditorState({
     editor,
