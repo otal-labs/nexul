@@ -41,15 +41,13 @@ export const ImportWizard = () => {
   const pick = useImportSelection();
   const stage: ImportStage = (result && "done") || (report && "adopt") || "source";
 
-  const runDiscover = async () => {
-    try {
-      const found = await discover.mutateAsync(machineId);
-      setReport(found);
-      pick.seed(found);
-    } catch {
-      // Errors surface through the hook's toast; discovery is retry-safe.
-    }
-  };
+  const runDiscover = () =>
+    discover.mutate(machineId, {
+      onSuccess: (found) => {
+        setReport(found);
+        pick.seed(found);
+      },
+    });
 
   const runImport = async () => {
     try {
@@ -74,10 +72,14 @@ export const ImportWizard = () => {
             projects={projects}
             machineId={machineId}
             projectId={projectId}
-            onMachine={setMachineId}
+            onMachine={(id) => {
+              discover.reset();
+              setMachineId(id);
+            }}
             onProject={setProjectId}
-            onDiscover={() => void runDiscover()}
+            onDiscover={runDiscover}
             discovering={discover.isPending}
+            error={discover.error}
           />
         )}
         {report && stage === "adopt" && (

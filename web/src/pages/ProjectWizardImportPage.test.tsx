@@ -88,6 +88,21 @@ describe("ProjectWizardImportPage", () => {
     expect(screen.getByRole("link", { name: /view on the canvas/i })).toHaveAttribute("href", "/acme/topology");
   });
 
+  it("says why a scan failed and stays on the choice of machine, never calling the machine empty", async () => {
+    mocks.errorMessage.mockReturnValueOnce("prod could not be scanned: Cannot connect to the Docker daemon");
+    mocks.post.mockRejectedValue(new Error("409"));
+    renderPage();
+    const user = userEvent.setup();
+
+    await pickOption(user, "Machine", "prod");
+    await pickOption(user, "Project", "Backend");
+    await user.click(screen.getByRole("button", { name: /discover/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("prod could not be scanned: Cannot connect to the Docker daemon");
+    expect(screen.getByRole("button", { name: /discover/i })).toBeEnabled();
+    expect(screen.queryByText(/nothing running on this machine/i)).not.toBeInTheDocument();
+  });
+
   it("shows what a discovered tunnel already serves, and a describe failure on its own row", async () => {
     mocks.post.mockImplementation(async (url: string) => {
       if (url === "/api/machines/m-1/discover") {

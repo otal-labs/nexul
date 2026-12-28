@@ -587,6 +587,10 @@ func (s *Service) discover(ctx context.Context, machineID string) (string, Disco
 	if err != nil {
 		return "", DiscoverReport{}, fmt.Errorf("discover on machine %s: %w", m.Name, err)
 	}
+	if report.Error != "" {
+		return "", DiscoverReport{}, fmt.Errorf("%w: %s could not be scanned; check that Docker is running there and that the runner may use it, then try again. The runner said: %s",
+			apperrs.ErrConflict, m.Name, report.Error)
+	}
 	return m.Name, report, nil
 }
 

@@ -89,7 +89,7 @@ type NetworkInfo struct {
 type DiscoverReport struct {
 	Containers []DiscoveredContainer `json:"containers,omitempty"`
 	Networks   []NetworkInfo         `json:"networks,omitempty"`
-	// Error is why the runner could not scan; a machine's import reads an empty report instead.
+	// Error is why the runner could not scan, so an empty report never stands for a failed one.
 	Error string `json:"-"`
 }
 

@@ -88,8 +88,9 @@ export const useDeleteMachine = () => {
   });
 };
 
+// No toast: the import page keeps the reason on screen until the next try.
 export const useDiscoverMachine = () =>
-  useChange({
+  useMutation({
     mutationFn: requires("machines:write", async (machineId: string) =>
       (await api.post<GroupedDiscovery>(`/api/machines/${machineId}/discover`)).data),
   });

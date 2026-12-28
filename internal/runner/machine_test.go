@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 func TestService_MachineCRUD(t *testing.T) {
@@ -77,6 +79,24 @@ func TestService_Discover_ResolvesMachineNameAndDelegates(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "prod", gotMachine)
 	require.Len(t, report.Containers, 1)
+}
+
+func TestService_Discover_AFailedScanIsItsReasonNeverAnEmptyMachine(t *testing.T) {
+	machines := newFakeMachineRepo()
+	now := time.Now().UTC()
+	require.NoError(t, machines.Create(context.Background(), &Machine{ID: "m-1", Name: "prod", FirstSeen: now, LastSeen: now}))
+	dispatch := &fakeDispatch{discoverFn: func(context.Context, string, time.Duration) (DiscoverReport, error) {
+		return DiscoverReport{Error: "docker ps: Cannot connect to the Docker daemon. Is the docker daemon running?"}, nil
+	}}
+	svc := NewService(newFakeRunnerRepo(), dispatch).WithMachines(machines)
+
+	_, forImport := svc.DiscoverForImport(context.Background(), "m-1")
+	_, raw := svc.Discover(context.Background(), "m-1")
+
+	for _, err := range []error{forImport, raw} {
+		require.ErrorIs(t, err, apperrs.ErrConflict)
+		assert.ErrorContains(t, err, "The runner said: docker ps: Cannot connect to the Docker daemon")
+	}
 }
 
 type fakeManagedLookup struct{ names []string }
