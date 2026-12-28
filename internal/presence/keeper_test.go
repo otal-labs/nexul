@@ -229,6 +229,42 @@ func TestKeeper_RefreshPicksUpNewComputerAndDropsDeleted(t *testing.T) {
 	}
 }
 
+func TestKeeper_AnOlderListReadSlowly_NeverReplacesANewerOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sessions := &sessionsFunc{}
+		sessions.set(computer("c1"))
+		slow := make(chan struct{})
+		reads := 0
+		t3 := newFakeT3()
+		k := New(Config{Harnesses: harnesstest.Registry(&harnesstest.Client{HoldFn: t3.hold}), Linger: testLinger, Sessions: func(ctx context.Context, userID string) ([]pairing.Computer, error) {
+			got, err := sessions.list(ctx, userID)
+			if reads++; reads == 1 {
+				<-slow
+			}
+			return got, err
+		}})
+
+		k.Connected("u1")
+		synctest.Wait()
+		sessions.set(computer("c1"), computer("c2")) // paired while the first list is on its way
+		k.Refresh("u1")
+		synctest.Wait()
+		conn := t3.conn("c2")
+		require.NotNil(t, conn)
+		close(slow)
+		synctest.Wait()
+		select {
+		case <-conn.done:
+			t.Error("the older list let go of the new computer")
+		default:
+		}
+
+		k.Disconnected("u1")
+		time.Sleep(testLinger)
+		synctest.Wait()
+	})
+}
+
 func TestKeeper_RefreshAfterAKindSwitch_HoldsTheComputerOnItsNewKind(t *testing.T) {
 	t.Parallel()
 	sessions := &sessionsFunc{}
