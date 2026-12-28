@@ -430,8 +430,7 @@ func (s *Service) requireHoldsRole(ctx context.Context, actorID, workspaceID, ro
 	return s.requireHolds(ctx, actorID, workspaceID, grant)
 }
 
-// InviteMember adds the account login signs in with, which must be on the allowlist; one nobody has signed in with is
-// refused, since only an invitation link lets a new person in (ADR 0061).
+// InviteMember adds the account an allowlisted login signs in with; anybody else needs an invitation link (ADR 0061).
 func (s *Service) InviteMember(ctx context.Context, actorID, workspaceID, login string, roleIDs ...string) error {
 	workspaceID = strings.TrimSpace(workspaceID)
 	login = strings.ToLower(strings.TrimSpace(login))
@@ -452,15 +451,13 @@ func (s *Service) InviteMember(ctx context.Context, actorID, workspaceID, login 
 	if err != nil {
 		return fmt.Errorf("resolve user for %s: %w", login, err)
 	}
-	if !found {
-		return fmt.Errorf("%w: nobody has signed in as %s yet; send them an invitation link instead (POST /api/invitations)", apperrs.ErrInvalid, login)
-	}
 	allowed, err := s.allowlist.IsAllowlisted(ctx, login)
 	if err != nil {
 		return fmt.Errorf("check allowlist for %s: %w", login, err)
 	}
-	if !allowed {
-		return fmt.Errorf("%w: %s must be on the instance allowlist before they can be invited to a workspace", apperrs.ErrInvalid, login)
+	// One answer for both: whoever manages members may not be allowed to see who has an account.
+	if !found || !allowed {
+		return fmt.Errorf("%w: %s can't be added by username; send them an invitation link instead (POST /api/invitations)", apperrs.ErrInvalid, login)
 	}
 	if err := s.join(ctx, actorID, userID, workspaceID, roleIDs...); err != nil {
 		return fmt.Errorf("add member %s to workspace %s: %w", userID, workspaceID, err)

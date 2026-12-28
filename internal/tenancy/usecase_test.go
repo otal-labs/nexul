@@ -959,7 +959,7 @@ func newInviteFixture() *inviteTestFixture {
 	return f
 }
 
-// pending stores an invite as an older version left it: nothing makes one any more.
+// pending stores an invite as an older version left it.
 func (f *inviteTestFixture) pending(t *testing.T, workspaceID, login, roleID string) {
 	t.Helper()
 	require.NoError(t, f.invites.Upsert(t.Context(), &Invite{WorkspaceID: workspaceID, Login: login, RoleID: roleID, InvitedBy: "actor"}))
@@ -997,15 +997,6 @@ func TestInviteMember(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
-	t.Run("login not on the instance allowlist is invalid", func(t *testing.T) {
-		f := newInviteFixture()
-		f.grantManageMembers("actor")
-		f.users.register("bob", "u-bob")
-		f.allowlist.allowed["bob"] = false
-		err := f.svc.InviteMember(context.Background(), "actor", "ws-1", "bob", "role-editor")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
 	t.Run("existing user is added as a member immediately, no pending invite", func(t *testing.T) {
 		f := newInviteFixture()
 		f.grantManageMembers("actor")
@@ -1020,17 +1011,26 @@ func TestInviteMember(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, pending)
 	})
-	t.Run("a login nobody has signed in with is refused, pointing at invitation links", func(t *testing.T) {
-		f := newInviteFixture()
-		f.grantManageMembers("actor")
-
-		err := f.svc.InviteMember(context.Background(), "actor", "ws-1", "Bob", "role-editor")
-		require.ErrorIs(t, err, apperrs.ErrInvalid)
-		assert.ErrorContains(t, err, "send them an invitation link")
-
-		pending, err := f.invites.ListByWorkspace(context.Background(), "ws-1")
-		require.NoError(t, err)
-		assert.Empty(t, pending)
+	t.Run("a login with no account and an account off the allowlist get one answer, pointing at invitation links", func(t *testing.T) {
+		refusal := func(prepare func(f *inviteTestFixture)) string {
+			f := newInviteFixture()
+			f.grantManageMembers("actor")
+			prepare(f)
+			err := f.svc.InviteMember(t.Context(), "actor", "ws-1", "Bob", "role-editor")
+			require.ErrorIs(t, err, apperrs.ErrInvalid)
+			pending, listErr := f.invites.ListByWorkspace(t.Context(), "ws-1")
+			require.NoError(t, listErr)
+			assert.Empty(t, pending)
+			return err.Error()
+		}
+		noAccount := refusal(func(*inviteTestFixture) {})
+		offTheList := refusal(func(f *inviteTestFixture) {
+			f.users.register("bob", "u-bob")
+			f.allowlist.allowed["bob"] = false
+		})
+		neither := refusal(func(f *inviteTestFixture) { f.allowlist.allowed["bob"] = false })
+		assert.Contains(t, noAccount, "send them an invitation link")
+		assert.Equal(t, []string{noAccount, noAccount}, []string{offTheList, neither})
 	})
 }
 
