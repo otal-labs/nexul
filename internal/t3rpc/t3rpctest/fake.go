@@ -73,8 +73,8 @@ type Server struct {
 	// CommandCauses fails only the dispatchCommands of the command types it names, and the image upload, the thread
 	// launch, the clone, the project mutation or the secret answer when it names that RPC; set it before connect.
 	CommandCauses map[string]any
-	// Unanswered takes the thread launch and the dispatchCommands of the types it names and never answers them; set it
-	// before connect.
+	// Unanswered takes the thread launch, the dispatchCommands of the types and the settings mutations of the operations it
+	// names and never answers them; set it before connect.
 	Unanswered map[string]bool
 	// CloneError ends each clone in phase failed with this error; empty ends it done. Set it before connect.
 	CloneError string
@@ -409,8 +409,10 @@ func (f *Server) handleSettings(env clientEnv) {
 	case f.SettingsUpdates <- in:
 	default:
 	}
+	operation := ""
 	f.mu.Lock()
 	if m, ok := in["providerInstanceMutation"].(map[string]any); ok {
+		operation, _ = m["operation"].(string)
 		id, _ := m["instanceId"].(string)
 		if f.Instances == nil {
 			f.Instances = map[string]map[string]any{}
@@ -424,6 +426,9 @@ func (f *Server) handleSettings(env clientEnv) {
 	}
 	instances := maps.Clone(f.Instances)
 	f.mu.Unlock()
+	if f.Unanswered[operation] {
+		return
+	}
 	f.Write(ExitSuccess(idString(env.ID), map[string]any{"providerInstances": instances}))
 }
 
