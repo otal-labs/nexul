@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { DragMoveAction } from "@/components/board/dragMove";
 import { useClearTicketCategory, useMoveTicketToCategory } from "@/hooks/CategoryHooks";
 import { getProjectStatusesKey, useReorderStatuses } from "@/hooks/StatusHooks";
-import { getTicketKey, ticketChanged } from "@/hooks/TicketCache";
+import { getTicketKey, ticketChanged, ticketPlaced } from "@/hooks/TicketCache";
 import { useUpdateTicketPosition, useUpdateTicketStatus } from "@/hooks/TicketHooks";
 import { useCreateTicketDialog } from "@/hooks/useCreateTicketDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
@@ -18,6 +18,9 @@ const enqueueDrop = (step: () => Promise<unknown>) => {
   dropQueue = dropQueue.then(step, step);
   return dropQueue;
 };
+
+// A step that failed, or whose endpoint answers with no ticket.
+const unanswered = () => Promise.resolve(false);
 
 interface UseBoardActionsArgs {
   projectId?: string | undefined;
@@ -60,34 +63,39 @@ export const useBoardActions = ({ projectId }: UseBoardActionsArgs) => {
     if (columns?.some((column) => column.id === statusId)) await moveTicket(created.id, statusId);
   };
 
-  // Every step is silent and the board refetches once at the end, so no intermediate server order ever flashes through.
-  const runDropAction = async (action: DragMoveAction) => {
+  // Every step is silent and answers how to take it into the cache: all of them at the end, so no order in between ever
+  // flashes through. A take that says false leaves the board to be read.
+  const runDropAction = async (action: DragMoveAction): Promise<() => Promise<boolean>> => {
     if (action.kind === "status") {
-      await updateStatus.mutateAsync({ id: action.ticketId, status: action.status, silent: true });
-      return;
+      const saved = await updateStatus.mutateAsync({ id: action.ticketId, status: action.status, silent: true });
+      return () => ticketChanged(client, saved).then(() => true);
     }
     if (action.kind === "category" && !action.categoryId) {
       await clearCategory.mutateAsync({ ticketId: action.ticketId, silent: true });
-      return;
+      return unanswered;
     }
     if (action.kind === "category") {
       await moveToCategory.mutateAsync({ ticketId: action.ticketId, categoryId: action.categoryId, silent: true });
-      return;
+      return unanswered;
     }
     const slot = action.order.indexOf(action.ticketId);
-    await updatePosition.mutateAsync({ id: action.ticketId, after: action.order[slot - 1], before: action.order[slot + 1], silent: true });
+    const placed = await updatePosition.mutateAsync({ id: action.ticketId, after: action.order[slot - 1], before: action.order[slot + 1] });
+    return () => Promise.resolve(ticketPlaced(client, { ...placed, ticket_id: placed.id }));
   };
 
   const dropTicket = async (actions: DragMoveAction[]) => {
     await enqueueDrop(async () => {
+      const takes: (() => Promise<boolean>)[] = [];
       try {
-        for (const action of actions) await runDropAction(action);
+        for (const action of actions) takes.push(await runDropAction(action));
       } catch {
         // The failing step already toasted; the refetch below restores the server's order.
+        takes.push(unanswered);
       }
+      const followed = await Promise.all(takes.map((take) => take()));
       // Every ticket a drop moves sits in the dragged one's lists, so refetching those restores the whole order.
       const dragged = actions[0]?.ticketId;
-      if (dragged) await ticketChanged(client, dragged);
+      if (dragged && followed.includes(false)) await ticketChanged(client, dragged);
     });
   };
 

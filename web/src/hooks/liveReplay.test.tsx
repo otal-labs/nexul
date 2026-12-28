@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createLiveReplay } from "@nexul/client-core/liveReplay";
 import type { LiveSocket } from "@nexul/client-core/liveSocket";
+import { dropCard, type Row } from "@nexul/client-core/testing/liveWorld";
 
 import { api } from "@/api/client";
 import { authFollower } from "@/hooks/AuthHooks";
@@ -302,7 +303,44 @@ describe("with the app's socket", () => {
     expect([...sent.values()]).toEqual([1, 1, 1, 1, 1]);
   });
 
-  it("a drag that moves many cards reads the board once, and no other project's", async () => {
+  it("a drag is followed on the board with no read, and one whose frame was missed reads it once", async () => {
+    const { client, read, push, pass, sent } = openApp();
+    let rows: Row[] = Array.from({ length: 6 }, (_, position) => ({ ...ticket(`t-${position}`, 1), position, revision: 1 }));
+    const drag = (id: string, before_id: string) => {
+      const dropped = dropCard(rows, rows.find((t) => t.id === id) as Row, { before_id }, ticket(id, 2).updated_at);
+      rows = dropped.rows;
+      return dropped.move;
+    };
+    read(["getTicketsByProject", "p-1"], 50, rows);
+    client.setQueryData(["getTicketsByDoc", "doc-1"], rows.slice(0, 2));
+    client.setQueryData(["getTicket", "t-5"], rows[5]);
+    await pass(100);
+    sent.clear();
+    for (const [id, before] of [["t-5", "t-0"], ["t-4", "t-1"], ["t-0", "t-3"]] as const) push("ticket.position_changed", drag(id, before));
+    await pass(1000);
+    expect(Object.fromEntries(sent)).toEqual({});
+    expect(client.getQueryData(["getTicketsByProject", "p-1"])).toEqual(rows);
+    expect(client.getQueryData(["getTicketsByDoc", "doc-1"])).toEqual(rows.slice(0, 2));
+    expect(client.getQueryData(["getTicket", "t-5"])).toEqual(rows[5]);
+    drag("t-2", "t-5");
+    push("ticket.position_changed", drag("t-1", "t-5"));
+    await pass(1000);
+    expect(Object.fromEntries(sent)).toEqual({ '["getTicketsByProject","p-1"]': 1 });
+  });
+
+  it("a drag that lands while the board is being read is read again, not followed on the older answer", async () => {
+    const { client, read, push, pass, sent } = openApp();
+    const rows = Array.from({ length: 3 }, (_, position) => ({ ...ticket(`t-${position}`, 1), position, revision: 1 }));
+    read(["getTicketsByProject", "p-1"], 50, rows);
+    await pass(100);
+    sent.clear();
+    void client.invalidateQueries({ queryKey: ["getTicketsByProject", "p-1"] });
+    push("ticket.position_changed", dropCard(rows, rows[2] as Row, { before_id: "t-0" }, ticket("t-2", 2).updated_at).move);
+    await pass(1000);
+    expect(Object.fromEntries(sent)).toEqual({ '["getTicketsByProject","p-1"]': 2 });
+  });
+
+  it("drags told by an older server read the board once, and no other project's", async () => {
     const { read, push, pass, sent } = openApp();
     read(["getTicketsByProject", "p-1"], 50, [ticket("t-1", 1)]);
     read(["getTicketsByProject", "p-2"], 50, []);

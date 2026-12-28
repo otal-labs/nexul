@@ -18526,10 +18526,39 @@
         "required": [
           "kind"
         ]
+      },
+      "order": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer",
+            "description": "With to and by: every other ticket there whose position was from this to to, both included, moved down by by."
+          },
+          "to": {
+            "type": "integer"
+          },
+          "by": {
+            "type": "integer",
+            "description": "0 when no other ticket had to make room."
+          },
+          "check": {
+            "type": "integer",
+            "description": "The 32-bit FNV-1a hash of every ticket there after the move, each as \u003cid\u003e:\u003cposition\u003e; and sorted by id. An order that hashes to anything else has missed a change: read it again.",
+            "minimum": 0,
+            "maximum": 4294967295
+          }
+        },
+        "description": "What the move did to the other tickets there.",
+        "required": [
+          "from",
+          "to",
+          "by",
+          "check"
+        ]
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "description": "A ticket was put at a place by hand within its column and category. When another ticket held that place, it and every one after it moved down one, which publishes nothing of its own. A ticket that changes column or category goes to the end there and publishes that change instead.",
+    "description": "A ticket was put at a place by hand within its column and category. The tickets that made room for it publish nothing of their own; order says which moved and how far. A ticket that changes column or category goes to the end there and publishes that change instead.",
     "required": [
       "ticket_id",
       "project_id",

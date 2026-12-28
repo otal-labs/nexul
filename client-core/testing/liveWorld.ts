@@ -2,13 +2,18 @@
 // drive it: each brings its own screens, and a plan says in which order writes, frames and answers happen. The web draws
 // plans at random and plays every short one on the ticket; the phone has no property test library and plays short ones.
 
+import { burstQuietMs } from "@nexul/client-core/afterBurst";
+import { orderCheck, type OrderChange } from "@nexul/client-core/ticketOrder";
+
 export interface Row {
   id: string;
   title: string;
   status: string;
   project_id: string;
   doc_id: string;
+  category_id: string;
   position: number;
+  revision: number;
   updated_at: string;
 }
 
@@ -24,26 +29,35 @@ export interface Post {
   deleted_at?: string;
 }
 
+export interface Neighbours {
+  after_id?: string | undefined;
+  before_id?: string | undefined;
+}
+
 // What the client asks the server; each answer is what the server held when asked, and arrives when the plan lets it.
 export interface LiveServer {
   readBoard: () => Promise<Row[]>;
   readTicket: () => Promise<Row>;
   readThread: () => Promise<Post[]>;
   moveTicket: (id: string, status: string) => Promise<Row>;
+  placeTicket: (id: string, next: Neighbours) => Promise<Row & { order: OrderChange }>;
 }
 
 export interface LiveScreens {
   follow: (topic: string, payload: unknown) => unknown;
   // The viewer moves the open ticket themselves, through the app's own hook.
   move: (id: string, status: string) => unknown;
+  // The viewer drops the open ticket after another card; the phone's board has no such drop.
+  place?: (id: string, after: string) => unknown;
   reread: () => void;
   reconnected: () => void;
   shown: () => { rows: Row[] | undefined; ticket: Row | undefined; posts: Post[] | undefined };
   close: () => unknown;
 }
 
-// move and retitle are somebody else at the open ticket; moveLast, leave and remove take the last one on the board.
-export const writes = ["create", "move", "moveLast", "retitle", "leave", "remove", "post", "edit", "erase", "ownMove", "refusedMove"] as const;
+// move, retitle and sink are somebody else at the open ticket; the others take the last one on the board. raise puts it
+// before every card of its cell, sink puts the open one after them, and lane takes it to another category and back.
+export const writes = ["create", "move", "moveLast", "retitle", "raise", "sink", "lane", "leave", "remove", "post", "edit", "erase", "ownMove", "refusedMove", "ownDrop"] as const;
 // frame delivers the oldest frame, repeat the last one again; answer lets the oldest request answer, overtake the newest;
 // reread asks for everything on screen again; drop loses the frames on their way, and the socket comes back.
 export const deliveries = ["frame", "repeat", "answer", "overtake", "reread", "drop"] as const;
@@ -51,25 +65,56 @@ export type Step = (typeof writes)[number] | (typeof deliveries)[number];
 // The steps around the open ticket, few enough to play every order of three.
 export const ticketSteps: readonly Step[] = ["create", "move", "retitle", "ownMove", "refusedMove", "frame", "answer", "overtake", "drop"];
 
+// The steps that change the order of a cell, and those that change who is in it.
+export const orderSteps: readonly Step[] = ["raise", "sink", "lane", "move", "retitle", "ownMove", "frame", "answer", "overtake"];
+
 export const TICKET = "t-0";
+
+const cellWithout = (rows: Row[], { id, status, category_id }: Row) =>
+  rows.filter((r) => r.id !== id && r.status === status && r.category_id === category_id).sort((a, b) => a.position - b.position);
+
+// TicketsRepo.SetNeighbours: the card goes into the slot, and those from there to the next gap make room.
+export const dropCard = (rows: Row[], held: Row, { after_id, before_id }: Neighbours, updated_at: string) => {
+  const cell = cellWithout(rows, held);
+  const after = cell.findIndex((r) => r.id === after_id) + 1;
+  const before = cell.findIndex((r) => r.id === before_id);
+  const slot = after > 0 ? after : before >= 0 ? before : cell.length;
+  const position = slot > 0 ? (cell[slot - 1] as Row).position + 1 : 0;
+  const by = Math.max(0, position + 1 - (cell[slot]?.position ?? Infinity));
+  let end = slot;
+  while (by > 0 && end < cell.length && (end === slot || (cell[end] as Row).position <= (cell[end - 1] as Row).position + by)) end += 1;
+  const room = cell.slice(slot, end);
+  const ticket = { ...held, position, revision: held.revision + 1, updated_at };
+  const moved = rows.map((r) => {
+    if (r.id === held.id) return ticket;
+    return room.includes(r) ? { ...r, position: r.position + by } : r;
+  });
+  const { status, category_id, project_id, revision } = ticket;
+  const order = { from: room[0]?.position ?? 0, to: room.at(-1)?.position ?? 0, by, check: orderCheck([ticket, ...cellWithout(moved, ticket)]) };
+  return { rows: moved, move: { ticket_id: ticket.id, project_id, status, category_id, position, revision, updated_at, order } };
+};
 
 const picked = ({ rows, ticket, posts }: ReturnType<LiveScreens["shown"]>) => {
   const row = (r: Row) => ({ id: r.id, title: r.title, status: r.status });
-  return { rows: rows?.map(row), ticket: ticket && row(ticket), posts: posts?.map(({ id, body, deleted_at }) => ({ id, body, deleted: !!deleted_at })) };
+  return { rows: rows?.map((r) => ({ ...row(r), category_id: r.category_id, position: r.position })), ticket: ticket && row(ticket), posts: posts?.map(({ id, body, deleted_at }) => ({ id, body, deleted: !!deleted_at })) };
 };
 
 // Plays the plan against a client opened for it, lets everything arrive, and says what is on screen and what the server
 // holds. loaded lets the first reads answer before the plan starts.
 export const playLivePlan = async (
   open: (server: LiveServer) => LiveScreens | Promise<LiveScreens>,
-  tick: () => Promise<unknown>,
+  tick: (ms: number) => Promise<unknown>,
   plan: readonly Step[],
   loaded: boolean,
 ) => {
   let clock = 0;
   const now = () => new Date(Date.UTC(2026, 0, 1) + ++clock * 1000).toISOString();
+  // A ticket's times are whole seconds, so several writes share one.
+  const time = () => new Date(Date.UTC(2026, 0, 1) + Math.floor(++clock / 4) * 1000).toISOString();
   let made = 0;
-  let rows: Row[] = [TICKET, "t-1"].map((id, position) => ({ id, title: "Login", status: "todo", project_id: "p-1", doc_id: "", position, updated_at: now() }));
+  let rows: Row[] = [TICKET, "t-1", "t-2"].map((id, position) => ({
+    id, title: "Login", status: "todo", project_id: "p-1", doc_id: "", category_id: "", position, revision: 1, updated_at: time(),
+  }));
   let posts: Post[] = [{ id: "m-0", body: "hi", conversation_id: "c-1", author_id: "u-2", author_kind: "user", created_at: now(), updated_at: now(), mentions: null }];
   const frames: [topic: string, payload: unknown][] = [];
   let last: (typeof frames)[number] | undefined;
@@ -81,10 +126,26 @@ export const playLivePlan = async (
     return new Promise<T>((resolve) => void requests.push(() => resolve(body)));
   };
   const first = () => rows[0] as Row;
-  const write = (ticket: Row, topic: string) => {
+  const save = (held: Row, fields: Partial<Row>) => {
+    const ticket = { ...held, ...fields, revision: held.revision + 1, updated_at: time() };
     rows = rows.map((r) => (r.id === ticket.id ? ticket : r));
+    return ticket;
+  };
+  const write = (held: Row, fields: Partial<Row>, topic: string) => {
+    const ticket = save(held, fields);
     publish(topic, { ticket });
     return ticket;
+  };
+  const others = (held: Row) => cellWithout(rows, held);
+  // A card that changes column or lane goes to the end there.
+  const atEnd = (ticket: Row) => Math.max(-1, ...others(ticket).map((r) => r.position)) + 1;
+  const toStatus = (held: Row, status: string) => write(held, { status, position: atEnd({ ...held, status }) }, "ticket.status_changed");
+
+  const place = (held: Row, next: Neighbours) => {
+    const dropped = dropCard(rows, held, next, time());
+    rows = dropped.rows;
+    publish("ticket.position_changed", dropped.move);
+    return { ...(rows.find((r) => r.id === held.id) as Row), order: dropped.move.order };
   };
 
   let refusing = false;
@@ -94,8 +155,9 @@ export const playLivePlan = async (
     readThread: () => answer(posts),
     moveTicket: (id, status) => {
       if (refusing) return new Promise((_, reject) => void requests.push(() => reject(new Error("refused"))));
-      return answer(write({ ...(rows.find((r) => r.id === id) ?? first()), status, updated_at: now() }, "ticket.status_changed"));
+      return answer(toStatus(rows.find((r) => r.id === id) ?? first(), status));
     },
+    placeTicket: (id, next) => answer(place(rows.find((r) => r.id === id) ?? first(), next)),
   });
 
   const deliver = ([topic, payload]: (typeof frames)[number]) => screens.follow(topic, structuredClone(payload));
@@ -105,19 +167,29 @@ export const playLivePlan = async (
     refusing = refused;
     await screens.move(TICKET, `mine-${++made}`);
     // The request leaves once the hook has shown the change; what the server decides is settled there and then.
-    await tick();
+    await tick(1);
     refusing = false;
   };
 
   const steps: Record<Step, () => unknown> = {
     create: () => {
-      const ticket = { ...first(), id: `t-new-${++made}`, position: rows.length, updated_at: now() };
+      const id = `t-new-${++made}`;
+      const ticket = { ...first(), id, position: atEnd({ ...first(), id }), revision: 1, updated_at: time() };
       rows = [...rows, ticket];
       publish("ticket.created", { ticket });
     },
-    move: () => write({ ...first(), status: `s-${++made}`, updated_at: now() }, "ticket.status_changed"),
-    moveLast: () => write({ ...(rows.at(-1) as Row), status: `s-${++made}`, updated_at: now() }, "ticket.status_changed"),
-    retitle: () => write({ ...first(), title: `Login ${++made}`, updated_at: now() }, "ticket.updated"),
+    move: () => toStatus(first(), `s-${++made}`),
+    moveLast: () => toStatus(rows.at(-1) as Row, `s-${++made}`),
+    retitle: () => write(first(), { title: `Login ${++made}` }, "ticket.updated"),
+    raise: () => place(rows.at(-1) as Row, { before_id: others(rows.at(-1) as Row)[0]?.id }),
+    sink: () => place(first(), { after_id: others(first()).at(-1)?.id }),
+    // The frame names the new lane and neither the place nor the revision.
+    lane: () => {
+      const held = rows.at(-1) as Row;
+      const category_id = held.category_id ? "" : "lane-1";
+      save(held, { category_id, position: atEnd({ ...held, category_id }) });
+      publish("ticket.category_changed", { ticket_id: held.id, category_id, project_id: "p-1" });
+    },
     // The last ticket moves to another project, whose board is not on screen.
     leave: () => {
       if (rows.length < 2) return;
@@ -147,6 +219,10 @@ export const playLivePlan = async (
     },
     ownMove: ownMove(false),
     refusedMove: ownMove(true),
+    ownDrop: () => {
+      const after = others(first()).at(-1)?.id;
+      if (after && screens.shown().rows) screens.place?.(TICKET, after);
+    },
     frame: () => {
       const next = frames.shift();
       if (!next) return;
@@ -167,15 +243,17 @@ export const playLivePlan = async (
 
   const run = async (step: Step) => {
     await steps[step]();
-    await tick();
+    await tick(1);
   };
   const settle = async () => {
-    while (frames.length > 0 || requests.length > 0) {
+    do {
       await run("frame");
       await run("answer");
-    }
+      // A drag that has to be read is read once the frames have stopped.
+      if (frames.length === 0 && requests.length === 0) await tick(burstQuietMs);
+    } while (frames.length > 0 || requests.length > 0);
   };
-  await tick();
+  await tick(1);
   if (loaded) await settle();
   for (const step of plan) await run(step);
   await settle();
