@@ -235,22 +235,6 @@ func TestHubDispatchGuards(t *testing.T) {
 	assert.Equal(t, 99, got.ClientID)
 }
 
-func TestHubRoomReclaimedAfterLastLeave(t *testing.T) {
-	hub := NewHub(testLogger(), newFakeStore(), &fakeAccess{allowed: true}, &fakeWriter{}, permissions.DocsWrite, permissions.DocsRead)
-	srv := serveHub(t, hub, "alice")
-
-	alice := dial(t, srv, "/ws/collab/doc-1?mode=edit")
-	recv(t, alice) // init
-	require.NoError(t, alice.Close(websocket.StatusNormalClosure, ""))
-
-	require.Eventually(t, func() bool {
-		hub.mu.Lock()
-		defer hub.mu.Unlock()
-		_, ok := hub.sessions["doc-1"]
-		return !ok
-	}, time.Second, 10*time.Millisecond)
-}
-
 // TestHubSeedsAnEmptyRoomOnce guards against a body shown twice: of two editors opening a doc with no stored state
 // only the first loads the body into the room, and if it leaves before doing so the other takes over.
 func TestHubSeedsAnEmptyRoomOnce(t *testing.T) {

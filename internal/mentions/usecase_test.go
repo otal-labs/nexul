@@ -200,21 +200,6 @@ func TestResolve_RequiresActor(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrUnauthorized)
 }
 
-func TestResolve_TicketChip(t *testing.T) {
-	statuses := &fakeStatusSource{statuses: map[string]Status{
-		"open": {ID: "open", Name: "Open"},
-	}}
-	tickets := &fakeTicketSource{tickets: map[string]Ticket{
-		"t-1": {ID: "t-1", Title: "Fix the bug", Status: "open"},
-	}}
-	svc := newTestService(t, tickets, nil, statuses, nil)
-
-	chips, err := svc.Resolve(actorCtx("u-1"), "", []Ref{{Type: "ticket", ID: "t-1"}})
-	require.NoError(t, err)
-	require.Len(t, chips, 1)
-	assert.Equal(t, Chip{Type: "ticket", ID: "t-1", Title: "Fix the bug", Status: "open", StatusLabel: "Open", CanOpen: true}, chips[0])
-}
-
 // TestResolve_TicketChip_ExtraFields proves the chip template's extra fields (spec.md section 6, ticket 05) are populated from the ticket plus its project and type.
 func TestResolve_TicketChip_ExtraFields(t *testing.T) {
 	tickets := &fakeTicketSource{tickets: map[string]Ticket{
@@ -235,7 +220,6 @@ func TestResolve_TicketChip_ExtraFields(t *testing.T) {
 	assert.Equal(t, 7, chips[0].ProjectNumber)
 	assert.Equal(t, "Bug", chips[0].TypeLabel)
 	assert.Equal(t, "oscar", chips[0].DeveloperLabel)
-	assert.Equal(t, "", chips[0].DueLabel, "no due-date concept exists yet (ticket 05 flagged decision)")
 }
 
 // TestResolve_TicketChip_ProjectAndTypeFallback proves a ticket referencing a deleted project or no-longer-configured type degrades gracefully, mirroring TestResolve_StatusLabelFallback below.

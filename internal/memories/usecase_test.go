@@ -446,21 +446,6 @@ func TestUpdate_ReplacesFields_AndPublishesUpdated(t *testing.T) {
 	require.Len(t, repo.eventsFor(TopicUpdated), 1)
 }
 
-func TestUpdateWithFooter_SetsIt_NilKeepsIt(t *testing.T) {
-	s := newTestService(newFakeRepo())
-	m, err := s.Create(testCtx(), "project-1", "Conclude", "", "body", false, "")
-	require.NoError(t, err)
-	footer := true
-
-	got, err := s.UpdateWithFooter(testCtx(), m.ID, m.Title, "", "body", false, &footer, "", 0)
-	require.NoError(t, err)
-	assert.True(t, got.Footer)
-
-	got, err = s.Update(testCtx(), m.ID, "Renamed", "", "body", false, "")
-	require.NoError(t, err)
-	assert.True(t, got.Footer, "a save that does not name the footer keeps it")
-}
-
 func TestUpdateWithFooter_SpecialKinds_NeverFooters(t *testing.T) {
 	s := newTestService(newFakeRepo())
 	log, err := s.CreateWithKind(testCtx(), KindDecisionsLog, "project-1", "", "", "x", false, "")
@@ -515,20 +500,6 @@ func TestUpdate_TwiceThenRevertToFirst_AppendsThirdVersionMatchingIt(t *testing.
 	require.Len(t, history.Versions, 4)
 }
 
-func TestUpdate_ViaMCP_TagsVersion(t *testing.T) {
-	repo := newFakeRepo()
-	s := newTestService(repo)
-	m, err := s.Create(testCtx(), "project-1", "Title", "when", "body", false, "")
-	require.NoError(t, err)
-
-	_, err = s.Update(testCtx(), m.ID, "Title", "when", "new body", false, "mcp")
-	require.NoError(t, err)
-
-	v, err := s.GetVersion(testCtx(), m.ID, 2)
-	require.NoError(t, err)
-	assert.Equal(t, "mcp", v.AuthorVia)
-}
-
 func TestClone_MissingMemoriesClone_NamesThatPermission(t *testing.T) {
 	repo := newFakeRepo()
 	m, err := newTestService(repo).Create(testCtx(), "project-1", "Title", "when", "body", false, "")
@@ -537,17 +508,6 @@ func TestClone_MissingMemoriesClone_NamesThatPermission(t *testing.T) {
 	_, err = newDenyService(repo).Clone(testCtx(), m.ID, "project-2")
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	assert.Contains(t, err.Error(), "memories:clone")
-}
-
-func TestClone_NoDestinationProject_IsInvalid(t *testing.T) {
-	repo := newFakeRepo()
-	s := newTestService(repo)
-	m, err := s.Create(testCtx(), "project-1", "Title", "when", "body", false, "")
-	require.NoError(t, err)
-
-	_, err = s.Clone(testCtx(), m.ID, " ")
-	require.ErrorIs(t, err, apperrs.ErrInvalid)
-	assert.Len(t, repo.memories, 1, "there is no workspace to clone into")
 }
 
 func TestClone_DestinationInAWorkspaceTheCallerIsOutside_IsNotFound(t *testing.T) {

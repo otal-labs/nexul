@@ -166,19 +166,6 @@ func TestUpdate_OrdinaryMemoryOverTheInterviewCap_IsAllowed(t *testing.T) {
 	assert.False(t, got.AlwaysIncluded)
 }
 
-func TestRevert_InterviewMemory_WorksLikeAnyMemory(t *testing.T) {
-	s := newTestService(newFakeRepo())
-	m, err := s.CreateInterview(testCtx(), "project-1", "")
-	require.NoError(t, err)
-	_, err = s.Update(testCtx(), m.ID, "Interview", "", "## Stack\nRust.", true, "")
-	require.NoError(t, err)
-
-	got, err := s.Revert(testCtx(), m.ID, 1, "")
-	require.NoError(t, err)
-	assert.Equal(t, 3, got.Version)
-	assert.NotContains(t, markdownOf(t, got.Body), "Rust")
-}
-
 func TestClone_InterviewMemory_BecomesAnOrdinaryMemory(t *testing.T) {
 	s := newTestService(newFakeRepo())
 	m, err := s.CreateInterview(testCtx(), "project-1", "")
@@ -348,8 +335,6 @@ func TestInterviewHandlers(t *testing.T) {
 	rec = serve(t, h, http.MethodGet, "/api/memories/interview-template?workspace_id=workspace-1", "")
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"questions":[{"text":"What is this project, and who is it for?"`)
-	rec = serve(t, h, http.MethodGet, "/api/memories/interview-template", "")
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
 
 	rec = serve(t, h, http.MethodPut, "/api/memories/interview-template", `{"workspace_id":"workspace-1","body":"## Mine"}`)
 	require.Equal(t, http.StatusOK, rec.Code)

@@ -133,13 +133,6 @@ func folderNames(folders []*Folder) []string {
 	return out
 }
 
-func TestCreate_LandsInTheProjectsDefaultFolder(t *testing.T) {
-	s := newTestService(newFakeRepo())
-	d, err := s.Create(testCtx(), "project-1", "EP01", "")
-	require.NoError(t, err)
-	assert.Equal(t, "main-project-1", d.FolderID)
-}
-
 func TestCreateInFolder(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo)

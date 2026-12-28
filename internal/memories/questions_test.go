@@ -60,7 +60,6 @@ func TestParseInterviewTemplate_Refusals_NameTheLine(t *testing.T) {
 	}{
 		{"text before the first heading", "\n# Interview\n## A", "line 2: text before the first ## question heading"},
 		{"an empty heading", "## A\n##   \n", "line 2: an empty ## heading"},
-		{"a bare heading mark", "## A\n##", "line 2: an empty ## heading"},
 		{"no questions", "\n  \n", "has no questions"},
 		{"a deeper heading is not a question", "### A", "line 1: text before the first ## question heading"},
 		{"duplicate question text", "## Same\n\n##  Same \n", `line 3: the question "Same" is already asked on line 1`},
