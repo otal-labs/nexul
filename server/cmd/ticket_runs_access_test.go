@@ -88,6 +88,10 @@ func TestPlays_ATicketsRunsAreItsReadersAndTheirStarters(t *testing.T) {
 			assert.ElementsMatch(t, tt.items, ids("/api/plays/queued?play_id="+guardPlay, ""), "what waits for the play")
 			assert.ElementsMatch(t, tt.items, ids("/api/plays/queued?workspace_id="+wsDefault, ""), "what waits in the workspace")
 
+			queued, err := runner.PageQueue(as(tt.user), plays.TargetTicket, f.ticket.ID, paging.Window{})
+			require.NoError(t, err)
+			assert.Len(t, queued.Breakers, tt.breakers, "a page of the ticket's queue")
+
 			for args, want := range map[string][]string{
 				`{"target_type":"ticket","target_id":"` + f.ticket.ID + `"}`:              tt.trails,
 				`{"target_type":"ticket","target_id":"` + f.ticket.ID + `","queue":true}`: tt.items,

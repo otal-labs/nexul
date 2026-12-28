@@ -642,6 +642,28 @@ func TestHandler_StackDeleted_ItsNameWaitsForTheRunnerThatHasTheTeardown(t *test
 	})
 }
 
+// A deleted stack's last deploy may still run when a new stack of its name asks for one: two runners at once on one container
+// name leave whichever ends last, the deleted stack's included.
+func TestHandler_ANameInWorkWaitsForThatDeploy(t *testing.T) {
+	s := newHeldSlug(t, newFakeTeardownRepo(), "r-1", "r-2")
+	for name, tt := range map[string]struct {
+		job  DeployRequestedEvent
+		want bool
+	}{
+		"another deploy of the name":       {DeployRequestedEvent{ID: "d-old", StackSlug: "api"}, false},
+		"the very deploy, sent again":      {DeployRequestedEvent{ID: "d-new", StackSlug: "api"}, true},
+		"a deploy of a stack beside it":    {DeployRequestedEvent{ID: "d-web", StackSlug: "web"}, true},
+		"a job that is on no stack's name": {DeployRequestedEvent{ID: "d-pull"}, true},
+	} {
+		s.conns["r-1"].setJob(&tt.job, s.now)
+		assert.Equal(t, tt.want, s.mayDeploy("r-2"), name)
+	}
+	s.conns["r-1"].setJob(&DeployRequestedEvent{ID: "d-old", StackSlug: "api"}, s.now)
+	elsewhere, _ := openConn(t, "host2")
+	assert.False(t, s.holds(elsewhere, DeployRequestedEvent{ID: "d-new", StackSlug: "api"}), "on another machine the name is free")
+	assert.False(t, s.holds(s.conns["r-2"], DeployRequestedEvent{ID: "d-new"}), "a deploy with no name waits for none")
+}
+
 func TestHandler_StackDeleted_ItsNameWaitsAcrossAServerRestart(t *testing.T) {
 	store := newFakeTeardownRepo()
 	store.savedAt = time.Now()

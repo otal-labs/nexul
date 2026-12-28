@@ -102,3 +102,24 @@ func TestRecordNameFor(t *testing.T) {
 		})
 	}
 }
+
+// One that is not seen as standing in the way gets a second address beside it, and somebody's visitors split between the two.
+func TestRecord_StandsInTheWay(t *testing.T) {
+	for _, tt := range []struct {
+		there, in RecordType
+		want      bool
+	}{
+		{RecordA, RecordA, true},
+		{RecordAAAA, RecordAAAA, true},
+		{RecordA, RecordCNAME, true},
+		{RecordAAAA, RecordCNAME, true},
+		{RecordCNAME, RecordAAAA, true},
+		{RecordA, RecordAAAA, false},
+		{RecordTXT, RecordCNAME, false},
+	} {
+		t.Run(string(tt.there)+" and "+string(tt.in), func(t *testing.T) {
+			assert.Equal(t, tt.want, Record{Name: "App.example.com", Type: tt.there}.standsInTheWay("app.example.com", RecordInput{Type: tt.in}))
+			assert.False(t, Record{Name: "www.example.com", Type: tt.there}.standsInTheWay("app.example.com", RecordInput{Type: tt.in}))
+		})
+	}
+}

@@ -194,7 +194,8 @@ func TestShareLink_RevokeAndRestoreTakeDocsPublish(t *testing.T) {
 	repo.docs["d-spec"].Archived = true
 
 	writer, _, _ := sharing(t)
-	writer.access = fakeAccess{allow: []permissions.Action{permissions.DocsRead, permissions.DocsWrite}, projectAllow: []permissions.Action{permissions.DocsRead, permissions.DocsWrite}}
+	writes := []permissions.Action{permissions.DocsRead, permissions.DocsWrite, permissions.DocsDelete}
+	writer.access = fakeAccess{allow: writes, projectAllow: writes}
 	writer.repo, writer.publishing.Links = repo, links
 	require.ErrorIs(t, writer.RevokeShareLink(testCtx(), "d-spec", l.ID), apperrs.ErrForbidden)
 	_, err = writer.Restore(testCtx(), "d-spec")
@@ -205,6 +206,13 @@ func TestShareLink_RevokeAndRestoreTakeDocsPublish(t *testing.T) {
 
 	_, err = s.Restore(testCtx(), "d-spec")
 	require.NoError(t, err)
+
+	require.NoError(t, s.Delete(testCtx(), "d-spec"))
+	_, err = writer.RestoreFromTrash(testCtx(), "d-spec")
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "and so does restoring it from the trash")
+	_, err = s.RestoreFromTrash(testCtx(), "d-spec")
+	require.NoError(t, err)
+
 	require.NoError(t, s.RevokeShareLink(testCtx(), "d-spec", l.ID))
 	_, err = s.Archive(testCtx(), "d-spec")
 	require.NoError(t, err)

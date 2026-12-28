@@ -212,6 +212,28 @@ func TestGoalRuns_AFailedPiecePausesWhatItBlocks(t *testing.T) {
 	assert.Equal(t, []any{plays.GoalPieceState(""), dev, []string{"first"}}, []any{byID["next"].State, byID["next"].AgreedBy, byID["next"].PausedBy})
 }
 
+// Which play runs on a piece is told to who may see that play, and to who started it.
+func TestGoalRuns_APlayHiddenFromTheReaderIsNotNamed(t *testing.T) {
+	g := newGoalRig(t, map[string]string{"p": dev})
+	g.approve(t, dev, 5, true)
+	g.dispatch(t)
+	g.Hide(tester, g.fix.ID)
+	g.Hide(dev, g.fix.ID)
+	for who, want := range map[string]bool{tester: false, dev: true} {
+		out, err := g.Runner.GoalRuns(as(t.Context(), who), "goal")
+		require.NoError(t, err)
+		require.Len(t, out.Pieces, 1)
+		assert.Equal(t, want, out.Pieces[0].TrailID != "", who)
+	}
+}
+
+func TestSetGoalOptIn_TakesAPlayTheyMayRun(t *testing.T) {
+	g := newGoalRig(t, map[string]string{"p": tester})
+	g.Exclude(tester, g.fix.ID)
+	require.ErrorIs(t, g.Runner.SetGoalOptIn(person(t.Context(), tester), g.fix.ID, true), apperrs.ErrNotFound)
+	require.NoError(t, g.Runner.SetGoalOptIn(person(t.Context(), tester), g.fix.ID, false), "taking a yes back is always theirs")
+}
+
 // TestGoalRuns_EveryYesIsTakenBack: every way a yes ends stops a run that is still only queued, and it does not come back
 // by itself once the way it ended is undone.
 func TestGoalRuns_EveryYesIsTakenBack(t *testing.T) {

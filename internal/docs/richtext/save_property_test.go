@@ -432,3 +432,52 @@ func TestMarkdownToDoc_ALinkInBracketsIsNoCheckbox(t *testing.T) {
 		}
 	}
 }
+
+// What a page written elsewhere holds as HTML, or beside a comment, is somebody's words too.
+func TestMarkdownToDoc_KeepsTheWordsAroundHTML(t *testing.T) {
+	for md, want := range map[string]string{
+		"<pre>\nkeep\n</pre> and this": "and this",
+		"<!-- a note --> and this":     "and this",
+		"<!-- a -->\n<!-- b --> this":  "this",
+	} {
+		if got := PlainText(Normalize(md)); !strings.Contains(got, want) {
+			t.Errorf("%q reads as %q, without %q", md, got, want)
+		}
+	}
+}
+
+func TestToMarkdown_TwoLinksSideBySideStayTwo(t *testing.T) {
+	link := func(text, href string) Node {
+		return written(text, Mark{Type: "link", Attrs: map[string]any{"href": href}})
+	}
+	want := MarshalJSON(&Doc{Type: "doc", Content: []Node{{Type: "paragraph", Content: []Node{link("one", "https://example.com/1"), link("two", "https://example.com/2")}}}})
+	md := ToMarkdown(want)
+	if got := Normalize(md); got != want {
+		t.Fatalf("wrote %q\nwant %s\ngot  %s", md, want, got)
+	}
+}
+
+func TestToMarkdown_AnAddressReadsBackAsItIs(t *testing.T) {
+	for _, href := range []string{"https://example.com/?a=1&copy;=2", `https://example.com/?q="a"`, `https://example.com/a\_b`, "https://example.com/a b(c", "https://example.com/?a=1&b=2"} {
+		want := MarshalJSON(&Doc{Type: "doc", Content: []Node{
+			{Type: "paragraph", Content: []Node{written("here", Mark{Type: "link", Attrs: map[string]any{"href": href}})}},
+			{Type: "image", Attrs: map[string]any{"src": href, "alt": "shot", "title": `say "hi" &amp; \_go`}},
+		}})
+		md := ToMarkdown(want)
+		if got := Normalize(md); got != want {
+			t.Errorf("wrote %q\nwant %s\ngot  %s", md, want, got)
+		}
+	}
+}
+
+// A live room takes a blank body for one with nothing to lose.
+func TestBlank_IsOnlyABodyWithNothingInIt(t *testing.T) {
+	for body, want := range map[string]bool{
+		"": true, "\n": true, MarshalJSON(&Doc{Type: "doc", Content: []Node{{Type: "paragraph"}}}): true,
+		"word": false, "---": false, "![x](/y)": false, "# h": false, "\n\nword\n\nword": false,
+	} {
+		if got := Blank(body); got != want {
+			t.Errorf("Blank(%q) = %v", body, got)
+		}
+	}
+}
