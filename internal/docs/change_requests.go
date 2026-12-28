@@ -254,6 +254,10 @@ func (s *Service) ChangeRequestsOf(ctx context.Context, docID string) (*ChangeRe
 		return out, nil
 	}
 	out.CanDecide = true
+	// Every open doc asks for this, and Current is only what a request is compared with.
+	if len(cs) == 0 {
+		return out, nil
+	}
 	if out.Current, err = richtext.ToMarkdown(d.Body); err != nil {
 		return nil, fmt.Errorf("render doc %s: %w", d.ID, err)
 	}
