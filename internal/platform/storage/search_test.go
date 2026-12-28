@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/platform/paging"
@@ -415,6 +416,31 @@ func TestTicketsRepo_Page_RanksAsSearchAndFiltersInSQL(t *testing.T) {
 			assert.Equal(t, want, pageTicketIDs(t, s, f, scope), "%+v %+v", f, scope)
 		}
 	}
+}
+
+// The words to find are folded by Go before they reach SQL, so what they are compared with has to be folded alike.
+func TestTitleSearches_FindACapitalOutsideASCII(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	at := time.Unix(1_800_000_000, 0).UTC()
+	require.NoError(t, s.Meetings.Save(ctx, []*calendar.Meeting{newTestMeeting("m-1", "2026-11-02T10:00:00Z", func(m *calendar.Meeting) { m.Title = "Übergabe Acme" })}))
+	require.NoError(t, s.Tickets.CreateRelease(ctx, &tickets.Release{ID: "r-1", ProjectID: "project-general", Name: "Übergabe", State: tickets.ReleasePlanned, CreatedAt: at, UpdatedAt: at}))
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{ID: "t-1", ProjectID: "project-general", Title: "Übergabe planen", Status: tickets.StatusOpen, CreatedAt: at, UpdatedAt: at})))
+	require.NoError(t, s.Tickets.LinkPR(ctx, "t-1", tickets.PRRef{Owner: "acme", Repo: "app", Number: 7, Title: "Übergabe: first part"}, tickets.PRStateOpen))
+
+	meetings, err := s.Meetings.FindVisible(ctx, "workspace-default", "u-alice", []string{"übergabe"}, 10)
+	require.NoError(t, err)
+	assert.Len(t, meetings, 1)
+	releases, err := s.Tickets.SearchReleases(ctx, "workspace-default", "Übergabe", 10)
+	require.NoError(t, err)
+	assert.Len(t, releases, 1)
+	pulls, err := s.Tickets.SearchPRLinks(ctx, "workspace-default", "Übergabe", 10)
+	require.NoError(t, err)
+	assert.Len(t, pulls, 1)
+	onBoard, _, err := s.Tickets.Page(ctx, tickets.TicketFilter{ProjectID: "project-general", View: tickets.ViewFilter{Search: "Übergabe"}}, tickets.TicketScope{All: true}, paging.Window{Limit: 10})
+	require.NoError(t, err)
+	assert.Len(t, onBoard, 1)
 }
 
 // TestTicketsRepo_Page_BlockedOnlyCountsTheBlockersTheReaderSees: a ticket is blocked while a blocker in a project the

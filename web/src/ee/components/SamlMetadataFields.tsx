@@ -21,7 +21,7 @@ export const SamlMetadataFields = ({ keepsXml }: SamlMetadataFieldsProps) => {
 
   const take = async (file: File | undefined) => {
     if (!file) return;
-    setValue("metadata_xml", await file.text(), { shouldValidate: true });
+    setValue("metadata_xml", await file.text(), { shouldDirty: true, shouldValidate: true });
   };
 
   return (
@@ -32,7 +32,7 @@ export const SamlMetadataFields = ({ keepsXml }: SamlMetadataFieldsProps) => {
         size="xs"
         aria-label="Where the metadata comes from"
         value={source}
-        onValueChange={(next) => next && setValue("source", next as MetadataSource)}
+        onValueChange={(next) => next && setValue("source", next as MetadataSource, { shouldDirty: true })}
       >
         <ToggleGroupItem value={MetadataSource.Url}>Metadata URL</ToggleGroupItem>
         <ToggleGroupItem value={MetadataSource.Xml}>Metadata XML</ToggleGroupItem>

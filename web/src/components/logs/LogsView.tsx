@@ -5,6 +5,7 @@ import { LogBlock } from "@/components/logs/LogBlock";
 import { LogToolbar } from "@/components/logs/LogToolbar";
 import { MessageScrollerProvider } from "@/components/ui/message-scroller";
 import { useContainerLogs } from "@/hooks/ContainerLogHooks";
+import { copyText } from "@/lib/clipboard";
 import type { ContainerLogLine, ContainerLogSource, LogFilter } from "@/models/ContainerLog";
 import { containerLogToText, emptyLogMessage, filterLogLines, saveTextFile } from "@/utils/ContainerLogUtility";
 
@@ -23,8 +24,7 @@ export const LogsView = ({ source, leading }: LogsViewProps) => {
   const shown = useMemo(() => filterLogLines(frozen ?? logs.lines, filter), [frozen, logs.lines, filter]);
 
   const copy = async () => {
-    await navigator.clipboard.writeText(containerLogToText(shown));
-    toast.success("Log copied");
+    if (await copyText(containerLogToText(shown))) toast.success("Log copied");
   };
 
   return (

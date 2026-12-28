@@ -49,10 +49,6 @@ describe("resolveDragCell", () => {
 });
 
 describe("sameDragCell", () => {
-  it("treats matching status+category as the same cell even as different objects", () => {
-    expect(sameDragCell({ status: "open", categoryId: "c-1" }, { status: "open", categoryId: "c-1" })).toBe(true);
-  });
-
   it("ignores the anchor — within a cell dnd-kit previews on its own", () => {
     expect(
       sameDragCell(
@@ -101,12 +97,6 @@ describe("applyDragPreview", () => {
     expect(order({ ticketId: "t-2", after: false })).toEqual(["t-1@0", "t-2@1", "t-3@2"]);
     expect(order({ ticketId: "t-2", after: true })).toEqual(["t-2@0", "t-1@1", "t-3@2"]);
     expect(order({ ticketId: "t-gone", after: true })).toEqual(["t-2@0", "t-3@1", "t-1@2"]);
-  });
-
-  it("moves the ticket into an empty target column", () => {
-    const swimlanes = [lane("A", "c-1", [ticket("t-1", "open", "c-1", 0)])];
-    const preview = applyDragPreview(swimlanes, "t-1", { status: "done", categoryId: "c-1" });
-    expect(preview[0]!.tickets.map((t) => ({ id: t.id, status: t.status }))).toEqual([{ id: "t-1", status: "done" }]);
   });
 
   it("moves the ticket into a different swimlane, matching the target's category", () => {

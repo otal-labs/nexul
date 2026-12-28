@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -37,12 +36,7 @@ type TicketsRepo struct {
 
 // Create appends the ticket to its (status, category) order and assigns the next number in one transaction.
 func (r *TicketsRepo) Create(ctx context.Context, t *tickets.Ticket, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		if err := r.insertTicket(ctx, tx, t); err != nil {
-			return err
-		}
-		return enqueueTicketsOutbox(ctx, tx, evts)
-	})
+	return r.CreateWithLinks(ctx, t, nil, evts...)
 }
 
 // CreateWithLinks inserts the ticket and the links it holds in one transaction.
@@ -279,7 +273,7 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 	if len(ids) == 0 {
 		return []*tickets.Ticket{}, total, nil
 	}
-	rows, err := r.q.ListTicketsByIDs(ctx, ids)
+	ts, err := r.byIDs(ctx, ids, f.WithBody)
 	if err != nil {
 		return nil, 0, fmt.Errorf("page tickets: %w", err)
 	}
@@ -287,8 +281,23 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 	if err != nil {
 		return nil, 0, fmt.Errorf("load labels: %w", err)
 	}
-	ts := withLabels(toTickets(rows), labels)
-	return inOrder(ids, ts, func(t *tickets.Ticket) string { return t.ID }), total, nil
+	return inOrder(ids, withLabels(ts, labels), func(t *tickets.Ticket) string { return t.ID }), total, nil
+}
+
+func (r *TicketsRepo) byIDs(ctx context.Context, ids []string, withBody bool) ([]*tickets.Ticket, error) {
+	if withBody {
+		rows, err := r.q.ListTicketsByIDs(ctx, ids)
+		return toTickets(rows), err
+	}
+	rows, err := r.q.ListTicketsByIDsWithoutBody(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*tickets.Ticket, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toListedTicket(row))
+	}
+	return out, nil
 }
 
 // CloseTo reads the ids of the tickets f and scope keep that are nearest in meaning to near and hold none of f.Query's words.
@@ -590,17 +599,7 @@ func (r *TicketsRepo) ListByProjectWithoutBody(ctx context.Context, projectID st
 	}
 	out := make([]*tickets.Ticket, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toTicket(sqlcgen.GetTicketRow{
-			Ticket: sqlcgen.Ticket{
-				ID: row.ID, Title: row.Title, Body: row.Body, Status: row.Status, DocID: row.DocID, Developer: row.Developer,
-				CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, ProjectID: row.ProjectID, CategoryID: row.CategoryID, TypeID: row.TypeID,
-				FinishedAt: row.FinishedAt, Position: row.Position, Number: row.Number, Tester: row.Tester, ReporterKind: row.ReporterKind,
-				ReporterLogin: row.ReporterLogin, ReporterAutomationID: row.ReporterAutomationID, ReporterAutomationName: row.ReporterAutomationName,
-				ReporterSource: row.ReporterSource, DueOn: row.DueOn, Priority: row.Priority,
-				ClaimID: row.ClaimID, ClaimedBy: row.ClaimedBy, ClaimedUntil: row.ClaimedUntil, Revision: row.Revision,
-			},
-			DeveloperID: row.DeveloperID, DeveloperLogin: row.DeveloperLogin, TesterID: row.TesterID, TesterLogin: row.TesterLogin,
-		}))
+		out = append(out, toListedTicket(sqlcgen.ListTicketsByIDsWithoutBodyRow(row)))
 	}
 	return withLabels(out, labels), nil
 }
@@ -614,41 +613,35 @@ func (r *TicketsRepo) UpdateStatus(ctx context.Context, id string, status ticket
 
 // updateStatusTx moves a ticket inside tx, so another write can commit with the move or not at all.
 func (r *TicketsRepo) updateStatusTx(ctx context.Context, tx *sql.Tx, id string, m tickets.StatusMove) error {
-	status, unblocked, changes, evts := m.Status, m.Unblocked, m.Changes, m.Events
-	{
-		q := r.q.WithTx(tx)
-		row, err := q.GetTicketStatusAndCategory(ctx, id)
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return fmt.Errorf("update ticket %s status: %w", id, apperrs.ErrNotFound)
-			}
-			return fmt.Errorf("update ticket %s status: %w", id, err)
-		}
-		// Asked again in the write: a merge that landed since the use-case asked has closed the ticket.
-		if err := notMerged(ctx, q, id); err != nil {
-			return fmt.Errorf("update ticket %s status: %w", id, err)
-		}
-		if err := statusInProject(ctx, q, string(status), row.ProjectID.String); err != nil {
-			return fmt.Errorf("update ticket %s status: %w", id, err)
-		}
-		freed, err := freedByDone(ctx, q, id, string(status), unblocked)
-		if err != nil {
-			return fmt.Errorf("update ticket %s status: %w", id, err)
-		}
-		pos, err := nextTicketPosition(ctx, tx, string(status), row.CategoryID.String)
-		if err != nil {
-			return fmt.Errorf("update ticket %s status: %w", id, err)
-		}
-		if _, err := q.UpdateTicketStatus(ctx, sqlcgen.UpdateTicketStatusParams{
-			Status: string(status), Position: int64(pos), UpdatedAt: time.Now().Unix(), ID: id,
-		}); err != nil {
-			return fmt.Errorf("update ticket %s status: %w", id, err)
-		}
-		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
-			return err
-		}
-		return enqueueTicketsOutbox(ctx, tx, append(evts, freed...))
+	q := r.q.WithTx(tx)
+	row, err := q.GetTicketStatusAndCategory(ctx, id)
+	if err != nil {
+		return fmt.Errorf("update ticket %s status: %w", id, notFoundIfNoRows(err))
 	}
+	// Asked again in the write: a merge that landed since the use-case asked has closed the ticket.
+	if err := notMerged(ctx, q, id); err != nil {
+		return fmt.Errorf("update ticket %s status: %w", id, err)
+	}
+	if err := statusInProject(ctx, q, string(m.Status), row.ProjectID.String); err != nil {
+		return fmt.Errorf("update ticket %s status: %w", id, err)
+	}
+	freed, err := freedByDone(ctx, q, id, string(m.Status), m.Unblocked)
+	if err != nil {
+		return fmt.Errorf("update ticket %s status: %w", id, err)
+	}
+	pos, err := nextTicketPosition(ctx, tx, string(m.Status), row.CategoryID.String)
+	if err != nil {
+		return fmt.Errorf("update ticket %s status: %w", id, err)
+	}
+	if _, err := q.UpdateTicketStatus(ctx, sqlcgen.UpdateTicketStatusParams{
+		Status: string(m.Status), Position: int64(pos), UpdatedAt: time.Now().Unix(), ID: id,
+	}); err != nil {
+		return fmt.Errorf("update ticket %s status: %w", id, err)
+	}
+	if err := writeTicketChanges(ctx, q, id, m.Changes); err != nil {
+		return err
+	}
+	return enqueueTicketsOutbox(ctx, tx, append(m.Events, freed...))
 }
 
 // SetPosition puts a ticket at position in its current (status, category) pair, pushing an occupant down; the ticket must exist.
@@ -688,11 +681,7 @@ func (r *TicketsRepo) SetNeighbours(ctx context.Context, id string, next tickets
 		for i := 1; i < len(below) && below[i].Position <= below[i-1].Position+by; i++ {
 			ids = append(ids, below[i].ID)
 		}
-		list, err := json.Marshal(ids)
-		if err != nil {
-			return 0, err
-		}
-		return position, q.ShiftTickets(ctx, sqlcgen.ShiftTicketsParams{By: by, Ids: string(list)})
+		return position, q.ShiftTickets(ctx, sqlcgen.ShiftTicketsParams{By: by, Ids: idsJSON(ids)})
 	})
 }
 
@@ -701,11 +690,8 @@ func (r *TicketsRepo) place(ctx context.Context, id string, at time.Time, moved 
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		cell, err := q.GetTicketStatusAndCategory(ctx, id)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("set position on ticket %s: %w", id, apperrs.ErrNotFound)
-		}
 		if err != nil {
-			return fmt.Errorf("set position on ticket %s: %w", id, err)
+			return fmt.Errorf("set position on ticket %s: %w", id, notFoundIfNoRows(err))
 		}
 		position, err := makeRoom(q, cell)
 		if err != nil {
@@ -903,11 +889,7 @@ func (r *TicketsRepo) ListOpenPRNumbers(ctx context.Context, owner, repo string)
 	if err != nil {
 		return nil, fmt.Errorf("list open linked prs for %s/%s: %w", owner, repo, err)
 	}
-	out := make([]int, 0, len(rows))
-	for _, n := range rows {
-		out = append(out, int(n))
-	}
-	return out, nil
+	return toAll(rows, func(n int64) int { return int(n) }), nil
 }
 
 func (r *TicketsRepo) SetFinishedAt(ctx context.Context, id string, at time.Time, unblocked tickets.UnblockedEvents, changes []tickets.Change, evts ...eventbus.OutboxEvent) (bool, error) {
@@ -1108,11 +1090,8 @@ func (r *TicketsRepo) UpdateTicket(ctx context.Context, id string, title, body *
 		stored, err := q.UpdateTicketTitleBody(ctx, sqlcgen.UpdateTicketTitleBodyParams{
 			Title: nullStringPtr(title), Body: nullStringPtr(body), UpdatedAt: now.Unix(), ID: id,
 		})
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("update ticket %s: %w", id, apperrs.ErrNotFound)
-		}
 		if err != nil {
-			return fmt.Errorf("update ticket %s: %w", id, classifyWriteErr(err))
+			return fmt.Errorf("update ticket %s: %w", id, notFoundIfNoRows(classifyWriteErr(err)))
 		}
 		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
 			return err
@@ -1153,38 +1132,35 @@ func (r *TicketsRepo) UpdateDoc(ctx context.Context, id, docID string, changes [
 }
 
 // moveTicketCategory runs in an existing transaction; used by SetTicketCategory to write the shared row.
-func moveTicketCategory(ctx context.Context, tx *sql.Tx, ticketID, categoryID string) error {
+func moveTicketCategory(ctx context.Context, tx *sql.Tx, ticketID, categoryID string) (moved bool, err error) {
 	q := sqlcgen.New(tx)
 	row, err := q.GetTicketStatusAndCategory(ctx, ticketID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return apperrs.ErrNotFound
-		}
-		return err
+		return false, notFoundIfNoRows(err)
 	}
 	// A move to the current category is a no-op, mirroring tickets.Service.transition's same-status guard.
 	if row.CategoryID.String == categoryID {
-		return nil
+		return false, nil
 	}
 	if err := laneInProject(ctx, q, categoryID, row.ProjectID.String); err != nil {
-		return err
+		return false, err
 	}
 	pos, err := nextTicketPosition(ctx, tx, row.Status, categoryID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	now := time.Now()
 	if _, err := q.MoveTicketCategory(ctx, sqlcgen.MoveTicketCategoryParams{
 		CategoryID: sql.NullString{String: categoryID, Valid: categoryID != ""}, Position: int64(pos), UpdatedAt: now.Unix(), ID: ticketID,
 	}); err != nil {
-		return classifyWriteErr(err)
+		return false, classifyWriteErr(err)
 	}
 	// The category move belongs to workspace, which cannot import tickets, so its change is written here, in its transaction.
 	change := tickets.Change{
 		ID: ids.New(), Field: tickets.FieldCategory, From: categoryName(ctx, q, row.CategoryID.String), To: categoryName(ctx, q, categoryID),
 		Actor: tickets.ActorOf(ctx), CreatedAt: now,
 	}
-	return writeTicketChanges(ctx, q, ticketID, []tickets.Change{change})
+	return true, writeTicketChanges(ctx, q, ticketID, []tickets.Change{change})
 }
 
 // categoryName shows a category by its name; none shows as empty, and an id that no longer names one as itself.
@@ -1314,7 +1290,6 @@ func (r *TicketsRepo) DeleteUnusedLabel(ctx context.Context, projectID, label st
 	return n > 0, nil
 }
 
-// attachLabels loads labels for every ticket in one query, so responses carry the filter bar's label dimension.
 // ProjectsOf maps each of ids naming a ticket to its project id; an unknown id is left out.
 func (r *TicketsRepo) ProjectsOf(ctx context.Context, ids []string) (map[string]string, error) {
 	out := make(map[string]string, len(ids))
@@ -1422,14 +1397,10 @@ func toTicket(people sqlcgen.GetTicketRow) *tickets.Ticket {
 		UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 		Revision:  int(row.Revision),
 	}
-	if row.FinishedAt.Valid {
-		t.FinishedAt = atPtr(time.Unix(row.FinishedAt.Int64, 0).UTC())
-	}
+	t.FinishedAt = unixPtrFromNull(row.FinishedAt)
 	if row.ClaimID != "" {
 		t.Claim = &tickets.Claim{By: row.ClaimedBy}
-		if row.ClaimedUntil.Valid {
-			t.Claim.Until = atPtr(time.Unix(row.ClaimedUntil.Int64, 0).UTC())
-		}
+		t.Claim.Until = unixPtrFromNull(row.ClaimedUntil)
 	}
 	return t
 }
@@ -1445,16 +1416,27 @@ type ticketRow interface {
 	}
 }
 
+// toListedTicket is a ticket as a list shows it, its Body left empty.
+func toListedTicket(row sqlcgen.ListTicketsByIDsWithoutBodyRow) *tickets.Ticket {
+	return toTicket(sqlcgen.GetTicketRow{
+		Ticket: sqlcgen.Ticket{
+			ID: row.ID, Title: row.Title, Body: row.Body, Status: row.Status, DocID: row.DocID, Developer: row.Developer,
+			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, ProjectID: row.ProjectID, CategoryID: row.CategoryID, TypeID: row.TypeID,
+			FinishedAt: row.FinishedAt, Position: row.Position, Number: row.Number, Tester: row.Tester, ReporterKind: row.ReporterKind,
+			ReporterLogin: row.ReporterLogin, ReporterAutomationID: row.ReporterAutomationID, ReporterAutomationName: row.ReporterAutomationName,
+			ReporterSource: row.ReporterSource, DueOn: row.DueOn, Priority: row.Priority,
+			ClaimID: row.ClaimID, ClaimedBy: row.ClaimedBy, ClaimedUntil: row.ClaimedUntil, Revision: row.Revision,
+		},
+		DeveloperID: row.DeveloperID, DeveloperLogin: row.DeveloperLogin, TesterID: row.TesterID, TesterLogin: row.TesterLogin,
+	})
+}
+
 func toTickets[R ticketRow](rows []R) []*tickets.Ticket {
 	var out []*tickets.Ticket
 	for _, row := range rows {
 		out = append(out, toTicket(sqlcgen.GetTicketRow(row)))
 	}
 	return out
-}
-
-func atPtr(t time.Time) *time.Time {
-	return &t
 }
 
 // enqueueTicketsOutbox writes events last in their transaction. One that carries its ticket carries the row as that

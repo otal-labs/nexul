@@ -1,11 +1,10 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getWithoutOwnerKey, stoppingDestinationsPath, withoutOwnerPath, type AccessReviewPage, type StoppingDestinations, type WithoutOwner } from "@nexul/client-core/accessReview";
-import { hasPermission } from "@nexul/client-core/permissions";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
-import { useFetchMe } from "@/hooks/AuthHooks";
+import { useHasInstancePermission } from "@/hooks/AuthHooks";
 import { defineQuery } from "@/lib/liveQuery";
 
 export const getAccessReviewKey = "getAccessReview";
@@ -40,10 +39,7 @@ export const useFetchAccessReview = (staleDays: number) =>
   });
 
 // The review is for whoever reads every account, as Settings → Team → Review on the web.
-export const useShowAccessReview = (): boolean => {
-  const { data: me } = useFetchMe(true);
-  return me?.instance_owner === true || hasPermission(me?.instance_permissions, "accounts:read");
-};
+export const useShowAccessReview = (): boolean => useHasInstancePermission("accounts:read");
 
 const useAccountMutation = <T,>(request: (input: T) => Promise<unknown>) => {
   const client = useQueryClient();

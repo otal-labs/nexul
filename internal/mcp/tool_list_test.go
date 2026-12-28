@@ -118,7 +118,8 @@ func TestToolList_ManyRequestsAtOnce_EncodeEachSchemaOnce(t *testing.T) {
 	h := server{tools: []mcptool.Tool{{
 		Name: "thing_get", InputSchema: &jsonschema.Schema{Type: "object", Extra: map[string]any{"x-counted": countedKeyword{&encoded}}},
 	}}}.handler(nil)
-	// Adding a tool encodes its schema too, once for each server that serves it.
+	// The first call builds the server, which encodes the schema too; one for a page that isn't there lists nothing.
+	listTools(h, identity.Actor{ID: "alice"}, revisions[0], "1", "nonsense")
 	encoded.Store(0)
 
 	var wg sync.WaitGroup

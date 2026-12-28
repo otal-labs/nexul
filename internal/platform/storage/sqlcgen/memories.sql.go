@@ -398,7 +398,10 @@ func (q *Queries) ListMemoriesByWorkspace(ctx context.Context, workspaceID strin
 }
 
 const listMemoriesPage = `-- name: ListMemoriesPage :many
-SELECT memories.id, memories.workspace_id, memories.project_id, memories.title, memories.when_to_use, memories.body, memories.always_included, memories.version, memories.created_by, memories.created_at, memories.updated_by, memories.updated_at, memories.kind, memories.footer, memories.published_version, memories.published_title, memories.published_when_to_use, memories.published_body, memories.published_always_included, memories.published_footer, memories.published_by, memories.published_at, (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
+SELECT id, workspace_id, project_id, title, when_to_use, always_included, version, created_by, created_at, updated_by, updated_at, kind, footer,
+       published_version, published_title, published_when_to_use, published_always_included, published_footer, published_by, published_at,
+       CAST(CASE WHEN version > published_version THEN body <> published_body ELSE 0 END AS INTEGER) AS body_ahead,
+       (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
 FROM memories WHERE project_id = ? AND published_version > 0 ORDER BY created_at, id LIMIT ? OFFSET ?
 `
 
@@ -409,10 +412,31 @@ type ListMemoriesPageParams struct {
 }
 
 type ListMemoriesPageRow struct {
-	Memory     Memory
-	LastReadAt any
+	ID                      string
+	WorkspaceID             string
+	ProjectID               sql.NullString
+	Title                   string
+	WhenToUse               string
+	AlwaysIncluded          int64
+	Version                 int64
+	CreatedBy               string
+	CreatedAt               int64
+	UpdatedBy               string
+	UpdatedAt               int64
+	Kind                    string
+	Footer                  int64
+	PublishedVersion        int64
+	PublishedTitle          string
+	PublishedWhenToUse      string
+	PublishedAlwaysIncluded int64
+	PublishedFooter         int64
+	PublishedBy             string
+	PublishedAt             int64
+	BodyAhead               int64
+	LastReadAt              any
 }
 
+// Every column but the two bodies, which no list shows; body_ahead is what they were still needed for.
 func (q *Queries) ListMemoriesPage(ctx context.Context, arg ListMemoriesPageParams) ([]ListMemoriesPageRow, error) {
 	rows, err := q.db.QueryContext(ctx, listMemoriesPage, arg.ProjectID, arg.Limit, arg.Offset)
 	if err != nil {
@@ -423,28 +447,27 @@ func (q *Queries) ListMemoriesPage(ctx context.Context, arg ListMemoriesPagePara
 	for rows.Next() {
 		var i ListMemoriesPageRow
 		if err := rows.Scan(
-			&i.Memory.ID,
-			&i.Memory.WorkspaceID,
-			&i.Memory.ProjectID,
-			&i.Memory.Title,
-			&i.Memory.WhenToUse,
-			&i.Memory.Body,
-			&i.Memory.AlwaysIncluded,
-			&i.Memory.Version,
-			&i.Memory.CreatedBy,
-			&i.Memory.CreatedAt,
-			&i.Memory.UpdatedBy,
-			&i.Memory.UpdatedAt,
-			&i.Memory.Kind,
-			&i.Memory.Footer,
-			&i.Memory.PublishedVersion,
-			&i.Memory.PublishedTitle,
-			&i.Memory.PublishedWhenToUse,
-			&i.Memory.PublishedBody,
-			&i.Memory.PublishedAlwaysIncluded,
-			&i.Memory.PublishedFooter,
-			&i.Memory.PublishedBy,
-			&i.Memory.PublishedAt,
+			&i.ID,
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.Title,
+			&i.WhenToUse,
+			&i.AlwaysIncluded,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedBy,
+			&i.UpdatedAt,
+			&i.Kind,
+			&i.Footer,
+			&i.PublishedVersion,
+			&i.PublishedTitle,
+			&i.PublishedWhenToUse,
+			&i.PublishedAlwaysIncluded,
+			&i.PublishedFooter,
+			&i.PublishedBy,
+			&i.PublishedAt,
+			&i.BodyAhead,
 			&i.LastReadAt,
 		); err != nil {
 			return nil, err

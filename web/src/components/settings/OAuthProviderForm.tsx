@@ -1,10 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
 
 import { FormInput } from "@/components/FormInput";
 import { ActionButton } from "@/components/action/ActionButton";
 import { useUpdateProviderOAuth } from "@/hooks/AuthHooks";
 import { useActionState } from "@/hooks/useActionState";
+import { useRecordForm } from "@/hooks/useRecordForm";
 import { oauthProviderCopy, oauthProviderFormSchema, type OAuthProviderFormData, type Provider } from "@/models/User";
 
 interface OAuthProviderFormProps {
@@ -21,10 +21,9 @@ export const OAuthProviderForm = ({ provider, clientId, secretLost = false, onSa
   const editing = clientId !== undefined && !secretLost;
   const update = useUpdateProviderOAuth(provider, copy.label);
   const writable = useActionState({ permission: "instance:write" }).state === "live";
-  const form = useForm<OAuthProviderFormData>({
+  const form = useRecordForm<OAuthProviderFormData>({
     disabled: !writable,
     values: { client_id: clientId ?? "", client_secret: "" },
-    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(oauthProviderFormSchema(editing)),
   });
 

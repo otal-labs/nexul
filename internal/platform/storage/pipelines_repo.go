@@ -27,15 +27,7 @@ func (r *PipelinesRepo) ListPipelines(ctx context.Context, workspaceID string) (
 	if err != nil {
 		return nil, fmt.Errorf("list the pipelines of workspace %s: %w", workspaceID, err)
 	}
-	out := make([]*plays.Pipeline, 0, len(rows))
-	for _, row := range rows {
-		p, err := toPipeline(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p)
-	}
-	return out, nil
+	return each(rows, toPipeline)
 }
 
 func (r *PipelinesRepo) GetPipeline(ctx context.Context, id string) (*plays.Pipeline, error) {

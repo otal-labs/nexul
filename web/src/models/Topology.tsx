@@ -39,110 +39,70 @@ export const ExternalLabel = {
 
 export type ExternalLabel = (typeof ExternalLabel)[keyof typeof ExternalLabel];
 
-export const PositionSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
-
-export const ServiceNodeDataSchema = z.object({
-  service_id: z.string().min(1),
-  name: z.string().min(1),
-  runtime: z.string().optional(),
-  url: z.string().optional(),
-  status: z.enum([
-    ServiceStatus.Healthy,
-    ServiceStatus.Running,
-    ServiceStatus.Stopped,
-    ServiceStatus.Failed,
-  ]),
-  replicas: z.number().int().nonnegative().optional(),
-  volume: z.string().optional(),
+export type ServiceNodeData = {
+  service_id: string;
+  name: string;
+  runtime?: string | undefined;
+  status: ServiceStatus;
   // The container's address on its docker network, reported by the runner when the service went healthy.
-  address: z.string().optional(),
-});
+  address?: string | undefined;
+};
 
-export const NetworkNodeDataSchema = z.object({
-  name: z.string().min(1),
-});
+export type NetworkNodeData = { name: string };
 
-export const ExternalNodeDataSchema = z.object({
-  name: z.string().min(1),
-  label: z.enum([
-    ExternalLabel.Domain,
-    ExternalLabel.Tunnel,
-    ExternalLabel.Proxy,
-    ExternalLabel.Database,
-    ExternalLabel.Api,
-    ExternalLabel.Other,
-  ]),
-  url: z.string().optional(),
-});
+export type ExternalNodeData = {
+  name: string;
+  label: ExternalLabel;
+  url?: string | undefined;
+};
 
-export const ServiceNodeSchema = z.object({
-  id: z.string().min(1),
-  type: z.literal(NodeType.Service),
-  position: PositionSchema,
-  data: ServiceNodeDataSchema,
-});
+interface XY {
+  x: number;
+  y: number;
+}
 
-export const NetworkNodeSchema = z.object({
-  id: z.string().min(1),
-  type: z.literal(NodeType.Network),
-  position: PositionSchema,
-  data: NetworkNodeDataSchema,
-});
+type StoredNode =
+  | { id: string; type: typeof NodeType.Service; position: XY; data: ServiceNodeData }
+  | { id: string; type: typeof NodeType.Network; position: XY; data: NetworkNodeData }
+  | { id: string; type: typeof NodeType.External; position: XY; data: ExternalNodeData };
 
-export const ExternalNodeSchema = z.object({
-  id: z.string().min(1),
-  type: z.literal(NodeType.External),
-  position: PositionSchema,
-  data: ExternalNodeDataSchema,
-});
-
-export const TopologyNodeSchema = z.discriminatedUnion("type", [
-  ServiceNodeSchema,
-  NetworkNodeSchema,
-  ExternalNodeSchema,
-]);
-
-export const RelationEdgeDataSchema = z.object({
-  kind: z.enum([RelationKind.DependsOn, RelationKind.ConnectsTo, RelationKind.Mounts]),
+export type RelationEdgeData = {
+  kind: RelationKind;
   // Overrides the kind's label on derived route edges (":3000"); never stored.
-  label: z.string().optional(),
+  label?: string | undefined;
   // Derived route wires only, never stored: the exposure the wire carries, and its service's status when it needs attention.
-  exposure: z.string().optional(),
-  tone: z.enum([ServiceStatus.Failed, ServiceStatus.Stopped]).optional(),
+  exposure?: string | undefined;
+  tone?: AttentionStatus | undefined;
   // Set while a hover traces routes this edge is not on; its label, drawn in the label layer, dims with it.
-  dim: z.boolean().optional(),
-});
+  dim?: boolean | undefined;
+};
 
-export const RelationEdgeSchema = z.object({
-  id: z.string().min(1),
-  source: z.string().min(1),
-  target: z.string().min(1),
-  type: z.literal("relation"),
-  data: RelationEdgeDataSchema,
-});
+interface StoredEdge {
+  id: string;
+  source: string;
+  target: string;
+  type: "relation";
+  data: RelationEdgeData;
+}
 
 // Where the owner last left the camera; saved with the map so a reload opens the canvas where it was.
 // Width is the canvas pane's when the camera was saved: opened at another width the canvas fits again instead.
-export const ViewportSchema = z.object({ x: z.number(), y: z.number(), zoom: z.number(), width: z.number().optional() });
+export interface Viewport extends XY {
+  zoom: number;
+  width?: number | undefined;
+}
 
-export const CanvasSchema = z.object({
-  schema_version: z.literal(2),
-  nodes: z.array(TopologyNodeSchema),
-  edges: z.array(RelationEdgeSchema),
-  viewport: ViewportSchema.optional(),
+export interface Canvas {
+  schema_version: 2;
+  nodes: StoredNode[];
+  edges: StoredEdge[];
+  viewport?: Viewport | undefined;
   // The automatic layout the positions were last arranged by; below LANE_LAYOUT the canvas is laid out again once.
-  layout: z.number().int().nonnegative().optional(),
-});
+  layout?: number | undefined;
+}
 
 // A live push names the workspace whose canvas changed.
 export const CanvasFrameSchema = z.object({ workspace_id: z.string() });
-
-export type Canvas = z.infer<typeof CanvasSchema>;
-export type Viewport = z.infer<typeof ViewportSchema>;
-export type ServiceNodeData = z.infer<typeof ServiceNodeDataSchema>;
-export type NetworkNodeData = z.infer<typeof NetworkNodeDataSchema>;
-export type ExternalNodeData = z.infer<typeof ExternalNodeDataSchema>;
-export type RelationEdgeData = z.infer<typeof RelationEdgeDataSchema>;
 
 // View-only fields wired onto a service node at render time from the stacks/containers list; never persisted.
 // Type aliases, not interfaces: React Flow node data must be assignable to Record<string, unknown>.
@@ -160,7 +120,6 @@ export type ServiceNodeExtras = {
 // A hostname routed to a service through a gateway; derived from exposures at render time, never persisted.
 export type HostnameNodeData = {
   hostname: string;
-  kind?: GatewayKind | undefined;
   // The status of the service it reaches, set only when that service needs attention.
   tone?: AttentionStatus | undefined;
 };
@@ -170,7 +129,6 @@ export type AttentionStatus = typeof ServiceStatus.Failed | typeof ServiceStatus
 // One route a gateway forwards: the row reads "→ service:port (address:port)" and owns a wire in and a wire out.
 export type RouteRow = {
   id: string;
-  hostname: string;
   service: string;
   port: number;
   address?: string | undefined;

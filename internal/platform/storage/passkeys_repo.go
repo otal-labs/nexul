@@ -47,11 +47,7 @@ func (r *PasskeysRepo) ListPasskeys(ctx context.Context, userID string) ([]auth.
 	if err != nil {
 		return nil, fmt.Errorf("list passkeys: %w", err)
 	}
-	out := make([]auth.Passkey, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toPasskey(row))
-	}
-	return out, nil
+	return toAll(rows, toPasskey), nil
 }
 
 func (r *PasskeysRepo) UpdatePasskeyUse(ctx context.Context, id string, credential []byte, usedAt time.Time) error {

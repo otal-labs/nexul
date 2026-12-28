@@ -1,6 +1,6 @@
 import { personLabel } from "@nexul/client-core/person";
 
-import { footerTrayClass } from "@/components/history/HistoryFooter";
+import { footerTrayClass } from "@/components/history/HistoryRestoreFooter";
 import { Button } from "@/components/ui/button";
 import { DialogClose } from "@/components/ui/dialog";
 import { usePersonLookup } from "@/hooks/PeopleHooks";

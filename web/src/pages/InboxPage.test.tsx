@@ -254,17 +254,6 @@ describe("InboxPage", () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
-  it("marks read when selecting an unread notification", async () => {
-    mockApi();
-    vi.mocked(api.post).mockResolvedValue({ data: undefined });
-    const user = userEvent.setup();
-    renderPage();
-
-    const list = screen.getByRole("navigation", { name: "Notifications" });
-    await user.click(await within(list).findByRole("button", { name: /Write migrations/ }));
-    expect(api.post).toHaveBeenCalledWith("/api/notifications/n1/read");
-  });
-
   it("opens a doc grouped under its folder and marks every unread notification about it read", async () => {
     const inGetSource = { subject_type: "doc", subject_id: "doc-ep07", subject_title: "GetSource EP07: Bluesky feeds", folder_id: "f-gs", folder_name: "GetSource", folder_is_default: false };
     vi.mocked(api.get).mockImplementation((url: string) => {

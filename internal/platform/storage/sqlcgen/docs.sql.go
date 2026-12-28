@@ -625,10 +625,28 @@ func (q *Queries) ListDocs(ctx context.Context) ([]Doc, error) {
 }
 
 const listDocsByIDs = `-- name: ListDocsByIDs :many
-SELECT id, title, body, version, created_at, updated_at, archived, body_md, project_id, created_by, locked, folder_id, snippet, deleted_at, deleted_by FROM docs WHERE id IN (/*SLICE:ids*/?)
+SELECT id, project_id, folder_id, title, snippet, version, archived, locked, created_by, created_at, updated_at, deleted_at, deleted_by
+FROM docs WHERE id IN (/*SLICE:ids*/?)
 `
 
-func (q *Queries) ListDocsByIDs(ctx context.Context, ids []string) ([]Doc, error) {
+type ListDocsByIDsRow struct {
+	ID        string
+	ProjectID sql.NullString
+	FolderID  string
+	Title     string
+	Snippet   string
+	Version   int64
+	Archived  int64
+	Locked    int64
+	CreatedBy string
+	CreatedAt int64
+	UpdatedAt int64
+	DeletedAt sql.NullInt64
+	DeletedBy string
+}
+
+// A list shows the stored snippet, so neither copy of the body is read; ListDocsByProject reads the same columns.
+func (q *Queries) ListDocsByIDs(ctx context.Context, ids []string) ([]ListDocsByIDsRow, error) {
 	query := listDocsByIDs
 	var queryParams []any
 	if len(ids) > 0 {
@@ -644,23 +662,21 @@ func (q *Queries) ListDocsByIDs(ctx context.Context, ids []string) ([]Doc, error
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Doc
+	var items []ListDocsByIDsRow
 	for rows.Next() {
-		var i Doc
+		var i ListDocsByIDsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.ProjectID,
+			&i.FolderID,
 			&i.Title,
-			&i.Body,
+			&i.Snippet,
 			&i.Version,
+			&i.Archived,
+			&i.Locked,
+			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.Archived,
-			&i.BodyMd,
-			&i.ProjectID,
-			&i.CreatedBy,
-			&i.Locked,
-			&i.FolderID,
-			&i.Snippet,
 			&i.DeletedAt,
 			&i.DeletedBy,
 		); err != nil {
@@ -678,7 +694,7 @@ func (q *Queries) ListDocsByIDs(ctx context.Context, ids []string) ([]Doc, error
 }
 
 const listDocsByProject = `-- name: ListDocsByProject :many
-SELECT id, project_id, folder_id, title, snippet, version, archived, locked, created_by, created_at, updated_at
+SELECT id, project_id, folder_id, title, snippet, version, archived, locked, created_by, created_at, updated_at, deleted_at, deleted_by
 FROM docs WHERE project_id = ? AND deleted_at IS NULL ORDER BY created_at
 `
 
@@ -694,6 +710,8 @@ type ListDocsByProjectRow struct {
 	CreatedBy string
 	CreatedAt int64
 	UpdatedAt int64
+	DeletedAt sql.NullInt64
+	DeletedBy string
 }
 
 // The stored snippet stands in for the body, which on a large project would be megabytes per list.
@@ -718,6 +736,8 @@ func (q *Queries) ListDocsByProject(ctx context.Context, projectID sql.NullStrin
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.DeletedBy,
 		); err != nil {
 			return nil, err
 		}

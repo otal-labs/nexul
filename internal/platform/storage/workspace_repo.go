@@ -587,13 +587,5 @@ func toProject(row sqlcgen.Project) (*workspace.Project, error) {
 }
 
 func toProjects(rows []sqlcgen.Project) ([]*workspace.Project, error) {
-	out := make([]*workspace.Project, 0, len(rows))
-	for _, row := range rows {
-		p, err := toProject(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p)
-	}
-	return out, nil
+	return each(rows, toProject)
 }

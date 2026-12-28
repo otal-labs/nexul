@@ -1,9 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ReactFlowProvider, useReactFlowStoreApi } from "@xyflow/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TopologyCanvas } from "@/components/topology/TopologyCanvas";
+import { TopologyFlow } from "@/components/topology/TopologyFlow";
 import { ServiceStatus, type Canvas } from "@/models/Topology";
 import { useFlowStore } from "@/stores/flowStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -89,12 +91,6 @@ describe("TopologyCanvas", () => {
     expect(mocks.get.mock.calls.map(([url]) => url).filter((url) => String(url).startsWith("/api/dns"))).toEqual([]);
   });
 
-  it("renders the service nodes from the fetched canvas", async () => {
-    render(wrap(<TopologyCanvas />));
-    expect(await serviceCard("api-gateway")).toBeInTheDocument();
-    expect(screen.getByText("cloudflared-local")).toBeInTheDocument();
-  });
-
   it("lays out never-placed nodes in lanes on first paint and saves the result with the layout's version", async () => {
     render(wrap(<TopologyCanvas />));
     await waitFor(() => {
@@ -113,10 +109,9 @@ describe("TopologyCanvas", () => {
     expect(useFlowStore.getState().nodes.map((n) => n.position)).not.toEqual(old.nodes.map((n) => n.position));
   });
 
-  it("counts the services and hostnames in the bar, and offers Arrange only to someone who can write", async () => {
+  it("offers Arrange to someone who can write", async () => {
     render(wrap(<TopologyCanvas />));
     await serviceCard("api-gateway");
-    expect(screen.getByRole("heading", { name: "Topology" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Arrange in lanes" }).length).toBeGreaterThan(0);
   });
 
@@ -162,6 +157,74 @@ describe("TopologyCanvas", () => {
     ]);
     expect(useFlowStore.getState().viewport).toEqual({ x: 40, y: 60, zoom: 0.5 });
     expect(mocks.put).not.toHaveBeenCalled();
+  });
+
+  describe("a change drawn on the canvas", () => {
+    const drawn: Canvas = {
+      ...canvas,
+      layout: 1,
+      nodes: [
+        ...canvas.nodes.map((n, i) => ({ ...n, position: { x: 100 + i * 700, y: 250 } })),
+        { id: "ext-1", type: "external", position: { x: 1500, y: 250 }, data: { name: "Billing API" } },
+      ] as Canvas["nodes"],
+      edges: [{ id: "e-1", source: "svc-api", target: "svc-cf", type: "relation", data: { kind: "depends_on" } }],
+    };
+    // At once, since the camera's own save, over half a second later, writes the whole canvas and would hide a change nobody saved.
+    const savedNow = async () => {
+      for (let i = 0; i < 20; i++) await act(async () => {});
+      return mocks.put.mock.calls.at(-1)?.[1] as Canvas | undefined;
+    };
+    const select = (id: string) =>
+      act(() => {
+        const { nodes, setNodes } = useFlowStore.getState();
+        setNodes(nodes.map((n) => ({ ...n, selected: n.id === id })));
+      });
+
+    // jsdom measures nothing, so a wire can't be dragged between handles; the probe hands React Flow's own callback the connection.
+    const renderCanvas = async () => {
+      let flow!: ReturnType<typeof useReactFlowStoreApi>;
+      const Probe = () => {
+        flow = useReactFlowStoreApi();
+        return null;
+      };
+      mocks.get.mockImplementation((url: string) => Promise.resolve({ data: url === "/api/topology" ? drawn : (responses[url] ?? []) }));
+      render(
+        wrap(
+          <ReactFlowProvider>
+            <TopologyFlow />
+            <Probe />
+          </ReactFlowProvider>,
+        ),
+      );
+      await screen.findByText("Billing API");
+      // Everything read and laid out: a layout that comes later saves the canvas too.
+      await waitFor(() => expect(document.querySelector('a[href="https://api.example.com"]')).toBeInTheDocument());
+      await act(async () => {});
+      mocks.put.mockClear();
+      return flow;
+    };
+
+    it("is saved when it is a relation, so a reload still shows it", async () => {
+      const flow = await renderCanvas();
+      act(() => flow.optionsStore.getState().onConnect?.({ source: "svc-api", target: "ext-1", sourceHandle: null, targetHandle: null }));
+      expect((await savedNow())?.edges.map((e) => [e.source, e.target])).toContainEqual(["svc-api", "ext-1"]);
+    });
+
+    it("is saved when it takes a drawn node away", async () => {
+      await renderCanvas();
+      select("ext-1");
+      fireEvent.keyDown(document, { key: "Backspace", code: "Backspace" });
+      expect((await savedNow())?.nodes.map((n) => n.id)).toEqual(["svc-api", "svc-cf"]);
+    });
+
+    it("never takes a service's card away, which the server would put back, nor the relations it holds", async () => {
+      await renderCanvas();
+      select("svc-api");
+      fireEvent.keyDown(document, { key: "Backspace", code: "Backspace" });
+      expect(await savedNow()).toBeUndefined();
+      expect(useFlowStore.getState().nodes.map((n) => n.id)).toContain("svc-api");
+      expect(useFlowStore.getState().edges).toHaveLength(1);
+    });
   });
 
   it("draws the hostname pill, the gateway rows, and the docker network box from live data", async () => {

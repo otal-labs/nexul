@@ -45,14 +45,10 @@ func (r *IssueSyncRepo) ListEnabledSyncs(ctx context.Context) ([]issuesync.Sync,
 }
 
 func (r *IssueSyncRepo) PutSync(ctx context.Context, s issuesync.Sync, evts ...eventbus.OutboxEvent) error {
-	var swept sql.NullInt64
-	if s.LastSweptAt != nil {
-		swept = sql.NullInt64{Int64: s.LastSweptAt.Unix(), Valid: true}
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).PutIssueSync(ctx, sqlcgen.PutIssueSyncParams{
 			ProjectID: s.ProjectID, Owner: s.Owner, Repo: s.Repo, Label: s.Label, Mode: string(s.Mode),
-			Enabled: boolToInt(s.Enabled), LastSweptAt: swept,
+			Enabled: boolToInt(s.Enabled), LastSweptAt: nullUnixPtr(s.LastSweptAt),
 		})
 		if err != nil {
 			return fmt.Errorf("put issue sync %s/%s: %w", s.Owner, s.Repo, classifyWriteErr(err))
@@ -350,11 +346,7 @@ func fromMilli(v sql.NullInt64) time.Time {
 }
 
 func toIssueSyncs(rows []sqlcgen.GithubIssueSync) []issuesync.Sync {
-	out := make([]issuesync.Sync, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toIssueSync(row))
-	}
-	return out
+	return toAll(rows, toIssueSync)
 }
 
 func toIssueSync(row sqlcgen.GithubIssueSync) issuesync.Sync {
@@ -362,9 +354,6 @@ func toIssueSync(row sqlcgen.GithubIssueSync) issuesync.Sync {
 		ProjectID: row.ProjectID, Owner: row.Owner, Repo: row.Repo, Label: row.Label, Mode: issuesync.Mode(row.Mode),
 		Enabled: row.Enabled != 0,
 	}
-	if row.LastSweptAt.Valid {
-		swept := time.Unix(row.LastSweptAt.Int64, 0).UTC()
-		s.LastSweptAt = &swept
-	}
+	s.LastSweptAt = unixPtrFromNull(row.LastSweptAt)
 	return s
 }

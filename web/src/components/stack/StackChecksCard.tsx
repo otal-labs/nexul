@@ -38,7 +38,7 @@ export const StackChecksCard = ({ stack }: StackChecksCardProps) => {
     void open<CheckFormData>({
       title: "Add a check",
       description: "It starts off; switch it on once it looks right.",
-      schema: checkFormSchema,
+      schema: checkFormSchema(),
       okLabel: "Add check",
       formOptions: { defaultValues: checkFormValues(hostnames) },
       form: <StackCheckForm hostnames={hostnames} onSave={async (form) => setPingURL((await create.mutateAsync(checkInputOf(form, false))).ping_url)} />,

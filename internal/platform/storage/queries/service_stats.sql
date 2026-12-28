@@ -21,7 +21,7 @@ WHERE stack_id = ? AND grain = ? AND minute >= ? ORDER BY minute, service;
 
 -- Every service of every stack on a machine, to match its runner's containers by name.
 -- name: ListServicesOnMachine :many
-SELECT s.id AS stack_id, COALESCE(s.project_id, '') AS project_id, s.slug, sv.name, sv.container_name FROM stacks s JOIN services sv ON sv.stack_id = s.id
+SELECT s.id AS stack_id, s.slug, sv.name, sv.container_name FROM stacks s JOIN services sv ON sv.stack_id = s.id
 WHERE s.machine = ?;
 
 -- The ceiling a stack's services share: the newest memory total its machine's runner reported.

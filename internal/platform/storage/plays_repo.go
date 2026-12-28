@@ -27,14 +27,8 @@ type PlaysRepo struct {
 func (r *PlaysRepo) Create(ctx context.Context, p *plays.Play, rev plays.Revision, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		excluded, err := marshalStringList(p.ExcludedProjectIDs)
-		if err != nil {
-			return fmt.Errorf("encode excluded projects for play %s: %w", p.ID, err)
-		}
-		needs, err := marshalStringList(p.Needs)
-		if err != nil {
-			return fmt.Errorf("encode needs for play %s: %w", p.ID, err)
-		}
+		excluded := idsJSON(p.ExcludedProjectIDs)
+		needs := idsJSON(p.Needs)
 		inputs, err := marshalInputs(p.Inputs)
 		if err != nil {
 			return fmt.Errorf("encode inputs for play %s: %w", p.ID, err)
@@ -105,14 +99,8 @@ func (r *PlaysRepo) List(ctx context.Context, workspaceID string) ([]*plays.Play
 func (r *PlaysRepo) Update(ctx context.Context, p *plays.Play, rev plays.Revision, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		excluded, err := marshalStringList(p.ExcludedProjectIDs)
-		if err != nil {
-			return fmt.Errorf("encode excluded projects for play %s: %w", p.ID, err)
-		}
-		needs, err := marshalStringList(p.Needs)
-		if err != nil {
-			return fmt.Errorf("encode needs for play %s: %w", p.ID, err)
-		}
+		excluded := idsJSON(p.ExcludedProjectIDs)
+		needs := idsJSON(p.Needs)
 		inputs, err := marshalInputs(p.Inputs)
 		if err != nil {
 			return fmt.Errorf("encode inputs for play %s: %w", p.ID, err)
@@ -149,19 +137,6 @@ func (r *PlaysRepo) Delete(ctx context.Context, id string, evts ...eventbus.Outb
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
-}
-
-// marshalStringList always emits "[]" for an empty set, the same round-trip permissions.Set's MarshalJSON gives,
-// rather than json.Marshal's bare "null" for a nil slice, which the column's NOT NULL text still accepts.
-func marshalStringList(ids []string) (string, error) {
-	if len(ids) == 0 {
-		return "[]", nil
-	}
-	b, err := json.Marshal(ids)
-	if err != nil {
-		return "", err
-	}
-	return string(b), nil
 }
 
 func nullStage(s *plays.Stage) sql.NullString {

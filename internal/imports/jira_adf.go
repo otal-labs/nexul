@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // adfNode is one node of an Atlassian Document Format tree, the rich text Jira Cloud keeps descriptions and comments in.
@@ -125,10 +127,10 @@ func adfTasks(n adfNode, depth int) string {
 
 func adfInline(nodes []adfNode) string {
 	var b strings.Builder
-	for _, n := range nodes {
+	for i, n := range nodes {
 		switch n.Type {
 		case "text":
-			b.WriteString(adfMarked(n))
+			b.WriteString(adfMarked(n, adfInWord(b.String(), n, nodes[i+1:])))
 		case "hardBreak":
 			b.WriteString("\n")
 		case "mention":
@@ -155,18 +157,29 @@ func adfEscape(text string) string {
 	return b.String() + escapeMarkdown(text[at:])
 }
 
+// adfInWord is whether a letter of plain text touches n on either side.
+func adfInWord(before string, n adfNode, after []adfNode) bool {
+	last, _ := utf8.DecodeLastRuneInString(before)
+	next := rune(0)
+	if len(after) > 0 && after[0].Type == "text" && len(after[0].Marks) == 0 {
+		next, _ = utf8.DecodeRuneInString(after[0].Text)
+	}
+	letter := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+	return letter(last) && strings.TrimLeft(n.Text, " ") == n.Text || letter(next) && strings.TrimRight(n.Text, " ") == n.Text
+}
+
 // adfMarked is a text node with its marks, each applied once, since a code fence around a fence doubles it, and the spaces
 // at its ends outside them, where they still parse; a link keeps only a web or mail address, anything else is its text.
-func adfMarked(n adfNode) string {
+func adfMarked(n adfNode, inWord bool) string {
 	core := strings.TrimSpace(n.Text)
 	if core == "" {
 		return n.Text
 	}
 	lead, trail, _ := strings.Cut(n.Text, core)
-	return lead + adfMarkedCore(n, core) + trail
+	return lead + adfMarkedCore(n, core, inWord) + trail
 }
 
-func adfMarkedCore(n adfNode, text string) string {
+func adfMarkedCore(n adfNode, text string, inWord bool) string {
 	t := adfEscape(text)
 	href := ""
 	marks := map[string]bool{}
@@ -183,8 +196,12 @@ func adfMarkedCore(n adfNode, text string) string {
 		}
 		t = fence + text + fence
 	}
-	// An underscore marks nothing inside a word.
-	for _, m := range [][2]string{{"strong", "**"}, {"em", "*"}, {"strike", "~~"}} {
+	// An underscore marks nothing inside a word, and an asterisk runs into those of bold text that touches it.
+	em := "_"
+	if inWord {
+		em = "*"
+	}
+	for _, m := range [][2]string{{"strong", "**"}, {"em", em}, {"strike", "~~"}} {
 		if marks[m[0]] {
 			t = m[1] + t + m[1]
 		}

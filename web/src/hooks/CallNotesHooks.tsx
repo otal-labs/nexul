@@ -112,15 +112,12 @@ export const useDeleteTranscript = (id: string) => {
 };
 
 // Writes the summary on the caller's own computer; its state arrives as a frame.
-export const useSummarise = (id: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useSummarise = (id: string) =>
+  useChange({
     mutationFn: async (start: boolean) =>
       start ? requires("none", api.post(`/api/transcripts/${id}/summary`)) : requires("none", api.delete(`/api/transcripts/${id}/summary`)),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getTranscriptKey, id] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getTranscriptKey, id]],
   });
-};
 
 // Copies a summary into a new doc of a project, where To tickets via AI splits it.
 export const useSummaryDoc = () =>

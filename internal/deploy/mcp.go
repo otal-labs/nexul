@@ -1034,7 +1034,7 @@ func stackUpdateTool(s *Service) mcptool.Tool {
 					}
 					return patchStack(cur, in), nil
 				}); err != nil {
-					return nil, err
+					return nil, mcptool.StepErr(applied, "stack", err)
 				}
 				applied = append(applied, "stack")
 			}

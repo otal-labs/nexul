@@ -103,23 +103,15 @@ func (r *PlayQueueRepo) ListTrippedBreakers(ctx context.Context, targetType play
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*plays.Breaker, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toBreaker(row))
-	}
-	return out, nil
+	return toAll(rows, toBreaker), nil
 }
 
 func (r *PlayQueueRepo) SaveBreaker(ctx context.Context, b *plays.Breaker, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		var resetAt int64
-		if b.ResetAt != nil {
-			resetAt = b.ResetAt.Unix()
-		}
 		err := r.q.WithTx(tx).UpsertPlayBreaker(ctx, sqlcgen.UpsertPlayBreakerParams{
 			ID: b.ID, WorkspaceID: b.WorkspaceID, ProjectID: b.ProjectID, PlayID: b.PlayID, PlayLabel: b.PlayLabel,
 			TargetType: string(b.TargetType), TargetID: b.TargetID, Tripped: boolToInt(b.Tripped), Reason: b.Reason,
-			TrippedAt: b.TrippedAt.Unix(), ResetBy: b.ResetBy, ResetAt: resetAt,
+			TrippedAt: b.TrippedAt.Unix(), ResetBy: b.ResetBy, ResetAt: unixOrZero(b.ResetAt),
 		})
 		if err != nil {
 			return fmt.Errorf("save loop breaker %s: %w", b.ID, classifyWriteErr(err))
@@ -134,9 +126,6 @@ func toBreaker(row sqlcgen.PlayBreaker) *plays.Breaker {
 		TargetType: plays.TargetType(row.TargetType), TargetID: row.TargetID, Tripped: row.Tripped == 1, Reason: row.Reason,
 		TrippedAt: time.Unix(row.TrippedAt, 0).UTC(), ResetBy: row.ResetBy,
 	}
-	if row.ResetAt > 0 {
-		at := time.Unix(row.ResetAt, 0).UTC()
-		b.ResetAt = &at
-	}
+	b.ResetAt = optionalTime(row.ResetAt)
 	return b
 }

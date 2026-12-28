@@ -171,20 +171,22 @@ export const importFromFile = (id: string): boolean => IMPORT_SOURCES.find((s) =
 // The sources a phone can start: an export file needs a file picker it does not have.
 export const PHONE_IMPORT_SOURCES = IMPORT_SOURCES.filter((s) => s.asks !== "file");
 
+const count = (n: number, one: string): string => `${n.toLocaleString()} ${n === 1 ? one : `${one}s`}`;
+
 // What Confirm brings in, named by whichever kind the scan found.
 export const importConfirmLabel = (imp: Import): string => {
   const kind = imp.report.messages ? "message" : imp.report.docs > 0 && imp.report.tickets === 0 ? "doc" : "ticket";
-  return `Import ${imp.total.toLocaleString()} ${imp.total === 1 ? kind : `${kind}s`}`;
+  return `Import ${count(imp.total, kind)}`;
 };
 
 // What a scan counted, in one line.
 export const importFound = (report: ImportReport): string => {
-  if (report.docs > 0) return [`${report.docs.toLocaleString()} docs`, relationsSkipped(report)].filter(Boolean).join(" · ");
+  if (report.docs > 0) return [count(report.docs, "doc"), relationsSkipped(report)].filter(Boolean).join(" · ");
   return [
     report.messages
-      ? `${(report.channels ?? 0).toLocaleString()} channels · ${report.messages.toLocaleString()} messages · ${(report.authors ?? 0).toLocaleString()} authors`
-      : `${report.tickets.toLocaleString()} tickets`,
-    report.comments > 0 ? `${report.comments.toLocaleString()} ${report.comments === 1 ? "comment" : "comments"}` : "",
+      ? `${count(report.channels ?? 0, "channel")} · ${count(report.messages, "message")} · ${count(report.authors ?? 0, "author")}`
+      : count(report.tickets, "ticket"),
+    report.comments > 0 ? count(report.comments, "comment") : "",
     report.archived ? `${report.archived.toLocaleString()} archived, not imported` : "",
     relationsSkipped(report),
   ]
@@ -193,7 +195,7 @@ export const importFound = (report: ImportReport): string => {
 };
 
 const relationsSkipped = (report: ImportReport) =>
-  report.relations_skipped > 0 ? `${report.relations_skipped.toLocaleString()} links with no counterpart, skipped` : "";
+  report.relations_skipped > 0 ? `${count(report.relations_skipped, "link")} with no counterpart, skipped` : "";
 
 // How an ended import went: the server's error, else what came in of what was scanned.
 export const importOutcome = (imp: Import): string =>

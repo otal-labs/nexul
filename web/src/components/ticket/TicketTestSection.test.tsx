@@ -191,6 +191,25 @@ describe("TicketTestSection", () => {
     await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/tickets/t-1/test/fail", expect.objectContaining({ traces: ["att-2"] })));
   });
 
+  it("uploads the files after one that is refused, and sends the report with them", async () => {
+    mockApi({ url: "" });
+    vi.mocked(api.post).mockImplementation(async (url: string, body?: unknown) => {
+      if (url !== "/api/attachments") return { data: ticket };
+      const { name } = (body as FormData).get("file") as File;
+      if (name === "big.png") throw new Error("file is too large");
+      return { data: { id: name, name } };
+    });
+    const user = userEvent.setup();
+    renderSection();
+    await user.click(await screen.findByRole("button", { name: "Fail" }));
+    await user.type(await screen.findByLabelText("Actual result"), "Blank page");
+    await user.upload(screen.getByLabelText("Add screenshot"), ["one.png", "big.png", "three.png"].map((name) => new File(["x"], name, { type: "image/png" })));
+    expect(await screen.findByText("three.png")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Send back" }));
+
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/tickets/t-1/test/fail", expect.objectContaining({ screenshots: ["one.png", "three.png"] })));
+  });
+
   it("names the stack without linking to it when the viewer can't read stacks", async () => {
     access.areas = [];
     mockApi({ url: "" });

@@ -61,7 +61,6 @@ const mockReferenceData = ({
 const devs = (...logins: string[]): TicketPersonRef[] => logins.map((login) => ({ key: login, login }));
 
 const filters = (overrides: Partial<BoardFilters> = {}): BoardFilters => ({
-  projectIds: [],
   categoryId: null,
   labels: [],
   typeId: null,
@@ -83,7 +82,6 @@ const baseProps = {
   showWaitingForMeToTest: false,
   showPlaying: false,
   filters: filters(),
-  onToggleProject: () => {},
   onToggleCategory: () => {},
   onToggleLabel: () => {},
   onSelectType: () => {},
@@ -143,41 +141,15 @@ describe("BoardFilterBar", () => {
     expect(screen.queryByRole("button", { name: "Create" })).not.toBeInTheDocument();
   });
 
-  it("hides the Projects filter row and toggle when the board is project-scoped", async () => {
-    const user = userEvent.setup();
-    renderFilterBar({ hideProjectFilter: true });
-    await openFilterPopover(user);
-    expect(screen.queryByText("Projects")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Filter by Backend" })).not.toBeInTheDocument();
-  });
-
   it("shows active filters and clears them", async () => {
     const user = userEvent.setup();
     const onClear = vi.fn();
-    renderFilterBar({ filters: filters({ projectIds: ["p-1"], categoryId: "c-1" }), onClear });
+    renderFilterBar({ filters: filters({ typeId: "ticket-type-task", categoryId: "c-1" }), onClear });
     expect(await screen.findByRole("button", { name: "Filter (2)" })).toBeInTheDocument();
     await openFilterPopover(user);
-    expect(screen.getByRole("button", { name: "Filter by Backend" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Sprint 1" })).toHaveAttribute("aria-pressed", "true");
-    // "Filter (2)" on the trigger already says a filter is active — no
-    // separate "Filtered" label to duplicate it.
-    expect(screen.queryByText("Filtered")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Clear filter/ }));
     expect(onClear).toHaveBeenCalled();
-  });
-
-  it("renders label, type, and status chips, leaving developers to the avatar stack", async () => {
-    const user = userEvent.setup();
-    mockReferenceData({ labels: ["bug"] });
-    renderFilterBar({
-      developers: devs("alice"),
-      filters: filters({ labels: ["bug"], typeId: "ticket-type-task", statusIds: ["open"], developers: ["alice"] }),
-    });
-    await openFilterPopover(user);
-    expect(await screen.findByRole("button", { name: "bug" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "task" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open" })).toBeInTheDocument();
-    expect(screen.queryByText("Developer")).not.toBeInTheDocument();
   });
 
   it("offers only the board project's categories and labels", async () => {
@@ -247,10 +219,9 @@ describe("BoardFilterBar", () => {
 });
 
 describe("BoardFilterBar interactions", () => {
-  it("toggles project, category, uncategorized, label, type, status and developer chips", async () => {
+  it("toggles category, uncategorized, label, type, status and developer chips", async () => {
     const user = userEvent.setup();
     mockReferenceData({ labels: ["bug"] });
-    const onToggleProject = vi.fn();
     const onToggleCategory = vi.fn();
     const onToggleLabel = vi.fn();
     const onSelectType = vi.fn();
@@ -258,7 +229,6 @@ describe("BoardFilterBar interactions", () => {
     const onToggleDeveloper = vi.fn();
     renderFilterBar({
       developers: devs("alice"),
-      onToggleProject,
       onToggleCategory,
       onToggleLabel,
       onSelectType,
@@ -266,9 +236,7 @@ describe("BoardFilterBar interactions", () => {
       onToggleDeveloper,
     });
     await openFilterPopover(user);
-    await user.click(await screen.findByRole("button", { name: "Filter by Backend" }));
-    expect(onToggleProject).toHaveBeenCalledWith("p-1");
-    await user.click(screen.getByRole("button", { name: "Sprint 1" }));
+    await user.click(await screen.findByRole("button", { name: "Sprint 1" }));
     expect(onToggleCategory).toHaveBeenCalledWith("c-1");
     await user.click(screen.getByRole("button", { name: "Uncategorized" }));
     expect(onToggleCategory).toHaveBeenCalledWith("uncategorized");

@@ -62,11 +62,7 @@ func (r *PlayQueueRepo) ListOpenSweeps(ctx context.Context) ([]*plays.Sweep, err
 	if err != nil {
 		return nil, fmt.Errorf("list the open sweeps: %w", err)
 	}
-	out := make([]*plays.Sweep, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toSweep(row))
-	}
-	return out, nil
+	return toAll(rows, toSweep), nil
 }
 
 func (r *PlayQueueRepo) FinishSweep(ctx context.Context, s *plays.Sweep, evts ...eventbus.OutboxEvent) (bool, error) {

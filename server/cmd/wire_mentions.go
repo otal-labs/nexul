@@ -84,6 +84,7 @@ func ticketToMentionTicket(t *tickets.Ticket) *mentions.Ticket {
 		ProjectID: t.ProjectID,
 		TypeID:    t.TypeID,
 		Developer: t.Developer,
+		DueOn:     t.DueOn,
 		UpdatedAt: t.UpdatedAt,
 	}
 }

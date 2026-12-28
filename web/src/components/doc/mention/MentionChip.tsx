@@ -1,5 +1,5 @@
 import { FileTextIcon, LockIcon, TicketIcon, type LucideIcon } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useInRouterContext } from "react-router";
 
 import { mentionChipText, type MentionChipData, type MentionType } from "@nexul/client-core/mention";
 
@@ -24,9 +24,20 @@ const hrefFor = (type: MentionType, id: string) => (type === "ticket" ? `/ticket
 export const MentionChip = ({ type, id, label, chip }: MentionChipProps) => {
   const workspace = useSelectedWorkspace();
   const wsPath = useWorkspacePath();
+  // An editor in a dialog is drawn outside the router: there the chip opens a new tab, so the draft stays.
+  const inRouter = useInRouterContext();
   const canOpen = chip?.can_open ?? false;
   const Icon = MENTION_ICONS[type];
   const text = mentionChipText(type, workspace?.mention_chip_template ?? "", chip, label, id);
+
+  const href = wsPath(hrefFor(type, id));
+  const marks = {
+    className: cn("mention-chip", !canOpen && "mention-chip--inert"),
+    "data-testid": "mention-chip",
+    "data-can-open": canOpen,
+    "data-mention-type": type,
+    "data-mention-id": id,
+  };
 
   const content = (
     <>
@@ -38,30 +49,20 @@ export const MentionChip = ({ type, id, label, chip }: MentionChipProps) => {
 
   return (
     <>
-      {canOpen && (
-        <Link
-          to={wsPath(hrefFor(type, id))}
-          className="mention-chip"
-          data-testid="mention-chip"
-          data-can-open="true"
-          data-mention-type={type}
-          data-mention-id={id}
-        >
+      {canOpen && inRouter && (
+        <Link to={href} {...marks}>
           {content}
         </Link>
+      )}
+      {canOpen && !inRouter && (
+        <a href={href} target="_blank" rel="noopener" {...marks}>
+          {content}
+        </a>
       )}
       {!canOpen && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span
-              className={cn("mention-chip", "mention-chip--inert")}
-              data-testid="mention-chip"
-              data-can-open="false"
-              data-mention-type={type}
-              data-mention-id={id}
-            >
-              {content}
-            </span>
+            <span {...marks}>{content}</span>
           </TooltipTrigger>
           <TooltipContent>You don't have access</TooltipContent>
         </Tooltip>

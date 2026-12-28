@@ -48,25 +48,20 @@ const serviceData: ServiceNodeType["data"] = {
   service_id: "svc-api",
   name: "api-gateway",
   runtime: "go",
-  url: "https://api.example.com",
   status: ServiceStatus.Healthy,
-  replicas: 3,
 };
 
 const externalData: ExternalNodeType["data"] = { name: "Cloudflare", label: ExternalLabel.Tunnel, url: "https://example.com" };
 
 describe("ServiceNode", () => {
-  it("renders the name, url, status badge, replicas, volume and the runner and strategy row", () => {
+  it("renders the name, status, machine and strategy", () => {
     renderNode(
       <ServiceNode
-        {...nodeProps<ServiceNodeType>("service", { ...serviceData, status: ServiceStatus.Failed, volume: "/data/pg", target: "instance", strategy: "run" })}
+        {...nodeProps<ServiceNodeType>("service", { ...serviceData, status: ServiceStatus.Failed, target: "instance", strategy: "run" })}
       />,
     );
     expect(screen.getByText("api-gateway")).toBeInTheDocument();
-    expect(screen.getByRole("link")).toHaveTextContent("https://api.example.com");
     expect(screen.getByText(ServiceStatus.Failed)).toBeInTheDocument();
-    expect(screen.getByText("3 replicas")).toBeInTheDocument();
-    expect(screen.getByText("/data/pg")).toBeInTheDocument();
     expect(screen.getByText("instance")).toBeInTheDocument();
     expect(screen.getByText("run")).toBeInTheDocument();
     expect(screen.queryByText("disk alert")).not.toBeInTheDocument();
@@ -77,12 +72,6 @@ describe("ServiceNode", () => {
       { id: "m-1", name: "box", disk_alert_since: "2026-12-09T10:00:00Z" },
     ]);
     expect(screen.getByText("disk alert")).toBeInTheDocument();
-  });
-
-  it("omits the url link and the replicas footer when the service has neither", () => {
-    renderNode(<ServiceNode {...nodeProps<ServiceNodeType>("service", { ...serviceData, url: undefined, replicas: undefined })} />);
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
-    expect(screen.queryByText(/replicas/)).not.toBeInTheDocument();
   });
 });
 
@@ -103,7 +92,7 @@ describe("HostnameNode", () => {
   it("links out to the hostname", () => {
     renderNode(
       <HostnameNode
-        {...nodeProps<HostnameNodeType>("hostname", { hostname: "llmtested.example.com", kind: "tunnel" }, { draggable: false, selectable: false, deletable: false, isConnectable: false })}
+        {...nodeProps<HostnameNodeType>("hostname", { hostname: "llmtested.example.com" }, { draggable: false, selectable: false, deletable: false, isConnectable: false })}
       />,
     );
     const link = screen.getByRole("link", { name: "llmtested.example.com" });
@@ -126,8 +115,8 @@ describe("GatewayNode", () => {
             kind: "tunnel",
             networks: ["nexul_default"],
             routes: [
-              { id: "e1", hostname: "llmtested.example.com", service: "hello-api", port: 3000, address: "172.18.0.4" },
-              { id: "e2", hostname: "example.com", service: "web", port: 80 },
+              { id: "e1", service: "hello-api", port: 3000, address: "172.18.0.4" },
+              { id: "e2", service: "web", port: 80 },
             ],
           },
           { deletable: false },

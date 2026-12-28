@@ -16,6 +16,7 @@ const row = (overrides: Partial<BranchRow> = {}): BranchRow => ({
   network: "qa_default",
   port: "8080",
   overrides: "",
+  savedOverrides: {},
   exposeAll: false,
   sleepAfter: 0,
   requireLogin: false,

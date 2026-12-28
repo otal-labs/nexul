@@ -22,11 +22,7 @@ func (r *DocsRepo) ListFolders(ctx context.Context, projectID string) ([]*docs.F
 	if err != nil {
 		return nil, fmt.Errorf("list folders for project %s: %w", projectID, err)
 	}
-	out := make([]*docs.Folder, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toFolder(row))
-	}
-	return out, nil
+	return toAll(rows, toFolder), nil
 }
 
 func (r *DocsRepo) GetFolder(ctx context.Context, id string) (*docs.Folder, error) {

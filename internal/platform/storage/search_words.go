@@ -11,7 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/cjk"
 )
 
-// errSearchFunctions is why the two functions the search triggers call (ADR 0600) could not be given to every connection. They
+// errSearchFunctions is why the functions the search triggers (ADR 0600) and title searches call could not be given to every connection. They
 // are registered as the program starts, since the driver's list of them has no lock and any open reads it.
 var errSearchFunctions = func() error {
 	text := func(args []driver.Value) string {
@@ -32,6 +32,12 @@ var errSearchFunctions = func() error {
 		return cjk.Spaced(text(args)), nil
 	}); err != nil {
 		return fmt.Errorf("register cjk_spaced: %w", err)
+	}
+	// SQLite's own lower folds A to Z alone, and the words it is compared with are folded by Go.
+	if err := sqlite.RegisterDeterministicScalarFunction("folded", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		return strings.ToLower(text(args)), nil
+	}); err != nil {
+		return fmt.Errorf("register folded: %w", err)
 	}
 	return nil
 }()

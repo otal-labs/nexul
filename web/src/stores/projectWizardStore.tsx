@@ -38,7 +38,6 @@ export type ProjectWizardStore = {
   serviceEnvKeys: string[];
   exposureId: string | null;
   exposureHostname: string | null;
-  branchesSummary: string | null;
 
   setProjectId: (projectId: string, projectName: string, preselected?: boolean) => void;
   setAttachStackId: (attachStackId: string | null) => void;
@@ -49,11 +48,9 @@ export type ProjectWizardStore = {
   setCandidate: (candidate: Candidate) => void;
   setSeed: (seed: SeedScan) => void;
   clearSeed: () => void;
-  setName: (name: string) => void;
   setEnvValues: (envValues: Record<string, string>) => void;
   setStackId: (stackId: string, envKeys?: string[]) => void;
   setExposure: (exposureId: string, hostname: string) => void;
-  setBranchesSummary: (branchesSummary: string) => void;
   reset: () => void;
 };
 
@@ -75,7 +72,6 @@ const initialState: Pick<
   | "stackId"
   | "exposureId"
   | "exposureHostname"
-  | "branchesSummary"
 > = {
   projectId: null,
   projectName: null,
@@ -93,7 +89,6 @@ const initialState: Pick<
   serviceEnvKeys: [],
   exposureId: null,
   exposureHostname: null,
-  branchesSummary: null,
 };
 
 export const useProjectWizardStore = create<ProjectWizardStore>((set) => ({
@@ -114,10 +109,8 @@ export const useProjectWizardStore = create<ProjectWizardStore>((set) => ({
   setCandidate: (candidate) => set((state) => ({ candidate, ...(!state.stackId && { name: candidate.name }) })),
   setSeed: (seed) => set({ seed }),
   clearSeed: () => set({ seed: idleSeed }),
-  setName: (name) => set({ name }),
   setEnvValues: (envValues) => set({ envValues }),
   setStackId: (stackId, envKeys) => set((state) => ({ stackId, serviceEnvKeys: envKeys ?? state.scanResult?.env_keys ?? [], envValues: {} })),
   setExposure: (exposureId, exposureHostname) => set({ exposureId, exposureHostname }),
-  setBranchesSummary: (branchesSummary) => set({ branchesSummary }),
   reset: () => set(initialState),
 }));

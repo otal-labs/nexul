@@ -34,7 +34,7 @@ const message: Message = {
 const renderReactions = () => {
   const client = testClient();
   client.setQueryData([getMeKey], { user: { id: "u1" } });
-  client.setQueryData([getChatMessagesKey, "c1", undefined], [message]);
+  client.setQueryData([getChatMessagesKey, "c1"], [message]);
   renderWithClient(<MessageReactions message={message} />, client);
   return client;
 };
@@ -59,7 +59,7 @@ describe("MessageReactions", () => {
     await user.click(screen.getByRole("button", { name: /🎉/ }));
     expect(api.put).toHaveBeenCalledWith("/api/chat/messages/m1/reactions", { emoji: "👍", reacted: false });
     expect(api.put).toHaveBeenCalledWith("/api/chat/messages/m1/reactions", { emoji: "🎉", reacted: true });
-    expect(client.getQueryData<Message[]>([getChatMessagesKey, "c1", undefined])?.[0]?.reactions).toEqual([
+    expect(client.getQueryData<Message[]>([getChatMessagesKey, "c1"])?.[0]?.reactions).toEqual([
       { emoji: "👍", user_ids: ["u2"] },
       { emoji: "🎉", user_ids: ["u2", "u1"] },
     ]);

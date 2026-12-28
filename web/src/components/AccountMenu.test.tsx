@@ -68,13 +68,11 @@ describe("AccountMenu", () => {
     });
   });
 
-  it("opens the popover with Support and Sign out only", async () => {
+  it("opens the popover with Support and Sign out", async () => {
     const user = userEvent.setup();
     renderMenu();
     await user.click(await screen.findByText("Oscar"));
 
-    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Members" })).not.toBeInTheDocument();
     const support = screen.getByRole("link", { name: "Support" });
     expect(support).toHaveAttribute("href", "https://github.com/otal-labs/nexul/issues");
     expect(support).toHaveAttribute("target", "_blank");

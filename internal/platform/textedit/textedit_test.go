@@ -11,6 +11,7 @@ func TestApply(t *testing.T) {
 		wantErr string
 	}{
 		{name: "empty find", text: "alpha", edits: []Edit{{Find: "", Replace: "x"}}, wantErr: "edit 1: find is empty"},
+		{name: "empty find fills an empty text", text: "", edits: []Edit{{Find: "", Replace: "x"}, {Find: "x", Replace: "y"}}, want: "y"},
 		{name: "no match names the position", text: "alpha beta", edits: []Edit{{Find: "alpha", Replace: "a"}, {Find: "gamma", Replace: "g"}}, wantErr: "edit 2: find matches nothing; read the current text and retry"},
 		{name: "several matches name the count", text: "one two one two one", edits: []Edit{{Find: "one", Replace: "1"}}, wantErr: "edit 1: find matches 3 places; include more surrounding text so it matches once"},
 		{name: "overlapping matches count", text: "aaa", edits: []Edit{{Find: "aa", Replace: "b"}}, wantErr: "edit 1: find matches 2 places; include more surrounding text so it matches once"},

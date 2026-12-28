@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
 import { shouldReportTimezone } from "@nexul/client-core/calendar";
+import { hasPermission } from "@nexul/client-core/permissions";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
@@ -20,6 +21,12 @@ export const meQuery = defineQuery({
 });
 
 export const useFetchMe = (signedIn: boolean) => useQuery({ ...meQuery.options(), enabled: signedIn });
+
+// Whether to show what an instance permission opens; the server still answers the read for everyone else with a 403.
+export const useHasInstancePermission = (permission: string): boolean => {
+  const { data: me } = useFetchMe(true);
+  return me?.instance_owner === true || hasPermission(me?.instance_permissions, permission);
+};
 
 // Reports the phone's zone once per person when it differs from the stored one, since due-date reminders fire at 09:00 there.
 export const useReportTimezone = (signedIn: boolean) => {

@@ -5,8 +5,7 @@ import CodeBlockLowlight, { type CodeBlockLowlightOptions } from "@tiptap/extens
 import Image, { type ImageOptions } from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableCell, TableHeader } from "@tiptap/extension-table";
-import { ReactNodeViewRenderer, ReactRenderer } from "@tiptap/react";
-import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
+import { ReactNodeViewRenderer } from "@tiptap/react";
 import { mergeAttributes, type JSONContent } from "@tiptap/core";
 
 import { holdsImage } from "@nexul/client-core/ticketText";
@@ -23,18 +22,16 @@ import { codeBlockLowlight } from "@/components/doc/codeBlock/lowlight";
 import { PageSource } from "@/components/doc/codeBlock/pageSource";
 import { ResizableTable } from "@/components/doc/table/resizableTable";
 import { ResizableTableRow } from "@/components/doc/table/resizableTableRow";
-import {
-  MentionSuggestions,
-  type MentionSuggestionsRef,
-} from "@/components/doc/mention/MentionSuggestions";
+import { MentionSuggestions } from "@/components/doc/mention/MentionSuggestions";
 import { MentionNodeView } from "@/components/doc/mention/MentionNodeView";
 import { currentRecordRef, RecordLinkMentions } from "@/components/doc/mention/recordLinks";
 import { PlusMenuExtension, SlashCommandExtension } from "@/components/doc/slashCommand/slashCommandExtension";
+import { suggestionPopup } from "@/components/doc/suggestionPopup";
 import { searchMentions } from "@/hooks/MentionHooks";
 import type { MentionSearchResult } from "@/models/Mention";
 
 // Matches a canonical mention link: the URL is the identifier, the label is just display text.
-const mentionLinkRe = /^\[([^\]]+)\]\((\/(?:tickets|docs|people)\/)([a-zA-Z0-9-]+)\)/;
+const mentionLinkRe = /^\[((?:\\.|[^\]\\])+)\]\((\/(?:tickets|docs|people)\/)([a-zA-Z0-9-]+)\)/;
 
 const mentionPaths: Record<string, string> = { ticket: "/tickets/", doc: "/docs/", person: "/people/" };
 const mentionTypesByPath: Record<string, string> = { "/tickets/": "ticket", "/docs/": "doc", "/people/": "person" };
@@ -73,25 +70,6 @@ export function extractMentionRefs(doc: JSONContent | null): MentionRef[] {
   visit(doc);
   return refs;
 }
-
-// Mounts the @-picker into the suggestion plugin's floating element; mount() owns positioning.
-const renderSuggestions = () => {
-  let component: ReactRenderer<MentionSuggestionsRef> | null = null;
-  let unmount: (() => void) | null = null;
-
-  return {
-    onStart: (props: SuggestionProps<MentionSearchResult>) => {
-      component = new ReactRenderer(MentionSuggestions, { props, editor: props.editor });
-      unmount = props.mount(component.element);
-    },
-    onUpdate: (props: SuggestionProps<MentionSearchResult>) => component?.updateProps(props),
-    onKeyDown: (props: SuggestionKeyDownProps) => component?.ref?.onKeyDown(props) ?? false,
-    onExit: () => {
-      unmount?.();
-      component?.destroy();
-    },
-  };
-};
 
 // Shared by the editor and markdown/HTML conversion so mention nodes behave identically everywhere.
 export interface EditorExtensionOptions {
@@ -164,14 +142,14 @@ export function buildEditorExtensions({
         name: "mention",
         level: "inline",
         start: (src: string) => {
-          const match = src.match(/\[[^\]]*\]\((?:\/tickets\/|\/docs\/|\/people\/)/);
+          const match = src.match(/\[(?:\\.|[^\]\\])*\]\((?:\/tickets\/|\/docs\/|\/people\/)/);
           return match ? (match.index ?? -1) : -1;
         },
         tokenize: (src: string) => {
           const match = mentionLinkRe.exec(src);
           if (!match) return undefined;
           const type = mentionTypesByPath[match[2] ?? ""] ?? "doc";
-          const label = match[1] ?? "";
+          const label = (match[1] ?? "").replace(/\\([\\[\]*_`~])/g, "$1");
           return {
             type: "mention",
             raw: match[0],
@@ -224,7 +202,7 @@ export function buildEditorExtensions({
         debounce: 200,
         items: async ({ query }) => {
           if (!query.trim()) return [];
-          return searchMentions(query, 8);
+          return searchMentions(query);
         },
         command: ({ editor, range, props }) => {
           const item = props as unknown as MentionSearchResult;
@@ -240,7 +218,7 @@ export function buildEditorExtensions({
             .run();
           editor.view.dom.ownerDocument.defaultView?.getSelection()?.collapseToEnd();
         },
-        render: renderSuggestions,
+        render: suggestionPopup(MentionSuggestions),
       },
     }),
   ];

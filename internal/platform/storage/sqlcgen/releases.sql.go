@@ -208,7 +208,7 @@ func (q *Queries) PageReleases(ctx context.Context, arg PageReleasesParams) ([]R
 
 const searchReleasesInWorkspace = `-- name: SearchReleasesInWorkspace :many
 SELECT r.id, r.project_id, r.name, r.released_on, r.state, r.notes_doc_id, r.archived, r.created_by, r.created_at, r.updated_at FROM releases r JOIN projects p ON p.id = r.project_id
-WHERE p.workspace_id = ?1 AND r.archived = 0 AND instr(lower(r.name), ?2) > 0
+WHERE p.workspace_id = ?1 AND r.archived = 0 AND instr(folded(r.name), ?2) > 0
 ORDER BY r.updated_at DESC, r.id DESC
 LIMIT ?3
 `

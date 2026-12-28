@@ -186,9 +186,6 @@ func toDelivery(row sqlcgen.IntegrationDelivery) *integrations.Delivery {
 		CreatedAt:     time.Unix(row.CreatedAt, 0).UTC(),
 		LastError:     row.LastError,
 	}
-	if row.DeliveredAt.Valid {
-		t := time.Unix(row.DeliveredAt.Int64, 0).UTC()
-		d.DeliveredAt = &t
-	}
+	d.DeliveredAt = unixPtrFromNull(row.DeliveredAt)
 	return d
 }

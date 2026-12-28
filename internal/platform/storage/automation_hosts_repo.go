@@ -201,5 +201,5 @@ func toHost(row sqlcgen.AutomationHost) *automations.Host {
 }
 
 func toHostCredential(row sqlcgen.AutomationHostCredential) *automations.HostCredential {
-	return &automations.HostCredential{Hash: row.CredentialHash, HostID: row.HostID, HostName: row.HostName, Revoked: row.RevokedAt.Valid}
+	return &automations.HostCredential{Hash: row.CredentialHash, HostID: row.HostID, Revoked: row.RevokedAt.Valid}
 }

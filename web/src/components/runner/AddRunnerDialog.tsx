@@ -21,7 +21,7 @@ import type { Machine } from "@/models/Runner";
 interface AddRunnerDialogProps {
   // Set from a machine's header: the runner joins that machine's pool, on the viewer's Manage of it; the label hides in a narrow @container.
   machine?: Pick<Machine, "name" | "actions">;
-  triggerVariant?: "default" | "outline" | "ghost" | "link";
+  triggerVariant?: "default" | "link";
   // Opened from a machine's ⋯, the dialog has no trigger of its own.
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -51,7 +51,7 @@ export const AddRunnerDialog = ({ machine, triggerVariant = "default", ...contro
             size="default"
             variant={triggerVariant}
             icon={Plus}
-            className={cn(triggerVariant === "ghost" && "font-normal text-muted-foreground", triggerVariant === "link" && "h-auto items-baseline gap-1 p-0 text-row leading-5 has-[>svg]:px-0 [&_svg]:self-center")}
+            className={cn(triggerVariant === "link" && "h-auto items-baseline gap-1 p-0 text-row leading-5 has-[>svg]:px-0 [&_svg]:self-center")}
             {...(machineName && { "aria-label": "Add runner to this machine", title: "Add runner to this machine" })}
           >
             <span className={cn(machineName && "hidden @lg:inline")}>Add runner</span>

@@ -1,9 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { FormProvider, useForm } from "react-hook-form";
+import { FormProvider } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { InterviewSourceTextFields } from "@/components/memory/InterviewSourceTextFields";
 import { useEditTextSource } from "@/hooks/InterviewSourceHooks";
+import { useRecordForm } from "@/hooks/useRecordForm";
 import { EditTextSourceFormSchema, type EditTextSourceFormData, type InterviewSource } from "@/models/InterviewSource";
 
 interface InterviewSourceEditFormProps {
@@ -13,10 +14,9 @@ interface InterviewSourceEditFormProps {
 
 // Editing pasted text in place of its row: the same label and text fields the add form shows.
 export const InterviewSourceEditForm = ({ source, onClose }: InterviewSourceEditFormProps) => {
-  const form = useForm<EditTextSourceFormData>({
+  const form = useRecordForm<EditTextSourceFormData>({
     resolver: zodResolver(EditTextSourceFormSchema),
     values: { label: source.label, body: source.body ?? "" },
-    resetOptions: { keepDirtyValues: true },
   });
   const edit = useEditTextSource(source.project_id);
   const submit = form.handleSubmit((values) => edit.mutate({ id: source.id, ...values }, { onSuccess: onClose }));

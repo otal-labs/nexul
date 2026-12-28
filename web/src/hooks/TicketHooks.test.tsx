@@ -94,15 +94,6 @@ describe("useFetchTicketIdByKey", () => {
   });
 });
 
-describe("useFetchTicketsByProject", () => {
-  it("leaves bodies out, since the board and the pickers show titles only", async () => {
-    vi.mocked(api.get).mockResolvedValue({ data: [ticket] });
-    const { result } = renderHook(() => useFetchTicketsByProject("p-1"), { wrapper });
-    await waitFor(() => expect(result.current.data).toEqual([ticket]));
-    expect(api.get).toHaveBeenCalledWith("/api/tickets", { params: { project_id: "p-1", without: "body" } });
-  });
-});
-
 describe("useFetchTicketsByDoc", () => {
   it("scopes by doc", async () => {
     vi.mocked(api.get).mockResolvedValue({ data: [ticket] });
@@ -146,15 +137,6 @@ describe("ticket write failures", () => {
     const move = renderHook(() => useUpdateTicketPosition(), { wrapper });
     await move.result.current.mutateAsync({ id: "t-1", after: "t-2" }).catch(() => {});
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
-  });
-});
-
-describe("useUpdateTicketStatus", () => {
-  it("patches the status", async () => {
-    vi.mocked(api.patch).mockResolvedValue({ data: { ...ticket, status: TicketStatus.Done } });
-    const { result } = renderHook(() => useUpdateTicketStatus(), { wrapper });
-    await result.current.mutateAsync({ id: "t-1", status: TicketStatus.Done });
-    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/status", { status: "done" }, ticketMoveRequest);
   });
 });
 

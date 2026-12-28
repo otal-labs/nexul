@@ -54,11 +54,14 @@ export const memberName = (people: Person[] | undefined, userId: string): string
   return person ? personLabel(person) : unlistedWords(people);
 };
 
+// A flag is two characters that only draw one together.
+const FIRST = /^[\u{1F1E6}-\u{1F1FF}]{2}|^./su;
+
 // Up to two initials, one per word: "Jane Doe" is JD, "Jean-Luc Picard" JP, and a bare login one letter.
 export const initials = (name: string) =>
   name
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase() ?? "")
+    .map((word) => FIRST.exec(word)?.[0].toUpperCase() ?? "")
     .join("");

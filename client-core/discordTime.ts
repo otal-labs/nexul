@@ -71,14 +71,19 @@ const UNITS: [string, number][] = [
   ["day", DAY_MS],
   ["hour", HOUR_MS],
   ["minute", MINUTE_MS],
+  ["second", SECOND_MS],
 ];
 
 // Spelled out in English because the phone's Hermes has no Intl.RelativeTimeFormat, so both apps read the same.
 const relative = (date: Date, now: number): string => {
   const diffMs = date.getTime() - now;
-  const [unit, size] = UNITS.find(([, ms]) => Math.abs(diffMs) >= ms) ?? ["second", SECOND_MS];
+  const fits = UNITS.findIndex(([, ms]) => Math.abs(diffMs) >= ms);
+  const at = fits < 0 ? UNITS.length - 1 : fits;
+  const [unit, size] = UNITS[at]!;
   const n = Math.round(Math.abs(diffMs) / size);
-  const span = `${n} ${unit}${n === 1 ? "" : "s"}`;
+  // 59 minutes and 40 seconds rounds to a whole hour, which reads as one.
+  const larger = UNITS[at - 1];
+  const span = larger && n * size >= larger[1] ? `1 ${larger[0]}` : `${n} ${unit}${n === 1 ? "" : "s"}`;
   return diffMs > 0 ? `in ${span}` : `${span} ago`;
 };
 

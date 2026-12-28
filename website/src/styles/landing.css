@@ -8,14 +8,10 @@ code { font-family: var(--font-mono-stack); }
 p { text-wrap: pretty; }
 h1, h2, h3 { text-wrap: balance; }
 .wrap { width: 100%; max-width: 1264px; margin-inline: auto; padding-inline: 20px; }
-.eyebrow { display: flex; align-items: center; gap: 10px; font: 10px/1.6 var(--font-mono-stack); letter-spacing: .07em; text-transform: uppercase; color: var(--muted-foreground); margin: 0 0 20px; }
 .wordmark { display: inline-flex; align-items: center; gap: 8px; font-size: 20px; letter-spacing: -.05em; font-weight: 600; min-height: 44px; }
-.text-link { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font-size: 13px; font-weight: 500; }
-.text-link span { color: var(--muted-foreground); transition: transform 150ms var(--ease-out); }
 .skip-link { position: fixed; top: 8px; left: 16px; transform: translateY(-150%); z-index: 50; background: var(--foreground); color: var(--background); padding: 12px 16px; border-radius: var(--shape-md); }
 .skip-link:focus { transform: translateY(0); }
-h1 { margin: 0; font-size: 36px; font-weight: 500; line-height: 1.08; letter-spacing: -.055em; }
-h2 { margin: 0; font-size: 32px; font-weight: 500; line-height: 1.12; letter-spacing: -.045em; }
+h1 { margin: 0; }
 /* The footer is near-black on every page, the home page's closing band carried on. */
 .site-footer { color-scheme: dark; padding: 32px 16px 40px; background: var(--night); color: var(--night-text); }
 .footer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 20px; max-width: 1216px; margin-inline: auto; padding-top: 28px; border-top: 1px solid var(--night-line); }
@@ -27,25 +23,16 @@ h2 { margin: 0; font-size: 32px; font-weight: 500; line-height: 1.12; letter-spa
 .footer-license code { font-size: .92em; }
 .footer-bottom { max-width: 1216px; margin: 24px auto 0; font: 11px/1.6 var(--font-mono-stack); color: var(--night-muted); }
 @media (hover: hover) and (pointer: fine) {
-	.text-link:hover > span { transform: translate(2px, -2px); }
 	.site-footer nav a:hover, .footer-license a:hover { text-decoration: underline; text-underline-offset: 4px; }
-}
-@media (min-width: 414px) {
-	h1 { font-size: 40px; }
 }
 @media (min-width: 768px) {
 	.wrap { padding-inline: 32px; }
-	.eyebrow { font-size: 11px; margin-bottom: 24px; }
-	h1 { font-size: 60px; }
-	h2 { font-size: 40px; }
 	.site-footer { padding-inline: 32px; }
 	.footer-grid { grid-template-columns: minmax(120px, .9fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); }
 	.footer-brand, .footer-license { grid-column: auto; }
 }
 @media (min-width: 1100px) {
 	.wrap { padding-inline: 48px; }
-	h1 { font-size: clamp(60px, 5vw, 72px); }
-	h2 { font-size: 48px; }
 }
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

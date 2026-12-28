@@ -19,19 +19,11 @@ export interface MeResponse {
   instance_owner?: boolean;
 }
 
-export const Provider = {
-  GitHub: "github",
-  Google: "google",
-  Discord: "discord",
-} as const;
-
-export type Provider = (typeof Provider)[keyof typeof Provider];
-
 export const providerLabel: Record<string, string> = { github: "GitHub", google: "Google", discord: "Discord" };
 
 // One provider account attached to the user; the provider's own id never leaves the server.
 export interface Identity {
-  provider: Provider;
+  provider: "github" | "google" | "discord";
   login: string;
   name: string;
   // A Discord login is its email; the username is what to show.

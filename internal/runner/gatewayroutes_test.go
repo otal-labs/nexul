@@ -70,7 +70,7 @@ func (r *execRecorder) run(_ context.Context, _ string, logf func(string), name 
 func TestSetGatewayRoutes_ReadsTheBaseThenSwapsTheFileIn(t *testing.T) {
 	rec := &execRecorder{env: `{"http":{"routers":{"nexul":{}}}}` + "\n"}
 
-	require.NoError(t, setGatewayRoutes(t.Context(), rec.run, "traefik-1", appRoutes))
+	require.NoError(t, newTestExecutor(rec.run).setGatewayRoutes(t.Context(), "traefik-1", appRoutes))
 
 	require.Len(t, rec.calls, 2)
 	assert.Equal(t, []string{"docker", "exec", "traefik-1", "printenv", "NEXUL_TRAEFIK_DYNAMIC"}, rec.calls[0])

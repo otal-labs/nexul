@@ -56,11 +56,6 @@ export const PhoneStep = () => {
           Connect another from Your settings, under Security.
         </AlreadyDone>
       )}
-      {arrivedDone && (
-        <WelcomeFooter skip={false}>
-          <ContinueButton />
-        </WelcomeFooter>
-      )}
       {!arrivedDone && <ConnectPhone />}
     </>
   );

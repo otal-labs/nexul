@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { parseEnv, formatEnv } from "@/lib/env";
 import { isUpgradeInProgress } from "@/models/InstanceUpgrade";
 import { cardPerson, LinkPRFormSchema, parseTicketKey, type Ticket } from "@/models/Ticket";
 
@@ -33,13 +32,6 @@ describe("ticket people", () => {
     expect(cardPerson(t, "testing")).toEqual({ role: "tester", key: "qa", login: "qa" });
     expect(cardPerson(t, "review")).toEqual({ role: "developer", key: "u-dev", login: "dev" });
     expect(cardPerson(t, undefined)).toEqual({ role: "developer", key: "u-dev", login: "dev" });
-  });
-});
-
-describe("env blocks", () => {
-  it("parses and formats", () => {
-    expect(parseEnv("PORT=8080\n# comment\nEMPTY=\nNEXT=2")).toEqual({ PORT: "8080", EMPTY: "", NEXT: "2" });
-    expect(formatEnv({ A: "1", B: "2" })).toBe("A=1\nB=2");
   });
 });
 

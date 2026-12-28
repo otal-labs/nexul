@@ -189,6 +189,29 @@ func (h fakeHeld) WorkspacePermissions(ctx context.Context, userID, workspaceID 
 	return out
 }
 
+// unreadHeld is the access domain when the read behind its answer fails: nothing held, and the fault noted.
+type unreadHeld struct{ fakeHeld }
+
+func (unreadHeld) WorkspacePermissions(ctx context.Context, _, _ string) []string {
+	permissions.NoteUnread(ctx, errors.New("database is locked"))
+	return []string{}
+}
+
+func TestPermissionsThatCannotBeRead_AreNoRefusal(t *testing.T) {
+	repo, members := newFakeRepo(), newFakeMemberGate()
+	owner := seedOwner(t, repo, members, "ws-1", "u-owner")
+	s := newTestService(repo, members)
+	s.SetPermissionGate(unreadHeld{fakeHeld{repo: repo, members: members}})
+
+	_, created := s.Create(t.Context(), "ws-1", "u-owner", "Editors", "", nil, nil, false)
+	_, listed := s.ListForMember(t.Context(), "ws-1", "u-owner")
+	_, got := s.GetForMember(t.Context(), "ws-1", owner, "u-owner")
+	for what, err := range map[string]error{"create": created, "list": listed, "get": got} {
+		require.ErrorContains(t, err, "database is locked", what)
+		assert.False(t, permissions.Refused(err), what)
+	}
+}
+
 func newTestService(repo *fakeRepo, members *fakeMemberGate) *Service {
 	s := NewService(repo, members)
 	s.SetPermissionGate(fakeHeld{repo: repo, members: members})

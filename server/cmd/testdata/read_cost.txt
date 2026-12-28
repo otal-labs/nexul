@@ -216,7 +216,7 @@ tool repository_list uncalled # asks another server
 tool repository_scan uncalled # asks another server
 tool stack_get 0 12 longer # answers the stack's containers, the exposures, the gateways, the stack's open outages and unhealthy containers, the stack's checks and its jobs, 20 at most
 tool stack_list 0 2 # reads the workspace's projects to find the ones the caller sees
-tool ticket_get 0 24 longer # answers the project's categories, the review's checks, the project's stacks, the ticket's branches, the ticket's description versions, the ticket's labels, the ticket's links, the linked pull requests, the ticket's pull requests and the ticket's last 100 test results, and the ticket's field values, and the project's visual pages with the ticket's pictures and their baselines
+tool ticket_get 0 16 longer # answers the project's categories, the review's checks, the project's stacks, the ticket's branches, the ticket's description versions, the ticket's labels, the ticket's links, the linked pull requests, the ticket's pull requests and the ticket's last 100 test results, and the ticket's field values, and the project's visual pages with the ticket's pictures and their baselines
 tool ticket_list 0 5 longer # answers the labels of the tickets listed; reads the project's categories without answering them; reads the workspace's projects to find the ones the caller sees
 tool topology_get 1 6 # reads the exposures, the gateways and the workspace's stacks without answering them; reads the workspace's projects to find the ones the caller sees; a statement per stack for its containers
 tool trail_list 0 2 # reads the workspace's projects to find the ones the caller sees

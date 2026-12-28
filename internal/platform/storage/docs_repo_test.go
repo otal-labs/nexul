@@ -294,6 +294,44 @@ func TestDocsRepo_Page_FiltersAndSearchesInSQL(t *testing.T) {
 	}
 }
 
+// A page shows snippets, so a big doc must cost it no more than a small one, and no other column may go missing with the body.
+func TestDocsRepo_Page_LeavesTheBodiesUnread(t *testing.T) {
+	t.Parallel()
+	s, st := newCountedStore(t)
+	ctx := t.Context()
+	var want []*docs.Doc
+	for i := range 5 {
+		d := newTestDoc(fmt.Sprintf("doc-%d", i))
+		d.Body, d.FolderID, d.CreatedBy = strings.Repeat("plan and rollback ", 2000), "folder-general-main", "u-alice"
+		require.NoError(t, s.Docs.Create(ctx, d))
+		require.NoError(t, s.Docs.SetLocked(ctx, d.ID, i == 1))
+		require.NoError(t, s.Docs.SetArchived(ctx, d.ID, i == 2))
+		stored, err := s.Docs.GetByID(ctx, d.ID)
+		require.NoError(t, err)
+		stored.Body = ""
+		want = append(want, stored)
+	}
+	at := time.Date(2026, 9, 1, 8, 0, 0, 0, time.UTC)
+	require.NoError(t, s.Docs.Trash(ctx, "doc-4", "u-alice", at))
+	want[4].DeletedAt, want[4].DeletedBy = &at, "u-alice"
+
+	for _, tc := range []struct {
+		name string
+		f    docs.DocFilter
+		want []*docs.Doc
+	}{
+		{"browse", docs.DocFilter{IncludeArchived: true}, want[:4]},
+		{"trash", docs.DocFilter{Trash: true}, want[4:]},
+	} {
+		st.Reset()
+		got, _, err := s.Docs.Page(ctx, tc.f, docs.DocScope{All: true}, paging.Window{Limit: 10})
+		read := st.Bytes()
+		require.NoError(t, err, tc.name)
+		assert.Equal(t, tc.want, got, tc.name)
+		assert.Less(t, read, int64(len(tc.want)*1000), "%s: bytes read for docs of 36 KB each", tc.name)
+	}
+}
+
 func TestDocsRepo_ClosedClarifications_NamesDocsWhoseNewestRoundIsClosed(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

@@ -1,6 +1,8 @@
 import { DownloadIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { formatBytes } from "@nexul/client-core/fileSize";
+
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
@@ -8,7 +10,7 @@ import { AttachmentCsvPreview } from "@/components/attachment/AttachmentCsvPrevi
 import { AttachmentMediaPreview } from "@/components/attachment/AttachmentMediaPreview";
 import { EmptyRow } from "@/components/EmptyRow";
 import { downloadAttachment } from "@/hooks/AttachmentHooks";
-import { formatBytes, previewKind, type Attachment } from "@/models/Attachment";
+import { previewKind, type Attachment } from "@/models/Attachment";
 
 interface AttachmentPreviewDialogProps {
   attachment: Attachment;

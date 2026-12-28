@@ -341,7 +341,6 @@ describe("RelayCollabProvider", () => {
   it("skips commits while clean and flushes on demand", () => {
     const { socket, provider } = setup({ getState: () => ({ title: "T", body: "{}" }), commitIntervalMs: 20 });
     socket.dispatch(JSON.stringify({ type: "init", seq: 1, snapshot: null, updates: [], presence: [] }));
-    vi.waitFor(() => expect(socket.framesOf("commit")).toHaveLength(0));
     provider.flushCommit();
     expect(socket.framesOf("commit")).toHaveLength(0);
 

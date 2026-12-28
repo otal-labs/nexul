@@ -349,10 +349,14 @@ func AnswerHook(dir, session string, in io.Reader, out io.Writer) error {
 	refusal := Refusal{Tool: call.Tool, Rule: broken, What: refusedText(call.Input), At: time.Now().UTC()}
 	// The refusal stands whether or not it could be written down.
 	noteErr := held.note(session, &refusal)
+	why := "Refused by a Nexul rule: " + broken + ". It did not run. Don't look for another way to do the same thing; " +
+		"go on with what doesn't need it, and say in your reply what was refused."
+	if broken == toolrules.Unread.Pattern {
+		why = "Nexul can't read this command, so it can't check it against the rules this run is held to. It did not run. " +
+			"Write it out plainly: no encoded text, and no commands nested deep inside others."
+	}
 	answer := map[string]any{"hookSpecificOutput": map[string]string{
-		"hookEventName": "PreToolUse", "permissionDecision": "deny",
-		"permissionDecisionReason": "Refused by a Nexul rule: " + broken + ". It did not run. Don't look for another way to do the same thing; " +
-			"go on with what doesn't need it, and say in your reply what was refused.",
+		"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why,
 	}}
 	if err := json.NewEncoder(out).Encode(answer); err != nil {
 		return errors.Join(err, noteErr)
@@ -382,6 +386,9 @@ func breaks(rules []toolrules.Rule, dir string, call hookInput) (string, error) 
 	}
 	if broken == toolrules.Kept {
 		return "no touching the rules this run is held to", nil
+	}
+	if broken == toolrules.Unread {
+		return broken.Pattern, nil
 	}
 	return string(broken.Kind) + " " + broken.Pattern, nil
 }

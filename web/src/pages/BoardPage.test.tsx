@@ -7,6 +7,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { getTicketsByProjectKey } from "@/hooks/TicketCache";
+import { getProjectStatusesKey } from "@/hooks/StatusHooks";
 import { BoardPage } from "@/pages/BoardPage";
 import { useBoardStore } from "@/stores/boardStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -110,13 +111,16 @@ const mockGet = (
   categoryList: typeof categories | (() => typeof categories) = categories,
   labels: string[] = [],
 ) => {
-  vi.mocked(api.get).mockImplementation(async (url: string) => {
+  vi.mocked(api.get).mockImplementation(async (url: string, config) => {
     if (url === "/api/projects") return { data: projectList };
     if (url === "/api/auth/me") return { data: { user: { login: "oscar" } } };
-    if (url === "/api/workspaces/ws-1/me") return { data: { role_name: "Owner", permissions: ["projects:create", "projects:write", "stacks:write", "deploys:write", "tickets:write"] } };
+    if (url === "/api/workspaces/ws-1/me") return { data: { role_name: "Owner", permissions: ["projects:create", "projects:write", "stacks:write", "deploys:write", "tickets:read", "tickets:write"] } };
     const projectMatch = /^\/api\/projects\/([^/]+)$/.exec(url);
     if (projectMatch) return { data: projectList.find((p) => p.id === projectMatch[1]) };
-    if (url.startsWith("/api/categories")) return { data: typeof categoryList === "function" ? categoryList() : categoryList };
+    if (url.startsWith("/api/categories")) {
+      const list = typeof categoryList === "function" ? categoryList() : categoryList;
+      return { data: list.filter((c) => c.project_id === (config?.params as { project_id?: string } | undefined)?.project_id) };
+    }
     if (url.startsWith("/api/statuses")) return { data: statuses };
     if (url.startsWith("/api/ticket-types")) return { data: ticketTypes };
     if (url.startsWith("/api/tickets/labels")) return { data: labels };
@@ -208,6 +212,43 @@ describe("BoardPage", () => {
     );
   });
 
+  it.each([
+    ["Open", "moves it there when it landed in another column", "p-1", "done", [["/api/tickets/t-9/status", { status: "open" }]]],
+    ["Review", "leaves it when it landed there", "p-1", "review", []],
+    ["Review", "leaves it when it was made in another project, whose columns are its own", "p-2", "fe-first", []],
+  ])("a ticket added from the %s column: %s", async (column, _, projectId, status, moves) => {
+    mockGet([ticket("t-1", "p-1", "Fix login", "open")]);
+    const answer = vi.mocked(api.get).getMockImplementation()!;
+    const review = { ...statuses[0]!, id: "review", name: "Review", position: 2 };
+    vi.mocked(api.get).mockImplementation(async (url, config) => (url.startsWith("/api/statuses") ? { data: [...statuses, review] } : answer(url, config)));
+    vi.mocked(api.post).mockResolvedValue({ data: ticket("t-9", projectId, "Add search", status) });
+    vi.mocked(api.patch).mockResolvedValue({ data: ticket("t-9", projectId, "Add search", "open") });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: `New ticket in ${column}` }));
+    await user.type(await screen.findByLabelText("Title"), "Add search");
+    await user.click(screen.getByRole("button", { name: "Create ticket" }));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Create ticket" })).not.toBeInTheDocument());
+    await act(async () => {});
+    expect(vi.mocked(api.patch).mock.calls.map(([url, body]) => [url, body])).toEqual(moves);
+  });
+
+  it("leaves a new ticket where it landed when its column was deleted while the dialog was open", async () => {
+    mockGet([ticket("t-1", "p-1", "Fix login", "open")]);
+    vi.mocked(api.post).mockResolvedValue({ data: ticket("t-9", "p-1", "Add search", "done") });
+    const user = userEvent.setup();
+    const { client } = renderPage();
+    await user.click(await screen.findByRole("button", { name: "New ticket in Open" }));
+    await user.type(await screen.findByLabelText("Title"), "Add search");
+    act(() => void client.setQueriesData({ queryKey: [getProjectStatusesKey] }, statuses.slice(1)));
+    await user.click(screen.getByRole("button", { name: "Create ticket" }));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Create ticket" })).not.toBeInTheDocument());
+    await act(async () => {});
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
   it("creates a category for the scoped project and shows it as a swimlane", async () => {
     const user = userEvent.setup();
     mockCategoryCreate();
@@ -243,15 +284,6 @@ describe("BoardPage", () => {
     renderPage();
     expect(await screen.findByText("No tickets yet. Create one to start the board.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Filter" })).toBeInTheDocument();
-  });
-
-  it("shows a ticketless category as an empty swimlane on a fresh load", async () => {
-    mockGet([ticket("t-1", "p-1", "Fix login", "open", "c-1")], projects, [
-      ...categories,
-      { id: "c-2", project_id: "p-1", name: "Sprint 2", position: 1, created_at: "", updated_at: "" },
-    ]);
-    renderPage();
-    expect(await screen.findByRole("region", { name: "Sprint 2 swimlane" })).toBeInTheDocument();
   });
 
   it("does not show the empty state while tickets are still loading", async () => {

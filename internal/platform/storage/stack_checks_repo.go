@@ -216,15 +216,7 @@ func (r *StackChecksRepo) SetCheckPause(ctx context.Context, p *deploy.CheckPaus
 }
 
 func toChecks(rows []sqlcgen.StackCheck) ([]*deploy.Check, error) {
-	out := make([]*deploy.Check, 0, len(rows))
-	for _, row := range rows {
-		c, err := toCheck(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, nil
+	return each(rows, toCheck)
 }
 
 func toCheck(row sqlcgen.StackCheck) (*deploy.Check, error) {

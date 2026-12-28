@@ -19,5 +19,6 @@ merged finishes the ticket then, instead of waiting for a webhook that
 already fired.
 A closed PR opened again counts as open again, so the ticket waits for it.
 
-Taking a link away re-evaluates too, by unlinking a PR or by un-merging a duplicate that brought it: without the last open
-PR the ticket finishes, and without its only merged one it is no longer finished.
+Merging a duplicate into a ticket re-evaluates that ticket, as the duplicate brings its PRs along. Taking a link away
+re-evaluates too, by unlinking a PR or by un-merging a duplicate that brought it: without the last open PR the ticket
+finishes, and without its only merged one it is no longer finished.

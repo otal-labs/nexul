@@ -1,8 +1,8 @@
 // @vitest-environment node
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { applyReaction, conversationLabel, dropUnsent, externalAuthor, isContinuation, mayOfferPages, splitHtmlPages, splitMessageBody, upsertMessage, type ChatMessage, type Conversation } from "@nexul/client-core/chat";
+import { applyReaction, conversationLabel, dropUnsent, externalAuthor, isContinuation, mayOfferPages, nextScheduleSlot, splitHtmlPages, splitMessageBody, upsertMessage, type ChatMessage, type Conversation } from "@nexul/client-core/chat";
 import { unknownPerson, type Person } from "@nexul/client-core/person";
 import mirrored from "@nexul/client-core/testdata/mirrored.json";
 
@@ -78,6 +78,15 @@ describe("splitMessageBody", () => {
       { kind: "image", src: "/api/attachments/a-1", alt: "one.png" },
       { kind: "image", src: "/api/attachments/a-2", alt: "two.png" },
     ]);
+  });
+
+  it("shows an image whose name holds brackets, and never takes two on one line for one", () => {
+    expect(splitMessageBody("![shot [1].png](/api/attachments/a-1)\n![a\\]b.png](/api/attachments/a-2)")).toEqual([
+      { kind: "image", src: "/api/attachments/a-1", alt: "shot [1].png" },
+      { kind: "image", src: "/api/attachments/a-2", alt: "a]b.png" },
+    ]);
+    const two = "![one.png](/api/attachments/a-1) and ![two.png](/api/attachments/a-2)";
+    expect(splitMessageBody(two)).toEqual([{ kind: "text", text: two }]);
   });
 
   it("trims blank lines left over from a removed image line but keeps interior line breaks", () => {
@@ -187,7 +196,6 @@ describe("isContinuation", () => {
     ["is the same person a minute later", message({}), message({ created_at: at(10, 1) }), true],
     ["is the same person exactly five minutes later", message({}), message({ created_at: at(10, 5) }), true],
     ["is the same person past five minutes", message({}), message({ created_at: at(10, 5, 1) }), false],
-    ["chains: measured from the previous message, not the group's first", message({ created_at: at(10, 4) }), message({ created_at: at(10, 8) }), true],
     ["is a different person", message({}), message({ author_id: "u2", created_at: at(10, 1) }), false],
     ["is the Agent speaking as the same person", message({}), message({ author_kind: "agent", created_at: at(10, 1) }), false],
     ["follows an Agent message from the same person", message({ author_kind: "agent" }), message({ created_at: at(10, 1) }), false],
@@ -314,5 +322,20 @@ describe("splitHtmlPages", () => {
   it("leaves a page quoted inside a tilde fence or an indented block as prose", () => {
     const body = "~~~md\n```html-page\n<h1>no</h1>\n```\n~~~\nand\n    ```html-page\n    <h1>no</h1>\n    ```";
     expect(splitHtmlPages(body)).toEqual([{ kind: "text", text: body }]);
+  });
+});
+
+describe("the time a new scheduled message starts at", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["Asia/Kolkata", "2026-12-28T08:35:00Z", "2026-12-28T09:30:00.000Z"],
+    ["Asia/Kathmandu", "2026-12-28T08:20:00Z", "2026-12-28T09:15:00.000Z"],
+    ["Europe/London", "2026-12-28T08:35:00Z", "2026-12-28T09:00:00.000Z"],
+    ["Europe/London", "2026-12-28T08:50:00Z", "2026-12-28T10:00:00.000Z"],
+    ["Europe/London", "2026-12-28T08:45:00Z", "2026-12-28T09:00:00.000Z"],
+  ])("in %s at %s is the next full hour there, a quarter of an hour away at least", (zone, now, slot) => {
+    vi.stubEnv("TZ", zone);
+    expect(nextScheduleSlot(new Date(now)).toISOString()).toBe(slot);
   });
 });

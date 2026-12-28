@@ -51,7 +51,7 @@ type Repo interface {
 	// keeps its time and writes nothing.
 	RecordMoveNotice(ctx context.Context, userID string, at time.Time, evt eventbus.OutboxEvent) error
 	// ReorderComputers puts userID's own computers in ids' order, or ErrNotFound when one is not theirs.
-	ReorderComputers(ctx context.Context, userID string, ids []string, at time.Time) error
+	ReorderComputers(ctx context.Context, userID string, ids []string) error
 	// SetComputerPlacement sets one of userID's own computers' runs at once and chat folder, or ErrNotFound.
 	SetComputerPlacement(ctx context.Context, userID, computerID string, runsAtOnce int, chatProjectID string, at time.Time) error
 	SetComputerPlaysOff(ctx context.Context, userID, computerID string, off bool, at time.Time) error

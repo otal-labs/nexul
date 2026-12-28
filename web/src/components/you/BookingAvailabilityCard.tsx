@@ -1,4 +1,4 @@
-import { FormProvider, useForm } from "react-hook-form";
+import { FormProvider } from "react-hook-form";
 
 import { errorMessage } from "@/api/client";
 import { FormCombobox } from "@/components/FormCombobox";
@@ -10,6 +10,8 @@ import { FormSelect } from "@/components/ticket/FormSelect";
 import { BookingHoursField } from "@/components/you/BookingHoursField";
 import { useUpdateBookingPage } from "@/hooks/BookingHooks";
 import { useFlash } from "@/hooks/useFlash";
+import { useRecordForm } from "@/hooks/useRecordForm";
+import { trackSave } from "@/lib/trackSave";
 import {
   BUFFER_OPTIONS,
   DURATION_OPTIONS,
@@ -47,9 +49,10 @@ const minuteOptions = (choices: number[], current: number) =>
 export const BookingAvailabilityCard = ({ page }: { page: BookingPage }) => {
   const update = useUpdateBookingPage();
   const [saved, flash] = useFlash();
-  const form = useForm<AvailabilityForm>({ values: valuesOf(page), resetOptions: { keepDirtyValues: true } });
+  const form = useRecordForm<AvailabilityForm>({ values: valuesOf(page) });
 
   const submit = form.handleSubmit(async (data) => {
+    const settle = trackSave(form);
     const next = await update
       .mutateAsync({
         timezone: data.timezone,
@@ -60,7 +63,7 @@ export const BookingAvailabilityCard = ({ page }: { page: BookingPage }) => {
       })
       .catch(() => undefined);
     if (!next) return;
-    form.reset(valuesOf(next));
+    settle(valuesOf(next));
     flash();
   });
 

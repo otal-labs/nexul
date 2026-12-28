@@ -125,3 +125,32 @@ export const SubjectType = {
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];
+
+// The notices that carry a state draw their icon in its hue, on the web and the phone; every other kind stays muted.
+export const notificationTones: Partial<Record<NotificationKind, "destructive" | "success" | "warning">> = {
+  [NotificationKind.ServiceStopped]: "destructive",
+  [NotificationKind.OnCallPaged]: "destructive",
+  [NotificationKind.OnCallOver]: "success",
+  [NotificationKind.DegradedStarted]: "warning",
+  [NotificationKind.DegradedEnded]: "success",
+  [NotificationKind.ErrorRateCrossed]: "destructive",
+  [NotificationKind.VulnerabilitiesFound]: "destructive",
+  [NotificationKind.CheckFailed]: "destructive",
+  [NotificationKind.DatabaseBackupFailed]: "destructive",
+  [NotificationKind.CheckRecovered]: "success",
+  [NotificationKind.CertificateExpiring]: "warning",
+  [NotificationKind.CheckSwitchedOff]: "warning",
+  [NotificationKind.DestinationSwitchedOff]: "warning",
+  [NotificationKind.ChecksPaused]: "warning",
+  [NotificationKind.ServiceRecovered]: "success",
+  [NotificationKind.ErrorRateRecovered]: "success",
+  [NotificationKind.PlayRunWaiting]: "warning",
+  [NotificationKind.TicketDueSoon]: "warning",
+  [NotificationKind.ApprovalRequested]: "warning",
+  [NotificationKind.PipelineGate]: "warning",
+  [NotificationKind.PipelineSentBack]: "warning",
+  [NotificationKind.SecretsFound]: "destructive",
+  [NotificationKind.AutomationSkipped]: "warning",
+  [NotificationKind.DocsMirrorFailed]: "destructive",
+  [NotificationKind.AgentAsked]: "warning",
+};

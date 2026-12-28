@@ -52,6 +52,17 @@ describe("sub-ticket live frames", () => {
     expect(staleAfter(client, { topic, payload })).toEqual(ids.map((id) => `${getTicketLinkSetKey} ${id}`));
   });
 
+  test.each([
+    ["a column turning done", "status.updated", "done", "progress", [getSubProgressKey]],
+    ["a deleted column", "status.deleted", "progress", undefined, [getSubProgressKey]],
+    ["a renamed column that keeps its stage", "status.updated", "progress", "progress", []],
+  ])("%s moves the counts of done sub-tickets only when a stage did", (_name, topic, kind, previousKind, stale) => {
+    const client = new QueryClient();
+    client.setQueryData([getSubProgressKey], { parent: { done: 0, total: 1 } });
+
+    expect(staleAfter(client, { topic, payload: { status: { id: "st-1", project_id: "p-1", kind }, previous_kind: previousKind } })).toEqual(stale);
+  });
+
   test("a sub-ticket moving refetches the links that name it, and the counts only while a parent is on show", () => {
     expect(staleAfter(seeded({}), ticketFrame("ticket.status_changed", "child"))).toEqual([`${getTicketLinkSetKey} parent`]);
     expect(staleAfter(seeded({ parent: { done: 0, total: 1 } }), ticketFrame("ticket.status_changed", "child"))).toEqual([

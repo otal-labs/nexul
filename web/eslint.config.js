@@ -137,7 +137,7 @@ const tooltipJoinedVariable = {
 // A key that changes with every save rebuilds the form under it, and what someone is typing there is gone.
 const keyedByContent = {
   selector: `JSXOpeningElement[name.name="form"] > JSXAttribute[name.name="key"], JSXAttribute[name.name="key"] :matches(MemberExpression[property.name=/^(updated_at|settings_version|body|summary|edited|config_schema|config_values|mention_chip_template)$/]:not(MemberExpression > MemberExpression.object), CallExpression[callee.object.name="JSON"])`,
-  message: "Don't key by a record's content: anyone's save would drop unsaved typing. Use useDraftText for one text field, values with keepDirtyValues for a form.",
+  message: "Don't key by a record's content: anyone's save would drop unsaved typing. Use useDraftText for one text field, useRecordForm for a form.",
 };
 // Defaults are read once, so a record edited over them saves back what it was when the form opened.
 const seededOnce = {
@@ -146,7 +146,7 @@ const seededOnce = {
     [`CallExpression[callee.name="useForm"] > ObjectExpression > Property[key.name="defaultValues"]:matches(:has(MemberExpression), :has(CallExpression), [value.type="Identifier"])`]: (node) =>
       context.report({
         node,
-        message: "A form over a stored record takes values with keepDirtyValues, so what its person left alone follows other people's changes. A form that creates, or merges its edits as it saves, is listed in seededOnceForms with why.",
+        message: "A form over a stored record goes through useRecordForm, so what its person left alone follows other people's changes. A form that creates, or merges its edits as it saves, is listed in seededOnceForms with why.",
       }),
   }),
 };
@@ -159,6 +159,7 @@ const seededOnceForms = {
   "src/components/autoplay/AutoPlayEditor.tsx": mergesForms,
   "src/components/stack/StackEnvironmentForm.tsx": mergesForms,
   "src/components/stack/BranchDeployRuleOverridesForm.tsx": mergesForms,
+  "src/components/pipeline/PipelineDialog.tsx": mergesForms,
   "src/components/automation/AutomationRunDialog.tsx": "starts a run and saves nothing: its defaults are a first suggestion",
   "src/components/calendar/CallNotesForm.tsx": "names the notes it was written over, and the server refuses a save over newer ones",
   "src/components/settings/PairingDefaultsForm.tsx": autoSaveForms,
@@ -185,7 +186,7 @@ const seededOnceForms = {
 const enterSubmits = {
   meta: { type: "problem", schema: [] },
   create: (context) => ({
-    [`BinaryExpression[left.property.name="key"][right.value="Enter"]`]: (node) => {
+    [`:matches(BinaryExpression[left.property.name="key"][right.value="Enter"], CallExpression[callee.name="isSendShortcut"])`]: (node) => {
       if (context.sourceCode.getText().includes("useOneAtATime(")) return;
       context.report({ node, message: "A held Enter submits again and again: run the submit through useOneAtATime, or list the file in enterKeyFiles with why it can't." });
     },
@@ -207,6 +208,7 @@ const enterKeyFiles = {
   "src/components/ticket/TicketDueRow.tsx": endsEdit,
   "src/components/ticket/TicketFieldRow.tsx": endsEdit,
   "src/components/TitleTextarea.tsx": endsEdit,
+  "src/lib/composing.ts": "only names the shortcut; the rule looks at whoever asks for it",
   "src/components/memory/MemoryWhenToUse.tsx": "Enter does nothing",
   "src/components/play/PlayNeedsField.tsx": "Enter adds a label to the form, once each",
   "src/components/settings/ComputerLabels.tsx": "the field is disabled while a label saves, and a label is added once",
@@ -217,7 +219,10 @@ const enterKeyFiles = {
   "src/components/doc/CreateDocForm.tsx": "submits through FormDialog, which takes one at a time",
   "src/components/ticket/CreateTicketForm.tsx": "submits through FormDialog, which takes one at a time",
 };
-const srcSyntax = [noElse, noBarrel, keyedByContent, titleList, tooltipList, rawOverflowCount, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
+// The library gives resetOptions to every reset, so a Discard under it kept what it should drop.
+const bareResetOptions = { selector: 'Property[key.name="resetOptions"]', message: "Use useRecordForm (hooks/useRecordForm.ts): its Discard drops the edits." };
+const bareValues = { selector: 'CallExpression[callee.name="useForm"] > ObjectExpression > Property[key.name="values"]', message: "Use useRecordForm (hooks/useRecordForm.ts): someone else's save keeps what is being typed." };
+const srcSyntax = [noElse, noBarrel, bareResetOptions, bareValues, keyedByContent, titleList, tooltipList, rawOverflowCount, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
   { selector: `Literal[value=${pattern}]`, message },
   { selector: `TemplateElement[value.raw=${pattern}]`, message },
 ])];

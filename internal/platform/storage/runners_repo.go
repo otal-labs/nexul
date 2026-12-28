@@ -134,7 +134,7 @@ func (r *RunnersRepo) SetManagers(ctx context.Context, id string, managers []run
 		if events == nil {
 			return nil
 		}
-		return insertOutboxRows(ctx, tx, events(decodeManagers(row.Managers)))
+		return insertOutboxRows(ctx, tx, events(decodeJSON(row.Managers, []runner.ManagerState{})))
 	})
 }
 
@@ -203,11 +203,7 @@ func (r *RunnersRepo) ListEnrollments(ctx context.Context, userID string, now ti
 	if err != nil {
 		return nil, fmt.Errorf("list runner enrollment codes: %w", err)
 	}
-	out := make([]*runner.EnrollmentCode, len(rows))
-	for i, row := range rows {
-		out[i] = toEnrollmentCode(row)
-	}
-	return out, nil
+	return toAll(rows, toEnrollmentCode), nil
 }
 
 func (r *RunnersRepo) RevokeEnrollment(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
@@ -322,15 +318,6 @@ func toRunner(row sqlcgen.Runner) *runner.Runner {
 		OwnerUserID: row.OwnerUserID,
 		ComputerID:  row.ComputerID,
 		EnrolledBy:  row.EnrolledBy,
-		Managers:    decodeManagers(row.Managers),
+		Managers:    decodeJSON(row.Managers, []runner.ManagerState{}),
 	}
-}
-
-// decodeManagers reads the stored list; a value that does not parse reads as no managers, never an error a list fails on.
-func decodeManagers(raw string) []runner.ManagerState {
-	managers := []runner.ManagerState{}
-	if err := json.Unmarshal([]byte(raw), &managers); err != nil || managers == nil {
-		return []runner.ManagerState{}
-	}
-	return managers
 }

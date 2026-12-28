@@ -103,6 +103,7 @@ type Repo interface {
 	Search(ctx context.Context, query string, limit int) ([]SearchResult, error)
 	// Page reads one window of the docs f and scope keep, and how many they keep in all: oldest first, or by relevance
 	// when f.Query searches them, which an archived doc never matches; the trash's or the live ones, as f.Trash says.
+	// A page's docs have an empty Body, which storage never reads for a list.
 	Page(ctx context.Context, f DocFilter, scope DocScope, w paging.Window) ([]*Doc, int, error)
 	// CloseTo returns the ids of the docs f and scope keep that are nearest in meaning to near and hold none of f.Query's
 	// words, the closest first.

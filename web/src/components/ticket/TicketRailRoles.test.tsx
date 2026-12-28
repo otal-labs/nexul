@@ -56,7 +56,7 @@ const data = (url: string): unknown => {
 const renderRail = () =>
   renderWithClient(
     <MemoryRouter>
-      <TicketPropertiesPanel ticket={ticket} onTransition={vi.fn()} onSetType={vi.fn()} onAddLabel={vi.fn()} onRemoveLabel={vi.fn()}>
+      <TicketPropertiesPanel ticket={ticket}>
         <DevelopmentSection ticketId="t-1" />
         <AttachmentsSection owner={{ ticket_id: "t-1" }} />
         <TicketLinksSection ticket={ticket} />

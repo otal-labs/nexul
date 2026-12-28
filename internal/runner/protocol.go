@@ -539,6 +539,18 @@ var frameValidators = map[FrameType]func(*Frame) error{
 // ErrUnknownFrame marks a frame type this build does not know: a newer peer's, to skip rather than end the connection over.
 var ErrUnknownFrame = errors.New("unknown frame type")
 
+// wire is f as it is sent, cut or replaced by an error when the server would close the connection over it.
+func (f Frame) wire() ([]byte, error) {
+	raw, err := json.Marshal(f)
+	if err == nil && len(raw) > maxFrameBytes {
+		raw, err = json.Marshal(f.shortened())
+	}
+	if err == nil && len(raw) > maxListFrameBytes {
+		raw, err = json.Marshal(Frame{Type: f.Type, ID: f.ID, Error: "the answer is too long to send"})
+	}
+	return raw, err
+}
+
 // shortened is f with its texts cut, for one the server would close the connection over.
 func (f Frame) shortened() Frame {
 	const most = 8 << 10

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 import { ShowcaseSurface } from "@/components/showcase/ShowcaseSurface";
-import { Button } from "@/components/ui/button";
 import { ProjectWizardRail } from "@/components/wizard/ProjectWizardRail";
+import { WizardExit } from "@/components/wizard/WizardExit";
 import { WizardShell } from "@/components/wizard/WizardShell";
 import { useWizardLeave } from "@/hooks/useWizardNavigation";
 import { useWizardProject } from "@/hooks/useWizardSetup";
@@ -26,11 +26,7 @@ export const ProjectWizardFrame = ({ step, children }: ProjectWizardFrameProps) 
     <ShowcaseSurface quiet>
       <WizardShell
         rail={<ProjectWizardRail step={step} />}
-        exit={
-          <Button variant="ghost" size="sm" className="-mr-2 h-7 px-2 text-muted-foreground" onClick={() => leave(false)}>
-            {resumable ? "Finish later" : "Exit"}
-          </Button>
-        }
+        exit={<WizardExit onClick={() => leave(false)}>{resumable ? "Finish later" : "Exit"}</WizardExit>}
       >
         {children}
       </WizardShell>

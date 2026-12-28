@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 
+import { copyText } from "@/lib/clipboard";
+
 interface BotUrlFieldProps {
   label: string;
   url: string;
@@ -11,7 +13,7 @@ export const BotUrlField = ({ label, url: sent }: BotUrlFieldProps) => {
   const [copied, setCopied] = useState(false);
   const url = sent.startsWith("/") ? `${window.location.origin}${sent}` : sent;
   const copy = async () => {
-    await navigator.clipboard.writeText(url);
+    if (!(await copyText(url))) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

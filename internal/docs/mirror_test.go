@@ -64,7 +64,7 @@ func (s *memMirrors) RequestMirrorPush(_ context.Context, _ string, evts ...even
 	return nil
 }
 
-func (s *memMirrors) RecordMirrorTry(_ context.Context, m *Mirror, evts ...eventbus.OutboxEvent) error {
+func (s *memMirrors) RecordMirrorTry(_ context.Context, m *Mirror, _ string, evts ...eventbus.OutboxEvent) error {
 	s.records++
 	s.events = append(s.events, evts...)
 	c := *m

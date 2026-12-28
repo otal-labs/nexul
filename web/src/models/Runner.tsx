@@ -1,81 +1,66 @@
 import { z } from "zod";
 
-export const RequestKind = {
-  Build: "build",
-  Deploy: "deploy",
-} as const;
-
-export type RequestKind = (typeof RequestKind)[keyof typeof RequestKind];
-
-export const RunningJobSchema = z.object({
-  id: z.string(),
-  kind: z.string(),
-  service: z.string().optional(),
-  triggered_by: z.string().optional(),
-  started_at: z.string().optional(),
+export interface RunningJob {
+  id: string;
+  kind: string;
+  service?: string | undefined;
+  triggered_by?: string | undefined;
+  started_at?: string | undefined;
   // A deploy the viewer may not read, so its id is empty and nothing says whose it is.
-  other_stack: z.boolean().optional(),
-});
+  other_stack?: boolean | undefined;
+}
 
 // One secrets manager as a runner last reported it; manager is the scheme of the references it resolves, such as op.
-export const ManagerStateSchema = z.object({
-  manager: z.string(),
-  state: z.enum(["ready", "token rejected", "unreachable"]),
-});
+export interface ManagerState {
+  manager: string;
+  state: "ready" | "token rejected" | "unreachable";
+}
 
-export type ManagerState = z.infer<typeof ManagerStateSchema>;
-
-export const RunnerSchema = z.object({
-  id: z.string().min(1),
-  name: z.string(),
-  connected: z.boolean(),
-  last_seen: z.string(),
-  running_job: RunningJobSchema.nullable(),
-  version: z.string(),
+export interface Runner {
+  id: string;
+  name: string;
+  connected: boolean;
+  last_seen: string;
+  running_job: RunningJob | null;
+  version: string;
   // The machine this runner belongs to (issue 05); empty until its first connect resolves one.
-  machine: z.string().optional(),
+  machine?: string | undefined;
   // The secrets managers it reported on its last connect; none when it holds no token.
-  managers: z.array(ManagerStateSchema).optional(),
+  managers?: ManagerState[] | undefined;
   // Its own commands switch as it reported on connect; absent while offline or from an older runner.
-  shell: z.enum(["on", "off"]).optional(),
-});
-
-export type Runner =z.infer<typeof RunnerSchema>;
+  shell?: "on" | "off" | undefined;
+}
 
 // A host runners connect from; runners reporting the same machine form a dispatch pool.
-export const MachineSchema = z.object({
-  id: z.string().min(1),
-  name: z.string(),
-  stack_root: z.string(),
-  reported_hostname: z.string().optional(),
-  first_seen: z.string(),
-  last_seen: z.string(),
+export interface Machine {
+  id: string;
+  name: string;
+  stack_root: string;
+  reported_hostname?: string | undefined;
+  first_seen: string;
+  last_seen: string;
   // What the viewer holds on it: machines:see, machines:deploy, machines:write (Manage), machines:delete and
   // machines:shell (Run commands).
-  actions: z.array(z.string()),
+  actions: string[];
   // Whether Nexul may run commands on its runners; each runner also needs its own --allow-shell.
-  shell_enabled: z.boolean().optional(),
+  shell_enabled?: boolean | undefined;
   // The disk rule's switch, off until someone who manages the machine turns it on.
-  disk_alert: z.boolean().optional(),
+  disk_alert?: boolean | undefined;
   // When its disk went over the rule; absent while it is under.
-  disk_alert_since: z.string().optional(),
-});
+  disk_alert_since?: string | undefined;
+}
 
-export type Machine = z.infer<typeof MachineSchema>;
-
-export const QueuedJobSchema = z.object({
-  id: z.string(),
-  kind: z.string(),
-  service: z.string().optional(),
+export interface QueuedJob {
+  id: string;
+  kind: string;
+  service?: string | undefined;
   // A deploy the viewer may not read, so its id is empty and nothing says whose it is.
-  other_stack: z.boolean().optional(),
+  other_stack?: boolean | undefined;
   // The machine the job must run on; empty when any machine's runner may take it.
-  target: z.string().optional(),
-  triggered_by: z.string().optional(),
-  requested_at: z.string().optional(),
-});
-
-export type QueuedJob = z.infer<typeof QueuedJobSchema>;
+  target?: string | undefined;
+  triggered_by?: string | undefined;
+  requested_at?: string | undefined;
+}
 
 // Names become service names on the machine, so they share the installer's pattern.
 export const RunnerEnrollmentFormSchema = z.object({
@@ -92,13 +77,11 @@ export interface RunnerEnrollmentInput extends RunnerEnrollmentFormData {
   machine?: string | undefined;
 }
 
-export const RunnerEnrollmentSchema = z.object({
-  code: z.string(),
-  expires_at: z.string(),
-  commands: z.object({ unix: z.string(), windows: z.string() }),
-});
-
-export type RunnerEnrollment = z.infer<typeof RunnerEnrollmentSchema>;
+export interface RunnerEnrollment {
+  code: string;
+  expires_at: string;
+  commands: { unix: string; windows: string };
+}
 
 // An unused code its maker may still revoke; never the code itself. A computer's carries computer_id.
 export interface OpenEnrollment {

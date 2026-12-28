@@ -57,28 +57,33 @@ export interface CheckInput {
   rotate_token?: boolean;
 }
 
-// Minutes in the form, seconds on the wire; the server holds the same bounds.
-export const checkFormSchema = z
+// Minutes in the form, seconds on the wire; the server holds the same bounds. Two decimals still give each second back.
+const inMinutes = (seconds: number) => Math.round((seconds / 60) * 100) / 100;
+const wholeMinutes = (saved: number | undefined) =>
+  z.coerce.number<number>().refine((n) => Number.isInteger(n) || (saved !== undefined && n === inMinutes(saved)), "Whole minutes");
+
+// The server counts seconds, so a check an agent made may run every 90 of them: that stands until its minutes are changed.
+export const checkFormSchema = (saved?: Pick<StackCheck, "interval_seconds" | "grace_seconds">) => z
   .object({
     kind: z.enum(CHECK_KINDS),
     name: z.string().trim().max(80, "80 characters at most"),
     hostname: z.string(),
     path: z.string().trim().regex(/^\/(?!\/)\S*$/, "A path starting with /, such as /health"),
-    interval_minutes: z.coerce.number<number>().int("Whole minutes").min(1, "Once a minute at most"),
-    grace_minutes: z.coerce.number<number>().int("Whole minutes").min(0).max(1440, "A day at most"),
+    interval_minutes: wholeMinutes(saved?.interval_seconds).min(1, "Once a minute at most"),
+    grace_minutes: wholeMinutes(saved?.grace_seconds).min(0).max(1440, "A day at most"),
   })
   .refine((d) => d.kind !== "http" || d.hostname !== "", { path: ["hostname"], message: "Pick one of the stack's hostnames" })
   .refine((d) => d.interval_minutes <= (d.kind === "http" ? 60 : 10080), { path: ["interval_minutes"], message: "An hour at most, a week for a heartbeat" });
 
-export type CheckFormData = z.infer<typeof checkFormSchema>;
+export type CheckFormData = z.infer<ReturnType<typeof checkFormSchema>>;
 
 export const checkFormValues = (hostnames: string[], check?: StackCheck): CheckFormData => ({
   kind: check?.kind ?? (hostnames.length > 0 ? "http" : "heartbeat"),
   name: check?.name ?? "",
   hostname: check?.hostname ?? hostnames[0] ?? "",
   path: check?.path || "/",
-  interval_minutes: check ? check.interval_seconds / 60 : 1,
-  grace_minutes: check ? check.grace_seconds / 60 : 5,
+  interval_minutes: check ? inMinutes(check.interval_seconds) : 1,
+  grace_minutes: check ? inMinutes(check.grace_seconds) : 5,
 });
 
 // A heartbeat takes no hostname or path, and an uptime check no grace.
@@ -90,8 +95,8 @@ export const checkInputOf = (d: CheckFormData, editing: boolean): CheckInput => 
     ...((editing || d.name !== "") && { name: d.name }),
     ...(http && !editing && { hostname: d.hostname }),
     ...(http && { path: d.path }),
-    interval_seconds: d.interval_minutes * 60,
-    ...(!http && { grace_seconds: d.grace_minutes * 60 }),
+    interval_seconds: Math.round(d.interval_minutes * 60),
+    ...(!http && { grace_seconds: Math.round(d.grace_minutes * 60) }),
   };
 };
 

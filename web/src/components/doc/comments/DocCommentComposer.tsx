@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useOneAtATime } from "@/hooks/useOneAtATime";
+import { isSendShortcut } from "@/lib/composing";
 import { useChatDraftStore } from "@/stores/chatDraftStore";
 
 interface DocCommentComposerProps {
@@ -42,7 +43,7 @@ export const DocCommentComposer = ({ draftKey, placeholder, pending, onSubmit, o
         className="min-h-14 text-sm"
         onChange={(e) => setDraft(draftKey, e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send();
+          if (isSendShortcut(e)) void send();
           if (e.key === "Escape") cancel();
         }}
       />

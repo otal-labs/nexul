@@ -123,3 +123,22 @@ func TestParseInbound_SaysWhenAMachineMailIsOnlyAFeed(t *testing.T) {
 	assert.Empty(t, person.Automatic)
 	assert.False(t, person.Feed)
 }
+
+// TestParseInbound_ReadsAnHTMLOnlyMailWhateverItsHeadHolds: a mail read as empty files a ticket or a post without its text.
+func TestParseInbound_ReadsAnHTMLOnlyMailWhateverItsHeadHolds(t *testing.T) {
+	for name, page := range map[string]string{
+		"a closed head":           `<html><head><title>Hidden</title><style>p{color:red}</style></head><body><p>Hello</p></body></html>`,
+		"a head without its end":  `<html><head><meta charset=utf-8><body><p>Hello</p></body></html>`,
+		"no body tag either":      `<head><title>Hidden</title><p>Hello</p>`,
+		"a script that compares":  `<script>if (a<b) { hide() }</script><p>Hello</p>`,
+		"a style in a comment":    `<STYLE><!-- p > b {} --></STYLE><p>Hello</p>`,
+		"a style never closed":    `<p>Hello</p><style>p{color:red}<p>Hidden</p>`,
+		"a hidden tag with space": "<style\ntype=x>p{}</style ><p>Hello</p>",
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, err := ParseInbound([]byte("From: a@example.com\r\nContent-Type: text/html\r\n\r\n" + page))
+			require.NoError(t, err)
+			assert.Equal(t, "Hello", m.Text)
+		})
+	}
+}

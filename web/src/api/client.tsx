@@ -55,12 +55,36 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Signing in over a stored session (single sign-on, an invitation, the owner link) loads no new page, so what was read as
+// the account before, and a view it held, would show for the one now signed in.
+useSessionStore.subscribe((now, before) => {
+  if (!before.token || !now.token || now.token === before.token) return;
+  useViewAsStore.getState().exit();
+  queryClient.clear();
+});
+
 // A tab left behind by a sign-in in another one starts over in that session, which only a load reads from storage.
 const leaveAccount = () => {
   if (window.location.pathname !== "/login") {
     window.location.assign(signedInElsewhere() ? "/" : "/login");
   }
 };
+
+const readRefusal = async (body: unknown): Promise<unknown> => {
+  const text = body instanceof Blob ? await body.text() : body;
+  try {
+    return typeof text === "string" ? JSON.parse(text) : text;
+  } catch {
+    return text;
+  }
+};
+
+// A call that asks for bytes or text gets its refusal as bytes or text too, so it is read first and every reader below has the reason.
+api.interceptors.response.use(undefined, async (error: AxiosError) => {
+  const asked = error.config?.responseType;
+  if (error.response && (asked === "blob" || asked === "text")) error.response.data = await readRefusal(error.response.data);
+  return Promise.reject(error);
+});
 
 api.interceptors.response.use(
   (response) => response,

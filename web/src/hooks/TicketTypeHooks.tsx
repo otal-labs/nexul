@@ -7,7 +7,6 @@ import { useChange } from "@/hooks/useChange";
 import type { TicketType } from "@/models/TicketType";
 import { dropRow, replaceRow, type LiveFollower } from "@/lib/live";
 
-export const getTicketTypesKey = "getTicketTypes";
 export const getProjectTicketTypesKey = "getProjectTicketTypes";
 
 export const projectTicketTypesQuery = (projectId: string | undefined) =>
@@ -24,7 +23,7 @@ export const useCreateTicketType = () =>
   useChange({
     mutationFn: requires("projects:write", async ({ project_id, name }: { project_id: string; name: string }) =>
       (await api.post<TicketType>("/api/ticket-types", { project_id, name })).data),
-    refresh: [[getTicketTypesKey], [getProjectTicketTypesKey]],
+    refresh: [[getProjectTicketTypesKey]],
     done: "Ticket type created",
   });
 
@@ -33,7 +32,7 @@ export const useRenameTicketType = () =>
   useChange({
     mutationFn: requires("projects:write", async ({ id, ...changed }: { id: string; name?: string; color?: string }) =>
       (await api.patch<TicketType>(`/api/ticket-types/${id}`, changed)).data),
-    refresh: [[getTicketTypesKey], [getProjectTicketTypesKey]],
+    refresh: [[getProjectTicketTypesKey]],
     done: "Ticket type updated",
   });
 
@@ -41,7 +40,7 @@ export const useSetTicketTypeTemplate = () =>
   useChange({
     mutationFn: requires("projects:write", async ({ id, body_template }: { id: string; body_template: string }) =>
       (await api.put<TicketType>(`/api/ticket-types/${id}/template`, { body_template })).data),
-    refresh: [[getTicketTypesKey], [getProjectTicketTypesKey]],
+    refresh: [[getProjectTicketTypesKey]],
     done: "Template saved",
   });
 
@@ -49,14 +48,14 @@ export const useSetTicketTypeDoneChecklist = () =>
   useChange({
     mutationFn: requires("projects:write", async ({ id, lines }: { id: string; lines: string[] }) =>
       (await api.put<TicketType>(`/api/ticket-types/${id}/done-checklist`, { lines })).data),
-    refresh: [[getTicketTypesKey], [getProjectTicketTypesKey]],
+    refresh: [[getProjectTicketTypesKey]],
     done: "Definition of done saved",
   });
 
 export const useDeleteTicketType = () =>
   useChange({
     mutationFn: requires("projects:delete", async (id: string) => api.delete(`/api/ticket-types/${id}`)),
-    refresh: [[getTicketTypesKey], [getProjectTicketTypesKey]],
+    refresh: [[getProjectTicketTypesKey]],
     done: "Ticket type removed",
   });
 

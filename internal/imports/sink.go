@@ -115,6 +115,11 @@ func (k *sink) create(ctx context.Context, t Ticket) (Item, error) {
 // fill copies the ticket's files and comments in; each piece is safe to repeat after a restart.
 func (k *sink) fill(ctx context.Context, ticketID string, t Ticket) error {
 	copied := k.copyFiles(ctx, ticketID, t.Files)
+	for u, shown := range t.FileLinks {
+		if id, ok := copied[u]; ok {
+			copied[shown] = id
+		}
+	}
 	if len(copied) > 0 {
 		if err := k.s.desk.EditBody(ctx, ticketID, relinked(copied)); err != nil {
 			return fmt.Errorf("point the body at its files: %w", err)

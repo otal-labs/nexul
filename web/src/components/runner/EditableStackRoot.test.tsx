@@ -23,12 +23,6 @@ describe("EditableStackRoot", () => {
     mocks.patch.mockResolvedValue({ data: { ID: "m-1", Name: "prod", StackRoot: "/srv/data" } });
   });
 
-  it("shows the current stack root as plain text until clicked", () => {
-    renderField();
-    expect(screen.getByText("/data/nexul")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Stack root")).not.toBeInTheDocument();
-  });
-
   it("saves a changed value on blur", async () => {
     const user = userEvent.setup();
     renderField();

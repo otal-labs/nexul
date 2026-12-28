@@ -1,5 +1,6 @@
 import { DownloadIcon, FileIcon, Trash2Icon } from "lucide-react";
 
+import { formatBytes } from "@nexul/client-core/fileSize";
 import type { PermissionAction } from "@nexul/client-core/permissionActions";
 
 import { ActionButton } from "@/components/action/ActionButton";
@@ -7,7 +8,7 @@ import { AttachmentPreviewDialog } from "@/components/attachment/AttachmentPrevi
 import { downloadAttachment, useAttachmentBlob, useDeleteAttachment } from "@/hooks/AttachmentHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useNearView } from "@/hooks/useNearView";
-import { attachmentPath, formatBytes, isInlineImage, type Attachment } from "@/models/Attachment";
+import { attachmentPath, isInlineImage, type Attachment } from "@/models/Attachment";
 
 interface AttachmentRowProps {
   attachment: Attachment;

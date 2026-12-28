@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { formatEnvFile, notAPair, readOverrides } from "@/models/EnvFile";
 import type { BranchDeployRule } from "@/models/Stack";
-import { formatEnv, parseEnv } from "@/lib/env";
 import { slugify } from "@/utils/SlugUtility";
 
 // One non-default row of the wizard's deploy branches step; the default branch's row is its deployDefault switch.
@@ -18,6 +18,7 @@ const BranchRowShape = z.object({
   // KEY=value lines, the same text block the env editors use.
   overrides: z.string(),
   // Set on the stack's settings and kept here, since saving the rows replaces the rules.
+  savedOverrides: z.record(z.string(), z.string()),
   exposeAll: z.boolean(),
   sleepAfter: z.number(),
   requireLogin: z.boolean(),
@@ -34,6 +35,8 @@ export const branchRowsFormSchema = (gatewayNetworks: Set<string>) =>
     .superRefine((form, ctx) => {
       const seen = new Set<string>();
       form.rows.forEach((row, i) => {
+        const [wrong] = readOverrides(row.overrides, row.savedOverrides).invalidLines;
+        if (wrong !== undefined) ctx.addIssue({ code: "custom", path: ["rows", i, "overrides"], message: notAPair(wrong) });
         if (!row.hostname || !gatewayNetworks.has(row.network)) return;
         const path = ["rows", i, "hostname"];
         if (row.pattern.endsWith("*") && !row.hostname.includes("*")) {
@@ -56,7 +59,7 @@ export type BranchRowsFormData = z.infer<ReturnType<typeof branchRowsFormSchema>
 export const ruleFromRow = (row: BranchRow, served: boolean): BranchDeployRule => {
   const pattern = row.pattern.trim();
   const hostname = served ? row.hostname.trim() : "";
-  const overrides = parseEnv(row.overrides);
+  const overrides = readOverrides(row.overrides, row.savedOverrides).values;
   return {
     pattern,
     docker_network: row.network,
@@ -72,12 +75,13 @@ export const rowFromRule = (rule: BranchDeployRule, fallbackPort: string): Branc
   hostname: (rule.hostname_template ?? "").replaceAll("{branch}", "*"),
   network: rule.docker_network,
   port: rule.port ? String(rule.port) : fallbackPort,
-  overrides: formatEnv(rule.overrides),
+  overrides: formatEnvFile(rule.overrides ?? {}),
+  savedOverrides: rule.overrides ?? {},
   exposeAll: rule.expose_all ?? false,
   sleepAfter: rule.sleep_after_minutes ?? 0,
   requireLogin: rule.require_login ?? false,
 });
 
 // Testers are never sent to a row that reaches production's services: its network with nothing overridden.
-export const sharesProduction = (row: Pick<BranchRow, "network" | "overrides">, productionNetwork: string): boolean =>
-  row.network === productionNetwork && Object.keys(parseEnv(row.overrides)).length === 0;
+export const sharesProduction = (row: Pick<BranchRow, "network" | "overrides" | "savedOverrides">, productionNetwork: string): boolean =>
+  row.network === productionNetwork && Object.keys(readOverrides(row.overrides, row.savedOverrides).values).length === 0;

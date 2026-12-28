@@ -3,10 +3,10 @@ import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ShowcaseSurface } from "@/components/showcase/ShowcaseSurface";
-import { Button } from "@/components/ui/button";
 import { TemplatePickStep } from "@/components/wizard/TemplatePickStep";
 import { TemplateRail } from "@/components/wizard/TemplateRail";
 import { TemplateSettingsStep } from "@/components/wizard/TemplateSettingsStep";
+import { WizardExit } from "@/components/wizard/WizardExit";
 import { WizardShell } from "@/components/wizard/WizardShell";
 import { WizardStepHeader } from "@/components/wizard/WizardStepHeader";
 import { useFetchServiceTemplates } from "@/hooks/StackHooks";
@@ -28,11 +28,7 @@ export const ProjectWizardTemplatePage = () => {
     <ShowcaseSurface quiet>
       <WizardShell
         rail={<TemplateRail picked={template?.title} onPick={() => pick()} />}
-        exit={
-          <Button variant="ghost" size="sm" className="-mr-2 h-7 px-2 text-muted-foreground" onClick={() => void navigate(wsPath("/"))}>
-            Exit
-          </Button>
-        }
+        exit={<WizardExit onClick={() => void navigate(wsPath("/"))}>Exit</WizardExit>}
       >
         <WizardStepHeader
           title={template ? template.title : "Which service?"}

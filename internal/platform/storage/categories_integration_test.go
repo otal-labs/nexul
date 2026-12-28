@@ -124,7 +124,9 @@ func TestCategoriesRepo_SetTicketCategory_SameCategoryIsNoOpForPosition(t *testi
 
 	// Re-sending t-1's current category (a redundant move, e.g. a drop back
 	// into the same lane) must not bump it to the end of the pair.
-	require.NoError(t, s.Categories.SetTicketCategory(ctx, "t-1", "c-1"))
+	moved := eventbus.OutboxEvent{ID: "e-moved", Topic: workspace.TopicTicketCategoryChanged, Payload: workspace.TicketCategoryChangedEvent{TicketID: "t-1", CategoryID: "c-1", ProjectID: "p-1"}}
+	require.NoError(t, s.Categories.SetTicketCategory(ctx, "t-1", "c-1", moved))
+	assert.Empty(t, outboxPayload(t, s, workspace.TopicTicketCategoryChanged), "nobody is told of a move that did not happen")
 	got, err := s.Tickets.GetByID(ctx, "t-1")
 	require.NoError(t, err)
 	assert.Equal(t, "c-1", got.CategoryID)

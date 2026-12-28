@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -9,15 +10,14 @@ import {
   downloadAttachment,
   uploadAttachment,
   useAttachmentBlob,
-  useDeleteAttachment,
   useUploadAttachment,
 } from "@/hooks/AttachmentHooks";
 import type { Attachment } from "@/models/Attachment";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
-vi.mock("@/api/client", () => ({
+vi.mock("@/api/client", async (original) => ({
+  ...(await original<typeof import("@/api/client")>()),
   api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
-  errorMessage: vi.fn(() => "error"),
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -61,7 +61,7 @@ describe("uploadAttachment", () => {
   });
 });
 
-describe("useUploadAttachment / useDeleteAttachment", () => {
+describe("useUploadAttachment", () => {
   it("uploads via the mutation", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: attachment });
     const { result } = renderHook(() => useUploadAttachment(), { wrapper });
@@ -72,15 +72,6 @@ describe("useUploadAttachment / useDeleteAttachment", () => {
     const form = vi.mocked(api.post).mock.calls[0]?.[1] as FormData;
     expect(form.get("ticket_id")).toBe("t-1");
     expect(form.get("name")).toBeNull();
-  });
-
-  it("deletes by id", async () => {
-    vi.mocked(api.delete).mockResolvedValue({});
-    const { result } = renderHook(() => useDeleteAttachment(), { wrapper });
-    await act(async () => {
-      await result.current.mutateAsync("a-1");
-    });
-    expect(api.delete).toHaveBeenCalledWith("/api/attachments/a-1");
   });
 });
 
@@ -109,6 +100,14 @@ describe("downloadAttachment", () => {
     expect(click).toHaveBeenCalledOnce();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:shot");
     click.mockRestore();
+  });
+});
+
+describe("a download that fails", () => {
+  it("says why instead of doing nothing", async () => {
+    vi.mocked(api.get).mockRejectedValue({ response: { status: 404, data: { message: "attachment is gone", code: "NOT_FOUND" } } });
+    await downloadAttachment(attachment);
+    expect(toast.error).toHaveBeenCalledWith("attachment is gone");
   });
 });
 

@@ -83,6 +83,9 @@ func setSSO(ctx context.Context, q *sqlcgen.Queries, params sqlcgen.SetSSOSettin
 			return fmt.Errorf("delete sso grants: %w", err)
 		}
 	}
+	if params.ClientSecret == "" {
+		params.ClientSecret = cur.ClientSecret
+	}
 	if err := q.SetSSOSettings(ctx, params); err != nil {
 		return fmt.Errorf("set sso settings: %w", err)
 	}
@@ -116,22 +119,19 @@ func endSessionsOutsideSSO(ctx context.Context, q *sqlcgen.Queries, keepUsers []
 	if err != nil {
 		return nil, fmt.Errorf("list sessions outside sso: %w", err)
 	}
-	ended := []string{}
-	evts := []eventbus.OutboxEvent{}
-	for _, row := range rows {
-		if slices.Contains(keepUsers, row.UserID) {
-			continue
-		}
-		ended = append(ended, row.ID)
-		evts = append(evts, sessionRevokedEvent(row))
-	}
-	if len(ended) == 0 {
+	rows = slices.DeleteFunc(rows, func(row sqlcgen.Session) bool { return slices.Contains(keepUsers, row.UserID) })
+	return endSessions(ctx, q, rows, "end sessions outside sso")
+}
+
+// endSessions deletes the sessions and returns a session.revoked event for each; doing words the error.
+func endSessions(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.Session, doing string) ([]eventbus.OutboxEvent, error) {
+	if len(rows) == 0 {
 		return nil, nil
 	}
-	if err := q.DeleteSessionsByID(ctx, ended); err != nil {
-		return nil, fmt.Errorf("end sessions outside sso: %w", err)
+	if err := q.DeleteSessionsByID(ctx, toAll(rows, func(row sqlcgen.Session) string { return row.ID })); err != nil {
+		return nil, fmt.Errorf("%s: %w", doing, err)
 	}
-	return evts, nil
+	return toAll(rows, sessionRevokedEvent), nil
 }
 
 func sessionRevokedEvent(row sqlcgen.Session) eventbus.OutboxEvent {
@@ -141,7 +141,7 @@ func sessionRevokedEvent(row sqlcgen.Session) eventbus.OutboxEvent {
 }
 
 func (r *SSORepo) settingsParams(s sso.Settings) (sqlcgen.SetSSOSettingsParams, error) {
-	sealed, err := crypto.Encrypt(r.encKey, []byte(s.ClientSecret))
+	sealed, err := r.sealUnlessLost(s.ClientSecret)
 	if err != nil {
 		return sqlcgen.SetSSOSettingsParams{}, fmt.Errorf("encrypt sso client secret: %w", err)
 	}
@@ -149,6 +149,14 @@ func (r *SSORepo) settingsParams(s sso.Settings) (sqlcgen.SetSSOSettingsParams, 
 		IssuerUrl: s.IssuerURL, ClientID: s.ClientID, ClientSecret: sealed, DisplayName: s.DisplayName,
 		JoinRoleID: s.JoinRoleID, SsoOnly: boolToInt(s.Only), UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt.Unix(),
 	}, nil
+}
+
+// sealUnlessLost seals a secret, "" for an empty one: only a lost one is saved empty, and it stays as it is stored.
+func (r *SSORepo) sealUnlessLost(secret string) (string, error) {
+	if secret == "" {
+		return "", nil
+	}
+	return crypto.Encrypt(r.encKey, []byte(secret))
 }
 
 // Delete removes the settings and every grant, with its events in the same transaction.
@@ -304,17 +312,9 @@ func (r *SSORepo) RefuseGrant(ctx context.Context, userID string) (int, error) {
 		if err := endConnectCode(ctx, q, userID); err != nil {
 			return err
 		}
-		if len(rows) == 0 {
-			return nil
-		}
-		sessionIDs := make([]string, 0, len(rows))
-		evts := make([]eventbus.OutboxEvent, 0, len(rows))
-		for _, row := range rows {
-			sessionIDs = append(sessionIDs, row.ID)
-			evts = append(evts, sessionRevokedEvent(row))
-		}
-		if err := q.DeleteSessionsByID(ctx, sessionIDs); err != nil {
-			return fmt.Errorf("end sso sessions: %w", err)
+		evts, err := endSessions(ctx, q, rows, "end sso sessions")
+		if err != nil {
+			return err
 		}
 		ended = len(rows)
 		return insertOutboxRows(ctx, tx, evts)
@@ -404,19 +404,7 @@ func endSessionsOf(ctx context.Context, q *sqlcgen.Queries, userID string) ([]ev
 	if err := endConnectCode(ctx, q, userID); err != nil {
 		return nil, err
 	}
-	if len(sessions) == 0 {
-		return nil, nil
-	}
-	ended := make([]string, 0, len(sessions))
-	evts := make([]eventbus.OutboxEvent, 0, len(sessions))
-	for _, row := range sessions {
-		ended = append(ended, row.ID)
-		evts = append(evts, sessionRevokedEvent(row))
-	}
-	if err := q.DeleteSessionsByID(ctx, ended); err != nil {
-		return nil, fmt.Errorf("end sessions of %s: %w", userID, err)
-	}
-	return evts, nil
+	return endSessions(ctx, q, sessions, "end sessions of "+userID)
 }
 
 // onlySSOIdentity is the account's single sign-on identity, refused unless that is its one sign-in.

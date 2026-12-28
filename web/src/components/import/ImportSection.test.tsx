@@ -89,26 +89,22 @@ const renderSection = (
 describe("ImportSection", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("scans a Linear team with the API key it is given", async () => {
+  it.each([
+    { source: "linear", option: "Linear", credential: ["API key", "lin_api_test"], from: ["Team", "ENG"] },
+    { source: "notion", option: "Notion pages", credential: ["Integration secret", "ntn_example"], from: ["Root pages", "https://www.notion.so/Handbook-1f2e"] },
+  ] as const)("scans $option with the credential and the place it is given, reading no repositories", async ({ source, option, credential, from }) => {
     const user = userEvent.setup();
-    mocks.post.mockResolvedValue({ data: anImport({ source: "linear", state: "scanning", total: 0 }) });
+    mocks.post.mockResolvedValue({ data: anImport({ source, state: "scanning", total: 0 }) });
     renderSection([]);
 
     const scan = await screen.findByRole("button", { name: "Scan" });
-    await pickOption(user, "Source", "Linear");
+    await pickOption(user, "Source", option);
     await pickOption(user, "Project", "Atlas");
     expect(scan).toBeDisabled();
-    await user.type(screen.getByLabelText("API key"), "lin_api_test");
-    await user.type(screen.getByLabelText("Team"), "ENG");
+    await user.type(screen.getByLabelText(credential[0]), credential[1]);
+    await user.type(screen.getByLabelText(from[0]), from[1]);
     await user.click(scan);
-    await waitFor(() =>
-      expect(mocks.post).toHaveBeenCalledWith("/api/imports", {
-        source: "linear",
-        project_id: "p-1",
-        from: "ENG",
-        credential: "lin_api_test",
-      }),
-    );
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/api/imports", { source, project_id: "p-1", from: from[1], credential: credential[1] }));
     expect(mocks.get).not.toHaveBeenCalledWith("/api/projects/p-1/repos");
   });
 
@@ -153,28 +149,6 @@ describe("ImportSection", () => {
       }),
     );
     expect(await screen.findByText("Scanning")).toBeInTheDocument();
-  });
-
-  it("scans Notion with the integration secret and the root pages", async () => {
-    const user = userEvent.setup();
-    mocks.post.mockResolvedValue({ data: anImport({ source: "notion", state: "scanning", total: 0 }) });
-    renderSection([]);
-
-    await pickOption(user, "Source", "Notion pages");
-    await pickOption(user, "Project", "Atlas");
-    const scan = screen.getByRole("button", { name: "Scan" });
-    expect(scan).toBeDisabled();
-    await user.type(screen.getByLabelText("Integration secret"), "ntn_example");
-    await user.type(screen.getByLabelText("Root pages"), "https://www.notion.so/Handbook-1f2e");
-    await user.click(scan);
-    await waitFor(() =>
-      expect(mocks.post).toHaveBeenCalledWith("/api/imports", {
-        source: "notion",
-        project_id: "p-1",
-        from: "https://www.notion.so/Handbook-1f2e",
-        credential: "ntn_example",
-      }),
-    );
   });
 
   it("changing the source empties what was typed for the last one, its secret first of all", async () => {

@@ -32,9 +32,11 @@ describe("imports", () => {
   });
 
   test("a scan's line counts docs when it found docs, else tickets, comments and archived", () => {
-    expect(importFound(report({ docs: 2, tickets: 5, relations_skipped: 1 }))).toBe("2 docs · 1 links with no counterpart, skipped");
+    expect(importFound(report({ docs: 2, tickets: 5, relations_skipped: 1 }))).toBe("2 docs · 1 link with no counterpart, skipped");
     expect(importFound(report({ tickets: 40, comments: 3, archived: 2 }))).toBe("40 tickets · 3 comments · 2 archived, not imported");
     expect(importFound(report({ tickets: 40, comments: 1 }))).toBe("40 tickets · 1 comment");
+    expect(importFound(report({ tickets: 1 }))).toBe("1 ticket");
+    expect(importFound(report({ messages: 1, channels: 1, authors: 1 }))).toBe("1 channel · 1 message · 1 author");
   });
 
   test("an ended import's error outranks its counts", () => {

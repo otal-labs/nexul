@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getStackKey } from "@/hooks/StackHooks";
 import { StackPage } from "@/pages/StackPage";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -109,6 +110,33 @@ describe("StackPage", () => {
     const dialog = await screen.findByRole("dialog", { name: "Permissions" });
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "Permissions" })).not.toBeInTheDocument());
+  });
+
+  it("leaves what was typed in one stack's settings behind when another stack opens", async () => {
+    const answer = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation((url: string) => (/\/(ownership|checks)$/.test(url) ? Promise.resolve({ data: { rules: [], checks: [] } }) : answer(url)));
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData([getStackKey, "stack-2"], { ...stack, id: "stack-2", name: "web" });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/acme/stacks/stack-1/settings/alerts"]}>
+          <Link to="/acme/stacks/stack-2/settings/alerts">Next stack</Link>
+          <Routes>
+            <Route path="/acme/stacks/:stackId/settings/:section?" element={<StackPage tab="settings" />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const saved = (await screen.findByLabelText<HTMLInputElement>("5xx above (%)")).value;
+    await waitFor(() => expect(screen.getByLabelText("5xx above (%)")).toBeEnabled());
+    await user.clear(screen.getByLabelText("5xx above (%)"));
+    await user.type(screen.getByLabelText("5xx above (%)"), "42");
+
+    await user.click(screen.getByRole("link", { name: "Next stack" }));
+
+    expect(await screen.findByRole("heading", { name: "web" })).toBeInTheDocument();
+    expect(screen.getByLabelText<HTMLInputElement>("5xx above (%)").value).toBe(saved);
   });
 
   it("shows a service that is down on its row, with when, how it exited and why, and no line on a service that is up", async () => {
@@ -392,20 +420,6 @@ describe("StackPage", () => {
     expect(within(services).getByText("2 services on api_default")).toBeInTheDocument();
   });
 
-  it("names the one service that is down in Health, and counts them once there are several", async () => {
-    const stopped = { ...container, id: "svc-2", name: "worker", image: "worker:1", status: "exited" };
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/stacks/stack-1") return Promise.resolve({ data: stack });
-      if (url === "/api/stacks/stack-1/services") return Promise.resolve({ data: [container, stopped] });
-      return Promise.resolve({ data: [] });
-    });
-    renderPage();
-
-    const strip = await screen.findByRole("region", { name: "Live status" });
-    expect(await within(strip).findByText("worker down")).toBeInTheDocument();
-    expect(within(strip).queryByText("Services")).not.toBeInTheDocument();
-  });
-
   it("says stopped, not down, for a service somebody stopped by hand", async () => {
     const stopped = { ...container, id: "svc-2", name: "worker", status: "stopped" };
     mocks.get.mockImplementation((url: string) => {
@@ -483,6 +497,21 @@ describe("StackPage", () => {
       expect(screen.getAllByTitle("ghcr.io/oscar/api:v1").length).toBeGreaterThan(0);
     });
 
+    it("offers a run stack whose repository is gone its running image, and no Rollback to the commit it was built from", async () => {
+      const user = userEvent.setup();
+      mocks.get.mockImplementation((url: string) => {
+        if (url === "/api/stacks/stack-1") return Promise.resolve({ data: { ...stack, strategy: "run" } });
+        if (url === "/api/stacks/stack-1/deploys") return Promise.resolve({ data: { items: [built], total: 1, last_healthy: built, rollback_to: built } });
+        if (url === "/api/stacks/stack-1/services") return Promise.resolve({ data: [container] });
+        return Promise.resolve({ data: [] });
+      });
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Deploy" }));
+      expect(await screen.findByRole("button", { name: "Redeploy" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Rollback" })).not.toBeInTheDocument();
+    });
+
     it("offers Rollback to the commit of a build, and says it is built again", async () => {
       const user = userEvent.setup();
       serve([built], { ...stack, build_source: { repo_owner: "acme", repo_name: "api", branch: "main" } });
@@ -508,14 +537,6 @@ describe("StackPage", () => {
 
       await user.click(await screen.findByRole("button", { name: "Deploy" }));
       expect(await screen.findByText(refused)).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Rollback" })).not.toBeInTheDocument();
-    });
-
-    it("offers no Rollback to a build once the repository is gone", async () => {
-      serve([built]);
-      renderPage();
-
-      await screen.findByRole("heading", { name: "api" });
       expect(screen.queryByRole("button", { name: "Rollback" })).not.toBeInTheDocument();
     });
   });
@@ -612,12 +633,5 @@ describe("StackPage", () => {
     expect(within(screen.getByRole("region", { name: "Live status" })).getByText("3h ago")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^Deploys/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByText("d-1")).not.toBeInTheDocument();
-  });
-
-  it("drops the back link for a viewer without the projects area", async () => {
-    access.areas = [];
-    renderPage();
-    expect(await screen.findByRole("heading", { name: "api" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /back to project/i })).not.toBeInTheDocument();
   });
 });

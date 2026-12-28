@@ -1,6 +1,6 @@
-import { Button } from "@/components/ui/button";
 import { WelcomeRail } from "@/components/welcome/WelcomeRail";
 import { WelcomeStepPanel } from "@/components/welcome/WelcomeStepPanel";
+import { WizardExit } from "@/components/wizard/WizardExit";
 import { WizardShell } from "@/components/wizard/WizardShell";
 import { useWelcomeFlow } from "@/hooks/useWelcomeFlow";
 
@@ -9,11 +9,7 @@ export const WelcomeFrame = () => {
   return (
     <WizardShell
       rail={<WelcomeRail />}
-      exit={
-        <Button variant="ghost" size="sm" className="-mr-2 h-7 px-2 text-muted-foreground" loading={leaving} onClick={() => leave("/")}>
-          Finish later
-        </Button>
-      }
+      exit={<WizardExit loading={leaving} onClick={() => leave("/")}>Finish later</WizardExit>}
     >
       <WelcomeStepPanel />
     </WizardShell>

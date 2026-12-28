@@ -1,46 +1,15 @@
-import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
-import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
+import { forwardRef } from "react";
+import type { SuggestionProps } from "@tiptap/suggestion";
 
-import { cn, keepInView } from "@/lib/utils";
 import type { SlashCommandItem } from "@/components/doc/slashCommand/slashCommands";
-
-export interface SlashCommandMenuRef {
-  onKeyDown: (props: SuggestionKeyDownProps) => boolean;
-}
+import { useSuggestionKeys, type SuggestionListRef } from "@/components/doc/suggestionPopup";
+import { cn, keepInView } from "@/lib/utils";
 
 // PlusMenuExtension just types "/" at the cursor rather than duplicating this popup.
-export const SlashCommandMenu = forwardRef<SlashCommandMenuRef, SuggestionProps<SlashCommandItem>>(
+export const SlashCommandMenu = forwardRef<SuggestionListRef, SuggestionProps<SlashCommandItem>>(
   function SlashCommandMenu(props, ref) {
     const items = props.items;
-    const [selectedIndex, setSelectedIndex] = useState(0);
-
-    useEffect(() => {
-      setSelectedIndex(0);
-    }, [items]);
-
-    const selectItem = (index: number) => {
-      const item = items[index];
-      if (item) props.command(item);
-    };
-
-    useImperativeHandle(ref, () => ({
-      onKeyDown: ({ event }) => {
-        if (items.length === 0) return false;
-        if (event.key === "ArrowUp") {
-          setSelectedIndex((i) => (i + items.length - 1) % items.length);
-          return true;
-        }
-        if (event.key === "ArrowDown") {
-          setSelectedIndex((i) => (i + 1) % items.length);
-          return true;
-        }
-        if (event.key === "Enter") {
-          selectItem(selectedIndex);
-          return true;
-        }
-        return false;
-      },
-    }));
+    const { selectedIndex, selectItem } = useSuggestionKeys(props, ref);
 
     return (
       <div

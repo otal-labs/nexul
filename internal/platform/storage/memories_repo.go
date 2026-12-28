@@ -202,7 +202,7 @@ func (r *MemoriesRepo) ListByProject(ctx context.Context, projectID string) ([]*
 	return readMemories(rows, func(row sqlcgen.ListMemoriesByProjectRow) (sqlcgen.Memory, any) { return row.Memory, row.LastReadAt })
 }
 
-// PageByProject reads one window of a project's memories, oldest first, and how many it has.
+// PageByProject reads one window of a project's memories, oldest first and with empty bodies, and how many it has.
 func (r *MemoriesRepo) PageByProject(ctx context.Context, projectID string, w paging.Window) ([]*memories.Memory, int, error) {
 	rows, err := r.q.ListMemoriesPage(ctx, sqlcgen.ListMemoriesPageParams{ProjectID: nullString(projectID), Limit: int64(w.Limit), Offset: int64(w.Offset)})
 	if err != nil {
@@ -212,7 +212,17 @@ func (r *MemoriesRepo) PageByProject(ctx context.Context, projectID string, w pa
 	if err != nil {
 		return nil, 0, fmt.Errorf("count memories for project %s: %w", projectID, err)
 	}
-	ms, err := readMemories(rows, func(row sqlcgen.ListMemoriesPageRow) (sqlcgen.Memory, any) { return row.Memory, row.LastReadAt })
+	ms, err := readMemories(rows, func(row sqlcgen.ListMemoriesPageRow) (sqlcgen.Memory, any) {
+		return sqlcgen.Memory{
+			ID: row.ID, WorkspaceID: row.WorkspaceID, ProjectID: row.ProjectID, Title: row.Title, WhenToUse: row.WhenToUse, AlwaysIncluded: row.AlwaysIncluded,
+			Version: row.Version, CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt, UpdatedBy: row.UpdatedBy, UpdatedAt: row.UpdatedAt, Kind: row.Kind, Footer: row.Footer,
+			PublishedVersion: row.PublishedVersion, PublishedTitle: row.PublishedTitle, PublishedWhenToUse: row.PublishedWhenToUse,
+			PublishedAlwaysIncluded: row.PublishedAlwaysIncluded, PublishedFooter: row.PublishedFooter, PublishedBy: row.PublishedBy, PublishedAt: row.PublishedAt,
+		}, row.LastReadAt
+	})
+	for i, m := range ms {
+		m.UnpublishedChanges = m.UnpublishedChanges || rows[i].BodyAhead != 0
+	}
 	return ms, int(total), err
 }
 
@@ -316,7 +326,7 @@ func (r *MemoriesRepo) ListVersionSummaries(ctx context.Context, memoryID string
 	for _, row := range rows {
 		out = append(out, memories.VersionSummary{
 			Version: int(row.Version), CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Title: row.Title,
-			EditorIDs: decodeEditorIDs(row.EditorIds), Via: row.AuthorVia,
+			EditorIDs: decodeJSON(row.EditorIds, []string{}), Via: row.AuthorVia,
 			WordsAdded: nullableInt(row.WordsAdded), WordsRemoved: nullableInt(row.WordsRemoved), RestoredFrom: nullableInt(row.RestoredFrom), Draft: row.Draft != 0,
 		})
 	}
@@ -392,7 +402,7 @@ func toMemoryVersion(row sqlcgen.GetMemoryVersionRow) *memories.MemoryVersion {
 		AlwaysIncluded: row.AlwaysIncluded != 0,
 		AuthorID:       row.AuthorID,
 		AuthorVia:      row.AuthorVia,
-		EditorIDs:      decodeEditorIDs(row.EditorIds),
+		EditorIDs:      decodeJSON(row.EditorIds, []string{}),
 		CreatedAt:      time.Unix(row.CreatedAt, 0).UTC(),
 		Draft:          row.Draft != 0,
 	}

@@ -1,11 +1,8 @@
-import { setStringAsync } from "expo-clipboard";
-import Check from "lucide-react-native/icons/check";
-import Copy from "lucide-react-native/icons/copy";
 import ExternalLink from "lucide-react-native/icons/external-link";
 import Globe from "lucide-react-native/icons/globe";
-import { useState } from "react";
 import { Linking, View } from "react-native";
 
+import { CopyButton } from "@/components/CopyButton";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -25,32 +22,21 @@ export const DocPublicRow = ({ doc }: { doc: Doc }) => {
   return <PublicAddress address={instanceAddress(publicDocPath(site, doc.id), host)} />;
 };
 
-const PublicAddress = ({ address }: { address: string }) => {
-  const [copied, setCopied] = useState(false);
-  const copy = () =>
-    setStringAsync(address).then(
-      () => setCopied(true),
-      (error: unknown) => console.warn("public doc: copy failed", error),
-    );
-  return (
-    <View className="mx-3 mb-3 gap-2.5 rounded-xl border border-border px-4 py-3">
-      <View className="flex-row items-center gap-2">
-        <Icon as={Globe} size={14} className="text-foreground" />
-        <Text className="text-row font-medium">Public</Text>
-      </View>
-      <Text selectable className="font-mono text-xs text-muted-foreground">
-        {address}
-      </Text>
-      <View className="flex-row flex-wrap gap-2">
-        <Button variant="outline" size="sm" onPress={() => void Linking.openURL(address)}>
-          <Icon as={ExternalLink} size={14} className="text-foreground" />
-          <Text>Open</Text>
-        </Button>
-        <Button variant="outline" size="sm" onPress={copy}>
-          <Icon as={copied ? Check : Copy} size={14} className={copied ? "text-success" : "text-foreground"} />
-          <Text>{copied ? "Copied" : "Copy"}</Text>
-        </Button>
-      </View>
+const PublicAddress = ({ address }: { address: string }) => (
+  <View className="mx-3 mb-3 gap-2.5 rounded-xl border border-border px-4 py-3">
+    <View className="flex-row items-center gap-2">
+      <Icon as={Globe} size={14} className="text-foreground" />
+      <Text className="text-row font-medium">Public</Text>
     </View>
-  );
-};
+    <Text selectable className="font-mono text-xs text-muted-foreground">
+      {address}
+    </Text>
+    <View className="flex-row flex-wrap gap-2">
+      <Button variant="outline" size="sm" onPress={() => void Linking.openURL(address)}>
+        <Icon as={ExternalLink} size={14} className="text-foreground" />
+        <Text>Open</Text>
+      </Button>
+      <CopyButton value={address} what="public doc" />
+    </View>
+  </View>
+);

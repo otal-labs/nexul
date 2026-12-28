@@ -20,7 +20,6 @@ import { currentCycleIds } from "@nexul/client-core/cycles";
 import { viewMatcher, type TicketView, type TicketViewFilter } from "@nexul/client-core/ticketViews";
 
 const EMPTY_FILTERS: BoardFilters = {
-  projectIds: [],
   categoryId: null,
   labels: [],
   typeId: null,
@@ -34,6 +33,8 @@ const EMPTY_FILTERS: BoardFilters = {
   search: "",
   priorities: [],
 };
+
+const toggled = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
 
 // A saved view keeps the filters that are ticket fields; the run toggles follow live runs and stay out (ADR 0222).
 export const toViewFilter = (filters: BoardFilters): TicketViewFilter => ({
@@ -66,7 +67,6 @@ const isEmptyViewFilter = (f: TicketViewFilter) => sameViewFilter(f, toViewFilte
 
 // The view's fields run through the matcher the phone and the server's view_id share; the run toggles stay here.
 const ticketMatchesFilters = (ticket: Ticket, filters: BoardFilters, sets: FilterSets) =>
-  (filters.projectIds.length === 0 || sets.projectIds.has(ticket.project_id)) &&
   sets.inView(ticket) &&
   (!filters.waitingForMeToTest || (ticketTester(ticket).key === sets.myId && sets.testingStatusIds.has(ticket.status))) &&
   (!filters.playing || sets.playingIds.has(ticket.id)) &&
@@ -74,7 +74,6 @@ const ticketMatchesFilters = (ticket: Ticket, filters: BoardFilters, sets: Filte
   (!filters.lane || sets.laneIds.has(ticket.id));
 
 interface FilterSets {
-  projectIds: Set<string>;
   inView: (ticket: Ticket) => boolean;
   testingStatusIds: Set<string>;
   playingIds: Set<string>;
@@ -83,7 +82,7 @@ interface FilterSets {
   myId: string;
 }
 
-// projectId, when given, locks the board to that project, seeded into initial state so the URL is the source of truth.
+// projectId, when given, locks the board to that project.
 // The open saved view is the URL's ?view=, and its filters stand until the person edits them.
 export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: string) => {
   const [params, setParams] = useSearchParams();
@@ -93,14 +92,13 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
   // Absent until edited, so the open view's filters show as soon as the views load, with no copy kept in sync.
   const kept = useBoardFilterStore((s) => s.picked[projectId ?? ""]);
   const picked = kept?.view === activeViewId ? kept.filters : undefined;
-  const base = useMemo(() => {
+  const filters = useMemo(() => {
     if (picked) return { ...EMPTY_FILTERS, ...picked };
     return activeView ? fromViewFilter(activeView.filter) : EMPTY_FILTERS;
   }, [picked, activeView]);
-  const filters = useMemo(() => (projectId ? { ...base, projectIds: [projectId] } : base), [base, projectId]);
   const setFilters = (edit: (current: BoardFilters) => BoardFilters) => {
     const latest = useBoardFilterStore.getState().picked[projectId ?? ""];
-    useBoardFilterStore.getState().pick(projectId ?? "", activeViewId, edit(latest?.view === activeViewId ? latest.filters : base));
+    useBoardFilterStore.getState().pick(projectId ?? "", activeViewId, edit(latest?.view === activeViewId ? latest.filters : filters));
   };
 
   const { data: me } = useFetchMe();
@@ -138,7 +136,6 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
     const blockedIds = new Set(Object.entries(blockers ?? {}).filter(([, waitingOn]) => waitingOn.length > 0).map(([id]) => id));
     const runningIds = currentCycleIds(categories ?? []);
     return (f: BoardFilters): FilterSets => ({
-      projectIds: new Set(f.projectIds),
       inView: viewMatcher(toViewFilter(f), { blockedIds, currentCycleIds: runningIds }),
       testingStatusIds,
       playingIds: new Set(playingIds),
@@ -150,8 +147,8 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
 
   const filteredTickets = useMemo(() => {
     const sets = setsFor(filters);
-    return (tickets ?? []).filter((t) => ticketMatchesFilters(t, filters, sets));
-  }, [tickets, filters, setsFor]);
+    return projectTickets.filter((t) => ticketMatchesFilters(t, filters, sets));
+  }, [projectTickets, filters, setsFor]);
 
   // Counted from the tickets the board already holds, which access filtered, so a count never needs a request.
   const viewCounts = useMemo(() => {
@@ -179,14 +176,6 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
     );
   };
 
-  const toggleProject = (projectId: string) =>
-    setFilters((current) => ({
-      ...current,
-      projectIds: current.projectIds.includes(projectId)
-        ? current.projectIds.filter((id) => id !== projectId)
-        : [...current.projectIds, projectId],
-    }));
-
   const toggleCategory = (categoryId: string | null) =>
     setFilters((current) => ({
       ...current,
@@ -194,31 +183,16 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
     }));
 
   const toggleLabel = (label: string) =>
-    setFilters((current) => ({
-      ...current,
-      labels: current.labels.includes(label)
-        ? current.labels.filter((l) => l !== label)
-        : [...current.labels, label],
-    }));
+    setFilters((current) => ({ ...current, labels: toggled(current.labels, label) }));
 
   const selectType = (typeId: string | null) =>
     setFilters((current) => ({ ...current, typeId: current.typeId === typeId ? null : typeId }));
 
   const toggleStatus = (statusId: string) =>
-    setFilters((current) => ({
-      ...current,
-      statusIds: current.statusIds.includes(statusId)
-        ? current.statusIds.filter((id) => id !== statusId)
-        : [...current.statusIds, statusId],
-    }));
+    setFilters((current) => ({ ...current, statusIds: toggled(current.statusIds, statusId) }));
 
   const toggleDeveloper = (developer: string) =>
-    setFilters((current) => ({
-      ...current,
-      developers: current.developers.includes(developer)
-        ? current.developers.filter((d) => d !== developer)
-        : [...current.developers, developer],
-    }));
+    setFilters((current) => ({ ...current, developers: toggled(current.developers, developer) }));
 
   const toggleWaitingForMeToTest = () =>
     setFilters((current) => ({ ...current, waitingForMeToTest: !current.waitingForMeToTest }));
@@ -232,12 +206,7 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
   const toggleUnblocked = () => setFilters((current) => ({ ...current, unblocked: !current.unblocked }));
 
   const togglePriority = (priority: TicketPriority) =>
-    setFilters((current) => ({
-      ...current,
-      priorities: current.priorities.includes(priority)
-        ? current.priorities.filter((p) => p !== priority)
-        : [...current.priorities, priority],
-    }));
+    setFilters((current) => ({ ...current, priorities: toggled(current.priorities, priority) }));
 
   const setSearch = (search: string) => setFilters((current) => ({ ...current, search }));
 
@@ -249,7 +218,6 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
     showWaitingForMeToTest,
     showPlaying,
     filteredTickets,
-    toggleProject,
     toggleCategory,
     toggleLabel,
     selectType,

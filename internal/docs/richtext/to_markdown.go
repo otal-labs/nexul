@@ -11,11 +11,23 @@ import (
 
 // DocToMarkdown renders a parsed document as markdown.
 func DocToMarkdown(doc *Doc) string {
-	var blocks []string
-	for _, n := range upgradeChecklists(unnested(nil, doc.Content, 0, false)) {
-		blocks = append(blocks, renderBlock(n))
+	return strings.Join(renderEach(upgradeChecklists(unnested(nil, doc.Content, 0, false))), "\n\n")
+}
+
+// renderEach renders blocks that follow one another. Of two lists of a kind side by side one takes the other marker, since
+// a reader joins them otherwise, and the second goes on counting where the first ended.
+func renderEach(nodes []Node) []string {
+	blocks := make([]string, len(nodes))
+	other := false
+	for i, n := range nodes {
+		other = i > 0 && nodes[i-1].Type == n.Type && !other
+		if other && strings.HasSuffix(n.Type, "List") {
+			blocks[i] = renderList(n, "* ", "%d) ")
+			continue
+		}
+		blocks[i] = renderBlock(n)
 	}
-	return strings.Join(blocks, "\n\n")
+	return blocks
 }
 
 func renderBlock(n Node) string {
@@ -27,7 +39,7 @@ func renderBlock(n Node) string {
 	case "blockquote":
 		return renderBlockquote(n)
 	case "bulletList", "orderedList", "taskList":
-		return renderList(n)
+		return renderList(n, "- ", "%d. ")
 	case "codeBlock":
 		return renderCodeBlock(n)
 	case "horizontalRule":
@@ -85,14 +97,14 @@ func renderBlockquote(n Node) string {
 // renderBlocks writes the blocks of a quote or a list item, a blank line between two that would otherwise read as one.
 func renderBlocks(nodes []Node) string {
 	var b strings.Builder
-	for i, n := range nodes {
+	for i, block := range renderEach(nodes) {
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		if i > 0 && !startsUnaided(n, nodes[i-1]) {
+		if i > 0 && !startsUnaided(nodes[i], nodes[i-1]) {
 			b.WriteString("\n")
 		}
-		b.WriteString(renderBlock(n))
+		b.WriteString(block)
 	}
 	return b.String()
 }
@@ -116,7 +128,7 @@ func opensEmpty(item Node) bool {
 	return len(item.Content) == 0 || item.Content[0].Type != "paragraph" || len(item.Content[0].Content) == 0
 }
 
-func renderList(n Node) string {
+func renderList(n Node, bullet, number string) string {
 	start := 1
 	if n.Type == "orderedList" {
 		if s, ok := n.Attrs["start"].(float64); ok {
@@ -125,23 +137,23 @@ func renderList(n Node) string {
 	}
 	var items []string
 	for i, item := range n.Content {
-		marker := "- "
+		marker := bullet
 		if n.Type == "orderedList" {
-			marker = fmt.Sprintf("%d. ", start+i)
+			marker = fmt.Sprintf(number, start+i)
 		}
 		if n.Type == "taskList" {
-			marker = taskMarker(item)
+			marker += taskBox(item)
 		}
 		items = append(items, renderListItem(item, marker))
 	}
 	return strings.Join(items, "\n")
 }
 
-func taskMarker(item Node) string {
+func taskBox(item Node) string {
 	if checked, _ := item.Attrs["checked"].(bool); checked {
-		return "- [x] "
+		return "[x] "
 	}
-	return "- [ ] "
+	return "[ ] "
 }
 
 func renderCodeBlock(n Node) string {
@@ -257,7 +269,7 @@ func renderTableCell(cell Node) string {
 		parts = append(parts, renderBlock(block))
 	}
 	text := cellLineBreak.ReplaceAllString(breakLine.ReplaceAllString(strings.Join(parts, "\n"), "$1"), "<br>")
-	return strings.ReplaceAll(strings.Join(strings.Fields(text), " "), "|", `\|`)
+	return strings.ReplaceAll(strings.TrimSpace(text), "|", `\|`)
 }
 
 func tableLine(cells []string, width int) string {

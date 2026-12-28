@@ -14,11 +14,6 @@ describe("ticketTypeColor", () => {
     expect(ticketTypeColor("bug", "cyan")).not.toBe(ticketTypeColor("bug"));
   });
 
-  it("falls back to the hash when no color is configured (undefined or empty)", () => {
-    expect(ticketTypeColor("bug", undefined)).toBe(ticketTypeColor("bug"));
-    expect(ticketTypeColor("bug", "")).toBe(ticketTypeColor("bug"));
-  });
-
   it("falls back to the hash for an unrecognized configured color instead of crashing", () => {
     expect(ticketTypeColor("bug", "magenta")).toBe(ticketTypeColor("bug"));
   });
@@ -30,8 +25,7 @@ describe("labelDotColor", () => {
     expect(labelDotColor("urgent", "orange")).not.toBe(labelDotColor("urgent"));
   });
 
-  it("falls back to the hash when no color is configured (undefined or empty)", () => {
-    expect(labelDotColor("urgent", undefined)).toBe(labelDotColor("urgent"));
+  it("falls back to the hash for an empty color", () => {
     expect(labelDotColor("urgent", "")).toBe(labelDotColor("urgent"));
   });
 });

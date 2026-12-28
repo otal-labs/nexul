@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { requires } from "@nexul/client-core/requires";
 import type { Shipped, ShippedWindow } from "@nexul/client-core/shipped";
-import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
+import { shownAtOnce } from "@/lib/shownAtOnce";
 
 export const getShippedKey = "getShipped";
 export const getShippedDigestKey = "getShippedDigest";
@@ -35,14 +35,7 @@ export const useSetShippedDigest = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: requires("none", (on: boolean) => api.put<{ on: boolean }>("/api/notifications/shipped-digest", { on })),
-    onMutate: async (on) => {
-      const askAgain = await pauseReads(client, { queryKey: [getShippedDigestKey] });
-      const previous = client.getQueryData<{ on: boolean }>([getShippedDigestKey]);
-      client.setQueryData([getShippedDigestKey], { on });
-      return { previous, askAgain };
-    },
-    onError: (_error, _on, context) => client.setQueryData([getShippedDigestKey], context?.previous),
+    ...shownAtOnce(client, [getShippedDigestKey], (_now: { on: boolean }, on: boolean) => ({ on })),
     onSuccess: (state) => client.setQueryData([getShippedDigestKey], state),
-    onSettled: (_state, _error, _on, context) => context?.askAgain(),
   });
 };

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useForm, useWatch } from "react-hook-form";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { FormCombobox } from "@/components/FormCombobox";
 
@@ -36,6 +36,18 @@ describe("FormCombobox", () => {
     await user.keyboard("{Enter}");
     expect(screen.getByTestId("value")).toHaveTextContent("p3");
     expect(screen.getByRole("combobox")).toHaveTextContent("Nexul");
+  });
+
+  it("keeps the highlighted option in view as the arrows move it, the placeholder's row not counted", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.click(screen.getByRole("combobox"));
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+
+    expect(scrolled.mock.contexts.at(-1)).toBe(screen.getByRole("option", { name: "Nexul" }));
   });
 
   it("picks by click and clears via the placeholder row", async () => {

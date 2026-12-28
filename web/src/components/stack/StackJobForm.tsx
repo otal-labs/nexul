@@ -4,7 +4,7 @@ import { describeSchedule } from "@nexul/client-core/autoPlayText";
 
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { FormInput } from "@/components/FormInput";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FormSelect } from "@/components/ticket/FormSelect";
 import { Textarea } from "@/components/ui/textarea";
 import { looksLikeCron, validZone } from "@/models/Schedule";
 import type { JobFormData } from "@/models/StackJob";
@@ -15,8 +15,6 @@ interface StackJobFormProps {
   services: string[];
   onSave: (data: JobFormData, opened: JobFormData) => Promise<unknown>;
 }
-
-const fieldLabel = "text-sm font-medium";
 
 export const StackJobForm = ({ services, onSave }: StackJobFormProps) => {
   const { control, onSubmit, watch } = useFormDialogContext<JobFormData>();
@@ -30,31 +28,9 @@ export const StackJobForm = ({ services, onSave }: StackJobFormProps) => {
 
   return (
     <div className="space-y-4">
+      <FormSelect control={control} name="service" label="Service" prompt="Pick a service" className="font-mono" options={services.map((name) => ({ value: name, label: name }))} />
       <div className="space-y-2">
-        <label htmlFor="job-service" className={fieldLabel}>
-          Service
-        </label>
-        <Controller
-          control={control}
-          name="service"
-          render={({ field }) => (
-            <Select value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger id="job-service" aria-label="Service" className="font-mono" onBlur={field.onBlur}>
-                <SelectValue placeholder="Pick a service" />
-              </SelectTrigger>
-              <SelectContent>
-                {services.map((name) => (
-                  <SelectItem key={name} value={name} className="font-mono">
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        />
-      </div>
-      <div className="space-y-2">
-        <label htmlFor="job-command" className={fieldLabel}>
+        <label htmlFor="job-command" className="text-sm font-medium">
           Command
         </label>
         <Controller

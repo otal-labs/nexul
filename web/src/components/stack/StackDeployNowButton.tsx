@@ -14,9 +14,10 @@ interface StackDeployNowButtonProps {
   // Unsaved edits are not what a deploy would run with.
   disabled?: boolean;
   label?: string;
+  variant?: "default" | "outline";
 }
 
-export const StackDeployNowButton = ({ stack, image, disabled, label = "Deploy now" }: StackDeployNowButtonProps) => {
+export const StackDeployNowButton = ({ stack, image, disabled, label = "Deploy now", variant = "outline" }: StackDeployNowButtonProps) => {
   const deploy = useDeployStack();
   const navigate = useNavigate();
   const wsPath = useWorkspacePath();
@@ -31,7 +32,7 @@ export const StackDeployNowButton = ({ stack, image, disabled, label = "Deploy n
       answer={answer("deploys:write")}
       verb="deploy"
       type="button"
-      variant="outline"
+      variant={variant}
       size="sm"
       icon={RocketIcon}
       loading={deploy.isPending}

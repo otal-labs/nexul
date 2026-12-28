@@ -59,11 +59,7 @@ func (r *InstanceUpgradesRepo) ListUnresolved(ctx context.Context) ([]*runner.Up
 	if err != nil {
 		return nil, fmt.Errorf("list unresolved instance upgrades: %w", err)
 	}
-	out := make([]*runner.Upgrade, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toUpgrade(row))
-	}
-	return out, nil
+	return toAll(rows, toUpgrade), nil
 }
 
 func (r *InstanceUpgradesRepo) SetStatus(ctx context.Context, id, status, errMsg string) error {

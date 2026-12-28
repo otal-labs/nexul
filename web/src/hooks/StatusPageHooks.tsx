@@ -16,7 +16,7 @@ export const useFetchStatusPage = (projectId: string) =>
     enabled: !!projectId,
   });
 
-// Switching the page on mints a new address and off drops it, so the answer replaces what the card shows.
+// Switching the page on mints a new address and off drops it, so the card is read again.
 export const useSaveStatusPage = (projectId: string) => {
   const client = useQueryClient();
   return useMutation({

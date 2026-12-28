@@ -6,18 +6,12 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
-import { getRunnerEnrollmentsKey, refetchRunnersAndQueue } from "@/hooks/RunnerHooks";
+import { getMachinesKey, getRunnerEnrollmentsKey, refetchRunnersAndQueue } from "@/hooks/RunnerHooks";
 import { dropRow, followEach, type LiveFollower } from "@/lib/live";
-import type { DeployTarget, GroupedDiscovery, ImportRequest, ImportResult, Machine } from "@/models/Machine";
+import type { DeployTarget, GroupedDiscovery, ImportRequest, ImportResult } from "@/models/Machine";
+import type { Machine } from "@/models/Runner";
 
-const getMachinesKey = "machines";
 export const getMachineMetricsKey = "machineMetrics";
-
-export const useFetchMachines = () =>
-  useQuery({
-    queryKey: [getMachinesKey],
-    queryFn: async () => (await api.get<Machine[]>("/api/machines")).data,
-  });
 
 // The machines a stack can be aimed at: the ones the viewer holds Deploy to on, not every machine they see. Keyed under
 // the machines list so anything refreshing it refreshes the picker.

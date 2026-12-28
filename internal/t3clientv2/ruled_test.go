@@ -123,6 +123,22 @@ func TestRetireRuled_TakesTheHookOutAndLeavesTheThreadsTheirProvider(t *testing.
 	assert.Contains(t, string(raw), "check-tool-call")
 }
 
+// TestRetireRuled_ACopyWithNoConfigIsLeftAsItIs: T3 Code drops the config when a person clears its last field, and this
+// panicked, so the computer could not be removed from Nexul.
+func TestRetireRuled_ACopyWithNoConfigIsLeftAsItIs(t *testing.T) {
+	f, h := newFake(t, protocol)
+	f.SessionPermissions = []string{"orchestration:operate", "providers:manage"}
+	s := f.Session()
+	s.ComputerID = "c-1"
+	id, err := h.OpenRuled(t.Context(), s, "claudeAgent", testHook, harness.RunMCP{}, true)
+	require.NoError(t, err)
+	delete(f.Instances[id], "config")
+
+	require.NoError(t, h.RetireRuled(t.Context(), s))
+
+	assert.Equal(t, "Claude (from Nexul)", f.Instances[id]["displayName"])
+}
+
 var testMCP = harness.RunMCP{URL: "https://nexul.example.com/mcp", HeadersHelper: `"/home/alice/nexul/runner" mcp-headers "/t"`}
 
 func TestRuledInstance_ARunsOwnTokenNeedsAnAgentThatAsksForIt(t *testing.T) {

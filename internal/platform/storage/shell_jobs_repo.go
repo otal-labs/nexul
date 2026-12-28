@@ -51,17 +51,9 @@ func (r *ShellJobsRepo) StartShellJob(ctx context.Context, id string, at time.Ti
 }
 
 func (r *ShellJobsRepo) FinishShellJob(ctx context.Context, job shelljob.Job, evt eventbus.OutboxEvent) error {
-	exit := sql.NullInt64{}
-	if job.ExitCode != nil {
-		exit = sql.NullInt64{Int64: int64(*job.ExitCode), Valid: true}
-	}
-	truncated := int64(0)
-	if job.OutputTruncated {
-		truncated = 1
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).FinishShellJob(ctx, sqlcgen.FinishShellJobParams{
-			Status: job.Status, ExitCode: exit, Error: job.Error, Output: job.Output, OutputTruncated: truncated,
+			Status: job.Status, ExitCode: nullIntPtr(job.ExitCode), Error: job.Error, Output: job.Output, OutputTruncated: boolToInt(job.OutputTruncated),
 			EndedAt: nullUnixPtr(job.EndedAt), ID: job.ID,
 		})
 		if err != nil {
@@ -140,12 +132,8 @@ func (r *ShellJobsRepo) FailUnfinishedShellJobs(ctx context.Context, at time.Tim
 }
 
 func (r *PairingRepo) SetComputerShell(ctx context.Context, userID, computerID string, enabled bool, at time.Time) error {
-	on := int64(0)
-	if enabled {
-		on = 1
-	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).SetPairingComputerShell(ctx, sqlcgen.SetPairingComputerShellParams{ShellEnabled: on, UpdatedAt: at.Unix(), ID: computerID, UserID: userID})
+		n, err := r.q.WithTx(tx).SetPairingComputerShell(ctx, sqlcgen.SetPairingComputerShellParams{ShellEnabled: boolToInt(enabled), UpdatedAt: at.Unix(), ID: computerID, UserID: userID})
 		return affectedOne(n, err, "set commands of computer %s", computerID)
 	})
 }
@@ -158,9 +146,6 @@ func toShellJob(row sqlcgen.RunnerShellJob) shelljob.Job {
 		Error: row.Error, Output: row.Output, OutputTruncated: row.OutputTruncated != 0, OutputPurged: row.OutputPurged != 0,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), StartedAt: unixPtrFromNull(row.StartedAt), EndedAt: unixPtrFromNull(row.EndedAt),
 	}
-	if row.ExitCode.Valid {
-		code := int(row.ExitCode.Int64)
-		job.ExitCode = &code
-	}
+	job.ExitCode = nullableInt(row.ExitCode)
 	return job
 }

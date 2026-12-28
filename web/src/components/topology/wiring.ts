@@ -122,7 +122,6 @@ export const deriveWiring = (
         const targetNode = e.service_id ? nodeByContainerId.get(e.service_id) : undefined;
         return {
           id: e.id,
-          hostname: e.hostname,
           service: targetContainer?.name ?? e.service,
           port: e.port,
           address: targetNode?.data.address,
@@ -150,7 +149,7 @@ export const deriveWiring = (
       id: hostId,
       type: "hostname",
       position: { x: 0, y: 0 },
-      data: { hostname: e.hostname, kind: gateway?.kind, ...withTone(tone) },
+      data: { hostname: e.hostname, ...withTone(tone) },
     });
     if (gatewayNode) {
       edges.push(routeEdge(`route-${e.id}-in`, hostId, gatewayNode.id, e.id, tone, { targetHandle: routeInHandle(e.id) }));

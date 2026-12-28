@@ -412,8 +412,15 @@ func (r *TicketsRepo) Unmerge(ctx context.Context, ticketID string, at time.Time
 		if err != nil {
 			return fmt.Errorf("un-merge ticket %s: %w", ticketID, err)
 		}
-		if err := putBack(ctx, tx, q, row.TicketID, row.IntoID, at, mv, others); err != nil {
+		away, err := putBack(ctx, tx, q, row.TicketID, row.IntoID, at, mv, others)
+		if err != nil {
 			return fmt.Errorf("un-merge ticket %s: %w", ticketID, err)
+		}
+		for _, l := range away {
+			gone := tickets.Change{ID: ids.New(), Field: tickets.FieldBlockedBy, From: l.TargetID, Actor: changes[ticketID][0].Actor, CreatedAt: at}
+			if err := writeTicketChanges(ctx, q, l.TicketID, []tickets.Change{gone}); err != nil {
+				return err
+			}
 		}
 		if err := saveTaken(ctx, q, others); err != nil {
 			return fmt.Errorf("un-merge ticket %s: %w", ticketID, err)
@@ -430,31 +437,31 @@ func (r *TicketsRepo) Unmerge(ctx context.Context, ticketID string, at time.Time
 	})
 }
 
-func putBack(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, into string, at time.Time, mv mergeMoved, others []*stillMerged) error {
+func putBack(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, into string, at time.Time, mv mergeMoved, others []*stillMerged) (away []tickets.TicketLink, err error) {
 	if err := putBackThread(ctx, q, src, mv, others); err != nil {
-		return err
+		return nil, err
 	}
 	if err := q.MoveTicketFilesBack(ctx, sqlcgen.MoveTicketFilesBackParams{ToID: nullString(src), Ids: idsJSON(mv.Files)}); err != nil {
-		return err
+		return nil, err
 	}
 	if err := q.MoveTicketEvidenceBack(ctx, sqlcgen.MoveTicketEvidenceBackParams{ToID: src, Ids: idsJSON(mv.Evidence)}); err != nil {
-		return err
+		return nil, err
 	}
 	for _, c := range mv.CrashTickets {
 		if err := q.MoveCrashTicketBack(ctx, sqlcgen.MoveCrashTicketBackParams{ToID: src, StackID: c.StackID, Subject: c.Subject, FromID: into}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := q.MoveErrorGroupsBack(ctx, sqlcgen.MoveErrorGroupsBackParams{ToID: nullString(src), Ids: idsJSON(mv.ErrorGroups), FromID: nullString(into)}); err != nil {
-		return err
+		return nil, err
 	}
 	if err := putBackDevelopment(ctx, q, src, into, mv, others); err != nil {
-		return err
+		return nil, err
 	}
-	if err := putBackLinks(ctx, q, into, mv, others); err != nil {
-		return err
+	if away, err = putBackLinks(ctx, q, into, mv, others); err != nil {
+		return nil, err
 	}
-	return putBackFields(ctx, tx, q, src, into, at, mv, others)
+	return away, putBackFields(ctx, tx, q, src, into, at, mv, others)
 }
 
 func putBackThread(ctx context.Context, q *sqlcgen.Queries, src string, mv mergeMoved, others []*stillMerged) error {
@@ -586,7 +593,7 @@ func reopen(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src string, at 
 	if err != nil || cell.Status != mv.ClosedIn {
 		return notFoundIfNoRows(err)
 	}
-	to, pos, err := reopenAt(ctx, tx, q, src, mv)
+	to, pos, err := reopenAt(ctx, tx, q, src, cell.CategoryID.String, mv)
 	if err != nil {
 		return err
 	}
@@ -598,7 +605,7 @@ func reopen(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src string, at 
 }
 
 // reopenAt is the column and position the duplicate reopens in; a column deleted since takes no ticket.
-func reopenAt(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src string, mv mergeMoved) (string, int64, error) {
+func reopenAt(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, categoryID string, mv mergeMoved) (string, int64, error) {
 	projectID, err := ticketProject(ctx, q, src)
 	if err != nil {
 		return "", 0, err
@@ -614,11 +621,7 @@ func reopenAt(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src string, m
 	if err != nil {
 		return "", 0, notFoundIfNoRows(err)
 	}
-	row, err := q.GetTicketStatusAndCategory(ctx, src)
-	if err != nil {
-		return "", 0, notFoundIfNoRows(err)
-	}
-	pos, err := nextTicketPosition(ctx, tx, to, row.CategoryID.String)
+	pos, err := nextTicketPosition(ctx, tx, to, categoryID)
 	return to, int64(pos), err
 }
 

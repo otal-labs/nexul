@@ -44,18 +44,12 @@ describe("ReviewPanel", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("lists linked pull requests with status and reviewer", async () => {
+  it("lists linked pull requests with status and reviewer, and no checks line for one without runs", async () => {
     vi.mocked(api.get).mockResolvedValue({ data: [review] });
     renderPanel();
     expect(await screen.findByText("acme/app#42")).toBeInTheDocument();
     expect(screen.getByText("approved")).toBeInTheDocument();
     expect(screen.getByText("by alice")).toBeInTheDocument();
-  });
-
-  it("shows no checks line for a pull request without runs", async () => {
-    vi.mocked(api.get).mockResolvedValue({ data: [review] });
-    renderPanel();
-    await screen.findByText("acme/app#42");
     expect(screen.queryByText(/^checks/)).not.toBeInTheDocument();
   });
 

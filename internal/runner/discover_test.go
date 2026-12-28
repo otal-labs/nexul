@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -59,18 +61,18 @@ func (f *fakeDiscoverCmd) run(ctx context.Context, _ string, logf func(string), 
 
 func TestDiscoverHost_ExcludesSelfAndItsComposeProject(t *testing.T) {
 	cmd := newFakeDiscoverCmd()
-	cmd.on("docker", []string{"ps", "-a", "--format", "json"},
-		`{"ID":"selfid1234"}`+"\n"+`{"ID":"sibling5678"}`+"\n"+`{"ID":"web9999"}`+"\n")
+	cmd.on("docker", []string{"ps", "-aq"},
+		"selfid1234\n"+"sibling5678\n"+"web9999\n")
 	cmd.on("docker", []string{"inspect", "--format", "{{json .}}", "selfid1234"},
 		`{"Id":"selfid1234deadbeef","Name":"/runner","Config":{"Image":"nexul-runner","Labels":{"com.docker.compose.project":"nexul","com.docker.compose.service":"runner"}},"State":{"Status":"running"},"NetworkSettings":{"Networks":{},"Ports":{}}}`)
 	cmd.on("docker", []string{"inspect", "--format", "{{json .}}", "sibling5678"},
 		`{"Id":"sibling5678","Name":"/server","Config":{"Image":"nexul-server","Labels":{"com.docker.compose.project":"nexul","com.docker.compose.service":"server"}},"State":{"Status":"running"},"NetworkSettings":{"Networks":{},"Ports":{}}}`)
 	cmd.on("docker", []string{"inspect", "--format", "{{json .}}", "web9999"},
 		`{"Id":"web9999","Name":"/myapp-web-1","Config":{"Image":"nginx:latest","Labels":{"com.docker.compose.project":"myapp","com.docker.compose.service":"web"}},"State":{"Status":"running"},"NetworkSettings":{"Networks":{"myapp_default":{"IPAddress":"172.20.0.2"}},"Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"8080"}],"9000/tcp":null}}}`)
-	cmd.on("docker", []string{"network", "ls", "--format", "json"},
-		`{"Name":"bridge"}`+"\n"+`{"Name":"myapp_default"}`+"\n"+`{"Name":"host"}`+"\n")
+	cmd.on("docker", []string{"network", "ls", "--format", "{{.Name}}"},
+		"bridge\n"+"myapp_default\n"+"host\n")
 
-	report, err := discoverHost(context.Background(), cmd.run, "selfid1234")
+	report, err := newTestExecutor(cmd.run).discoverHost(context.Background(), "selfid1234")
 	require.NoError(t, err)
 
 	require.Len(t, report.Containers, 1, "the runner's own container and its compose siblings are excluded")
@@ -90,12 +92,12 @@ func TestDiscoverHost_ExcludesSelfAndItsComposeProject(t *testing.T) {
 
 func TestDiscoverHost_NoSelfMatch_ReturnsEverything(t *testing.T) {
 	cmd := newFakeDiscoverCmd()
-	cmd.on("docker", []string{"ps", "-a", "--format", "json"}, `{"ID":"c1"}`+"\n")
+	cmd.on("docker", []string{"ps", "-aq"}, "c1\n")
 	cmd.on("docker", []string{"inspect", "--format", "{{json .}}", "c1"},
 		`{"Id":"c1","Name":"/standalone","Config":{"Image":"redis","Labels":{}},"State":{"Status":"running"},"NetworkSettings":{"Networks":{},"Ports":{}}}`)
-	cmd.on("docker", []string{"network", "ls", "--format", "json"}, "")
+	cmd.on("docker", []string{"network", "ls", "--format", "{{.Name}}"}, "")
 
-	report, err := discoverHost(context.Background(), cmd.run, "")
+	report, err := newTestExecutor(cmd.run).discoverHost(context.Background(), "")
 	require.NoError(t, err)
 	require.Len(t, report.Containers, 1)
 	assert.Equal(t, "standalone", report.Containers[0].Name)
@@ -103,13 +105,13 @@ func TestDiscoverHost_NoSelfMatch_ReturnsEverything(t *testing.T) {
 
 func TestDiscoverHost_SkipsContainerThatVanishesBeforeInspect(t *testing.T) {
 	cmd := newFakeDiscoverCmd()
-	cmd.on("docker", []string{"ps", "-a", "--format", "json"}, `{"ID":"gone"}`+"\n"+`{"ID":"c1"}`+"\n")
+	cmd.on("docker", []string{"ps", "-aq"}, "gone\n"+"c1\n")
 	cmd.failOn("docker", []string{"inspect", "--format", "{{json .}}", "gone"}, fmt.Errorf("no such container"))
 	cmd.on("docker", []string{"inspect", "--format", "{{json .}}", "c1"},
 		`{"Id":"c1","Name":"/ok","Config":{"Image":"redis","Labels":{}},"State":{"Status":"running"},"NetworkSettings":{"Networks":{},"Ports":{}}}`)
-	cmd.on("docker", []string{"network", "ls", "--format", "json"}, "")
+	cmd.on("docker", []string{"network", "ls", "--format", "{{.Name}}"}, "")
 
-	report, err := discoverHost(context.Background(), cmd.run, "")
+	report, err := newTestExecutor(cmd.run).discoverHost(context.Background(), "")
 	require.NoError(t, err)
 	require.Len(t, report.Containers, 1)
 	assert.Equal(t, "ok", report.Containers[0].Name)
@@ -117,17 +119,49 @@ func TestDiscoverHost_SkipsContainerThatVanishesBeforeInspect(t *testing.T) {
 
 func TestDiscoverHost_PsFailure_Errors(t *testing.T) {
 	cmd := newFakeDiscoverCmd()
-	cmd.failOn("docker", []string{"ps", "-a", "--format", "json"}, fmt.Errorf("docker not found"))
-	_, err := discoverHost(context.Background(), cmd.run, "")
+	cmd.failOn("docker", []string{"ps", "-aq"}, fmt.Errorf("docker not found"))
+	_, err := newTestExecutor(cmd.run).discoverHost(context.Background(), "")
 	require.Error(t, err)
 }
 
 func TestDiscoverHost_NetworkLsFailure_Errors(t *testing.T) {
 	cmd := newFakeDiscoverCmd()
-	cmd.on("docker", []string{"ps", "-a", "--format", "json"}, "")
-	cmd.failOn("docker", []string{"network", "ls", "--format", "json"}, fmt.Errorf("docker daemon unreachable"))
-	_, err := discoverHost(context.Background(), cmd.run, "")
+	cmd.on("docker", []string{"ps", "-aq"}, "")
+	cmd.failOn("docker", []string{"network", "ls", "--format", "{{.Name}}"}, fmt.Errorf("docker daemon unreachable"))
+	_, err := newTestExecutor(cmd.run).discoverHost(context.Background(), "")
 	require.Error(t, err)
+}
+
+// warningDocker puts a docker on PATH that warns on stderr of every command and still works, as the real one does with a
+// config file it can't read.
+func warningDocker(t *testing.T) {
+	t.Helper()
+	bin := t.TempDir()
+	script := `#!/bin/sh
+echo "WARNING: Error loading config file: /home/alice/.docker/config.json: permission denied" >&2
+case "$1 $2" in
+"ps -aq") echo c1 ;;
+"inspect --format") echo '{"Id":"c1","Name":"/web","Config":{"Image":"nginx","Labels":{}},"State":{"Status":"running"},"NetworkSettings":{"Networks":{},"Ports":{}}}' ;;
+"network ls") echo app-net ;;
+"exec traefik-1") [ "$3" != printenv ] || echo '{"http":{"routers":{"nexul":{}}}}' ;;
+esac
+`
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// TestADockerThatWarns_IsStillRead: the warning used to be joined to the JSON, so a scan found no container and a
+// gateway's routes were never written, both without a word of why.
+func TestADockerThatWarns_IsStillRead(t *testing.T) {
+	warningDocker(t)
+	e := newTestExecutor(nil)
+
+	report, err := e.discoverHost(t.Context(), "")
+	require.NoError(t, err)
+	require.Len(t, report.Containers, 1)
+	assert.Equal(t, "web", report.Containers[0].Name)
+	assert.Equal(t, []NetworkInfo{{Name: "app-net"}}, report.Networks)
+	assert.NoError(t, e.setGatewayRoutes(t.Context(), "traefik-1", appRoutes))
 }
 
 func TestGroupDiscovery_GroupsByProjectThenStandaloneThenGateways(t *testing.T) {
@@ -196,6 +230,45 @@ func TestHandler_Discover_EndToEnd_Success(t *testing.T) {
 	assert.Equal(t, "app-net", report.Networks[0].Name)
 }
 
+// TestHandler_Discover_AMachineWithManyContainersKeepsItsConnection: the server took frames up to 64 KiB, so some 200
+// containers dropped the runner on every scan, and whatever it was doing with it.
+func TestHandler_Discover_AMachineWithManyContainersKeepsItsConnection(t *testing.T) {
+	for name, tc := range map[string]struct {
+		containers, ports int
+		wantErr           string
+	}{
+		"a thousand containers":                    {containers: 1000, ports: 3},
+		"more ports than any one frame could hold": {containers: 1, ports: 65_000, wantErr: "the answer is too long to send"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := newFakeRunnerRepo()
+			h, srv := newIntegrationHandler(t, newFakeBus(), repo)
+			ports := make([]string, tc.ports)
+			for i := range ports {
+				ports[i] = fmt.Sprintf("%d:%d/udp", i, i)
+			}
+			found := make([]DiscoveredContainer, tc.containers)
+			for i := range found {
+				found[i] = DiscoveredContainer{Name: fmt.Sprintf("acme-worker-%d", i), Image: "registry.example.com/acme/worker:latest", Status: "exited", Ports: ports}
+			}
+			startDiscoverTestClient(t, wsURL(srv), repo, "prod", &fakeExecutor{discoverFn: func(context.Context) (DiscoverReport, error) {
+				return DiscoverReport{Containers: found}, nil
+			}})
+			eventually(t, time.Second, func() bool { return len(h.Runners()) == 1 })
+			before := h.connNamed("disc-prod")
+
+			report, err := h.Discover(t.Context(), "prod", 5*time.Second)
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantErr, report.Error)
+			if tc.wantErr == "" {
+				assert.Len(t, report.Containers, tc.containers)
+			}
+			assert.Same(t, before, h.connNamed("disc-prod"), "the runner is still on the connection it had")
+		})
+	}
+}
+
 func TestHandler_Discover_Timeout(t *testing.T) {
 	bus := newFakeBus()
 	repo := newFakeRunnerRepo()
@@ -238,12 +311,12 @@ func cloudflaredToken(t *testing.T, tunnelID string) string {
 
 func TestDiscoverHost_CloudflaredCarriesTunnelIDNeverTheSecret(t *testing.T) {
 	cmd := newFakeDiscoverCmd()
-	cmd.on("docker", []string{"ps", "-a", "--format", "json"}, `{"ID":"cf1"}`+"\n")
+	cmd.on("docker", []string{"ps", "-aq"}, "cf1\n")
 	cmd.on("docker", []string{"inspect", "--format", "{{json .}}", "cf1"},
 		`{"Id":"cf1","Name":"/cloudflared-local","Config":{"Image":"cloudflare/cloudflared:latest","Labels":{},"Env":["PATH=/bin","TUNNEL_TOKEN=`+cloudflaredToken(t, "tun-123")+`"]},"State":{"Status":"running"},"NetworkSettings":{"Networks":{},"Ports":{}}}`)
-	cmd.on("docker", []string{"network", "ls", "--format", "json"}, "")
+	cmd.on("docker", []string{"network", "ls", "--format", "{{.Name}}"}, "")
 
-	report, err := discoverHost(context.Background(), cmd.run, "")
+	report, err := newTestExecutor(cmd.run).discoverHost(context.Background(), "")
 	require.NoError(t, err)
 	require.Len(t, report.Containers, 1)
 	assert.Equal(t, "tun-123", report.Containers[0].TunnelID)

@@ -128,7 +128,7 @@ func (f *fakeRepo) PageByProject(ctx context.Context, projectID string, w paging
 	return all[min(w.Offset, len(all)):min(w.Offset+w.Limit, len(all))], len(all), nil
 }
 
-func (f *fakeRepo) Update(_ context.Context, m *Memory, authorVia string, _ int, events SavedEvents) error {
+func (f *fakeRepo) Update(_ context.Context, m *Memory, authorVia string, expected int, events SavedEvents) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.updateErr != nil {
@@ -137,6 +137,9 @@ func (f *fakeRepo) Update(_ context.Context, m *Memory, authorVia string, _ int,
 	stored, ok := f.memories[m.ID]
 	if !ok {
 		return apperrs.ErrNotFound
+	}
+	if expected != 0 && expected != stored.Version {
+		return apperrs.ErrConflict
 	}
 	m.Onto(stored)
 	m.Version = stored.Version + 1

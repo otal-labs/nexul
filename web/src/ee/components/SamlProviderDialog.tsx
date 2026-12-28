@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { FormProvider, useForm, useWatch } from "react-hook-form";
+import { FormProvider, useWatch } from "react-hook-form";
 
 import { errorMessage } from "@/api/client";
 import { FormCombobox } from "@/components/FormCombobox";
@@ -13,6 +13,7 @@ import { SamlMetadataFields } from "@/ee/components/SamlMetadataFields";
 import { useSaveSaml, useVerifySamlCheck } from "@/ee/hooks/SsoHooks";
 import { MetadataSource, samlChecks, samlFormSchema, samlSaved, type SamlFormData, type SamlSettings } from "@/ee/models/Saml";
 import { useFetchWorkspaceRoles } from "@/hooks/RoleHooks";
+import { useRecordForm } from "@/hooks/useRecordForm";
 import { useTicker } from "@/hooks/useTicker";
 import { INSTANCE_WORKSPACE_ID } from "@/models/Workspace";
 
@@ -39,7 +40,7 @@ export const SamlProviderDialog = ({ saved }: SamlProviderDialogProps) => {
   const verifyCheck = useVerifySamlCheck();
   const roles = useFetchWorkspaceRoles(INSTANCE_WORKSPACE_ID);
   const defaults = formFrom(saved);
-  const form = useForm<SamlFormData>({ values: defaults, resetOptions: { keepDirtyValues: true }, resolver: zodResolver(samlFormSchema(saved.metadata_xml_set)) });
+  const form = useRecordForm<SamlFormData>({ values: defaults, resolver: zodResolver(samlFormSchema(saved.metadata_xml_set)) });
   const { fresh, verified, verifying, verify, reset, outcomeFor } = useTicker(samlChecks, useWatch({ control: form.control }), verifyCheck);
   const roleOptions = (roles.data ?? []).filter((r) => !r.is_owner_role).map((r) => ({ value: r.id, label: r.name }));
 

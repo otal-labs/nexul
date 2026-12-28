@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -277,6 +278,47 @@ func TestMemoriesRepo_PageByProject_CoversTheProjectOnceOldestFirst(t *testing.T
 	})
 
 	assert.Equal(t, want, got)
+}
+
+// A list shows no body, so long memories must cost it no more than short ones; whether a draft waits still counts a body
+// that was changed, since it decides which version a reader is shown.
+func TestMemoriesRepo_PageByProject_LeavesTheBodiesUnread(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, st := newCountedStore(t)
+	long := strings.Repeat("roll back first ", 1000)
+	for i, draft := range []func(*memories.Memory){nil, func(m *memories.Memory) { m.Body = long + "then look" }, func(m *memories.Memory) { m.Title = "Rollbacks" }} {
+		m := newTestMemory(fmt.Sprintf("m-%d", i), "project-general")
+		m.Body = long
+		require.NoError(t, s.Memories.Create(ctx, m, ""))
+		if draft != nil {
+			draft(m)
+			m.Publish = false
+			require.NoError(t, s.Memories.Update(ctx, m, "", 0, nil))
+		}
+	}
+	want := map[string]*memories.Memory{}
+	for _, id := range []string{"m-0", "m-1", "m-2"} {
+		m, err := s.Memories.GetByID(ctx, id)
+		require.NoError(t, err)
+		require.Equal(t, id != "m-0", m.UnpublishedChanges, id)
+		m.Body, m.Published.Body = "", ""
+		want[id] = m
+	}
+
+	st.Reset()
+	got, _, err := s.Memories.PageByProject(ctx, "project-general", paging.Window{Limit: 10})
+	read := st.Bytes()
+
+	require.NoError(t, err)
+	for _, m := range got {
+		if want[m.ID] != nil {
+			assert.Equal(t, want[m.ID], m)
+			delete(want, m.ID)
+		}
+	}
+	assert.Empty(t, want, "memories the page left out")
+	assert.Less(t, read, int64(4000), "bytes read for three memories of 16 KB, twice each")
 }
 
 // TestMemoriesRepo_LastReadAt_IsTheNewestRunsRead: every read path carries when a run last read the memory, from any

@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 
 // Copies the value and says so with a check until the screen goes.
-export const CopyButton = ({ value, what }: { value: string; what: string }) => {
+export const CopyButton = ({ value, what, label = "Copy" }: { value: string; what: string; label?: string }) => {
   const [copied, setCopied] = useState(false);
   const copy = () =>
     setStringAsync(value).then(
@@ -18,7 +18,7 @@ export const CopyButton = ({ value, what }: { value: string; what: string }) => 
   return (
     <Button variant="outline" size="sm" onPress={copy}>
       <Icon as={copied ? Check : Copy} size={14} className={copied ? "text-success" : "text-foreground"} />
-      <Text>{copied ? "Copied" : "Copy"}</Text>
+      <Text>{copied ? "Copied" : label}</Text>
     </Button>
   );
 };

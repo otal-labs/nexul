@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { hueStyle, ticketTypeColor } from "@/components/board/ticketTypeColor";
 import { TicketTypeIcon } from "@/components/board/ticketTypeIcon";
@@ -5,16 +7,18 @@ import { PropertyRowTrigger } from "@/components/ticket/PropertyRowTrigger";
 import { menuItemClass } from "@/components/ticket/ticketFormPillStyles";
 import { rowIconClass, rowLabelClass, rowValueClass } from "@/components/ticket/ticketPropertyRowStyle";
 import { TicketTypeOption } from "@/components/ticket/TicketTypeOption";
+import { useSetTicketType } from "@/hooks/TicketHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { cn } from "@/lib/utils";
 import type { Ticket } from "@/models/Ticket";
 
 interface TicketTypeRowProps {
   ticket: Ticket;
-  onSetType: (ticketId: string, typeId: string) => Promise<void> | void;
 }
 
-export const TicketTypeRow = ({ ticket, onSetType }: TicketTypeRowProps) => {
+export const TicketTypeRow = ({ ticket }: TicketTypeRowProps) => {
+  const [open, setOpen] = useState(false);
+  const setType = useSetTicketType();
   const { data: ticketTypes } = useFetchProjectTicketTypes(ticket.project_id);
   const types = ticketTypes ?? [];
   const current = types.find((t) => t.id === ticket.type_id);
@@ -30,7 +34,7 @@ export const TicketTypeRow = ({ ticket, onSetType }: TicketTypeRowProps) => {
   );
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <PropertyRowTrigger projectId={ticket.project_id} verb="change a ticket's type" label={`Type: ${current?.name ?? "no type"}`}>
           {content}
@@ -39,7 +43,16 @@ export const TicketTypeRow = ({ ticket, onSetType }: TicketTypeRowProps) => {
       <PopoverContent align="start" className="w-44 p-1">
         <div className="flex flex-col gap-0.5">
           {types.map((type) => (
-            <button key={type.id} type="button" className={menuItemClass} style={hueStyle(type.color)} onClick={() => onSetType(ticket.id, type.id)}>
+            <button
+              key={type.id}
+              type="button"
+              className={menuItemClass}
+              style={hueStyle(type.color)}
+              onClick={() => {
+                setOpen(false);
+                setType.mutate({ id: ticket.id, typeId: type.id });
+              }}
+            >
               <TicketTypeOption name={type.name} selected={type.id === current?.id} iconClassName={ticketTypeColor(type.name, type.color)} />
             </button>
           ))}

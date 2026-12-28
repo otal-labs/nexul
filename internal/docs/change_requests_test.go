@@ -300,6 +300,24 @@ func TestDocUpdate_InAReviewFolder_ProposesInsteadOfSaving(t *testing.T) {
 	assert.Equal(t, 3, got.(docResult).ChangeRequests)
 }
 
+// TestDocUpdate_InAReviewFolder_FillsAnEmptyDoc: a body is proposed as one edit over the whole text, and an empty text
+// used to refuse it, so no agent could propose the first words of a doc.
+func TestDocUpdate_InAReviewFolder_FillsAnEmptyDoc(t *testing.T) {
+	for name, empty := range map[string]string{"never written": "", "emptied in the browser": `{"type":"doc","content":[{"type":"paragraph"}]}`} {
+		t.Run(name, func(t *testing.T) {
+			repo, s, d, _ := reviewFixture(t, fakeAccess{can: true})
+			repo.docs[d.ID].Body = empty
+
+			out, err := callTool(testCtx(), t, s, "doc_update", `{"id":"`+d.ID+`","body":"Restart the api first."}`)
+			require.NoError(t, err)
+
+			_, err = s.AcceptChange(identitytest.OwnDevice(sessionCtx()), d.ID, out.(docResult).ChangeRequestID)
+			require.NoError(t, err)
+			assert.Equal(t, "Restart the api first.", bodyText(t, repo, d.ID))
+		})
+	}
+}
+
 func TestChangeRequestRoutes_ATokenProposesAndOnlyASessionDecides(t *testing.T) {
 	repo := newFakeRepo()
 	h := NewHandler(newTestService(repo)).Routes()

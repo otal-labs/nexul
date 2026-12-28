@@ -1,6 +1,6 @@
-import { ticketDeveloper, ticketTester, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
+import { ticketDeveloper, ticketTester } from "@nexul/client-core/ticketPeople";
 
-import { BoardFilterBar, type BoardFilters } from "@/components/board/BoardFilterBar";
+import { BoardFilterBar, type BoardFilterBarProps } from "@/components/board/BoardFilterBar";
 import { BoardSkeleton } from "@/components/board/BoardSkeleton";
 import { BoardStageProgress } from "@/components/board/BoardStageProgress";
 import { boardGridMaxWidth, countByStatus } from "@/components/board/boardGrid";
@@ -14,12 +14,9 @@ import { PageHeader } from "@/components/PageHeader";
 import { ProjectMark } from "@/components/project/ProjectMark";
 import { Button } from "@/components/ui/button";
 import type { Project } from "@/models/Project";
-import type { BoardViews } from "@/hooks/useBoardFilters";
 import type { BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
-import type { Lane } from "@nexul/client-core/ticketLane";
 import { useBoardStore } from "@/stores/boardStore";
-import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 
 interface ProjectBoardSectionProps {
   projectId?: string | undefined;
@@ -29,27 +26,7 @@ interface ProjectBoardSectionProps {
   tickets: Ticket[] | undefined;
   swimlanes: Swimlane[];
   columns: BoardStatus[];
-  filters: BoardFilters;
-  views: BoardViews;
-  developers: TicketPersonRef[];
-  showWaitingForMeToTest: boolean;
-  showPlaying: boolean;
-  onToggleProject: (projectId: string) => void;
-  onToggleCategory: (categoryId: string | null) => void;
-  onToggleLabel: (label: string) => void;
-  onSelectType: (typeId: string | null) => void;
-  onToggleStatus: (statusId: string) => void;
-  onToggleDeveloper: (developer: string) => void;
-  onToggleWaitingForMeToTest: () => void;
-  onTogglePlaying: () => void;
-  onToggleNeedsAnswer: () => void;
-  onSelectLane: (lane: Lane) => void;
-  onToggleUnblocked: () => void;
-  onTogglePriority: (priority: TicketPriority) => void;
-  onSearch: (search: string) => void;
-  onClear: () => void;
-  onNewTicket: () => void;
-  onNewCategory: () => void;
+  bar: Omit<BoardFilterBarProps, "projectId">;
   onDrop: (actions: DragMoveAction[]) => Promise<void> | void;
   onReorderColumns: (statusIds: string[]) => Promise<void> | void;
   onAddTicket: (categoryId: string | null, statusId: string) => void;
@@ -64,27 +41,7 @@ export const ProjectBoardSection = ({
   tickets,
   swimlanes,
   columns,
-  filters,
-  views,
-  developers,
-  showWaitingForMeToTest,
-  showPlaying,
-  onToggleProject,
-  onToggleCategory,
-  onToggleLabel,
-  onSelectType,
-  onToggleStatus,
-  onToggleDeveloper,
-  onToggleWaitingForMeToTest,
-  onTogglePlaying,
-  onToggleNeedsAnswer,
-  onSelectLane,
-  onToggleUnblocked,
-  onTogglePriority,
-  onSearch,
-  onClear,
-  onNewTicket,
-  onNewCategory,
+  bar,
   onDrop,
   onReorderColumns,
   onAddTicket,
@@ -118,33 +75,8 @@ export const ProjectBoardSection = ({
           actionsClassName="self-center"
         />
         {tickets && (
-          // The board is always project-scoped (ticket 08), so the multi-project filter row would always be redundant with the URL.
           <div className="mt-3">
-            <BoardFilterBar
-              projectId={projectId}
-              hideProjectFilter
-              developers={developers}
-              showWaitingForMeToTest={showWaitingForMeToTest}
-              showPlaying={showPlaying}
-              filters={filters}
-              views={views}
-              onToggleProject={onToggleProject}
-              onToggleCategory={onToggleCategory}
-              onToggleLabel={onToggleLabel}
-              onSelectType={onSelectType}
-              onToggleStatus={onToggleStatus}
-              onToggleDeveloper={onToggleDeveloper}
-              onToggleWaitingForMeToTest={onToggleWaitingForMeToTest}
-              onTogglePlaying={onTogglePlaying}
-              onToggleNeedsAnswer={onToggleNeedsAnswer}
-              onSelectLane={onSelectLane}
-              onToggleUnblocked={onToggleUnblocked}
-              onTogglePriority={onTogglePriority}
-              onSearch={onSearch}
-              onClear={onClear}
-              onNewTicket={onNewTicket}
-              onNewCategory={onNewCategory}
-            />
+            <BoardFilterBar projectId={projectId} {...bar} />
           </div>
         )}
       </div>
@@ -168,7 +100,7 @@ export const ProjectBoardSection = ({
                 title={totalCount === 0 ? "No tickets yet. Create one to start the board." : "No tickets match these filters."}
                 action={
                   totalCount > 0 && (
-                    <Button variant="outline" size="sm" onClick={onClear}>
+                    <Button variant="outline" size="sm" onClick={bar.onClear}>
                       Clear filters
                     </Button>
                   )

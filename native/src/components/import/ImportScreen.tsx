@@ -7,13 +7,13 @@ import { ImportFailures, ImportStateLine } from "@/components/import/ImportParts
 import { ImportRunCard } from "@/components/import/ImportRunCard";
 import { StartImportForm } from "@/components/import/StartImportForm";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { RelativeTime } from "@/components/RelativeTime";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SettingsCard } from "@/components/SettingsCard";
 import { Text } from "@/components/ui/text";
 import { useFetchImports } from "@/hooks/ImportHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
-import { formatRelativeTime } from "@/lib/time";
 
 // The imports that have ended, newest first; their credentials are already gone.
 const History = ({ imports }: { imports: NonNullable<ReturnType<typeof useFetchImports>["data"]> }) => {
@@ -30,7 +30,7 @@ const History = ({ imports }: { imports: NonNullable<ReturnType<typeof useFetchI
                 <Text numberOfLines={2} className="min-w-0 flex-1 text-row">
                   {`${importSourceLabel(imp.source)}${imp.from && !importFromFile(imp.source) ? ` ${imp.from}` : ""}${project ? ` into ${project}` : ""}`}
                 </Text>
-                <Text className="text-xs text-muted-foreground">{formatRelativeTime(imp.updated_at)}</Text>
+                <Text className="text-xs text-muted-foreground"><RelativeTime iso={imp.updated_at} /></Text>
               </View>
               <View className="flex-row items-center gap-2">
                 <ImportStateLine state={imp.state} />

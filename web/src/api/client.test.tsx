@@ -12,7 +12,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 describe("errorMessage", () => {
   it.each([
-    ["field error wins", { message: "m", code: "c", errors: { title: ["Title is required"] } }, "Title is required"],
+    ["the first field error wins", { message: "m", code: "c", errors: { title: ["Title is required"], name: ["Name is required"] } }, "Title is required"],
     ["falls back to message", { message: "not found", code: "not_found" }, "not found"],
     ["a refusal shows the sentence of the rule behind it", { message: "forbidden: docs:lock required (Denied on doc Spec for role Client)", code: "FORBIDDEN", details: { action: "docs:lock", sentence: "Denied on doc Spec for role Client" } }, "Denied on doc Spec for role Client"],
     ["a refusal with no sentence keeps its message", { message: "forbidden: docs:lock required", code: "FORBIDDEN", details: { sentence: "" } }, "forbidden: docs:lock required"],
@@ -44,11 +44,6 @@ describe("errorMessage", () => {
     const fault = { response: { status: 500, data: { message: "internal error", code: "INTERNAL", request_id: "r-1" } } };
     expect(errorMessage(fault)).toContain("reference: r-1");
     expect(errorMessage({ response: { status: 502, data: "<html>502 Bad Gateway</html>" } })).toBe("The server can't be reached right now. Try again in a moment.");
-  });
-
-  it("returns the first field error even when a message exists", () => {
-    const error = { response: { data: { message: "validation failed", code: "invalid", errors: { name: ["a"], title: ["b"] } } } };
-    expect(errorMessage(error)).toBe("a");
   });
 });
 
@@ -221,6 +216,23 @@ describe("api client interceptors", () => {
 
     expect(errorMessage(refused)).toBe(data.message);
     expect(useSessionStore.getState().token).toBe("abc");
+  });
+
+  it.each<[string, "blob" | "text", (body: string) => unknown]>([
+    ["a file", "blob", (body) => new Blob([body], { type: "application/json" })],
+    ["a text", "text", (body) => body],
+  ])("reads why %s was refused, though the refusal came the way the file would have", async (_name, responseType, sent) => {
+    const refusal = JSON.stringify({ message: "forbidden: docs:read required", code: "FORBIDDEN", details: { sentence: "Denied on doc Spec for role Client" } });
+    const failed = await api
+      .get("/api/attachments/a-1", {
+        responseType,
+        adapter: async (config) => {
+          const response = { data: sent(refusal), status: 403, statusText: "Forbidden", headers: {}, config };
+          throw new AxiosError("Request failed with status code 403", "ERR_BAD_REQUEST", config, undefined, response);
+        },
+      })
+      .catch((error: unknown) => error);
+    expect(errorMessage(failed)).toBe("Denied on doc Spec for role Client");
   });
 
   it("does not log out on non-401 errors", async () => {

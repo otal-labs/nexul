@@ -156,13 +156,6 @@ describe("ChatSidebarSection", () => {
     expect(api.post).toHaveBeenCalledWith("/api/chat/channels", { workspace_id: "ws-1", name: "incidents" });
   });
 
-  it("lists voice channels under their own heading, with occupants visible without joining", async () => {
-    renderSection();
-    expect(await screen.findByText("huddle")).toBeInTheDocument();
-    expect(screen.getByText("Voice channels")).toBeInTheDocument();
-    expect(await screen.findByTitle("Dana")).toBeInTheDocument();
-  });
-
   it("clicking a voice channel joins the call and opens its text chat", async () => {
     const user = userEvent.setup();
     renderSection();
@@ -195,19 +188,6 @@ describe("ChatSidebarSection", () => {
 
     expect(await screen.findByTitle("Oscar")).toBeInTheDocument();
     expect(screen.getByTitle("Dana")).toBeInTheDocument();
-  });
-
-  it("lists doc threads under Threads, titled with their doc", async () => {
-    vi.mocked(api.get).mockImplementation(async (url: string) => {
-      if (url === "/api/chat/conversations") {
-        return { data: [{ id: "c4", workspace_id: "ws-1", kind: "doc_thread", doc_id: "doc-1", doc_title: "Runbook", created_by: "u1", created_at: "", updated_at: "" }] };
-      }
-      if (url === "/api/auth/me") return { data: meResponse };
-      return { data: {} };
-    });
-    renderSection();
-    expect(await screen.findByText("Runbook")).toBeInTheDocument();
-    expect(screen.getByText("Threads")).toBeInTheDocument();
   });
 
   it("titles twenty doc threads from the conversation list without fetching a doc", async () => {

@@ -101,18 +101,18 @@ describe("a frame that lands while a read is out", () => {
 
   it("does not end the agent's next turn when its last message is followed again", async () => {
     const { client, push } = openTab();
-    const thread = openRead(client, ["getChatMessages", "c-1", undefined]);
+    const thread = openRead(client, ["getChatMessages", "c-1"]);
     const message = { id: "m-1", conversation_id: "c-1", author_id: "", author_kind: "agent", body: "Done", mentions: null, created_at: "", updated_at: "" };
     push(chatFollower, "chat.message.created", { message, workspace_id: "ws-1" });
     push(chatFollower, "chat.agent.stream", { conversation_id: "c-1", message_id: "m-2", text: "Next", streaming: true });
     await thread.answer([]);
-    expect(client.getQueryData(["getChatMessages", "c-1", undefined])).toEqual([message]);
+    expect(client.getQueryData(["getChatMessages", "c-1"])).toEqual([message]);
     expect(useAgentStreamStore.getState().streams["c-1"]?.text).toBe("Next");
   });
 
   it("keeps a later edit when the message's own frame is followed again after the conversation list", async () => {
     const { client, push } = openTab();
-    const thread = ["getChatMessages", "c-1", undefined];
+    const thread = ["getChatMessages", "c-1"];
     client.setQueryData(thread, []);
     const conversations = openRead(client, ["getChatConversations", "ws-1"]);
     const message = { id: "m-1", conversation_id: "c-1", author_id: "u-2", author_kind: "user", body: "first", mentions: null, created_at: "", updated_at: "" };
@@ -379,7 +379,7 @@ describe("with the app's socket", () => {
 });
 
 describe("a list that has to be read again while nobody has it open", () => {
-  const thread = ["getChatMessages", "c-1", undefined];
+  const thread = ["getChatMessages", "c-1"];
   const message = (id: string) => ({ id, conversation_id: "c-1", author_id: "u-2", author_kind: "user", body: id, mentions: null, created_at: "", updated_at: "" });
 
   // The query client the app runs with trusts what it holds for a while (lib/queryClient.ts).

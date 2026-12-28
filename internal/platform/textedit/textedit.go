@@ -12,11 +12,13 @@ type Edit struct {
 	Replace string `json:"replace" jsonschema:"Its replacement; empty deletes."`
 }
 
-// Apply runs edits in order and fails on the first empty or not-exactly-once Find, returning no half-edited text.
+// Apply runs edits in order and fails on the first not-exactly-once Find, returning no half-edited text. An empty Find
+// fits only an empty text, which has nothing else to find.
 func Apply(text string, edits []Edit) (string, error) {
 	for i, e := range edits {
 		n := occurrences(text, e.Find)
 		switch {
+		case e.Find == "" && text == "":
 		case e.Find == "":
 			return "", fmt.Errorf("edit %d: find is empty", i+1)
 		case n == 0:

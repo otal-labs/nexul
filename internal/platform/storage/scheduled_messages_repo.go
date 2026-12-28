@@ -172,11 +172,7 @@ func passMissed(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.Schedule
 }
 
 func toScheduledMessages(rows []sqlcgen.ScheduledMessage) []*chat.ScheduledMessage {
-	out := make([]*chat.ScheduledMessage, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toScheduledMessage(row))
-	}
-	return out
+	return toAll(rows, toScheduledMessage)
 }
 
 // movedOn is updated_at after a write over read at at: always later than read's, though both are in whole seconds, so a

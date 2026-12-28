@@ -232,7 +232,7 @@ func NewShellExecutor(cmd CommandRunner, cfg ExecutorConfig, log *slog.Logger) *
 // runner's own container and its compose project from the report.
 func (e *ShellExecutor) Discover(ctx context.Context) (DiscoverReport, error) {
 	selfID, _ := os.Hostname() //nolint:errcheck // without a hostname the report also lists the runner's own container, which is harmless
-	return discoverHost(ctx, e.cmd, selfID)
+	return e.discoverHost(ctx, selfID)
 }
 
 // Build executes an assigned build job; a repo-driven request also deploys the result, no registry hop in v1.

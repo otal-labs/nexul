@@ -78,13 +78,28 @@ func (h *Harness) OpenGuest(ctx context.Context, s harness.Session, base, mcpURL
 		return "", err
 	}
 	id = guestInstancePrefix + strings.ToLower(ids.New())
-	if _, err := c.Call(ctx, "server.updateSettings", updateSettings{Mutation: instanceMutation{Operation: "create", InstanceID: id, Instance: &inst}}); err != nil {
-		return "", fmt.Errorf("add a t3 provider instance: %w", err)
-	}
-	if err := h.awaitInstance(ctx, s, id); err != nil {
-		return "", errors.Join(err, h.removeInstance(ctx, c, id))
+	if err := h.createInstance(ctx, s, c, id, inst); err != nil {
+		h.dropInstance(ctx, s, id)
+		return "", err
 	}
 	return id, nil
+}
+
+func (h *Harness) createInstance(ctx context.Context, s harness.Session, c *t3rpc.Conn, id string, inst providerInstance) error {
+	if _, err := c.Call(ctx, "server.updateSettings", updateSettings{Mutation: instanceMutation{Operation: "create", InstanceID: id, Instance: &inst}}); err != nil {
+		return fmt.Errorf("add a t3 provider instance: %w", err)
+	}
+	return h.awaitInstance(ctx, s, id)
+}
+
+// dropInstance removes an instance whose start failed, in its own time: a run stopped while it opens has ended ctx, and
+// nothing removes what is left. A create cut off before its answer may have landed too.
+func (h *Harness) dropInstance(ctx context.Context, s harness.Session, id string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cancelWithin)
+	defer cancel()
+	if err := h.CloseGuest(ctx, s, id); err != nil {
+		h.log().Warn("t3clientv2: could not remove a provider instance that did not start", "instance", id, "error", err)
+	}
 }
 
 // CloseGuest implements harness.GuestInstances.

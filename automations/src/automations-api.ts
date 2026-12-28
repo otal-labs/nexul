@@ -38,7 +38,7 @@ export interface AutomationsApi {
 }
 
 // Polls never overlap, so a request the server never answers must end; long enough for a version's code on a slow line.
-const deadline = (): AbortSignal => AbortSignal.timeout(60_000);
+const deadline = (ms = 60_000): AbortSignal => AbortSignal.timeout(ms);
 
 interface AutomationResponse {
   enabled: boolean;
@@ -91,12 +91,12 @@ export const httpAutomationsApi: AutomationsApi = {
 export const reportDryRun = (serverUrl: string, credential: string, id: string, report: DryRunReport): Promise<void> =>
   postJSON(`${serverUrl}/api/automation-hosts/self/dry-runs/${encodeURIComponent(id)}`, credential, report);
 
-async function postJSON(url: string, credential: string, body: unknown): Promise<void> {
+export async function postJSON(url: string, credential: string, body: unknown, timeoutMs?: number): Promise<void> {
   const res = await fetch(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: deadline(),
+    signal: deadline(timeoutMs),
   });
   if (!res.ok) throw new Error(`POST ${url} failed: ${res.status}`);
 }

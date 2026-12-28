@@ -10,7 +10,7 @@ import type { MentionSearchResult } from "@/models/Mention";
 export const resolveMentionsKey = "resolveMentions";
 
 // One batch request for every ref in a render; a gone target is omitted, so the client falls back to the label. A ticket key resolves in the selected workspace.
-export const resolveMentions = requires("none", async (refs: MentionRef[]): Promise<MentionChipData[]> => {
+const resolveMentions = requires("none", async (refs: MentionRef[]): Promise<MentionChipData[]> => {
   if (refs.length === 0) return [];
   const workspaceId = useWorkspaceStore.getState().selectedWorkspaceId;
   const res = await api.post<{ chips: MentionChipData[] }>("/api/mentions/resolve", { refs, ...(workspaceId && { workspace_id: workspaceId }) });
@@ -18,10 +18,10 @@ export const resolveMentions = requires("none", async (refs: MentionRef[]): Prom
 });
 
 // Backs the @ picker's autocomplete: people of the selected workspace, tickets, and docs.
-export const searchMentions = async (query: string, limit = 8): Promise<MentionSearchResult[]> => {
+export const searchMentions = async (query: string): Promise<MentionSearchResult[]> => {
   const workspaceId = useWorkspaceStore.getState().selectedWorkspaceId;
   const res = await api.get<{ results: MentionSearchResult[] }>("/api/mentions/search", {
-    params: { q: query, limit, ...(workspaceId && { workspace_id: workspaceId }) },
+    params: { q: query, limit: 8, ...(workspaceId && { workspace_id: workspaceId }) },
   });
   return res.data.results;
 };

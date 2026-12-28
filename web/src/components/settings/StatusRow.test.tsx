@@ -43,16 +43,6 @@ beforeEach(() => {
 });
 
 describe("StatusRow", () => {
-  it("collapses row actions into a single kebab menu", async () => {
-    const user = userEvent.setup();
-    renderRow();
-    expect(screen.queryByRole("button", { name: /^Move status/ })).not.toBeInTheDocument();
-
-    await user.click(await screen.findByRole("button", { name: "Actions for Open" }));
-    expect(screen.getByRole("button", { name: "Rename" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Delete/ })).toBeInTheDocument();
-  });
-
   it("counts the column's tickets and keeps Delete off while it holds any, saying why", async () => {
     const user = userEvent.setup();
     renderRow();

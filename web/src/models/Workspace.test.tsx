@@ -6,9 +6,9 @@ import {
   normalizeSlugInput,
   pathWorkspaceSlug,
   replaceWorkspaceSlug,
-  slugify,
+  slugForName,
   switchWorkspacePath,
-  WorkspaceGeneralFormSchema,
+  workspaceGeneralFormSchema,
   type WorkspaceAccess,
 } from "@/models/Workspace";
 
@@ -17,16 +17,14 @@ const access = (areas: RouteArea[], configurationSections: string[] = ["general"
   configurationSections,
 });
 
-const everything = access(["tickets", "docs", "memories", "topology", "plays", "automations", "wizard"]);
+const everything = access(["tickets", "docs", "memories", "topology", "stacks", "plays", "automations", "access", "wizard"]);
 
 describe("switchWorkspacePath", () => {
   it.each([
     ["/a", "/b"],
     ["/a/board/ONLY", "/b/board"],
-    ["/a/board/ONLY/extra", "/b/board"],
     ["/a/tickets/ONLY-12", "/b/board"],
     ["/a/projects/ONLY/settings/general", "/b/board"],
-    ["/a/projects/ONLY/interview", "/b/board"],
     ["/a/docs/ONLY/d-1", "/b/docs"],
     ["/a/memories/ONLY/m-1", "/b/memories"],
     ["/a/chat/c-1", "/b/chat"],
@@ -37,6 +35,10 @@ describe("switchWorkspacePath", () => {
     ["/a/automations/au-1", "/b/automations"],
     ["/a/wizard/project/service?project=p-1", "/b/wizard/project/project"],
     ["/a/agent/plays/pl-1", "/b/agent"],
+    ["/a/calendar", "/b/calendar"],
+    ["/a/releases/ONLY/r-1", "/b/releases"],
+    ["/a/catalog", "/b/catalog"],
+    ["/a/access/roles/r-1", "/b/access"],
     ["/a/configuration/general", "/b/configuration/general"],
     ["/a/nowhere", "/b"],
   ])("%s lands on %s", (from, to) => {
@@ -63,14 +65,13 @@ describe("switchWorkspacePath", () => {
   );
 });
 
-describe("slugify", () => {
+describe("slugForName", () => {
   it.each([
-    ["Norwood Labs!", "norwood-labs"],
-    ["  OTAL  ", "otal"],
-    ["Café Crème", "caf-cr-me"],
-    ["!!!", "workspace"],
-  ])("%s → %s, as the server derives it", (name, slug) => {
-    expect(slugify(name)).toBe(slug);
+    ["Norwood Labs", "norwood-labs"],
+    ["Settings", "settings-2"],
+    ["Book", "book-2"],
+  ])("%s → %s, stepping past an address the app uses", (name, slug) => {
+    expect(slugForName(name)).toBe(slug);
   });
 });
 
@@ -109,9 +110,9 @@ describe("normalizeSlugInput", () => {
   });
 });
 
-describe("WorkspaceGeneralFormSchema", () => {
+describe("workspaceGeneralFormSchema", () => {
   const slugError = (slug: string) => {
-    const result = WorkspaceGeneralFormSchema.safeParse({ name: "Acme", slug });
+    const result = workspaceGeneralFormSchema("acme").safeParse({ name: "Acme", slug });
     return result.success ? undefined : result.error.issues[0]?.message;
   };
 

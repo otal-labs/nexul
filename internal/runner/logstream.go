@@ -18,9 +18,13 @@ const (
 	logTruncatedLine = "… output truncated\n"
 )
 
-// maxFrameBytes is the longest frame a server takes; it closes the connection over a longer one, and with it ends whatever else
-// the runner has under way.
-const maxFrameBytes = 64 << 10
+// A server closes the connection over a longer frame than it takes, and with it ends whatever else the runner has under way.
+const (
+	// maxFrameBytes is what a frame's texts are cut to, and the most an older server takes.
+	maxFrameBytes = 64 << 10
+	// maxListFrameBytes is the longest frame a server takes, for an answer that is a list, such as a machine's containers.
+	maxListFrameBytes = 1 << 20
+)
 
 // wireBytes is how long s is inside a frame, where JSON writes some characters as six.
 func wireBytes(s string) int {

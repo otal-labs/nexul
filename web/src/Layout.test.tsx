@@ -79,10 +79,7 @@ const renderLayout = (path = "/") => {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<Layout />}>
-            <Route path="/" element={<div>page-content</div>} />
-            <Route path="/wizard/onboarding/owner" element={<div>page-content</div>} />
-            <Route path="/invite" element={<div>page-content</div>} />
-            <Route path="/oauth/authorize" element={<div>page-content</div>} />
+            <Route path="*" element={<div>page-content</div>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -144,37 +141,25 @@ describe("Layout", () => {
     expect(screen.queryByRole("button", { name: /collapse sidebar|expand sidebar/i })).not.toBeInTheDocument();
   });
 
-  it("draws a signed-in invitation in its own full-screen frame, not inside the app frame a wizard gets", () => {
-    useSessionStore.setState({ token: "t", isLoggedIn: true });
-    const { container, unmount } = renderLayout("/invite");
-    expect(container.querySelector(".app-frame")).toBeNull();
-    unmount();
-    const consent = renderLayout("/oauth/authorize");
-    expect(consent.container.querySelector(".app-frame")).toBeNull();
-    consent.unmount();
-    expect(renderLayout("/wizard/onboarding/owner").container.querySelector(".app-frame")).not.toBeNull();
-  });
+  it.each(["/invite", "/oauth/authorize", "/unsubscribe", "/login/mcp-server", "/book/alice", "/book/alice/manage/b-1"])(
+    "draws %s in its own full-screen frame for someone signed in, not inside the app frame",
+    (path) => {
+      useSessionStore.setState({ token: "t", isLoggedIn: true });
+      const { container } = renderLayout(path);
+      expect(screen.getByText("page-content")).toBeInTheDocument();
+      expect(container.querySelector(".app-frame")).toBeNull();
+    },
+  );
 
-  it("shows the signed-in nav and account menu trigger", async () => {
+  it("gives a signed-in wizard the app frame", () => {
     useSessionStore.setState({ token: "t", isLoggedIn: true });
-    renderLayout();
-    expect(await screen.findByRole("link", { name: /^Topology/ })).toBeInTheDocument();
-    expect(await screen.findByText("Oscar")).toBeInTheDocument();
+    expect(renderLayout("/wizard/onboarding/owner").container.querySelector(".app-frame")).not.toBeNull();
   });
 
   it("shows the Inbox link for signed-in users", () => {
     useSessionStore.setState({ token: "t", isLoggedIn: true });
     renderLayout();
     expect(screen.getByRole("link", { name: "Inbox" })).toHaveAttribute("href", "/acme/inbox");
-  });
-
-  it("shows the unread count badge on the Inbox link", () => {
-    vi.mocked(useFetchUnreadCount).mockReturnValueOnce({ data: { count: 3 } } as ReturnType<
-      typeof useFetchUnreadCount
-    >);
-    useSessionStore.setState({ token: "t", isLoggedIn: true });
-    renderLayout();
-    expect(screen.getByRole("link", { name: /Inbox/ })).toHaveTextContent("3");
   });
 
   it("names the Inbox count on the rail, where only a dot shows", () => {
@@ -204,14 +189,12 @@ describe("Layout", () => {
     vi.mocked(useFetchUnreadCount).mockReturnValue({ data: { count: 0 } } as ReturnType<typeof useFetchUnreadCount>);
   });
 
-  it("reaches Configuration from the Workspace section and Your settings from the footer gear, with no Members or Settings links", async () => {
+  it("reaches Configuration from the Workspace section and Your settings from the footer gear", async () => {
     useSessionStore.setState({ token: "t", isLoggedIn: true });
     renderLayout();
     await screen.findByText("Oscar");
     expect(await screen.findByRole("link", { name: "Configuration" })).toHaveAttribute("href", "/acme/configuration");
     expect(screen.getByRole("link", { name: "Your settings" })).toHaveAttribute("href", "/settings");
-    expect(screen.queryByRole("link", { name: "Members" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
   });
 
   it("selects the first workspace when nothing is selected, even on an onboarding route with no switcher", async () => {

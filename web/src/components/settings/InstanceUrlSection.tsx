@@ -1,5 +1,4 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
 
 import { FormInput } from "@/components/FormInput";
 import { CopyValue } from "@/components/settings/CopyValue";
@@ -9,6 +8,8 @@ import { GatedSaveBar } from "@/components/settings/GatedSaveBar";
 import { useUpdateSettings } from "@/hooks/AuthHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useFlash } from "@/hooks/useFlash";
+import { useRecordForm } from "@/hooks/useRecordForm";
+import { trackSave } from "@/lib/trackSave";
 import { InstanceURLFormSchema, type InstanceURLFormData, type InstanceSettings } from "@/models/User";
 
 const FORM_ID = "instance-url-form";
@@ -22,17 +23,17 @@ export const InstanceUrlSection = ({ settings }: InstanceUrlSectionProps) => {
   const [saved, flash] = useFlash();
 
   const writable = useActionState({ permission: "instance:write" }).state === "live";
-  const form = useForm<InstanceURLFormData>({
+  const form = useRecordForm<InstanceURLFormData>({
     disabled: !writable,
     values: { instance_url: settings.instance_url },
-    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(InstanceURLFormSchema),
   });
 
   const onSubmit = async (data: InstanceURLFormData) => {
+    const settle = trackSave(form);
     try {
       await updateSettings.mutateAsync(data.instance_url);
-      form.reset(data);
+      settle(data);
       flash();
     } catch {
       // Error is surfaced by the hook's toast; the form stays open to retry.

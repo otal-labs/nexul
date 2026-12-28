@@ -20,11 +20,13 @@ SELECT * FROM docs WHERE id = ?;
 SELECT * FROM docs WHERE deleted_at IS NULL ORDER BY created_at;
 
 -- name: ListDocsByIDs :many
-SELECT * FROM docs WHERE id IN (sqlc.slice('ids'));
+-- A list shows the stored snippet, so neither copy of the body is read; ListDocsByProject reads the same columns.
+SELECT id, project_id, folder_id, title, snippet, version, archived, locked, created_by, created_at, updated_at, deleted_at, deleted_by
+FROM docs WHERE id IN (sqlc.slice('ids'));
 
 -- name: ListDocsByProject :many
 -- The stored snippet stands in for the body, which on a large project would be megabytes per list.
-SELECT id, project_id, folder_id, title, snippet, version, archived, locked, created_by, created_at, updated_at
+SELECT id, project_id, folder_id, title, snippet, version, archived, locked, created_by, created_at, updated_at, deleted_at, deleted_by
 FROM docs WHERE project_id = ? AND deleted_at IS NULL ORDER BY created_at;
 
 -- name: ListDocIDsInProject :many

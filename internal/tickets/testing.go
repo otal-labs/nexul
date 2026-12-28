@@ -177,17 +177,21 @@ func (r TestReport) note() string {
 
 // TestTarget resolves where to test a ticket from its linked branches; production is never offered.
 func (s *Service) TestTarget(ctx context.Context, id string) (TestTarget, error) {
-	t, err := s.Get(ctx, id)
-	if err != nil {
-		return TestTarget{}, err
+	return readOf(ctx, s, id, s.TestTargetOf)
+}
+
+// TestTargetOf is TestTarget for a ticket already loaded.
+func (s *Service) TestTargetOf(ctx context.Context, t *Ticket) (TestTarget, error) {
+	if err := s.require(ctx, t.ProjectID, permissions.TicketsRead); err != nil {
+		return TestTarget{}, fmt.Errorf("test target for ticket %s: %w", t.ID, err)
 	}
 	branches, err := s.repo.ListBranchLinks(ctx, t.ID)
 	if err != nil {
-		return TestTarget{}, fmt.Errorf("test target for ticket %s: %w", id, err)
+		return TestTarget{}, fmt.Errorf("test target for ticket %s: %w", t.ID, err)
 	}
 	target, err := s.testing.Targets.ResolveTestTarget(ctx, t.ProjectID, branches)
 	if err != nil {
-		return TestTarget{}, fmt.Errorf("test target for ticket %s: %w", id, err)
+		return TestTarget{}, fmt.Errorf("test target for ticket %s: %w", t.ID, err)
 	}
 	return target, nil
 }

@@ -10,17 +10,8 @@
 	mask-image: linear-gradient(#000 40%, transparent);
 }
 .page-hero .eyebrow { font: 500 11px/1.6 var(--font-mono-stack); letter-spacing: .12em; text-transform: uppercase; color: var(--color-fd-muted-foreground); margin: 0 0 16px; }
-.page-hero h1 {
-	font-family: 'Fraunces Variable', ui-serif, Georgia, serif;
-	font-weight: 560;
-	font-optical-sizing: auto;
-	font-variation-settings: "SOFT" 50, "WONK" 1;
-	font-size: 36px;
-	line-height: 1.12;
-	letter-spacing: -.025em;
-}
+.page-hero h1 { font-size: 36px; }
 .page-lede { font-size: 15px; line-height: 1.7; color: var(--color-fd-muted-foreground); max-width: 46ch; margin: 16px 0 0; }
-.page-lede a { color: var(--color-fd-primary); text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: 3px; }
 
 .count { font: 12px var(--font-mono-stack); font-variant-numeric: tabular-nums; color: var(--color-fd-muted-foreground); }
 

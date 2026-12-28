@@ -29,17 +29,6 @@ type MCPServersRepo struct {
 	encKey []byte
 }
 
-func (r *MCPServersRepo) seal(plain string) (string, error) {
-	if plain == "" {
-		return "", nil
-	}
-	sealed, err := crypto.Encrypt(r.encKey, []byte(plain))
-	if err != nil {
-		return "", fmt.Errorf("seal an MCP server's secret: %w", err)
-	}
-	return sealed, nil
-}
-
 func (r *MCPServersRepo) open(sealed string) (string, error) {
 	if sealed == "" {
 		return "", nil
@@ -82,7 +71,7 @@ func (r *MCPServersRepo) sealSignIn(s *toolservers.Server) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("encode the sign-in of MCP server %s: %w", s.ID, err)
 	}
-	return r.seal(string(raw))
+	return sealSetting(r.encKey, string(raw), "seal an MCP server's secret")
 }
 
 func (r *MCPServersRepo) openSignIn(row sqlcgen.McpServer) (*toolservers.SignIn, error) {
@@ -103,7 +92,7 @@ func (r *MCPServersRepo) Create(ctx context.Context, s *toolservers.Server, evts
 	if err != nil {
 		return err
 	}
-	key, err := r.seal(s.Key)
+	key, err := sealSetting(r.encKey, s.Key, "seal an MCP server's secret")
 	if err != nil {
 		return err
 	}
@@ -157,7 +146,7 @@ func (r *MCPServersRepo) Update(ctx context.Context, id string, change func(*too
 		if err := change(s); err != nil {
 			return err
 		}
-		key, err := r.seal(s.Key)
+		key, err := sealSetting(r.encKey, s.Key, "seal an MCP server's secret")
 		if err != nil {
 			return err
 		}

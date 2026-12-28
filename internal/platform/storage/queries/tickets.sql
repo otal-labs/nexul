@@ -70,6 +70,17 @@ SELECT tickets.id, tickets.title, CAST('' AS TEXT) AS body, tickets.status, tick
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
 WHERE tickets.project_id = ? ORDER BY tickets.created_at;
 
+-- name: ListTicketsByIDsWithoutBody :many
+-- The same columns as ListTicketsByProjectWithoutBody, which shares its row mapping.
+SELECT tickets.id, tickets.title, CAST('' AS TEXT) AS body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at,
+       tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester,
+       tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.reporter_source, tickets.due_on,
+       tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until, tickets.revision,
+       CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
+       CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
+FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
+WHERE tickets.id IN (sqlc.slice('ids'));
+
 -- name: GetTicketStatusAndCategory :one
 SELECT status, category_id, project_id, revision FROM tickets WHERE id = ?;
 
@@ -112,7 +123,7 @@ SELECT ticket_id, pr_owner, pr_repo, pr_number, pr_title, pr_sha, pr_state FROM 
 -- name: SearchTicketPRLinksInWorkspace :many
 SELECT l.ticket_id, t.project_id, l.pr_owner, l.pr_repo, l.pr_number, l.pr_title, l.linked_at
 FROM ticket_pr_links l JOIN tickets t ON t.id = l.ticket_id JOIN projects p ON p.id = t.project_id
-WHERE p.workspace_id = sqlc.arg(workspace_id) AND instr(lower(l.pr_title), sqlc.arg(needle)) > 0
+WHERE p.workspace_id = sqlc.arg(workspace_id) AND instr(folded(l.pr_title), sqlc.arg(needle)) > 0
 ORDER BY l.linked_at DESC, l.pr_number DESC
 LIMIT sqlc.arg(row_limit);
 

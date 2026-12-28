@@ -18,7 +18,11 @@ SELECT sqlc.embed(memories), (SELECT MAX(r.read_at) FROM trail_memory_reads r WH
 FROM memories WHERE project_id = ? ORDER BY created_at;
 
 -- name: ListMemoriesPage :many
-SELECT sqlc.embed(memories), (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
+-- Every column but the two bodies, which no list shows; body_ahead is what they were still needed for.
+SELECT id, workspace_id, project_id, title, when_to_use, always_included, version, created_by, created_at, updated_by, updated_at, kind, footer,
+       published_version, published_title, published_when_to_use, published_always_included, published_footer, published_by, published_at,
+       CAST(CASE WHEN version > published_version THEN body <> published_body ELSE 0 END AS INTEGER) AS body_ahead,
+       (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
 FROM memories WHERE project_id = ? AND published_version > 0 ORDER BY created_at, id LIMIT ? OFFSET ?;
 
 -- name: CountMemoriesByProject :one

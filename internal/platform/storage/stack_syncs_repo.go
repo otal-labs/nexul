@@ -33,10 +33,7 @@ func toStackSync(row sqlcgen.StackSync) stacksync.Sync {
 		ProjectID: row.ProjectID, Owner: row.Owner, Repo: row.Repo, Path: row.Path, Enabled: row.Enabled != 0, EnabledBy: row.EnabledBy,
 		UpdatedAt: time.UnixMilli(row.UpdatedAt).UTC(), Commit: row.CommitSha, Differences: int(row.Differences), Error: row.LastError, Asked: row.Asked,
 	}
-	if row.ComparedAt.Valid {
-		at := time.Unix(row.ComparedAt.Int64, 0).UTC()
-		s.ComparedAt = &at
-	}
+	s.ComparedAt = unixPtrFromNull(row.ComparedAt)
 	return s
 }
 
@@ -76,27 +73,48 @@ func (r *StackSyncsRepo) Waiting(ctx context.Context) ([]stacksync.Sync, error) 
 	if err != nil {
 		return nil, fmt.Errorf("list waiting stack syncs: %w", err)
 	}
-	out := make([]stacksync.Sync, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toStackSync(row))
-	}
-	return out, nil
+	return toAll(rows, toStackSync), nil
 }
 
-// Compared matches the settings s was read with: an outcome of a file since swapped for another says nothing of the new one.
+// Compared matches the settings s was read with: an outcome of a file since swapped for another says nothing of the new one,
+// so it is neither stored nor announced.
 func (r *StackSyncsRepo) Compared(ctx context.Context, s stacksync.Sync, at time.Time, differences int, failure string, ev eventbus.OutboxEvent) error {
+	return r.whenUnchanged(ctx, "record", s.ProjectID, ev, func(q *sqlcgen.Queries) (int64, error) {
+		return q.RecordStackSync(ctx, recorded(s, at, differences, failure))
+	})
+}
+
+// Applied is Compared for stacks that were changed, which is announced whatever became of the settings meanwhile.
+func (r *StackSyncsRepo) Applied(ctx context.Context, s stacksync.Sync, at time.Time, differences int, ev eventbus.OutboxEvent) error {
 	return r.write(ctx, "record", s.ProjectID, ev, func(q *sqlcgen.Queries) error {
-		_, err := q.RecordStackSync(ctx, sqlcgen.RecordStackSyncParams{
-			Asked: s.Asked, At: sql.NullInt64{Int64: at.Unix(), Valid: true}, Differences: int64(differences), LastError: failure,
-			ProjectID: s.ProjectID, UpdatedAt: s.UpdatedAt.UnixMilli(), EnabledBy: s.EnabledBy,
-		})
+		_, err := q.RecordStackSync(ctx, recorded(s, at, differences, ""))
 		return err
 	})
 }
 
+func recorded(s stacksync.Sync, at time.Time, differences int, failure string) sqlcgen.RecordStackSyncParams {
+	return sqlcgen.RecordStackSyncParams{
+		Asked: s.Asked, At: sql.NullInt64{Int64: at.Unix(), Valid: true}, Differences: int64(differences), LastError: failure,
+		ProjectID: s.ProjectID, UpdatedAt: s.UpdatedAt.UnixMilli(), EnabledBy: s.EnabledBy,
+	}
+}
+
 func (r *StackSyncsRepo) Stop(ctx context.Context, s stacksync.Sync, why string, ev eventbus.OutboxEvent) error {
-	return r.write(ctx, "stop", s.ProjectID, ev, func(q *sqlcgen.Queries) error {
-		_, err := q.StopStackSync(ctx, sqlcgen.StopStackSyncParams{LastError: why, ProjectID: s.ProjectID, UpdatedAt: s.UpdatedAt.UnixMilli(), EnabledBy: s.EnabledBy})
-		return err
+	return r.whenUnchanged(ctx, "stop", s.ProjectID, ev, func(q *sqlcgen.Queries) (int64, error) {
+		return q.StopStackSync(ctx, sqlcgen.StopStackSyncParams{LastError: why, ProjectID: s.ProjectID, UpdatedAt: s.UpdatedAt.UnixMilli(), EnabledBy: s.EnabledBy})
+	})
+}
+
+// whenUnchanged runs do and stores ev only when it matched the row, whose settings somebody may have changed since they were read.
+func (r *StackSyncsRepo) whenUnchanged(ctx context.Context, what, projectID string, ev eventbus.OutboxEvent, do func(q *sqlcgen.Queries) (int64, error)) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := do(r.q.WithTx(tx))
+		if err != nil {
+			return fmt.Errorf("%s stack sync of project %s: %w", what, projectID, classifyWriteErr(err))
+		}
+		if n == 0 {
+			return nil
+		}
+		return insertOutboxRow(ctx, tx, ev.ID, ev.Topic, ev.Payload)
 	})
 }

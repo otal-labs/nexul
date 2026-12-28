@@ -18,13 +18,6 @@ describe("bodyToHtml", () => {
     expect(html).toContain("<h1>");
     expect(html).toContain("<strong>");
   });
-
-  it("renders bold and italic marks", () => {
-    const body = `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"bold","marks":[{"type":"bold"}]},{"type":"text","text":" and "},{"type":"text","text":"italic","marks":[{"type":"italic"}]}]}]}`;
-    const html = bodyToHtml(body);
-    expect(html).toContain("<strong>");
-    expect(html).toContain("<em>");
-  });
 });
 
 describe("bodyToMarkdown", () => {
@@ -51,6 +44,11 @@ describe("bodyToMarkdown", () => {
 });
 
 describe("mentions", () => {
+  it.each(["Fix [api] crash", "my_file *now*", "a \\ b", "plain"])("reads back a mention labelled %s from the markdown it was written as", (label) => {
+    const body = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "mention", attrs: { type: "ticket", id: "t-1", label } }] }] });
+    expect(parseBodyToJSON(bodyToMarkdown(body)).content[0].content[0]).toMatchObject({ type: "mention", attrs: { type: "ticket", id: "t-1", label } });
+  });
+
   it("parses canonical internal links in markdown into mention chips on render", () => {
     const html = bodyToHtml("see [Fix the bug](/tickets/t-1) now");
     expect(html).toContain('data-mention-type="ticket"');

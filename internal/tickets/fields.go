@@ -187,15 +187,20 @@ func (s *Service) field(ctx context.Context, id string) (*Field, error) {
 
 // FieldValues returns the custom fields a ticket holds a value in; it needs tickets:read on the ticket.
 func (s *Service) FieldValues(ctx context.Context, ticketID string) ([]FieldValue, error) {
-	if _, err := s.load(ctx, ticketID, permissions.TicketsRead); err != nil {
-		return nil, fmt.Errorf("fields of ticket %s: %w", ticketID, err)
+	return readOf(ctx, s, ticketID, s.FieldValuesOf)
+}
+
+// FieldValuesOf is FieldValues for a ticket already loaded.
+func (s *Service) FieldValuesOf(ctx context.Context, t *Ticket) ([]FieldValue, error) {
+	if err := s.require(ctx, t.ProjectID, permissions.TicketsRead); err != nil {
+		return nil, fmt.Errorf("fields of ticket %s: %w", t.ID, err)
 	}
 	if s.fields == nil {
 		return []FieldValue{}, nil
 	}
-	vs, err := s.fields.ListFieldValues(ctx, ticketID)
+	vs, err := s.fields.ListFieldValues(ctx, t.ID)
 	if err != nil {
-		return nil, fmt.Errorf("fields of ticket %s: %w", ticketID, err)
+		return nil, fmt.Errorf("fields of ticket %s: %w", t.ID, err)
 	}
 	return vs, nil
 }

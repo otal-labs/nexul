@@ -760,23 +760,11 @@ func (u projectUpdate) docFolderSteps(c *docFolderChanges) []step {
 			if err := u.ownsFolder(ctx, f.ID); err != nil {
 				return err
 			}
-			if f.Name != "" {
-				if _, err := u.folders.RenameFolder(ctx, f.ID, f.Name); err != nil {
-					return err
-				}
-			}
-			if f.ParentID != nil {
-				if _, err := u.folders.MoveFolder(ctx, f.ID, *f.ParentID); err != nil {
-					return err
-				}
-			}
-			if f.Public == nil {
-				return nil
-			}
-			if *f.Public {
-				return discard(u.folders.PublishFolder(ctx, f.ID, f.Indexable))
-			}
-			return discard(u.folders.UnpublishFolder(ctx, f.ID))
+			return runParts(ctx,
+				part{"name", f.Name != "", func(ctx context.Context) error { return discard(u.folders.RenameFolder(ctx, f.ID, f.Name)) }},
+				part{"parent_id", f.ParentID != nil, func(ctx context.Context) error { return discard(u.folders.MoveFolder(ctx, f.ID, *f.ParentID)) }},
+				part{"public", f.Public != nil && *f.Public, func(ctx context.Context) error { return discard(u.folders.PublishFolder(ctx, f.ID, f.Indexable)) }},
+				part{"public", f.Public != nil && !*f.Public, func(ctx context.Context) error { return discard(u.folders.UnpublishFolder(ctx, f.ID)) }})
 		}})
 	}
 	for i, id := range c.Delete {
@@ -921,20 +909,18 @@ func (u projectUpdate) updateStatus(ctx context.Context, in statusUpdateIn) erro
 	if err := u.owns("status column", in.ID, current.ProjectID); err != nil {
 		return err
 	}
-	if in.Name != nil || in.Stage != nil || in.Icon != nil {
-		if _, err := u.w.UpdateStatus(ctx, in.ID, in.Name, (*workspace.StatusKind)(in.Stage), (*workspace.StatusIcon)(in.Icon)); err != nil {
-			return err
-		}
-	}
-	if in.Position == nil {
-		return nil
-	}
-	statuses, err := u.w.ListStatusesByProject(ctx, u.id)
-	if err != nil {
-		return err
-	}
-	order := moveTo(idsOf(statuses, func(s *workspace.Status) string { return s.ID }), in.ID, *in.Position)
-	return u.w.ReorderStatuses(ctx, u.id, order)
+	return runParts(ctx,
+		part{"name, stage or icon", in.Name != nil || in.Stage != nil || in.Icon != nil, func(ctx context.Context) error {
+			return discard(u.w.UpdateStatus(ctx, in.ID, in.Name, (*workspace.StatusKind)(in.Stage), (*workspace.StatusIcon)(in.Icon)))
+		}},
+		part{"position", in.Position != nil, func(ctx context.Context) error {
+			statuses, err := u.w.ListStatusesByProject(ctx, u.id)
+			if err != nil {
+				return err
+			}
+			order := moveTo(idsOf(statuses, func(s *workspace.Status) string { return s.ID }), in.ID, *in.Position)
+			return u.w.ReorderStatuses(ctx, u.id, order)
+		}})
 }
 
 func (u projectUpdate) categorySteps(c *categoryChanges) []step {
@@ -973,20 +959,18 @@ func (u projectUpdate) updateCategory(ctx context.Context, in categoryUpdateIn) 
 	if err := u.owns("category", in.ID, current.ProjectID); err != nil {
 		return err
 	}
-	if in.Name != nil || in.Color != nil || in.days() != nil {
-		if _, err := u.w.UpdateCategory(ctx, in.ID, in.Name, (*colors.Color)(in.Color), in.days()); err != nil {
-			return err
-		}
-	}
-	if in.Position == nil {
-		return nil
-	}
-	cats, err := u.w.ListCategoriesByProject(ctx, u.id)
-	if err != nil {
-		return err
-	}
-	order := moveTo(idsOf(cats, func(c *workspace.Category) string { return c.ID }), in.ID, *in.Position)
-	return u.w.ReorderCategories(ctx, u.id, order)
+	return runParts(ctx,
+		part{"name, color or days", in.Name != nil || in.Color != nil || in.days() != nil, func(ctx context.Context) error {
+			return discard(u.w.UpdateCategory(ctx, in.ID, in.Name, (*colors.Color)(in.Color), in.days()))
+		}},
+		part{"position", in.Position != nil, func(ctx context.Context) error {
+			cats, err := u.w.ListCategoriesByProject(ctx, u.id)
+			if err != nil {
+				return err
+			}
+			order := moveTo(idsOf(cats, func(c *workspace.Category) string { return c.ID }), in.ID, *in.Position)
+			return u.w.ReorderCategories(ctx, u.id, order)
+		}})
 }
 
 func (u projectUpdate) ticketTypeSteps(c *ticketTypeChanges) []step {
@@ -1016,11 +1000,15 @@ func (u projectUpdate) ticketTypeSteps(c *ticketTypeChanges) []step {
 }
 
 func (u projectUpdate) createTicketType(ctx context.Context, in ticketTypeCreateIn) error {
-	created, err := u.w.CreateTicketType(ctx, u.id, in.Name, colors.Color(in.Color))
-	if err != nil || in.BodyTemplate == "" {
-		return err
-	}
-	return discard(u.w.SetTicketTypeTemplate(ctx, created.ID, in.BodyTemplate))
+	var created *workspace.TicketType
+	return runParts(ctx,
+		part{"name", true, func(ctx context.Context) (err error) {
+			created, err = u.w.CreateTicketType(ctx, u.id, in.Name, colors.Color(in.Color))
+			return err
+		}},
+		part{"body_template", in.BodyTemplate != "", func(ctx context.Context) error {
+			return discard(u.w.SetTicketTypeTemplate(ctx, created.ID, in.BodyTemplate))
+		}})
 }
 
 func (u projectUpdate) updateTicketType(ctx context.Context, in ticketTypeUpdateIn) error {
@@ -1031,30 +1019,24 @@ func (u projectUpdate) updateTicketType(ctx context.Context, in ticketTypeUpdate
 	if err := u.owns("ticket type", in.ID, current.ProjectID); err != nil {
 		return err
 	}
-	if in.Name != nil || in.Color != nil {
-		if _, err := u.w.RenameTicketType(ctx, in.ID, in.Name, (*colors.Color)(in.Color)); err != nil {
-			return err
-		}
-	}
-	if in.BodyTemplate != nil {
-		if _, err := u.w.SetTicketTypeTemplate(ctx, in.ID, *in.BodyTemplate); err != nil {
-			return err
-		}
-	}
-	if in.DoneChecklist != nil {
-		if _, err := u.w.SetTicketTypeDoneChecklist(ctx, in.ID, *in.DoneChecklist); err != nil {
-			return err
-		}
-	}
-	if in.Position == nil {
-		return nil
-	}
-	types, err := u.w.ListTicketTypesByProject(ctx, u.id)
-	if err != nil {
-		return err
-	}
-	order := moveTo(idsOf(types, func(tt *workspace.TicketType) string { return tt.ID }), in.ID, *in.Position)
-	return u.w.ReorderTicketTypes(ctx, u.id, order)
+	return runParts(ctx,
+		part{"name or color", in.Name != nil || in.Color != nil, func(ctx context.Context) error {
+			return discard(u.w.RenameTicketType(ctx, in.ID, in.Name, (*colors.Color)(in.Color)))
+		}},
+		part{"body_template", in.BodyTemplate != nil, func(ctx context.Context) error {
+			return discard(u.w.SetTicketTypeTemplate(ctx, in.ID, *in.BodyTemplate))
+		}},
+		part{"done_checklist", in.DoneChecklist != nil, func(ctx context.Context) error {
+			return discard(u.w.SetTicketTypeDoneChecklist(ctx, in.ID, *in.DoneChecklist))
+		}},
+		part{"position", in.Position != nil, func(ctx context.Context) error {
+			types, err := u.w.ListTicketTypesByProject(ctx, u.id)
+			if err != nil {
+				return err
+			}
+			order := moveTo(idsOf(types, func(tt *workspace.TicketType) string { return tt.ID }), in.ID, *in.Position)
+			return u.w.ReorderTicketTypes(ctx, u.id, order)
+		}})
 }
 
 // owns refuses a column, category, or type of another project, which the use-cases would change by id alone.

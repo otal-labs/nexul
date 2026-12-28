@@ -25,22 +25,11 @@ interface TicketPropertiesPanelProps {
   ticket: Ticket;
   /** The rail sections below Properties, in order. */
   children?: ReactNode;
-  onTransition: (statusId: string) => Promise<void> | void;
-  onSetType: (ticketId: string, typeId: string) => Promise<void> | void;
-  onAddLabel: (ticketId: string, label: string) => Promise<void> | void;
-  onRemoveLabel: (ticketId: string, label: string) => Promise<void> | void;
 }
 
 // A row the viewer can't write is locked or plain text, drawn by its own action component.
 // The ticket key already names the project, so the rail has no project row; moving lives in the board and MCP.
-export const TicketPropertiesPanel = ({
-  ticket,
-  children,
-  onTransition,
-  onSetType,
-  onAddLabel,
-  onRemoveLabel,
-}: TicketPropertiesPanelProps) => {
+export const TicketPropertiesPanel = ({ ticket, children }: TicketPropertiesPanelProps) => {
   const { data: release, isPending } = useFetchTicketRelease(ticket.id);
   const { fields, error, isPending: fieldsPending } = useTicketFieldsShown(ticket);
   const rows: PropertyRow[] = [
@@ -48,7 +37,7 @@ export const TicketPropertiesPanel = ({
     { key: "tester", empty: !ticket.tester, row: <TicketPersonRow ticket={ticket} role={TicketRole.Tester} /> },
     { key: "due", empty: !ticket.due_on, row: <TicketDueRow ticket={ticket} /> },
     { key: "priority", empty: ticketPriority(ticket) === TicketPriority.None, row: <TicketPriorityRow ticket={ticket} /> },
-    { key: "labels", empty: !ticket.labels?.length, row: <TicketLabelsRow ticket={ticket} onAddLabel={onAddLabel} onRemoveLabel={onRemoveLabel} /> },
+    { key: "labels", empty: !ticket.labels?.length, row: <TicketLabelsRow ticket={ticket} /> },
     { key: "category", empty: !ticket.category_id, row: <TicketCategoryRow ticket={ticket} /> },
     ...(isPending ? [] : [{ key: "release", empty: !release, row: <TicketReleaseRow ticket={ticket} /> }]),
     ...fields.map(({ field, value }) => ({ key: field.id, empty: value === "", row: <TicketFieldRow ticket={ticket} field={field} value={value} /> })),
@@ -59,9 +48,9 @@ export const TicketPropertiesPanel = ({
     <section className="space-y-0.5">
       <h2 className={cn(microheaderClass, "px-2 pb-1")}>Properties</h2>
       <div className="flex flex-col">
-        <TicketStatusRow ticket={ticket} onTransition={onTransition} />
+        <TicketStatusRow ticket={ticket} />
         <TicketClaimRow ticket={ticket} />
-        <TicketTypeRow ticket={ticket} onSetType={onSetType} />
+        <TicketTypeRow ticket={ticket} />
         <PropertyFold rows={rows} loading={isPending || fieldsPending} />
         {error && <ErrorDisplay error={error} title="Couldn't load the ticket fields." />}
       </div>

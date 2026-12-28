@@ -175,7 +175,7 @@ func (f *fakeRepo) ListComputers(_ context.Context, userID string) ([]Computer, 
 	return out, nil
 }
 
-func (f *fakeRepo) ReorderComputers(_ context.Context, userID string, ids []string, _ time.Time) error {
+func (f *fakeRepo) ReorderComputers(_ context.Context, userID string, ids []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for i, id := range ids {

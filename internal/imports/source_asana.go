@@ -320,14 +320,20 @@ func asanaPerson(ref *asanaRef) Person {
 // its status, tags, assignee, due day and comments; a subtask names its parent's source id.
 func AsanaTicket(t asanaTask, status StatusRef, parent string, stories []asanaStory, files []asanaAttachment) Ticket {
 	out := Ticket{
-		SourceID: t.GID, Title: t.Name, Status: status, Assignee: asanaPerson(t.Assignee), DueOn: t.DueOn, Parent: parent,
+		SourceID: t.GID, Title: t.Name, Status: status, Assignee: asanaPerson(t.Assignee), DueOn: t.DueOn, Parent: parent, FileLinks: map[string]string{},
 	}
 	parts := []string{strings.TrimSpace(t.Notes)}
 	var links []fileLink
 	for _, f := range files {
-		links = append(links, fileLink{Name: f.Name, URL: cmp.Or(f.PermanentURL, f.ViewURL)})
-		if f.Host == "asana" && f.DownloadURL != "" {
-			out.Files = append(out.Files, f.DownloadURL)
+		shown := cmp.Or(f.PermanentURL, f.ViewURL)
+		links = append(links, fileLink{Name: f.Name, URL: shown})
+		if f.Host != "asana" || f.DownloadURL == "" {
+			continue
+		}
+		out.Files = append(out.Files, f.DownloadURL)
+		// The download address stops working within minutes, so a file that isn't copied keeps the lasting one.
+		if shown != "" {
+			out.FileLinks[f.DownloadURL] = shown
 		}
 	}
 	if len(links) > 0 {

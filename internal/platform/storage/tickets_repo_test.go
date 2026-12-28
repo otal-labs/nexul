@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -450,6 +452,43 @@ func TestTicketsRepo_ListByProjectWithoutBody_ReturnsEmptyBodiesAndNeverSelectsT
 	assert.Empty(t, got[0].Body)
 	require.NotEmpty(t, texts)
 	assert.NotContains(t, texts[0], "tickets.body", "the ticket read leaves the body column unread")
+}
+
+// A list shows no body, so a long ticket must cost its page no more than a short one, and no other column may go missing
+// with the body; a caller that asks for bodies, as crash intake does to match its fingerprint, still gets them.
+func TestTicketsRepo_Page_ReadsBodiesOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
+	s, st := newCountedStore(t)
+	ctx := t.Context()
+	body := strings.Repeat("steps to reproduce ", 1000)
+	var full, listed []*tickets.Ticket
+	for i := range 5 {
+		tk := newTestTicket(fmt.Sprintf("t-%d", i), "")
+		tk.Body, tk.Labels, tk.Priority, tk.DueOn = body, []string{"ui"}, tickets.PriorityHigh, "2026-10-01"
+		require.NoError(t, s.Tickets.Create(ctx, tk))
+		until := time.Now().Add(time.Hour)
+		require.NoError(t, s.Tickets.TakeClaim(ctx, tk.ID, "c-"+tk.ID, tickets.Claim{By: "alice", Until: &until}, time.Now()))
+		stored, err := s.Tickets.GetByID(ctx, tk.ID)
+		require.NoError(t, err)
+		require.Equal(t, body, stored.Body)
+		bare := *stored
+		bare.Body = ""
+		full, listed = append(full, stored), append(listed, &bare)
+	}
+	page := func(f tickets.TicketFilter) ([]*tickets.Ticket, int64) {
+		st.Reset()
+		got, _, err := s.Tickets.Page(ctx, f, tickets.TicketScope{All: true}, paging.Window{Limit: 10})
+		read := st.Bytes()
+		require.NoError(t, err)
+		return got, read
+	}
+
+	got, read := page(tickets.TicketFilter{ProjectID: "project-general"})
+	assert.Equal(t, listed, got)
+	assert.Less(t, read, int64(5*1000), "bytes read for five tickets of 19 KB each")
+
+	got, _ = page(tickets.TicketFilter{ProjectID: "project-general", WithBody: true})
+	assert.Equal(t, full, got)
 }
 
 // positionMoved is the event a reorder of id publishes, one per call.

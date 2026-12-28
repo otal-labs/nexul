@@ -203,16 +203,21 @@ func (s *Service) typeName(ctx context.Context, typeID string) string {
 
 // History returns the ticket's description versions and field changes newest first, without bodies; needs tickets:read.
 func (s *Service) History(ctx context.Context, id string) (*History, error) {
-	if _, err := s.load(ctx, id, permissions.TicketsRead); err != nil {
-		return nil, fmt.Errorf("history of ticket %s: %w", id, err)
+	return readOf(ctx, s, id, s.HistoryOf)
+}
+
+// HistoryOf is History for a ticket already loaded.
+func (s *Service) HistoryOf(ctx context.Context, t *Ticket) (*History, error) {
+	if err := s.require(ctx, t.ProjectID, permissions.TicketsRead); err != nil {
+		return nil, fmt.Errorf("history of ticket %s: %w", t.ID, err)
 	}
-	versions, err := s.repo.ListDescriptionVersions(ctx, id)
+	versions, err := s.repo.ListDescriptionVersions(ctx, t.ID)
 	if err != nil {
-		return nil, fmt.Errorf("history of ticket %s: %w", id, err)
+		return nil, fmt.Errorf("history of ticket %s: %w", t.ID, err)
 	}
-	changes, err := s.repo.ListChanges(ctx, id)
+	changes, err := s.repo.ListChanges(ctx, t.ID)
 	if err != nil {
-		return nil, fmt.Errorf("history of ticket %s: %w", id, err)
+		return nil, fmt.Errorf("history of ticket %s: %w", t.ID, err)
 	}
 	if len(versions) > 0 {
 		versions[0].Current = true

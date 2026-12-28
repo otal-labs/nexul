@@ -249,7 +249,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		AutomationSecrets:     &AutomationSecretsRepo{db: db, w: w, q: q, encKey: encKey},
 		AutomationRuns:        &AutomationRunsRepo{db: db, w: w, q: q},
 		AutomationCursors:     &AutomationCursorsRepo{db: db, w: w, q: q},
-		AutomationEventLog:    &AutomationEventLogRepo{db: db, q: q},
+		AutomationEventLog:    &AutomationEventLogRepo{q: q},
 		EventWorkspaces:       &EventWorkspacesRepo{q: q},
 		Notifications:         &NotificationsRepo{db: db, w: w, q: q},
 		Shipped:               &ShippedRepo{db: db, w: w, q: q},

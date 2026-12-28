@@ -20,8 +20,7 @@ var (
 
 // AutomationEventLogRepo lets automations replay the outbox, filtered by topic and in commit order past a durable cursor.
 type AutomationEventLogRepo struct {
-	db *sql.DB
-	q  *sqlcgen.Queries
+	q *sqlcgen.Queries
 }
 
 // After returns up to limit rows on any topic, strictly after cursor, ignoring the relay's own published flag.
@@ -74,11 +73,7 @@ func (r *AutomationEventLogRepo) Newest(ctx context.Context, topics []string, li
 	if err != nil {
 		return nil, fmt.Errorf("read newest events: %w", err)
 	}
-	out := make([]automations.LogEvent, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toLogEvent(row))
-	}
-	return out, nil
+	return toAll(rows, toLogEvent), nil
 }
 
 // Event returns the row with id, or apperrs.ErrNotFound.

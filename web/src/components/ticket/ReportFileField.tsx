@@ -22,14 +22,12 @@ export const ReportFileField = ({ ticketId, field, label, accept, icon: Icon, on
 
   const add = async (files: File[]) => {
     onUploads(1);
-    try {
-      for (const file of files) {
-        const attachment = await upload.mutateAsync({ owner: { ticket_id: ticketId }, file });
-        setValue(field, [...getValues(field), { id: attachment.id, name: attachment.name }]);
-      }
-    } finally {
-      onUploads(-1);
+    for (const file of files) {
+      // The hook's toast says why one was refused; the ones after it still go up.
+      const attachment = await upload.mutateAsync({ owner: { ticket_id: ticketId }, file }).catch(() => undefined);
+      if (attachment) setValue(field, [...getValues(field), { id: attachment.id, name: attachment.name }]);
     }
+    onUploads(-1);
   };
 
   return (
@@ -46,7 +44,7 @@ export const ReportFileField = ({ ticketId, field, label, accept, icon: Icon, on
           onChange={(e) => {
             const picked = Array.from(e.target.files ?? []);
             e.target.value = "";
-            void add(picked).catch(() => undefined);
+            void add(picked);
           }}
         />
       </label>

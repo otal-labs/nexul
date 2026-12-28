@@ -24,18 +24,6 @@ type GitHostsRepo struct {
 	encKey []byte
 }
 
-// seal keeps "" as it is: no clone token.
-func (r *GitHostsRepo) seal(plain string) (string, error) {
-	if plain == "" {
-		return "", nil
-	}
-	sealed, err := crypto.Encrypt(r.encKey, []byte(plain))
-	if err != nil {
-		return "", fmt.Errorf("seal git host token: %w", err)
-	}
-	return sealed, nil
-}
-
 func (r *GitHostsRepo) open(sealed string) (string, error) {
 	if sealed == "" {
 		return "", nil
@@ -48,10 +36,10 @@ func (r *GitHostsRepo) open(sealed string) (string, error) {
 }
 
 func (r *GitHostsRepo) sealBoth(h *githosts.Host) (token, clone string, err error) {
-	if token, err = r.seal(h.Token); err != nil {
+	if token, err = sealSetting(r.encKey, h.Token, "seal git host token"); err != nil {
 		return "", "", err
 	}
-	clone, err = r.seal(h.CloneToken)
+	clone, err = sealSetting(r.encKey, h.CloneToken, "seal git host token")
 	return token, clone, err
 }
 
@@ -148,15 +136,7 @@ func (r *GitHostsRepo) List(ctx context.Context, workspaceID string) ([]*githost
 	if err != nil {
 		return nil, fmt.Errorf("list git hosts of workspace %s: %w", workspaceID, err)
 	}
-	out := make([]*githosts.Host, 0, len(rows))
-	for _, row := range rows {
-		h, err := r.toHost(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, h)
-	}
-	return out, nil
+	return each(rows, r.toHost)
 }
 
 // RepoCounts is how many repositories the workspace's projects attach from each host.

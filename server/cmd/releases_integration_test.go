@@ -457,3 +457,15 @@ func (o onlyOpen) OpenToReaders(_ context.Context, _, _ string, projectIDs []str
 	}
 	return open, nil
 }
+
+// The name is not unique, so an agent that is not told of the release it made makes a second one.
+func TestReleaseUpdate_ANewReleaseWithAStateItCannotHave_SaysItWasCreated(t *testing.T) {
+	parallel(t)
+	c, _ := newPrivacyCast(t)
+	project := toolJSON(t, c.h, c.owner, "project_create", `{"workspace_id":"workspace-default","name":"Storefront","prefix":"STO"}`)["id"].(string)
+	text, failed := toolText(t, c.h, c.owner, "release_update", `{"project_id":"`+project+`","name":"2.4","state":"done"}`)
+	require.True(t, failed)
+	got := toolJSON(t, c.h, c.owner, "project_get", `{"id":"`+project+`"}`)["releases"].([]any)
+	require.Len(t, got, 1)
+	assert.Contains(t, text, "release "+got[0].(map[string]any)["id"].(string)+" was created")
+}

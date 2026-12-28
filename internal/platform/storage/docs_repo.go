@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -149,11 +148,7 @@ func (r *DocsRepo) ListByProject(ctx context.Context, projectID string) ([]*docs
 	}
 	out := make([]*docs.Doc, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, &docs.Doc{
-			ID: row.ID, ProjectID: row.ProjectID.String, FolderID: row.FolderID, Title: row.Title, Snippet: row.Snippet,
-			Version: int(row.Version), Archived: row.Archived != 0, Locked: row.Locked != 0, CreatedBy: row.CreatedBy,
-			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
-		})
+		out = append(out, toListedDoc(sqlcgen.ListDocsByIDsRow(row)))
 	}
 	return out, nil
 }
@@ -409,7 +404,7 @@ func (r *DocsRepo) ListVersions(ctx context.Context, docID string) ([]*docs.DocV
 	for _, row := range rows {
 		out = append(out, &docs.DocVersion{
 			DocID: row.DocID, Version: int(row.Version), Title: row.Title, Body: row.Body,
-			Name: row.Name, AuthorID: row.AuthorID, EditorIDs: decodeEditorIDs(row.EditorIds), Via: row.Via,
+			Name: row.Name, AuthorID: row.AuthorID, EditorIDs: decodeJSON(row.EditorIds, []string{}), Via: row.Via,
 			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 		})
 	}
@@ -425,7 +420,7 @@ func (r *DocsRepo) ListVersionSummaries(ctx context.Context, docID string) ([]do
 	for _, row := range rows {
 		out = append(out, docs.VersionSummary{
 			Version: int(row.Version), CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Name: row.Name,
-			EditorIDs: decodeEditorIDs(row.EditorIds), Via: row.Via,
+			EditorIDs: decodeJSON(row.EditorIds, []string{}), Via: row.Via,
 			WordsAdded: nullableInt(row.WordsAdded), WordsRemoved: nullableInt(row.WordsRemoved), RestoredFrom: nullableInt(row.RestoredFrom),
 		})
 	}
@@ -439,7 +434,7 @@ func (r *DocsRepo) GetVersion(ctx context.Context, docID string, version int) (*
 	}
 	return &docs.DocVersion{
 		DocID: row.DocID, Version: int(row.Version), Title: row.Title, Body: row.Body,
-		Name: row.Name, AuthorID: row.AuthorID, EditorIDs: decodeEditorIDs(row.EditorIds), Via: row.Via,
+		Name: row.Name, AuthorID: row.AuthorID, EditorIDs: decodeJSON(row.EditorIds, []string{}), Via: row.Via,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 	}, nil
 }
@@ -470,7 +465,11 @@ func (r *DocsRepo) Page(ctx context.Context, f docs.DocFilter, scope docs.DocSco
 	if err != nil {
 		return nil, 0, fmt.Errorf("page docs: %w", err)
 	}
-	return inOrder(ids, toDocs(rows), func(d *docs.Doc) string { return d.ID }), total, nil
+	listed := make([]*docs.Doc, 0, len(rows))
+	for _, row := range rows {
+		listed = append(listed, toListedDoc(row))
+	}
+	return inOrder(ids, listed, func(d *docs.Doc) string { return d.ID }), total, nil
 }
 
 // CloseTo reads the ids of the docs f and scope keep that are nearest in meaning to near and hold none of f.Query's words.
@@ -559,6 +558,15 @@ func toDoc(row sqlcgen.Doc) *docs.Doc {
 	}
 }
 
+// toListedDoc is a doc as a list shows it, its Body left empty.
+func toListedDoc(row sqlcgen.ListDocsByIDsRow) *docs.Doc {
+	return toDoc(sqlcgen.Doc{
+		ID: row.ID, ProjectID: row.ProjectID, FolderID: row.FolderID, Title: row.Title, Snippet: row.Snippet,
+		Version: row.Version, Archived: row.Archived, Locked: row.Locked, CreatedBy: row.CreatedBy,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt, DeletedBy: row.DeletedBy,
+	})
+}
+
 // docSnippet is the list preview stored beside a body.
 func docSnippet(body string) string {
 	return richtext.Snippet(body, docs.SnippetRunes)
@@ -618,14 +626,6 @@ func writeSaveVersion(ctx context.Context, q *sqlcgen.Queries, d *docs.Doc, edit
 		return fmt.Errorf("prune doc %s versions: %w", d.ID, err)
 	}
 	return nil
-}
-
-func decodeEditorIDs(raw string) []string {
-	var out []string
-	if err := json.Unmarshal([]byte(raw), &out); err != nil || out == nil {
-		return []string{}
-	}
-	return out
 }
 
 // addAutoWatcher makes the person behind a save a watcher of the doc, unless they stopped watching it (ADR 0101).

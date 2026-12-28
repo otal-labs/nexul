@@ -118,26 +118,30 @@ func (s *Service) evidenceWired() bool { return s.evidence.Store != nil && s.evi
 
 // Evidence gathers a ticket's proof of work in the same few statements however many pull requests and notes it has.
 func (s *Service) Evidence(ctx context.Context, id string) (*Evidence, error) {
-	t, err := s.load(ctx, id, permissions.TicketsRead)
-	if err != nil {
-		return nil, fmt.Errorf("evidence of ticket %s: %w", id, err)
+	return readOf(ctx, s, id, s.EvidenceOf)
+}
+
+// EvidenceOf is Evidence for a ticket already loaded.
+func (s *Service) EvidenceOf(ctx context.Context, t *Ticket) (*Evidence, error) {
+	if err := s.require(ctx, t.ProjectID, permissions.TicketsRead); err != nil {
+		return nil, fmt.Errorf("evidence of ticket %s: %w", t.ID, err)
 	}
 	if !s.evidenceWired() {
 		return nil, nil
 	}
 	out, err := s.evidenceOf(ctx, []string{t.ID}, nil, map[string]string{t.ID: t.Body})
 	if err != nil {
-		return nil, fmt.Errorf("evidence of ticket %s: %w", id, err)
+		return nil, fmt.Errorf("evidence of ticket %s: %w", t.ID, err)
 	}
 	e := out[t.ID]
 	if e.Tests, err = s.evidence.Store.TestHistory(ctx, t.ID); err != nil {
-		return nil, fmt.Errorf("test history of ticket %s: %w", id, err)
+		return nil, fmt.Errorf("test history of ticket %s: %w", t.ID, err)
 	}
 	for i := range e.Tests {
 		e.Tests[i].Stale = !slices.Equal(e.Tests[i].Heads, e.Heads)
 	}
 	if e.Reports, err = s.ciReportsOf(ctx, t, e); err != nil {
-		return nil, fmt.Errorf("ci reports of ticket %s: %w", id, err)
+		return nil, fmt.Errorf("ci reports of ticket %s: %w", t.ID, err)
 	}
 	return e, nil
 }

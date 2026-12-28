@@ -36,7 +36,7 @@ const membership = (workspace: string, held: string[] = ["client"]): TeamMembers
   const named = teamRoles(ws).filter((role) => held.some((id) => role.id === `${ws}-${id}`));
   return {
     workspace_id: `ws-${ws}`, workspace_name: workspace, role_id: named[0]?.id ?? "", role_name: named.map((r) => r.name).join(", "), roles: named,
-    is_owner: named.some((role) => role.is_owner), allow: [], deny: [], every_project: "role", projects: [],
+    is_owner: named.some((role) => role.is_owner), allow: [], deny: [],
   };
 };
 
@@ -118,13 +118,6 @@ describe("Team dialog", () => {
     expect(await dialog.findByText("Client")).toBeInTheDocument();
     expect(dialog.queryByRole("link", { name: "Change on Access" })).not.toBeInTheDocument();
     expect(mocks.patch).not.toHaveBeenCalled();
-  });
-
-  it("shows an Owner's roles without a checklist", async () => {
-    const dialog = await renderDialog(teamWith([membership("Nexul", ["owner"])]));
-
-    expect(await dialog.findByText(/The Owner role is never given or taken here/)).toBeInTheDocument();
-    expect(dialog.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 });
 

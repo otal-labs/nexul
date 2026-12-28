@@ -94,6 +94,5 @@ export const useCancelPipeline = ({ id: runId, ticket_id: ticketId }: PipelineRu
 
 export const pipelineFollower: LiveFollower = {
   "pipeline.changed": ({ workspace_id }: { workspace_id: string }, { client }) => client.invalidateQueries({ queryKey: [getPipelinesKey, workspace_id] }),
-  // Each comes with a run_updated, which refetches the ticket's; these two are for the inbox.
   ...followEach(["pipeline.run_updated"], ({ ticket_id }: { ticket_id: string }, { client }) => client.invalidateQueries({ queryKey: [getPipelineRunKey, ticket_id] })),
 };

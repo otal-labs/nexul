@@ -114,7 +114,7 @@ test("a failed newest backup leads with the failure and its reason, and the next
 
   expect(await screen.findByText("On, every night")).toBeTruthy();
   expect(screen.getByText("Completed")).toBeTruthy();
-  expect(screen.getByText("48 MB")).toBeTruthy();
+  expect(screen.getByText("45.8 MB")).toBeTruthy();
 });
 
 test("a restore's frame rereads the settings and shows where it stands", async () => {

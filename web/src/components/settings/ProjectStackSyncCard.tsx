@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller } from "react-hook-form";
 
 import type { StackSync } from "@nexul/client-core/stackSync";
 
@@ -15,6 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useFetchProjectRepos } from "@/hooks/ProjectHooks";
 import { fetchStacksFile, useDeleteStackSync, useFetchStackSync, useSaveStackSync } from "@/hooks/StackSyncHooks";
 import { useActionState } from "@/hooks/useActionState";
+import { useRecordForm } from "@/hooks/useRecordForm";
+import { trackSave } from "@/lib/trackSave";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface StackSyncFields {
@@ -43,16 +45,16 @@ export const ProjectStackSyncCard = ({ projectId }: ProjectStackSyncCardProps) =
   const remove = useDeleteStackSync(projectId);
   const [open, setOpen] = useState(false);
   const names = (repos ?? []).map((r) => `${r.owner}/${r.name}`);
-  const form = useForm<StackSyncFields>({
+  const form = useRecordForm<StackSyncFields>({
     values: { repository: sync ? `${sync.owner}/${sync.repo}` : names[0] ?? "", path: sync?.path ?? "nexul.yml" },
-    resetOptions: { keepDirtyValues: true },
   });
   if (action.state === "hidden") return null;
 
   const submit = (enabled: boolean) => {
     const sent = { ...form.getValues() };
+    const settle = trackSave(form);
     const [owner = "", repo = ""] = sent.repository.split("/");
-    save.mutate({ owner, repo, path: sent.path, enabled }, { onSuccess: () => form.reset(sent) });
+    save.mutate({ owner, repo, path: sent.path, enabled }, { onSuccess: () => settle(sent) });
   };
 
   return (

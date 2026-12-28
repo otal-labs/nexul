@@ -1298,6 +1298,115 @@ func (q *Queries) ListTicketsByIDs(ctx context.Context, ids []string) ([]ListTic
 	return items, nil
 }
 
+const listTicketsByIDsWithoutBody = `-- name: ListTicketsByIDsWithoutBody :many
+SELECT tickets.id, tickets.title, CAST('' AS TEXT) AS body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at,
+       tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester,
+       tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.reporter_source, tickets.due_on,
+       tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until, tickets.revision,
+       CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
+       CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
+FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
+WHERE tickets.id IN (/*SLICE:ids*/?)
+`
+
+type ListTicketsByIDsWithoutBodyRow struct {
+	ID                     string
+	Title                  string
+	Body                   string
+	Status                 string
+	DocID                  sql.NullString
+	Developer              string
+	CreatedAt              int64
+	UpdatedAt              int64
+	ProjectID              sql.NullString
+	CategoryID             sql.NullString
+	TypeID                 sql.NullString
+	FinishedAt             sql.NullInt64
+	Position               int64
+	Number                 int64
+	Tester                 string
+	ReporterKind           string
+	ReporterLogin          string
+	ReporterAutomationID   string
+	ReporterAutomationName string
+	ReporterSource         string
+	DueOn                  string
+	Priority               int64
+	ClaimID                string
+	ClaimedBy              string
+	ClaimedUntil           sql.NullInt64
+	Revision               int64
+	DeveloperID            string
+	DeveloperLogin         string
+	TesterID               string
+	TesterLogin            string
+}
+
+// The same columns as ListTicketsByProjectWithoutBody, which shares its row mapping.
+func (q *Queries) ListTicketsByIDsWithoutBody(ctx context.Context, ids []string) ([]ListTicketsByIDsWithoutBodyRow, error) {
+	query := listTicketsByIDsWithoutBody
+	var queryParams []any
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTicketsByIDsWithoutBodyRow
+	for rows.Next() {
+		var i ListTicketsByIDsWithoutBodyRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Body,
+			&i.Status,
+			&i.DocID,
+			&i.Developer,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ProjectID,
+			&i.CategoryID,
+			&i.TypeID,
+			&i.FinishedAt,
+			&i.Position,
+			&i.Number,
+			&i.Tester,
+			&i.ReporterKind,
+			&i.ReporterLogin,
+			&i.ReporterAutomationID,
+			&i.ReporterAutomationName,
+			&i.ReporterSource,
+			&i.DueOn,
+			&i.Priority,
+			&i.ClaimID,
+			&i.ClaimedBy,
+			&i.ClaimedUntil,
+			&i.Revision,
+			&i.DeveloperID,
+			&i.DeveloperLogin,
+			&i.TesterID,
+			&i.TesterLogin,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTicketsByPrefixAndNumber = `-- name: ListTicketsByPrefixAndNumber :many
 SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until, tickets.revision,
        CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
@@ -1795,7 +1904,7 @@ func (q *Queries) RenewTicketClaim(ctx context.Context, arg RenewTicketClaimPara
 const searchTicketPRLinksInWorkspace = `-- name: SearchTicketPRLinksInWorkspace :many
 SELECT l.ticket_id, t.project_id, l.pr_owner, l.pr_repo, l.pr_number, l.pr_title, l.linked_at
 FROM ticket_pr_links l JOIN tickets t ON t.id = l.ticket_id JOIN projects p ON p.id = t.project_id
-WHERE p.workspace_id = ?1 AND instr(lower(l.pr_title), ?2) > 0
+WHERE p.workspace_id = ?1 AND instr(folded(l.pr_title), ?2) > 0
 ORDER BY l.linked_at DESC, l.pr_number DESC
 LIMIT ?3
 `

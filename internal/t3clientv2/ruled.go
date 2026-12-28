@@ -207,8 +207,11 @@ func (h *Harness) RetireRuled(ctx context.Context, s harness.Session) (err error
 		}
 		own, _, _ := strings.Cut(launchArgs(inst), mcpConfigArg)
 		own, _, _ = strings.Cut(own, settingsArg)
-		inst.Config = maps.Clone(inst.Config)
-		inst.Config["launchArgs"] = strings.TrimSpace(own)
+		// T3 Code drops a config whose last field a person cleared, and it holds no hook then.
+		if inst.Config != nil {
+			inst.Config = maps.Clone(inst.Config)
+			inst.Config["launchArgs"] = strings.TrimSpace(own)
+		}
 		inst.Environment = slices.DeleteFunc(slices.Clone(inst.Environment), func(v envVar) bool { return v.Name == ruledCopyEnv })
 		inst.DisplayName = strings.NewReplacer(ruledSuffix, " (from Nexul)", runsSuffix, " (from Nexul)").Replace(inst.DisplayName)
 		if _, err := c.Call(ctx, "server.updateSettings", updateSettings{Mutation: instanceMutation{Operation: "upsert", InstanceID: id, Instance: &inst}}); err != nil {
