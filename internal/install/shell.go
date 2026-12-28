@@ -29,20 +29,9 @@ func (h *Host) runShellSwitch(ctx context.Context, args []string) error {
 
 // computerShellSwitch turns this computer's runner's commands from Nexul on or off and restarts it.
 func (h *Host) computerShellSwitch(ctx context.Context, state string) error {
-	if h.GOOS != "windows" && h.Getuid() != 0 {
-		return errors.New("it restarts this computer's runner service, so run it with sudo: sudo nexul shell " + state)
-	}
-	p, err := h.computerPerson()
+	p, u, err := h.installedComputer(state)
 	if err != nil {
 		return err
-	}
-	h.Paths = h.computerPaths(p)
-	u, err := h.loadUnit(computerUnit)
-	if err != nil {
-		return err
-	}
-	if u == nil {
-		return errors.New("this computer has no Nexul runner installed; Add a computer in Nexul gives the command that installs it")
 	}
 	if u.Env == nil {
 		u.Env = map[string]string{}
@@ -66,6 +55,27 @@ func (h *Host) computerShellSwitch(ctx context.Context, state string) error {
 	}
 	h.printf("Commands from Nexul are %s on this computer; its runner restarted.\n", state)
 	return nil
+}
+
+// installedComputer is this computer's runner and whose it is. One with no service belongs to whoever runs it, so it is
+// found without sudo, which a container may not have.
+func (h *Host) installedComputer(state string) (person, *Unit, error) {
+	if p, u, err := h.foregroundInstall(); err == nil && u != nil {
+		return p, u, nil
+	}
+	if h.GOOS != "windows" && h.Getuid() != 0 {
+		return person{}, nil, errors.New("it restarts this computer's runner service, so run it with sudo: sudo nexul shell " + state)
+	}
+	p, err := h.computerPerson()
+	if err != nil {
+		return person{}, nil, err
+	}
+	h.Paths = h.computerPaths(p)
+	u, err := h.loadUnit(computerUnit)
+	if err == nil && u == nil {
+		err = errors.New("this computer has no Nexul runner installed; Add a computer in Nexul gives the command that installs it")
+	}
+	return p, u, err
 }
 
 // runnerShellSwitch turns the commands Nexul sends the runner called name on or off and restarts it. A machine's runner
