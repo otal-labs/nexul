@@ -22,9 +22,9 @@ const acme: Workspace = { id: "ws-1", name: "Acme", slug: "acme", mention_chip_t
 
 const Where = () => <p data-testid="location">{useLocation().pathname}</p>;
 
-const renderSection = () => {
+const renderSection = (workspace = acme) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData([getWorkspacesKey], [acme]);
+  client.setQueryData([getWorkspacesKey], [workspace]);
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/acme/configuration/general"]}>
@@ -33,7 +33,7 @@ const renderSection = () => {
             path="/:workspace/configuration/general"
             element={
               <>
-                <WorkspaceGeneralSection workspace={acme} />
+                <WorkspaceGeneralSection workspace={workspace} />
                 <Where />
               </>
             }
@@ -59,6 +59,18 @@ describe("WorkspaceGeneralSection", () => {
     expect(screen.getByLabelText("URL")).toHaveValue("acme");
     expect(save()).toBeDisabled();
     expect(screen.getByText("Every link uses it. Old links stop working when it changes.")).toBeInTheDocument();
+  });
+
+  it("renames a workspace whose address the app has reserved since", async () => {
+    const early = { ...acme, name: "Unsubscribe", slug: "unsubscribe" };
+    mocks.patch.mockResolvedValue({ data: { ...early, name: "Goodbye" } });
+    const user = renderSection(early);
+    const name = await screen.findByLabelText("Name");
+    await user.clear(name);
+    await user.type(name, "Goodbye");
+    await user.click(save());
+
+    expect(mocks.patch).toHaveBeenCalledWith("/api/workspaces/ws-1", { name: "Goodbye" });
   });
 
   it("sends only the name when only the name changed, and stays on the same address", async () => {

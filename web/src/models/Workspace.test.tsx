@@ -9,7 +9,7 @@ import {
   slugForName,
   slugify,
   switchWorkspacePath,
-  WorkspaceGeneralFormSchema,
+  workspaceGeneralFormSchema,
   type WorkspaceAccess,
 } from "@/models/Workspace";
 
@@ -124,9 +124,9 @@ describe("normalizeSlugInput", () => {
   });
 });
 
-describe("WorkspaceGeneralFormSchema", () => {
+describe("workspaceGeneralFormSchema", () => {
   const slugError = (slug: string) => {
-    const result = WorkspaceGeneralFormSchema.safeParse({ name: "Acme", slug });
+    const result = workspaceGeneralFormSchema("acme").safeParse({ name: "Acme", slug });
     return result.success ? undefined : result.error.issues[0]?.message;
   };
 

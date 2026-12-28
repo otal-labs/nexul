@@ -58,17 +58,18 @@ export const normalizeSlugInput = (value: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+/, "");
 
-export const WorkspaceGeneralFormSchema = z.object({
+// current is the address it has already: one reserved since stays its own, as the server lets it.
+export const workspaceGeneralFormSchema = (current: string) => z.object({
   name: z.string().trim().min(1, "Workspace name is required"),
   slug: z
     .string()
     .min(1, "URL is required")
     .max(MAX_SLUG_LENGTH, `URL can be at most ${MAX_SLUG_LENGTH} characters`)
     .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lowercase letters and digits, joined by single dashes")
-    .refine((slug) => !RESERVED_SLUGS.has(slug), "That address is used by the app itself"),
+    .refine((slug) => slug === current || !RESERVED_SLUGS.has(slug), "That address is used by the app itself"),
 });
 
-export type WorkspaceGeneralFormData = z.infer<typeof WorkspaceGeneralFormSchema>;
+export type WorkspaceGeneralFormData = z.infer<ReturnType<typeof workspaceGeneralFormSchema>>;
 
 // The workspace.updated frame: the workspace's new name and slug.
 export interface WorkspaceUpdate {
