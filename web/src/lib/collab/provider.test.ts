@@ -104,6 +104,37 @@ describe("RelayCollabProvider", () => {
     expect(provider.lastSeq).toBe(7);
   });
 
+  it("waits longer each time the server lets it in and hangs up, and starts over after a connection that lasted", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    const socket = new FakeSocket();
+    let joins = 0;
+    setup({ wsFactory: () => (joins++, socket) });
+    const letIn = () => {
+      socket.onopen?.({});
+      socket.dispatch(JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [], unseeded: true }));
+    };
+    for (let seen = joins, at = 0; at < 60_000; at += 100) {
+      if (joins !== seen || at === 0) {
+        seen = joins;
+        letIn();
+        socket.onclose?.({});
+      }
+      vi.advanceTimersByTime(100);
+    }
+    expect(joins).toBeLessThan(10);
+
+    vi.advanceTimersByTime(30_000);
+    letIn();
+    vi.advanceTimersByTime(20_000);
+    const before = joins;
+    socket.onclose?.({});
+    vi.advanceTimersByTime(600);
+    expect(joins).toBe(before + 1);
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
   // A server restart drops the frames in flight; the old reconnect resent only edits queued after the close, so text
   // typed just before it, whose commit died too, never reached the server or the other editors.
   it("resends on a rejoin whatever the server's replay lacks, including edits sent into a dying socket", () => {
