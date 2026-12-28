@@ -1,12 +1,14 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 
@@ -33,6 +35,7 @@ func migratedTemplate(t testing.TB) string {
 			return
 		}
 		templatePath = f.Name()
+		testutil.Unsynced(templatePath)
 		if err := f.Close(); err != nil {
 			templateErr = err
 			return
@@ -62,61 +65,69 @@ func migratedTemplate(t testing.TB) string {
 	return templatePath
 }
 
-var (
-	snapshotsDir = filepath.Join(os.TempDir(), fmt.Sprintf("nexul-storage-snapshots-%d", os.Getpid()))
+const pageSize = 4096
 
-	// migrationSnapshots holds the database as it stands before each embedded migration (index i) and after the last
-	// (index len), built in one pass so a migration test copies a file instead of replaying its predecessors.
-	migrationSnapshots = sync.OnceValues(func() ([]string, error) {
-		if err := os.MkdirAll(snapshotsDir, 0o700); err != nil {
+// migrationSnapshots holds the database as it stands before each embedded migration (index i) and after the last
+// (index len), built in one pass so a migration test copies one instead of replaying its predecessors. Neighbours share
+// the pages a migration left alone: whole files came to 730 MB in every test process.
+var migrationSnapshots = sync.OnceValues(func() (snapshots [][][]byte, err error) {
+	dir, err := os.MkdirTemp("", "nexul-storage-chain-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	versions, err := embeddedVersions()
+	if err != nil {
+		return nil, err
+	}
+	chain := filepath.Join(dir, "chain.db")
+	testutil.Unsynced(chain)
+	db, err := OpenDB(chain)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	if err := ensureMigrationsTable(db); err != nil {
+		return nil, err
+	}
+	snapshot := func() error {
+		// A truncating checkpoint folds the WAL into the main file so the copy is complete on its own.
+		if _, err := db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+			return err
+		}
+		data, err := os.ReadFile(chain)
+		if err != nil {
+			return err
+		}
+		var before [][]byte
+		if len(snapshots) > 0 {
+			before = snapshots[len(snapshots)-1]
+		}
+		var pages [][]byte
+		for page := range slices.Chunk(data, pageSize) {
+			if i := len(pages); i < len(before) && bytes.Equal(before[i], page) {
+				pages = append(pages, before[i])
+				continue
+			}
+			pages = append(pages, bytes.Clone(page))
+		}
+		snapshots = append(snapshots, pages)
+		return nil
+	}
+	for _, v := range versions {
+		if err := snapshot(); err != nil {
 			return nil, err
 		}
-		versions, err := embeddedVersions()
+		script, err := migrationFS.ReadFile("migrations/" + v + ".sql")
 		if err != nil {
 			return nil, err
 		}
-		db, err := OpenDB(filepath.Join(snapshotsDir, "chain.db"))
-		if err != nil {
+		if err := applyMigration(db, v, string(script)); err != nil {
 			return nil, err
 		}
-		defer func() { _ = db.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
-		if err := ensureMigrationsTable(db); err != nil {
-			return nil, err
-		}
-		snapshot := func(i int) (string, error) {
-			// A truncating checkpoint folds the WAL into the main file so the copy is complete on its own.
-			if _, err := db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
-				return "", err
-			}
-			data, err := os.ReadFile(filepath.Join(snapshotsDir, "chain.db"))
-			if err != nil {
-				return "", err
-			}
-			path := filepath.Join(snapshotsDir, fmt.Sprintf("%d.db", i))
-			return path, os.WriteFile(path, data, 0o600)
-		}
-		paths := make([]string, 0, len(versions)+1)
-		for i, v := range versions {
-			path, err := snapshot(i)
-			if err != nil {
-				return nil, err
-			}
-			paths = append(paths, path)
-			script, err := migrationFS.ReadFile("migrations/" + v + ".sql")
-			if err != nil {
-				return nil, err
-			}
-			if err := applyMigration(db, v, string(script)); err != nil {
-				return nil, err
-			}
-		}
-		path, err := snapshot(len(versions))
-		if err != nil {
-			return nil, err
-		}
-		return append(paths, path), nil
-	})
-)
+	}
+	return snapshots, snapshot()
+})
 
 func newTestDB(t testing.TB) *sql.DB {
 	t.Helper()
@@ -124,6 +135,7 @@ func newTestDB(t testing.TB) *sql.DB {
 	require.NoError(t, err, "read template db")
 	path := filepath.Join(t.TempDir(), "test.db")
 	require.NoError(t, os.WriteFile(path, data, 0o600), "copy template db")
+	testutil.Unsynced(path)
 	db, err := OpenDB(path)
 	require.NoError(t, err, "OpenDB")
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
@@ -157,6 +169,5 @@ func TestMain(m *testing.M) {
 			_, _ = fmt.Fprintln(os.Stderr, "remove template db:", err) // best-effort diagnostic; exit code carries the real result
 		}
 	}
-	_ = os.RemoveAll(snapshotsDir) //nolint:errcheck // TestMain is done with the snapshots either way
 	os.Exit(code)
 }

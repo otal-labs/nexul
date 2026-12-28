@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil"
 )
 
 func TestMigrate_ClosedDB_Error(t *testing.T) {
@@ -29,7 +31,9 @@ func TestApplyMigration_InvalidSQL_Error(t *testing.T) {
 
 func freshDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := OpenDB(filepath.Join(t.TempDir(), "test.db"))
+	path := filepath.Join(t.TempDir(), "test.db")
+	testutil.Unsynced(path)
+	db, err := OpenDB(path)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	return db
