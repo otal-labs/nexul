@@ -54,7 +54,8 @@ type DeliveryStore interface {
 
 // SchemaStore persists the published event-schema catalog (ADR 0044).
 type SchemaStore interface {
-	Publish(ctx context.Context, entry SchemaEntry) error
+	// Publish stores the entries in one write; a version already stored stays as it is.
+	Publish(ctx context.Context, entries ...SchemaEntry) error
 	Catalog(ctx context.Context) ([]SchemaEntry, error)
 }
 
