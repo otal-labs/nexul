@@ -72,7 +72,6 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
     ...(userLogin ? { login: userLogin } : {}),
   });
   const [headings, setHeadings] = useState<DocHeading[]>(() => extractDocHeadings(doc.body));
-  const participants = session?.participants ?? [];
   const { articleRef, onPointerMove, onPointerLeave } = useArticlePointer(session);
   const { switchable, questions, ticketCount, waiting, changes, view, setView } = useDocView(doc);
   const crumbs = useEmbeddedCrumbs(useDocCrumbs(doc));
@@ -96,7 +95,7 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
           />
         }
         meta={
-          <DocPresenceBar participants={participants} connected={session?.connected} updatedAt={doc.updated_at} />
+          <DocPresenceBar session={session} updatedAt={doc.updated_at} />
         }
         actions={
           <>

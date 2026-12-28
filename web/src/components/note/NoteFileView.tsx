@@ -49,7 +49,7 @@ export const NoteFileView = ({ message, fileName, canEdit, inline = false }: Not
         </Description>
         <Title className="text-lg leading-snug font-semibold tracking-tight">{message.body}</Title>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <DocPresenceBar participants={session?.participants ?? []} connected={session?.connected} updatedAt={message.updated_at} />
+          <DocPresenceBar session={session} updatedAt={message.updated_at} />
           {canEdit && <NoteDeleteButton message={message} />}
         </div>
       </div>
