@@ -193,7 +193,7 @@ func (h *Host) choose(o Options, prev *installed) (Options, *installed, error) {
 		return o, nil, err
 	}
 	// A directory kept by uninstall still holds its .env, whose logs credentials OpenObserve has already adopted.
-	if prev, err = installAt(o.Dir, prev); err != nil {
+	if prev, err = h.installAt(o.Dir, prev); err != nil {
 		return o, nil, err
 	}
 	if o.Port == 0 {
