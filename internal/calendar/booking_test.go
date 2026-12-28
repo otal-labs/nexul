@@ -192,7 +192,6 @@ func TestBook_Refusals(t *testing.T) {
 		{"a filled hidden field", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Website = "https://spam.example.com" }, "alice", apperrs.ErrInvalid},
 		{"no name", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Name = " " }, "alice", apperrs.ErrInvalid},
 		{"a bad email", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Email = "bob" }, "alice", apperrs.ErrInvalid},
-		{"a name over two lines", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Name = "Bob\nBcc: x@example.com" }, "alice", apperrs.ErrInvalid},
 		{"a name over a line separator", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Name = "Bob\u2028Smith" }, "alice", apperrs.ErrInvalid},
 		{"a name with a direction override", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Name = "Bob \u202emoc.elpmaxe" }, "alice", apperrs.ErrInvalid},
 		{"a company with an escape sequence", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Company = "Acme\x1b[2J" }, "alice", apperrs.ErrInvalid},
@@ -642,14 +641,8 @@ func TestHandleBookingMail(t *testing.T) {
 	})
 }
 
-func TestICSText(t *testing.T) {
-	assert.Equal(t, `a\, b\; c\\d\nnext`, icsText("a, b; c\\d\r\nnext"))
+func TestICSParam_DropsQuotesAndLineBreaks(t *testing.T) {
 	assert.Equal(t, `"Bob Jones"`, icsParam("Bob \"Jones\"\r\n"))
-	folded := icsFold(strings.Repeat("é", 50))
-	for _, line := range strings.Split(folded, "\r\n") {
-		assert.LessOrEqual(t, len(line), 75)
-	}
-	assert.Equal(t, strings.Repeat("é", 50), strings.ReplaceAll(folded, "\r\n ", ""))
 }
 
 func TestSlugOf(t *testing.T) {

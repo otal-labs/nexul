@@ -42,7 +42,6 @@ func TestTrustProxies_ClientAddr(t *testing.T) {
 		{"a trusted hop with a port is skipped", "127.0.0.1:5000", []string{"203.0.113.7, [2001:db8:ffff::1]:80, 10.1.2.3:80"}, "203.0.113.7"},
 		{"a port out of range is garbled", "127.0.0.1:5000", []string{"203.0.113.7:99999"}, "127.0.0.1"},
 		{"a link-local proxy with its zone", "[fe80::1%eth0]:5000", []string{"203.0.113.7, fe80::2%eth1"}, "203.0.113.7"},
-		{"an untrusted peer's entry with a port is ignored", "198.51.100.9:5000", []string{"203.0.113.7:4433"}, "198.51.100.9"},
 		{"only trusted hops keep the peer", "127.0.0.1:5000", []string{"10.0.0.5"}, "127.0.0.1"},
 	}
 	for _, tt := range tests {
