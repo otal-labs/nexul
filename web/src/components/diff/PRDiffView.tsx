@@ -1,14 +1,17 @@
 import { useCallback, useMemo } from "react";
 
 import { repoHostName } from "@nexul/client-core/gitHosts";
-import { lineKey, patchRows, rowLine, showHidden, type DiffLineRef } from "@nexul/client-core/patch";
+import { lineKey, patchRows, rowLine } from "@nexul/client-core/patch";
 
 import { DiffFileCard } from "@/components/diff/DiffFileCard";
+import { ApartLineDraft } from "@/components/diff/ApartLineDraft";
 import { LineComment } from "@/components/diff/LineComment";
+import { LinePlace } from "@/components/diff/LinePlace";
 import { InlineNotice } from "@/components/InlineNotice";
 import { useFetchLineComments, usePostLineComment } from "@/hooks/DiffHooks";
 import { useRepoLinks } from "@/hooks/GitHostHooks";
 import { useActionState } from "@/hooks/useActionState";
+import { lineOfKey, useLineDraftKeys, type LineAt } from "@/hooks/LineDraftHooks";
 import type { Message } from "@/models/Chat";
 import type { DiffFile, PRDiff } from "@/models/Diff";
 import type { PRLink, Ticket } from "@/models/Ticket";
@@ -18,7 +21,6 @@ interface PRDiffViewProps {
   workspaceId: string;
   pr: PRLink;
   diff: PRDiff;
-  onDirty: (composer: string, dirty: boolean) => void;
 }
 
 // Files open on their own until this many lines are drawn, so a huge pull request opens fast; the rest open on a click.
@@ -37,12 +39,16 @@ const opensAtFirst = (files: DiffFile[]): Set<string> => {
 };
 
 const NO_COMMENTS: Message[] = [];
+const NO_LINES: string[] = [];
 
 // A comment goes under its line when the diff shows that line at the commit it was made on; any other is listed apart.
-const place = (comments: Message[], pr: PRLink, diff: PRDiff) => {
+// One not posted yet goes on its line at any commit, and apart only when the diff has no such line.
+const place = (comments: Message[], draftKeys: string[], pr: PRLink, diff: PRDiff) => {
   const repo = `${pr.owner}/${pr.repo}`.toLowerCase();
   const placed = new Map<string, Message[]>();
   const apart: Message[] = [];
+  const drafted = new Map<string, string[]>();
+  const draftsApart: string[] = [];
   const shown = new Map<string, Set<string>>();
   const lines = (path: string) => {
     const known = shown.get(path);
@@ -61,19 +67,29 @@ const place = (comments: Message[], pr: PRLink, diff: PRDiff) => {
     }
     placed.set(at.path, [...(placed.get(at.path) ?? []), comment]);
   }
-  return { placed, apart };
+  for (const draftKey of draftKeys) {
+    const at = lineOfKey(pr, draftKey);
+    const key = lineKey(at.side, at.line);
+    if (!lines(at.path).has(key)) {
+      draftsApart.push(draftKey);
+      continue;
+    }
+    drafted.set(at.path, [...(drafted.get(at.path) ?? []), key]);
+  }
+  return { placed, apart, drafted, draftsApart };
 };
 
-export const PRDiffView = ({ ticket, workspaceId, pr, diff, onDirty }: PRDiffViewProps) => {
+export const PRDiffView = ({ ticket, workspaceId, pr, diff }: PRDiffViewProps) => {
   const { data } = useFetchLineComments(ticket.id);
   const links = useRepoLinks(pr);
   const { mutateAsync } = usePostLineComment(workspaceId, ticket.id);
   const canComment = useActionState({ permission: "channels:post", projectId: ticket.project_id }).state === "live";
   const open = useMemo(() => opensAtFirst(diff.files), [diff.files]);
-  const { placed, apart } = useMemo(() => place(data?.comments ?? NO_COMMENTS, pr, diff), [data, pr, diff]);
+  const draftKeys = useLineDraftKeys(pr);
+  const { placed, apart, drafted, draftsApart } = useMemo(() => place(data?.comments ?? NO_COMMENTS, draftKeys, pr, diff), [data, draftKeys, pr, diff]);
 
   const comment = useCallback(
-    (body: string, at: Pick<DiffLineRef, "path" | "side" | "line">) =>
+    (body: string, at: LineAt) =>
       mutateAsync({ body, line: { repo: `${pr.owner}/${pr.repo}`, number: pr.number, commit: diff.head_sha, ...at } }),
     [mutateAsync, pr.owner, pr.repo, pr.number, diff.head_sha],
   );
@@ -91,12 +107,15 @@ export const PRDiffView = ({ ticket, workspaceId, pr, diff, onDirty }: PRDiffVie
           </a>
         </InlineNotice>
       )}
-      {apart.length > 0 && (
+      {apart.length + draftsApart.length > 0 && (
         <section className="space-y-2 rounded-lg border p-3">
           <h3 className="text-sm font-medium">Comments not on this diff</h3>
           <ul className="space-y-3">
             {apart.map((message) => (
               <ApartComment key={message.id} message={message} head={diff.head_sha} />
+            ))}
+            {draftsApart.map((key) => (
+              <ApartLineDraft key={key} draftKey={key} head={diff.head_sha} />
             ))}
           </ul>
         </section>
@@ -104,13 +123,14 @@ export const PRDiffView = ({ ticket, workspaceId, pr, diff, onDirty }: PRDiffVie
       {diff.files.map((file) => (
         <DiffFileCard
           key={file.path}
+          pr={pr}
           file={file}
           comments={placed.get(file.path) ?? NO_COMMENTS}
           startsOpen={open.has(file.path)}
           head={diff.head_sha}
+          drafted={drafted.get(file.path) ?? NO_LINES}
           canComment={canComment}
           onComment={comment}
-          onDirty={onDirty}
         />
       ))}
     </div>
@@ -123,14 +143,7 @@ const ApartComment = ({ message, head }: { message: Message; head: string }) => 
   return (
     <li className="space-y-1">
       <p className="text-xs text-muted-foreground">
-        <span className="font-mono break-all">
-          {showHidden(at.path)}:{at.line}
-        </span>
-        {!head.startsWith(at.commit) && (
-          <>
-            , on older commit <span className="font-mono">{at.commit.slice(0, 7)}</span>
-          </>
-        )}
+        <LinePlace at={at} head={head} />
       </p>
       <ul>
         <LineComment message={message} />

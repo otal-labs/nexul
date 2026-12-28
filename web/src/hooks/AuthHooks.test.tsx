@@ -167,6 +167,7 @@ describe("useLogout", () => {
     usePinnedDocStore.getState().togglePin("ws-1", "doc-1");
     sessionStorage.setItem("board-filters", JSON.stringify({ state: { picked: { "p-1": { view: "", filters: { search: "payroll" } } } }, version: 0 }));
     useAccessSetupStore.getState().markRedirected("ws-1");
+    useChatDraftStore.setState({ drafts: { "c-1": "a chat draft", "line:acme/app#7:new:1:app.ts": "{}" } });
     useSignInReturnStore.getState().keep("/oauth/authorize?client_id=app-1");
     useSessionStore.getState().login("tok-alice");
     const { result } = renderHook(() => useLogout(), {
@@ -184,6 +185,7 @@ describe("useLogout", () => {
     expect(sessionStorage.getItem("board-filters")).not.toContain("payroll");
     expect(useAccessSetupStore.getState().redirected).toEqual([]);
     expect(sessionStorage.getItem("sign-in-return")).not.toContain("app-1");
+    expect(useChatDraftStore.getState().drafts).toEqual({ "c-1": "a chat draft" });
     expect(startOver).toHaveBeenCalledWith("/");
   });
 });

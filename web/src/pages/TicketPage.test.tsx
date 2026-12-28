@@ -127,6 +127,22 @@ describe("TicketPage", () => {
     expect(vi.mocked(api.get).mock.calls.some(([url]) => url === "/api/repos/acme/app/prs/7/diff")).toBe(shown);
   });
 
+  it("has a comment half written on a line again after a look at another tab", async () => {
+    mockTicket({
+      "/api/tickets/t-1/links": { prs: [{ owner: "acme", repo: "app", number: 7, title: "Fix login", sha: "abc1234", state: "open" }], branches: [] },
+      "/api/repos/acme/app/prs/7/diff": { head_sha: "abc1234", files: [{ path: "app.ts", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+const a = 1;" }] },
+      "/api/chat/tickets/t-1/line-comments": { conversation_id: "", comments: [] },
+    });
+    const user = userEvent.setup();
+    renderPage("/tickets/t-1/changes");
+    await user.click(await screen.findByRole("button", { name: "Comment on line 1" }));
+    await user.type(screen.getByLabelText("Your comment on line 1"), "Half a thou");
+    await user.click(screen.getByRole("tab", { name: "Ticket" }));
+    expect(screen.queryByLabelText("Your comment on line 1")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Changes" }));
+    expect(await screen.findByLabelText("Your comment on line 1")).toHaveValue("Half a thou");
+  });
+
   it("renders the ticket with its PREFIX-number id and moves its status from the status control", async () => {
     const user = userEvent.setup();
     mockTicket();
