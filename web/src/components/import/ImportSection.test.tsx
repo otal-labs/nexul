@@ -177,6 +177,22 @@ describe("ImportSection", () => {
     );
   });
 
+  it("changing the source empties what was typed for the last one, its secret first of all", async () => {
+    const user = userEvent.setup();
+    renderSection([]);
+    await pickOption(user, "Project", "Atlas");
+    await pickOption(user, "Source", "Trello board");
+    await user.type(screen.getByLabelText("Board"), "https://trello.com/b/abc/roadmap");
+    await user.type(screen.getByLabelText("API key and token"), "key:token");
+
+    await pickOption(user, "Source", "Linear");
+
+    expect(screen.getByLabelText("API key")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Scan" })).toBeDisabled();
+    await pickOption(user, "Source", "Trello board");
+    expect(screen.getByLabelText("Board")).toHaveValue("");
+  });
+
   it("offers a Notion scan's docs to import", async () => {
     renderSection([anImport({ source: "notion", total: 8, report: { ...report, tickets: 0, comments: 0, docs: 8, people: [], statuses: [] } })]);
     expect(await screen.findByText("8 docs")).toBeInTheDocument();
