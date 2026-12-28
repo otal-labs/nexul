@@ -98,15 +98,11 @@ func (d crashNoticeDesk) pageURL(ctx context.Context, projectID, path string) (s
 	if err != nil {
 		return "", err
 	}
-	ws, err := d.workspaces.Get(ctx, project.WorkspaceID)
+	root, err := workspaceLinks{workspaces: d.workspaces, instance: d.instance}.pageRoot(ctx, project.WorkspaceID)
 	if err != nil {
 		return "", err
 	}
-	base, err := d.instance.GetInstanceURL(ctx)
-	if err != nil {
-		return "", fmt.Errorf("read the instance URL: %w", err)
-	}
-	return strings.TrimRight(base, "/") + "/" + ws.Slug + path, nil
+	return root + path, nil
 }
 
 // destinationPlaces adapts stacks and projects to workspace's StackPlaces seam (ADR 0017), for a failed deploy's message.
@@ -141,9 +137,18 @@ func (l workspaceLinks) WorkspaceURL(ctx context.Context, workspaceID string) (s
 	if err != nil || base == "" {
 		return "", err
 	}
+	return l.pageRoot(ctx, workspaceID)
+}
+
+// pageRoot is where the workspace's pages start: its address, or its slug alone while the instance has none.
+func (l workspaceLinks) pageRoot(ctx context.Context, workspaceID string) (string, error) {
 	ws, err := l.workspaces.Get(ctx, workspaceID)
 	if err != nil {
 		return "", err
+	}
+	base, err := l.instance.GetInstanceURL(ctx)
+	if err != nil {
+		return "", fmt.Errorf("read the instance URL: %w", err)
 	}
 	return strings.TrimRight(base, "/") + "/" + ws.Slug, nil
 }

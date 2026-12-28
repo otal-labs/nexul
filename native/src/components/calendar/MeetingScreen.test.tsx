@@ -97,6 +97,13 @@ describe("MeetingScreen", () => {
     expect(open).toHaveBeenCalledWith("https://meet.example.com/abc");
   });
 
+  test.each([["vc-1", "Standup room"], ["vc-gone", "A voice channel you can't see"]])("a meeting in voice channel %s says %s", async (voice_channel_id, words) => {
+    current = meeting({ voice_channel_id });
+    await renderScreen();
+
+    expect(await screen.findByText(new RegExp(words))).toBeTruthy();
+  });
+
   test("Accept sends the reply and the screen then shows it as the current one", async () => {
     jest.mocked(api.put).mockResolvedValue(meeting({ invitees: [{ user_id: "me", reply: "accepted" }, { user_id: "bo", reply: "accepted" }, { user_id: "cy", reply: "declined" }] }));
     await renderScreen();

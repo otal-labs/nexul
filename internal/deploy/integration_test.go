@@ -69,8 +69,8 @@ func (p *testProjects) WorkspaceOf(ctx context.Context, projectID string) (strin
 
 func (p *testProjects) LinkRepo(_ context.Context, _ string, _ string, _ string) error { return nil }
 
-func (p *testProjects) RepoInProject(_ context.Context, _ string, _ string, _ string) (bool, error) {
-	return true, nil
+func (p *testProjects) AttachedRepo(_ context.Context, _, owner, name string) (string, string, error) {
+	return owner, name, nil
 }
 
 func (p *testProjects) RepoElsewhere(context.Context, string, string, string) (bool, error) {

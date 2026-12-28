@@ -59,7 +59,9 @@ func (d *campaignDesk) File(_ context.Context, key, _, title, body, _ string) (s
 
 func (d *campaignDesk) Open(_ context.Context, _, id string) (bool, error) { return !d.closed[id], nil }
 
-func (*campaignDesk) Comment(context.Context, string, string) error { return nil }
+func (*campaignDesk) Comment(context.Context, string, string, string) error { return nil }
+
+func (d *campaignDesk) FiledAs(key string) string { return d.byKey[key] }
 
 type campaignRig struct {
 	svc   *deploy.Service

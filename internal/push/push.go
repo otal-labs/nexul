@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -62,7 +64,38 @@ type Config struct {
 
 // Sender consumes notification.push_requested and posts to Expo in batches.
 type Sender struct {
-	cfg Config
+	cfg  Config
+	mu   sync.Mutex
+	last partly
+}
+
+// partly is the newest event Expo took only some batches of, and the messages it took: the bus runs the event again as a
+// whole, and those phones have rung. A restart forgets it, which rings them once more.
+type partly struct {
+	eventID string
+	taken   map[string]bool
+}
+
+func (m message) key() string { return m.Data.NotificationID + "\x00" + m.To }
+
+func (s *Sender) notTaken(eventID string, msgs []message) []message {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.last.eventID != eventID {
+		return msgs
+	}
+	return slices.DeleteFunc(msgs, func(m message) bool { return s.last.taken[m.key()] })
+}
+
+func (s *Sender) keepTaken(eventID string, msgs []message) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.last.eventID != eventID {
+		s.last = partly{eventID: eventID, taken: map[string]bool{}}
+	}
+	for _, m := range msgs {
+		s.last.taken[m.key()] = true
+	}
 }
 
 // New builds a Sender, defaulting the endpoint and client.
@@ -115,7 +148,7 @@ type ticket struct {
 }
 
 // HandleNotificationPushRequested fans each notification out to its user's phones; Expo's per-message
-// errors are logged, a transport failure returns so the bus applies its own retry and dead-letter path.
+// errors are logged, a batch that did not get through returns so the bus applies its own retry and dead-letter path to it.
 func (s *Sender) HandleNotificationPushRequested(ctx context.Context, ev eventbus.Event) error {
 	var e pushRequestedEvent
 	if err := json.Unmarshal(ev.Payload, &e); err != nil {
@@ -125,13 +158,20 @@ func (s *Sender) HandleNotificationPushRequested(ctx context.Context, ev eventbu
 	if err != nil {
 		return err
 	}
-	for start := 0; start < len(msgs); start += batchSize {
-		end := min(start+batchSize, len(msgs))
-		if err := s.send(ctx, msgs[start:end]); err != nil {
-			return apperrs.Retryable(err)
+	var failed error
+	var taken []message
+	for batch := range slices.Chunk(s.notTaken(ev.ID, msgs), batchSize) {
+		if err := s.send(ctx, batch); err != nil {
+			failed = errors.Join(failed, err)
+			continue
 		}
+		taken = append(taken, batch...)
 	}
-	return nil
+	if failed == nil {
+		return nil
+	}
+	s.keepTaken(ev.ID, taken)
+	return apperrs.Retryable(failed)
 }
 
 func (s *Sender) messages(ctx context.Context, items []pushItem) ([]message, error) {

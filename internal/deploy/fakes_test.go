@@ -755,17 +755,17 @@ func (f *fakeProjects) IsTestsRepo(_ context.Context, owner, name string) (bool,
 	return f.tests[owner+"/"+name], nil
 }
 
-func (f *fakeProjects) RepoInProject(_ context.Context, projectID, owner, name string) (bool, error) {
+func (f *fakeProjects) AttachedRepo(_ context.Context, projectID, owner, name string) (string, string, error) {
 	if f.repoErr != nil {
-		return false, f.repoErr
+		return "", "", f.repoErr
 	}
-	full := owner + "/" + name
 	for _, r := range f.repos[projectID] {
-		if r == full {
-			return true, nil
+		if strings.EqualFold(r, owner+"/"+name) {
+			attachedOwner, attachedName, _ := strings.Cut(r, "/")
+			return attachedOwner, attachedName, nil
 		}
 	}
-	return false, nil
+	return "", "", nil
 }
 
 func (f *fakeRepo) Orphaned(context.Context) ([]*Deploy, error) { return nil, nil }

@@ -40,17 +40,29 @@ func (r *DocsRepo) SearchIn(ctx context.Context, workspaceID, query string, limi
 	return out, nil
 }
 
-// Search ranks title and body matches first, then tickets found only through a note's text.
-func (r *TicketsRepo) Search(ctx context.Context, query string, limit int) ([]tickets.SearchResult, error) {
-	return r.SearchIn(ctx, "", query, limit)
+// Search ranks title and body matches first, then tickets found only through a note's text, among those scope keeps.
+func (r *TicketsRepo) Search(ctx context.Context, scope tickets.TicketScope, query string, limit int) ([]tickets.SearchResult, error) {
+	return r.search(ctx, boxSearch{readable: readableProjects(scope), limit: limit}, query)
 }
 
-// SearchIn is Search held to workspaceID's projects; an empty workspaceID searches every workspace.
+// SearchIn is Search held to workspaceID's projects, whoever may read them; an empty workspaceID searches every workspace.
 func (r *TicketsRepo) SearchIn(ctx context.Context, workspaceID, query string, limit int) ([]tickets.SearchResult, error) {
+	return r.search(ctx, boxSearch{workspaceID: workspaceID, limit: limit}, query)
+}
+
+// readableProjects is scope's projects as a JSON list, empty when it keeps every one.
+func readableProjects(scope tickets.TicketScope) string {
+	if scope.All {
+		return ""
+	}
+	return idsJSON(scope.ProjectIDs)
+}
+
+func (r *TicketsRepo) search(ctx context.Context, box boxSearch, query string) ([]tickets.SearchResult, error) {
 	m := searchMatch(query)
 	first, second := m.tables("tickets_fts")
 	firstNotes, secondNotes := m.tables("ticket_notes_fts")
-	box := boxSearch{db: r.db, table: "tickets", workspaceID: workspaceID, shown: " AND " + notMergedAway("j"), limit: limit}
+	box.db, box.table, box.shown = r.db, "tickets", " AND "+notMergedAway("j")
 	hits, err := box.find(ctx, box.items(first, m.first), box.items(second, m.second), box.notes(firstNotes, m.first), box.notes(secondNotes, m.second))
 	if err != nil {
 		return nil, fmt.Errorf("search tickets: %w", err)
@@ -126,7 +138,17 @@ type boxSearch struct {
 	table, workspaceID string
 	// shown keeps rows out of search: archived and trashed docs, merged-away tickets.
 	shown string
-	limit int
+	// readable is a JSON list of the projects to stay in; empty is every project.
+	readable string
+	limit    int
+}
+
+func (b boxSearch) within() (string, []any) {
+	scope, args := inWorkspace("j", b.workspaceID)
+	if b.readable == "" {
+		return scope, args
+	}
+	return scope + ` AND j.project_id IN (SELECT value FROM json_each(?))`, append(args, b.readable)
 }
 
 // boxQuery is one index's statement, whose last placeholder is its limit.
@@ -136,14 +158,14 @@ type boxQuery struct {
 }
 
 func (b boxSearch) items(index, match string) boxQuery {
-	scope, args := inWorkspace("j", b.workspaceID)
+	scope, args := b.within()
 	// hand-written: sqlc cannot express table and column names chosen at runtime
 	return boxQuery{stmt: `SELECT j.id, j.title, bm25(` + index + `) AS rank FROM ` + index + ` JOIN ` + b.table + ` j ON j.rowid = ` + index + `.rowid WHERE ` + index + ` MATCH ?
 		AND ` + inLiveWorkspace("j") + b.shown + scope + ` ORDER BY rank LIMIT ?`, args: append([]any{match}, args...)}
 }
 
 func (b boxSearch) notes(index, match string) boxQuery {
-	scope, args := inWorkspace("j", b.workspaceID)
+	scope, args := b.within()
 	return boxQuery{stmt: `WITH n AS MATERIALIZED (` + notesOf[index] + `)
 		SELECT j.id, j.title, MIN(n.rank) AS best FROM n JOIN tickets j ON j.id = n.ticket_id WHERE ` + inLiveWorkspace("j") + b.shown + scope + ` GROUP BY j.id ORDER BY best LIMIT ?`,
 		args: append([]any{match}, args...)}

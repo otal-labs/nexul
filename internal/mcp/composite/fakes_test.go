@@ -369,13 +369,13 @@ func (r ticketRepo) ListByDoc(_ context.Context, docID string) ([]*tickets.Ticke
 	return r.filter(func(t *tickets.Ticket) bool { return t.DocID == docID }), nil
 }
 
-func (r ticketRepo) Search(_ context.Context, query string, limit int) ([]tickets.SearchResult, error) {
+func (r ticketRepo) Search(_ context.Context, scope tickets.TicketScope, query string, limit int) ([]tickets.SearchResult, error) {
 	if err := r.w.check("Search"); err != nil {
 		return nil, err
 	}
 	var out []tickets.SearchResult
 	for _, t := range r.filter(func(t *tickets.Ticket) bool {
-		return strings.Contains(strings.ToLower(t.Title+" "+t.Body), strings.ToLower(query))
+		return (scope.All || slices.Contains(scope.ProjectIDs, t.ProjectID)) && strings.Contains(strings.ToLower(t.Title+" "+t.Body), strings.ToLower(query))
 	}) {
 		out = append(out, tickets.SearchResult{ID: t.ID, Title: t.Title})
 	}

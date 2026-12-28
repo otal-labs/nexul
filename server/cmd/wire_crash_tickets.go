@@ -43,7 +43,7 @@ func (d crashTicketDesk) File(ctx context.Context, key, projectID, title, body, 
 	body, _ = richtext.Fit(body)
 	opt := tickets.CreateOptions{TypeID: typeID, Quiet: d.quiet}
 	if key != "" {
-		opt.ID = ids.From("filed-ticket\x00" + key)
+		opt.ID = d.FiledAs(key)
 	}
 	if typeID != "" {
 		name, err := d.types.TypeName(ctx, typeID)
@@ -138,10 +138,16 @@ func ticketDone(ctx context.Context, statuses *storage.StatusesRepo, t *tickets.
 	return column.Kind == workspace.StatusKindDone, nil
 }
 
-func (d crashTicketDesk) Comment(ctx context.Context, ticketID, body string) error {
+func (d crashTicketDesk) FiledAs(key string) string { return ids.From("filed-ticket\x00" + key) }
+
+// Comment posts body once for each key, or each time without one.
+func (d crashTicketDesk) Comment(ctx context.Context, ticketID, key, body string) error {
 	thread, owner, err := issueThread{tickets: d.tickets, chat: d.chat, projects: d.projects, users: d.users}.thread(ctx, ticketID)
 	if err != nil {
 		return err
+	}
+	if key != "" {
+		return d.chat.PostSystemNotice(ctx, thread, owner, "crash-comment\x00"+key, body)
 	}
 	_, err = d.chat.PostSystemMessage(ctx, thread, owner, body)
 	return err

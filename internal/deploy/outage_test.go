@@ -18,6 +18,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 )
 
 // fakeOutageRepo is an in-memory deploy.OutageRepo that keeps the outbox rows it was handed.
@@ -183,7 +184,7 @@ func busEvent(t *testing.T, topic string, payload any) eventbus.Event {
 	t.Helper()
 	b, err := json.Marshal(payload)
 	require.NoError(t, err)
-	return eventbus.Event{ID: "ev", Topic: topic, Payload: b}
+	return eventbus.Event{ID: ids.New(), Topic: topic, Payload: b}
 }
 
 func dockerEvent(action string, exit int) containerEvent {

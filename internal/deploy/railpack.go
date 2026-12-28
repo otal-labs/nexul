@@ -83,7 +83,7 @@ func (bs *BuildSource) withRailpackDefaults(strategy Strategy) *BuildSource {
 // does; a Dockerfile, a compose file or another repository ends it.
 func (bs *BuildSource) keepingRailpack(existing *BuildSource, strategy Strategy) *BuildSource {
 	if bs == nil || existing == nil || existing.Railpack == nil || bs.Railpack != nil || bs.Dockerfile != "" || bs.ComposePath != "" ||
-		strategy != StrategyRun || bs.RepoOwner != existing.RepoOwner || bs.RepoName != existing.RepoName {
+		strategy != StrategyRun || !strings.EqualFold(bs.RepoOwner, existing.RepoOwner) || !strings.EqualFold(bs.RepoName, existing.RepoName) {
 		return bs
 	}
 	out := *bs

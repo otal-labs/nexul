@@ -30,7 +30,9 @@ import (
 // ProjectStore validates a stack's project and build-source repo against the workspace domain (ADR 0017).
 type ProjectStore interface {
 	ProjectExists(ctx context.Context, projectID string) (bool, error)
-	RepoInProject(ctx context.Context, projectID, owner, name string) (bool, error)
+	// AttachedRepo is a repository of the project as it is attached there, whatever capitals it is asked for with; empty when
+	// the project has none of that name.
+	AttachedRepo(ctx context.Context, projectID, owner, name string) (attachedOwner, attachedName string, err error)
 	// LinkRepo attaches a repository to a project; linking one already attached is a no-op.
 	LinkRepo(ctx context.Context, projectID, owner, name string) error
 	// RepoElsewhere reports whether a repository is attached to a project of another workspace than projectID's.
@@ -1433,7 +1435,7 @@ func (s *Service) GetService(ctx context.Context, id string) (*Container, error)
 	return svc, nil
 }
 
-// checkProject also requires the build source's repo to belong to the project, if one is set.
+// checkProject also requires the build source's repo to belong to the project, if one is set, and gives it that spelling.
 func (s *Service) checkProject(ctx context.Context, stack *Stack) error {
 	if s.projects == nil || stack.ProjectID == "" {
 		return nil
@@ -1446,13 +1448,17 @@ func (s *Service) checkProject(ctx context.Context, stack *Stack) error {
 		return fmt.Errorf("%w: project %s does not exist", apperrs.ErrInvalid, stack.ProjectID)
 	}
 	if bs := stack.BuildSource; bs != nil && bs.RepoOwner != "" {
-		in, err := s.projects.RepoInProject(ctx, stack.ProjectID, bs.RepoOwner, bs.RepoName)
+		owner, name, err := s.projects.AttachedRepo(ctx, stack.ProjectID, bs.RepoOwner, bs.RepoName)
 		if err != nil {
 			return fmt.Errorf("check repo %s/%s: %w", bs.RepoOwner, bs.RepoName, err)
 		}
-		if !in {
+		if owner == "" {
 			return fmt.Errorf("%w: repository %s/%s is not in project %s", apperrs.ErrInvalid, bs.RepoOwner, bs.RepoName, stack.ProjectID)
 		}
+		// A push finds the stacks of its repository by the spelling they hold.
+		attached := *bs
+		attached.RepoOwner, attached.RepoName = owner, name
+		stack.BuildSource = &attached
 	}
 	return s.checkNotTestsRepo(ctx, stack)
 }
@@ -1629,9 +1635,8 @@ func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) er
 		return apperrs.Fatal(fmt.Errorf("%w: unknown deploy status %q", apperrs.ErrInvalid, p.Status))
 	}
 	if p.Error != "" {
-		line := LogLine{TS: s.now().UnixMilli(), Text: "deploy failed: " + p.Error}
-		if err := s.repo.AppendLogLines(ctx, p.ID, []LogLine{line}); err != nil {
-			return fmt.Errorf("append deploy %s log: %w", p.ID, err)
+		if err := s.logFailure(ctx, p); err != nil {
+			return err
 		}
 	}
 	if err := s.recordCheckout(ctx, p, status); err != nil {
@@ -1658,6 +1663,22 @@ func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) er
 		}
 	}
 	return s.deployPushBehind(ctx, p.ID)
+}
+
+// logFailure writes why the deploy failed as its log's last line, once: a later step that fails has the event come again.
+func (s *Service) logFailure(ctx context.Context, p DeployStatusChangedEvent) error {
+	line := LogLine{TS: s.now().UnixMilli(), Text: "deploy failed: " + p.Error}
+	lines, err := s.repo.ListLogLines(ctx, p.ID, 0)
+	if err != nil {
+		return fmt.Errorf("read deploy %s log: %w", p.ID, err)
+	}
+	if slices.ContainsFunc(lines, func(l LogLine) bool { return l.Text == line.Text }) {
+		return nil
+	}
+	if err := s.repo.AppendLogLines(ctx, p.ID, []LogLine{line}); err != nil {
+		return fmt.Errorf("append deploy %s log: %w", p.ID, err)
+	}
+	return nil
 }
 
 // recordCheckout stores the commit and address the runner reported, before the status lands so that write is the

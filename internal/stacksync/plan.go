@@ -181,7 +181,10 @@ func diff(cur Stack, e Edit) []Field {
 		}
 	}
 	add("name", cur.Name, &e.Name)
-	add("repository", cur.Repository, e.Repository)
+	// A host's names ignore capitals, and the stack holds the ones its project's repository has.
+	if e.Repository != nil && !strings.EqualFold(cur.Repository, *e.Repository) {
+		add("repository", cur.Repository, e.Repository)
+	}
 	add("branch", cur.Branch, e.Branch)
 	add("compose_path", cur.Compose, e.Compose)
 	add("dockerfile", cur.Dockerfile, e.Dockerfile)

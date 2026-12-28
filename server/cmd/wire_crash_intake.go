@@ -103,7 +103,7 @@ func (d crashIntakeDesk) Reopen(ctx context.Context, ticketID, by, comment strin
 			return err
 		}
 	}
-	return d.comments.Comment(ctx, ticketID, comment)
+	return d.comments.Comment(ctx, ticketID, "", comment)
 }
 
 // Find searches the project for the fingerprint and keeps the tickets whose body has the exact line, since a search

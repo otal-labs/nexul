@@ -89,7 +89,9 @@ func (s *Service) UpdateSkills(ctx context.Context, userID, computerID string) (
 	s.setupRuns.Go(func() {
 		defer logging.Recover(logging.FromCtx(runCtx), "setup run")
 		defer s.releaseSetup(session.ID, driver)
-		turn := s.runSkillsTurn(runCtx, userID, *run, p, pick, prompt)
+		turn := s.endedByPanic(runCtx, userID, *run, p, SetupTurnSkills, func() SetupTurn {
+			return s.runSkillsTurn(runCtx, userID, *run, p, pick, prompt)
+		})
 		if s.cutByShutdown(turn) {
 			return
 		}
@@ -448,7 +450,10 @@ func (s *Service) runSetup(ctx context.Context, userID string, run SetupRun, pro
 		turnPrompt.Driver, turnPrompt.ProviderName = p.Driver, p.Name
 		wg.Go(func() {
 			defer logging.Recover(logging.FromCtx(ctx), "setup turn")
-			turn := s.runSetupTurn(ctx, userID, run, p, run.Providers[i], turnPrompt)
+			defer s.releaseSetup(run.ComputerID, strings.ToLower(p.Driver))
+			turn := s.endedByPanic(ctx, userID, run, p, SetupTurnSetup, func() SetupTurn {
+				return s.runSetupTurn(ctx, userID, run, p, run.Providers[i], turnPrompt)
+			})
 			if s.cutByShutdown(turn) {
 				return
 			}
@@ -459,17 +464,42 @@ func (s *Service) runSetup(ctx context.Context, userID string, run SetupRun, pro
 			mu.Unlock()
 			if !last {
 				s.saveSetupTurn(ctx, turn)
-				s.releaseSetup(run.ComputerID, turn.Provider)
 				return
 			}
 			s.saveSetupTurn(ctx, turn, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicSetupFinished, Payload: SetupFinishedEvent{
 				ComputerID: run.ComputerID, UserID: userID, RunID: run.RunID, Confirmed: s.computerConfirmed(ctx, userID, run.ComputerID),
 				Providers: outcomes, MembersOnly: true,
 			}})
-			s.releaseSetup(run.ComputerID, turn.Provider)
 		})
 	}
 	wg.Wait()
+}
+
+// endedByPanic runs a provider's turn; a panic in it is logged and ends the turn as failed, so the run still ends and says so.
+func (s *Service) endedByPanic(ctx context.Context, userID string, run SetupRun, p harness.Provider, kind SetupTurnKind, runTurn func() SetupTurn) SetupTurn {
+	var turn SetupTurn
+	returned := false
+	func() {
+		defer logging.Recover(logging.FromCtx(ctx), "setup turn")
+		turn = runTurn()
+		returned = true
+	}()
+	if returned {
+		return turn
+	}
+	driver := strings.ToLower(p.Driver)
+	turn = SetupTurn{
+		ID: ids.New(), RunID: run.RunID, ComputerID: run.ComputerID, UserID: userID, Provider: driver, ProviderName: p.Name,
+		Kind: kind, Transcript: []harness.Activity{}, StartedAt: s.now().UTC(),
+	}
+	running, err := s.repo.ListRunningSetupTurns(ctx)
+	if err != nil {
+		logging.FromCtx(ctx).Error("read the setup turn a panic ended", "computer_id", run.ComputerID, "provider", driver, "error", err)
+	}
+	if i := slices.IndexFunc(running, func(t SetupTurn) bool { return t.RunID == run.RunID && t.Provider == driver }); i >= 0 {
+		turn = running[i]
+	}
+	return s.endSetupTurn(turn, SetupTurnFailed, "Nexul stopped this on an error of its own; try again")
 }
 
 // beginSetupTurn saves the provider's turn as running, then resolves where its sessions run.

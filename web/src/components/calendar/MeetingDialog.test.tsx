@@ -24,6 +24,7 @@ const weekly = meetingOf({ id: "m-w", title: "Standup", repeats: "weekly", voice
 const theirs = meetingOf({ id: "m-t", organiser_id: "u-bob", title: "Review", link: "https://meet.example.com/r", invitees: [{ user_id: VIEWER, reply: "accepted" }] });
 const cancelled = meetingOf({ id: "m-c", title: "Retro", cancelled_at: at(2, 9) });
 const mine = meetingOf({ id: "m-1", title: "Planning" });
+const roomless = meetingOf({ id: "m-g", title: "Sync", voice_channel_id: "vc-gone" });
 
 const Where = () => {
   const { search } = useLocation();
@@ -32,7 +33,7 @@ const Where = () => {
 
 const renderDialog = (holds: string[], open: Meeting, slot = "") => {
   vi.mocked(api.get).mockImplementation(
-    calendarReads(holds, { range: { meetings: [], occurrences: [] }, due: [], meetings: [weekly, theirs, cancelled, mine] }) as never,
+    calendarReads(holds, { range: { meetings: [], occurrences: [] }, due: [], meetings: [weekly, theirs, cancelled, mine, roomless] }) as never,
   );
   const query = slot ? `&slot=${encodeURIComponent(slot)}` : "";
   render(
@@ -65,6 +66,14 @@ describe("the meeting panel", () => {
     expect(await within(screen.getByRole("region", { name: "Coming" })).findByText("Bob Baker")).toBeInTheDocument();
     expect(await within(screen.getByRole("region", { name: "Declined" })).findByText("Cy Cole")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "No reply" })).getByText("Alice Archer")).toBeInTheDocument();
+  });
+
+  it("shows Join switched off with the reason when its voice channel is gone", async () => {
+    renderDialog([], roomless);
+    const join = await screen.findByRole("button", { name: /Join Voice channel/ });
+    expect(join).toHaveAttribute("aria-disabled", "true");
+    expect(join).toHaveAccessibleDescription("This voice channel was deleted, or your role no longer sees it.");
+    expect(screen.queryByRole("link", { name: /Join/ })).not.toBeInTheDocument();
   });
 
   it.each([404, 403])("leaves only the word that it is gone on a %i while it is open", async (status) => {

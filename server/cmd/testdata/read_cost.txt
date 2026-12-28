@@ -154,7 +154,7 @@ GET /api/tickets/blockers 0 4 # answers every blocker still open; reads the work
 GET /api/tickets/due 0 3 # answers the tickets due in the window; reads the workspace's projects to find the ones the caller sees
 GET /api/tickets/labels 0 2 # answers the project's label colours and the project's label names
 GET /api/tickets/lanes 0 2 # reads the workspace's projects to find the ones the caller sees
-GET /api/tickets/search 1 1 # two statements per hit of a page of 20: the ticket and its labels
+GET /api/tickets/search 1 3 # two statements per hit of a page of 20: the ticket and its labels; reads the workspace's projects to find the ones the caller sees
 GET /api/tickets/sub-progress 0 2 # reads the workspace's projects to find the ones the caller sees
 GET /api/tickets/{id} 0 1 # answers the ticket's labels
 GET /api/tickets/{id}/evidence 0 4 # answers the linked pull requests and the ticket's last 100 test results; reads the review's checks, the ticket's branches and the ticket's labels without answering them

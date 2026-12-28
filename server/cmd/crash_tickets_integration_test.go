@@ -164,3 +164,53 @@ func TestCrashTickets_AnInstanceStackCannotSwitchThemOnAndFilesNothing(t *testin
 	require.NoError(t, f.svc.deploySvc.HandleContainerStopped(context.Background(), ev))
 	assert.Len(t, projectTickets(t, f), before)
 }
+
+// The bus hands a consumer the same event again when a later step of it failed, such as the channel's notice.
+func TestCrashTickets_TheSameEventAgain_AddsNothing(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	withMachineM1(t, f)
+	switchCrashTickets(t, f, f.stack, true)
+	d, before := f.svc.deploySvc, len(projectTickets(t, f))
+	at := time.Date(2026, 10, 16, 10, 42, 0, 0, time.UTC)
+	event := func(id, topic string, payload any) eventbus.Event {
+		raw, err := json.Marshal(payload)
+		require.NoError(t, err)
+		return eventbus.Event{ID: id, Topic: topic, Payload: raw}
+	}
+	rate := deploy.ErrorRateEvent{ProjectID: pGeneral, StackID: f.stack, StackName: "web", EpisodeID: "ep-1", PeakPercent: 12, LimitPercent: 5, WindowMinutes: 5, StartedAt: at}
+	check := deploy.CheckEvent{ProjectID: pGeneral, StackID: f.stack, StackName: "web", CheckID: "c-1", CheckName: "home", Kind: deploy.CheckHTTP, EpisodeID: "ep-2", Status: deploy.CheckDown, StatusCode: 500, StartedAt: at}
+	kinds := []struct {
+		name            string
+		fails, recovers func(context.Context, eventbus.Event) error
+		payload         any
+	}{
+		{"crash", d.HandleContainerStopped, d.HandleContainerRecovered, deploy.OutageEvent{ProjectID: pGeneral, StackID: f.stack, StackName: "web", Service: "web", Machine: "m1", OutageID: "o-1", ExitCode: 1, StartedAt: at}},
+		{"error rate", d.HandleErrorRateCrossed, d.HandleErrorRateRecovered, rate},
+		{"check", d.HandleCheckFailed, d.HandleCheckRecovered, check},
+	}
+	seen := map[string]bool{}
+	for _, tk := range projectTickets(t, f) {
+		seen[tk.ID] = true
+	}
+	for i, k := range kinds {
+		for range 2 {
+			require.NoError(t, k.fails(t.Context(), event(k.name+"-1", "first", k.payload)))
+		}
+		filed := ""
+		for _, tk := range projectTickets(t, f) {
+			if !seen[tk.ID] {
+				seen[tk.ID], filed = true, tk.ID
+			}
+		}
+		require.Len(t, seen, before+i+1, "%s: one ticket", k.name)
+		for range 2 {
+			require.NoError(t, k.fails(t.Context(), event(k.name+"-2", "again", k.payload)))
+		}
+		for range 2 {
+			require.NoError(t, k.recovers(t.Context(), event(k.name+"-3", "back", k.payload)))
+		}
+		assert.Len(t, threadBodies(t, f, filed), 2, "%s: none for the crash it was filed for, one for the next, one for the recovery", k.name)
+		assert.Len(t, projectTickets(t, f), before+i+1, k.name)
+	}
+}
