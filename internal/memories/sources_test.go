@@ -558,6 +558,63 @@ func TestListDrafts_RequiresMemoriesRead(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 }
 
+// insertThen runs meanwhile once a source is stored: the instant someone else's save lands.
+type insertThen struct {
+	*fakeRepo
+	meanwhile func()
+}
+
+func (r *insertThen) InsertSource(ctx context.Context, src *InterviewSource, evts ...eventbus.OutboxEvent) error {
+	err := r.fakeRepo.InsertSource(ctx, src, evts...)
+	if r.meanwhile != nil {
+		r.meanwhile()
+	}
+	return err
+}
+
+// Edits are applied again when another save lands, and pasted text is stored however often it is sent.
+func TestMCP_MemoryUpdate_EditsThatAreAppliedAgainAddTheirSourcesOnce(t *testing.T) {
+	const add = `"add_sources":[{"kind":"text","label":"Wiki","body":"Squash merge.","stance":"follow"}`
+	fixture := func(t *testing.T) (*insertThen, *Service, *Memory) {
+		repo := &insertThen{fakeRepo: newFakeRepo()}
+		s := NewService(repo, fakeAccess{can: true}, fakeProjects{workspaces: testProjects}, nil)
+		interview, err := s.CreateInterview(testCtx(), "project-1", "")
+		require.NoError(t, err)
+		body := "One. Two."
+		interview, err = s.Patch(testCtx(), interview.ID, Content{Body: &body}, "", 0)
+		require.NoError(t, err)
+		return repo, s, interview
+	}
+	args := func(m *Memory, more string) string {
+		return `{"id":"` + m.ID + `","edits":[{"find":"One","replace":"Uno"}],` + add + more + `]}`
+	}
+
+	t.Run("a source the interview has already", func(t *testing.T) {
+		repo, s, m := fixture(t)
+		const path = `,{"kind":"path","ref":"practices/testing.md","stance":"follow"}`
+		_, err := callTool(testCtx(), t, s, "memory_update", args(m, path+path))
+		require.ErrorIs(t, err, apperrs.ErrConflict)
+		assert.Len(t, repo.sources, 2, "the text and the first of the two paths")
+	})
+	t.Run("a save that lands before theirs", func(t *testing.T) {
+		repo, s, m := fixture(t)
+		repo.meanwhile = func() {
+			repo.meanwhile = nil
+			body := "One. Two. Three."
+			_, err := s.Patch(testCtx(), m.ID, Content{Body: &body}, "", 0)
+			require.NoError(t, err)
+		}
+		got := mustCall(t, s, "memory_update", args(m, "")).(memoryResult)
+		assert.Contains(t, got.Body, "Uno. Two. Three.")
+		assert.Len(t, repo.sources, 1)
+	})
+	t.Run("a body that is refused after them", func(t *testing.T) {
+		_, s, m := fixture(t)
+		_, err := callTool(testCtx(), t, s, "memory_update", `{"id":"`+m.ID+`","body":"`+strings.Repeat("x", 8001)+`",`+add+`]}`)
+		require.ErrorContains(t, err, "sources, and drafts were saved")
+	})
+}
+
 func TestMCP_InterviewSourcesAndDrafts(t *testing.T) {
 	repo := newFakeRepo()
 	s := newSourcesService(repo, fakeAccess{can: true})
