@@ -7,10 +7,10 @@ SELECT * FROM docs_git_mirrors WHERE enabled = 1
 ORDER BY project_id;
 
 -- name: UpsertDocsGitMirror :exec
--- A changed setting clears tried_hash, so the next pass pushes.
-INSERT INTO docs_git_mirrors (project_id, repository, path, enabled, tried_hash, updated_by, updated_at) VALUES (?, ?, ?, ?, '', ?, ?)
+-- tried_hash is an asked mark, as in RequestDocsGitMirrorPush: the next pass pushes, whatever one under way records.
+INSERT INTO docs_git_mirrors (project_id, repository, path, enabled, tried_hash, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (project_id) DO UPDATE SET repository = excluded.repository, path = excluded.path, enabled = excluded.enabled,
-    tried_hash = '', last_error = '', updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+    tried_hash = excluded.tried_hash, last_error = '', updated_by = excluded.updated_by, updated_at = excluded.updated_at;
 
 -- name: RequestDocsGitMirrorPush :exec
 -- asked is no file set's hash and of this request alone, so the next pass pushes and one under way can tell it apart.
