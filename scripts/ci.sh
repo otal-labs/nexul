@@ -45,14 +45,17 @@ jobs_for_changes() {
   return 0
 }
 
-# A pull request merges only up to date, so its squash holds the very files its own run passed on. That run stands for the
-# push to master too, except where master's own run fills a cache: after a dependency change, and once a day for Go's.
+# The merge queue moves master to the very commit its own run passed on; a pull request merged past the queue counts when
+# its squash holds the files its run passed on. That run stands for the push to master too, except where master's own run
+# fills a cache: after a dependency change, and once a day for Go's.
 passed_before() {
-  local api=repos/$GITHUB_REPOSITORY head runs prefix
-  head=$(gh api "$api/commits/$GITHUB_SHA/pulls" --jq '.[0].head.sha // empty') && [ -n "$head" ] || return 1
-  [ "$(gh api "$api/git/commits/$head" --jq .tree.sha)" = "$(git rev-parse 'HEAD^{tree}')" ] || return 1
-  runs=$(gh api "$api/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" --jq .total_count) || return 1
-  [ "$runs" -gt 0 ] || return 1
+  local api=repos/$GITHUB_REPOSITORY head prefix
+  passed_on() { [ "$(gh api "$api/actions/workflows/ci.yml/runs?head_sha=$1&event=$2&status=success" --jq .total_count)" -gt 0 ]; }
+  if ! passed_on "$GITHUB_SHA" merge_group; then
+    head=$(gh api "$api/commits/$GITHUB_SHA/pulls" --jq '.[0].head.sha // empty') && [ -n "$head" ] || return 1
+    [ "$(gh api "$api/git/commits/$head" --jq .tree.sha)" = "$(git rev-parse 'HEAD^{tree}')" ] || return 1
+    passed_on "$head" pull_request || return 1
+  fi
   git diff --quiet "$CI_BASE" HEAD -- go.mod go.sum '*bun.lock' .github/workflows/ci.yml || return 1
   for prefix in go-static go-race; do
     [ "$(gh api "$api/actions/caches?ref=refs/heads/master&key=$prefix-$GO_CACHE_KEY" --jq .total_count)" -gt 0 ] || return 1
