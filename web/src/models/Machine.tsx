@@ -1,17 +1,4 @@
-// Matches internal/runner's discovery shapes and the snake_case Machine shape of web/src/models/Runner.tsx's
-// MachineSchema; kept separate because Runner.tsx and RunnerHooks.tsx serve the Runners page and this only reads
-// the same wire shape.
-
-export interface Machine {
-  id: string;
-  name: string;
-  stack_root: string;
-  reported_hostname?: string;
-  first_seen: string;
-  last_seen: string;
-  // When its disk went over the disk rule; absent while it is under or the rule is off.
-  disk_alert_since?: string;
-}
+// Matches internal/runner's discovery shapes.
 
 // A machine a stack may be aimed at, from GET /api/machines/deployable.
 export interface DeployTarget {

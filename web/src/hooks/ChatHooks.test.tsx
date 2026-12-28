@@ -64,20 +64,20 @@ describe("usePostMessage", () => {
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
     client.setQueryData(["getMe"], { user: { id: "u1" } });
-    client.setQueryData(["getChatMessages", "c1", undefined], []);
+    client.setQueryData(["getChatMessages", "c1"], []);
     const saved = { id: "m1", conversation_id: "c1", author_id: "u1", author_kind: "user", body: "hello", mentions: null };
     let resolvePost: (value: { data: typeof saved }) => void = () => {};
     vi.mocked(api.post).mockReturnValue(new Promise((resolve) => (resolvePost = resolve)));
 
     const { result } = renderHook(() => usePostMessage("c1"), { wrapper: wrapperWith });
     act(() => result.current.mutate({ body: "hello" }));
-    await waitFor(() => expect(client.getQueryData(["getChatMessages", "c1", undefined])).toHaveLength(1));
-    const [pending] = client.getQueryData<{ id: string }[]>(["getChatMessages", "c1", undefined])!;
+    await waitFor(() => expect(client.getQueryData(["getChatMessages", "c1"])).toHaveLength(1));
+    const [pending] = client.getQueryData<{ id: string }[]>(["getChatMessages", "c1"])!;
     expect(pending).toMatchObject({ body: "hello", author_id: "u1", pending: true });
 
     act(() => resolvePost({ data: saved }));
     // The server copy keeps the pending row's key, so the row on screen is the same one and its entrance isn't cut short.
-    await waitFor(() => expect(client.getQueryData(["getChatMessages", "c1", undefined])).toEqual([{ ...saved, client_key: pending!.id }]));
+    await waitFor(() => expect(client.getQueryData(["getChatMessages", "c1"])).toEqual([{ ...saved, client_key: pending!.id }]));
   });
 
   it("sends queue only when the message should wait behind the Agent's turn", async () => {
@@ -132,13 +132,13 @@ describe("usePostMessage", () => {
     const wrapperWith = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
-    client.setQueryData(["getChatMessages", "c1", undefined], []);
+    client.setQueryData(["getChatMessages", "c1"], []);
     vi.mocked(api.post).mockRejectedValue(new Error("boom"));
 
     const { result } = renderHook(() => usePostMessage("c1"), { wrapper: wrapperWith });
     act(() => result.current.mutate({ body: "hello" }));
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(client.getQueryData(["getChatMessages", "c1", undefined])).toEqual([]);
+    expect(client.getQueryData(["getChatMessages", "c1"])).toEqual([]);
   });
 });
 

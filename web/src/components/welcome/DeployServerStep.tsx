@@ -23,11 +23,6 @@ export const DeployServerStep = () => {
   return (
     <>
       {arrivedDone && <AlreadyDone title="A deploy server you added is connected">See it and add more on Runners.</AlreadyDone>}
-      {arrivedDone && (
-        <WelcomeFooter skip={false}>
-          <ContinueButton />
-        </WelcomeFooter>
-      )}
       {!arrivedDone && <AddDeployServer />}
     </>
   );

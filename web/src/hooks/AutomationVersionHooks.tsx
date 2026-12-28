@@ -1,13 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 
 import { requires } from "@nexul/client-core/requires";
 
-import { api, errorMessage } from "@/api/client";
+import { api } from "@/api/client";
 import { getAutomationRunsKey } from "@/hooks/AutomationRunHooks";
 import { getAutomationsKey } from "@/hooks/AutomationHooks";
 import { getAutomationSecretsKey } from "@/hooks/AutomationSecretHooks";
 import { getHistoryKey } from "@/hooks/HistoryHooks";
+import { useChange } from "@/hooks/useChange";
 import type { LiveFollower } from "@/lib/live";
 import type { AutomationVersion, AutomationVersionDiff } from "@/models/AutomationVersion";
 
@@ -24,38 +24,28 @@ export const useFetchAutomationVersionDiff = (automationId: string | undefined) 
     enabled: !!automationId,
   });
 
-const invalidateVersions = async (client: ReturnType<typeof useQueryClient>, automationId: string) => {
-  await client.invalidateQueries({ queryKey: [getAutomationVersionDiffKey, automationId] });
-  await client.invalidateQueries({ queryKey: [getHistoryKey, automationHistoryUrl(automationId)] });
-  await client.invalidateQueries({ queryKey: ["getAutomation", automationId] });
-  await client.invalidateQueries({ queryKey: [getAutomationsKey] });
-};
+const versionKeys = (automationId: string) => [
+  [getAutomationVersionDiffKey, automationId],
+  [getHistoryKey, automationHistoryUrl(automationId)],
+  ["getAutomation", automationId],
+  [getAutomationsKey],
+];
 
-export const useMergeAutomationVersion = (automationId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useMergeAutomationVersion = (automationId: string) =>
+  useChange({
     mutationFn: requires("automations:write", async (versionId: string) =>
       (await api.post<AutomationVersion>(`/api/automations/${automationId}/versions/${versionId}/merge`)).data),
-    onSuccess: async () => {
-      await invalidateVersions(client, automationId);
-      toast.success("Version merged");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: versionKeys(automationId),
+    done: "Version merged",
   });
-};
 
-export const useRollbackAutomationVersion = (automationId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRollbackAutomationVersion = (automationId: string) =>
+  useChange({
     mutationFn: requires("automations:write", async (versionId: string) =>
       (await api.post<AutomationVersion>(`/api/automations/${automationId}/versions/${versionId}/rollback`)).data),
-    onSuccess: async () => {
-      await invalidateVersions(client, automationId);
-      toast.success("Rolled back");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: versionKeys(automationId),
+    done: "Rolled back",
   });
-};
 
 // The frame names the automation, or none for the workspace's secrets, so only what shows that one is read again.
 export const automationFollower: LiveFollower = {

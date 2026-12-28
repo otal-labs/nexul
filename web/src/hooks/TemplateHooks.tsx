@@ -44,58 +44,43 @@ export const templateQuery = (kind: TemplateKind, key: string, at: TemplateLocat
     queryFn: async () => (await api.get<Template>(`/api/templates/${kind}`, { params: { key, ...at } })).data,
   });
 
-export const useSaveInstanceTemplate = () => {
+const useTemplateChange = <Input,>(request: (input: Input) => Promise<unknown>, done: string) => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("templates:write", async ({ kind, key, body }: { kind: TemplateKind; key: string; body: string }) =>
-      (await api.put<Template>(`/api/templates/${kind}`, { key, body })).data),
+    mutationFn: request,
     onSuccess: async () => {
       await refreshTemplates(client);
-      toast.success("Template saved");
+      toast.success(done);
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
 };
 
-export const useResetInstanceTemplate = () => {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: requires("templates:write", async ({ kind, key }: { kind: TemplateKind; key: string }) =>
-      (await api.delete<Template>(`/api/templates/${kind}`, { params: { key } })).data),
-    onSuccess: async () => {
-      await refreshTemplates(client);
-      toast.success("Template reset to the default");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
-};
+export const useSaveInstanceTemplate = () =>
+  useTemplateChange(
+    requires("templates:write", async ({ kind, key, body }: { kind: TemplateKind; key: string; body: string }) => api.put(`/api/templates/${kind}`, { key, body })),
+    "Template saved",
+  );
+
+export const useResetInstanceTemplate = () =>
+  useTemplateChange(
+    requires("templates:write", async ({ kind, key }: { kind: TemplateKind; key: string }) => api.delete(`/api/templates/${kind}`, { params: { key } })),
+    "Template reset to the default",
+  );
 
 // Deletes a template the instance added; workspaces holding a copy keep it.
-export const useDeleteInstanceTemplate = () => {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: requires("templates:write", async ({ kind, key }: { kind: TemplateKind; key: string }) => api.post("/api/templates/delete", { kind, key })),
-    onSuccess: async () => {
-      await refreshTemplates(client);
-      toast.success("Template deleted");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
-};
+export const useDeleteInstanceTemplate = () =>
+  useTemplateChange(
+    requires("templates:write", async ({ kind, key }: { kind: TemplateKind; key: string }) => api.post("/api/templates/delete", { kind, key })),
+    "Template deleted",
+  );
 
 // Resets a workspace's or project's template to the instance's text.
-export const useResetTemplate = () => {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: requires("templates:write", async ({ kind, key, at }: { kind: TemplateKind; key: string; at: TemplateLocation }) =>
-      (await api.post<Template>("/api/templates/reset", { kind, key, at })).data),
-    onSuccess: async () => {
-      await refreshTemplates(client);
-      toast.success("Reset to the instance template");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
-};
+export const useResetTemplate = () =>
+  useTemplateChange(
+    requires("templates:write", async ({ kind, key, at }: { kind: TemplateKind; key: string; at: TemplateLocation }) => api.post("/api/templates/reset", { kind, key, at })),
+    "Reset to the instance template",
+  );
 
 // No error toast: the clone dialog shows the server's message (a missing play or ticket type) inline.
 export const useCloneTemplate = () => {

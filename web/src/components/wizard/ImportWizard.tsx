@@ -1,17 +1,18 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
-import { Button } from "@/components/ui/button";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ImportAdoptStep } from "@/components/wizard/ImportAdoptStep";
 import { ImportDoneStep } from "@/components/wizard/ImportDoneStep";
 import { ImportRail, type ImportStage } from "@/components/wizard/ImportRail";
 import { ImportSourceStep } from "@/components/wizard/ImportSourceStep";
+import { WizardExit } from "@/components/wizard/WizardExit";
 import { WizardShell } from "@/components/wizard/WizardShell";
 import { WizardStepHeader } from "@/components/wizard/WizardStepHeader";
 import { useCanAddMachines } from "@/hooks/AccessHooks";
-import { useDiscoverMachine, useFetchMachines, useImportMachine } from "@/hooks/MachineHooks";
+import { useDiscoverMachine, useImportMachine } from "@/hooks/MachineHooks";
+import { useFetchMachines } from "@/hooks/RunnerHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useImportSelection } from "@/hooks/useImportSelection";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
@@ -61,11 +62,7 @@ export const ImportWizard = () => {
   return (
     <WizardShell
       rail={<ImportRail stage={stage} />}
-      exit={
-        <Button variant="ghost" size="sm" className="-mr-2 h-7 px-2 text-muted-foreground" onClick={() => navigate(wsPath(canAddMachines ? "/runners" : "/"))}>
-          Exit
-        </Button>
-      }
+      exit={<WizardExit onClick={() => navigate(wsPath(canAddMachines ? "/runners" : "/"))}>Exit</WizardExit>}
     >
       <WizardStepHeader title={COPY[stage].title} lead={COPY[stage].lead} />
       <div className="mt-8">

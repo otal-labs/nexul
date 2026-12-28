@@ -6,6 +6,7 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { upsertCachedMessage } from "@/hooks/ChatHooks";
+import { useChange } from "@/hooks/useChange";
 import type { Message } from "@/models/Chat";
 
 export const getScheduledMessagesKey = "getScheduledMessages";
@@ -41,14 +42,11 @@ export const useUpdateScheduledMessage = () => {
   });
 };
 
-export const useCancelScheduledMessage = () => {
-  const refetch = useRefetchScheduled();
-  return useMutation({
+export const useCancelScheduledMessage = () =>
+  useChange({
     mutationFn: requires("none", async (scheduled: ScheduledMessage) => api.delete(`/api/chat/scheduled-messages/${scheduled.id}`)),
-    onSuccess: (_result, scheduled) => refetch(scheduled.conversation_id),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (_, scheduled) => [[getScheduledMessagesKey, scheduled.conversation_id]],
   });
-};
 
 // Posts it at once; a repeating one keeps its next send. It names the copy pressed on, so a second press is refused.
 export const useSendScheduledMessageNow = () => {

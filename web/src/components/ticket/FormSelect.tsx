@@ -21,7 +21,12 @@ interface FormSelectProps<T extends FieldValues> {
   name: Path<T>;
   label: string;
   options: FormSelectOption[];
+  /** Offered as the empty choice too. */
   placeholder?: string;
+  /** Shown while nothing is picked, and never a choice. */
+  prompt?: string;
+  /** On the picked value and each option, such as font-mono. */
+  className?: string;
   // Keeps the accessible name (aria-labelledby) but hides it visually when purpose is obvious.
   hideLabel?: boolean;
   /** Side-effect on selection (e.g. deriving a sibling field) — the form value is already handled. */
@@ -37,6 +42,8 @@ export const FormSelect = <T extends FieldValues>({
   label,
   options,
   placeholder,
+  prompt,
+  className,
   hideLabel,
   onChangeValue,
 }: FormSelectProps<T>) => {
@@ -46,7 +53,7 @@ export const FormSelect = <T extends FieldValues>({
 
   return (
     <div className="space-y-2">
-      <label id={labelId} className={hideLabel ? "sr-only" : "text-sm font-medium"}>
+      <label id={labelId} htmlFor={name} className={hideLabel ? "sr-only" : "text-sm font-medium"}>
         {label}
       </label>
       <Controller
@@ -61,13 +68,13 @@ export const FormSelect = <T extends FieldValues>({
               onChangeValue?.(next);
             }}
           >
-            <SelectTrigger id={name} aria-labelledby={labelId} aria-invalid={message != null} onBlur={field.onBlur}>
-              <SelectValue placeholder={placeholder ?? "Select…"} />
+            <SelectTrigger id={name} aria-labelledby={labelId} aria-invalid={message != null} className={className} onBlur={field.onBlur}>
+              <SelectValue placeholder={placeholder ?? prompt ?? "Select…"} />
             </SelectTrigger>
             <SelectContent>
               {placeholder && <SelectItem value={NONE}>{placeholder}</SelectItem>}
               {options.map((option) => (
-                <SelectItem key={option.value} value={option.value} disabled={option.disabled === true}>
+                <SelectItem key={option.value} value={option.value} disabled={option.disabled === true} className={className}>
                   {option.label}
                 </SelectItem>
               ))}

@@ -20,7 +20,7 @@ const openTab = (server: LiveServer) => {
   client.setQueryData(["getChatConversations", "ws-1"], [{ id: "c-1" }]);
   const board = new QueryObserver(client, { queryKey: ["getTicketsByProject", "p-1"], queryFn: server.readBoard });
   const ticket = new QueryObserver(client, { queryKey: ["getTicket", TICKET], queryFn: server.readTicket });
-  const thread = new QueryObserver(client, { queryKey: ["getChatMessages", "c-1", undefined], queryFn: server.readThread });
+  const thread = new QueryObserver(client, { queryKey: ["getChatMessages", "c-1"], queryFn: server.readThread });
   vi.mocked(api.patch).mockImplementation(async (url, body) => ({ data: await server.moveTicket(String(url).split("/")[3] ?? "", (body as { status: string }).status) }));
   const replay = createLiveReplay(client, { hashKey, matchQuery });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;

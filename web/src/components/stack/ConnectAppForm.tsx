@@ -3,7 +3,7 @@ import { Controller } from "react-hook-form";
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { FormInput } from "@/components/FormInput";
 import { InlineNotice } from "@/components/InlineNotice";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FormSelect } from "@/components/ticket/FormSelect";
 import { Switch } from "@/components/ui/switch";
 import type { Stack } from "@/models/Stack";
 import type { ConnectForm } from "@/models/StackDatabase";
@@ -26,29 +26,7 @@ export const ConnectAppForm = ({ apps, onSave }: ConnectAppFormProps) => {
   return (
     <div className="space-y-4">
       {apps.length === 0 && <InlineNotice tone="info" title="No other stack of this project runs on this machine" />}
-      <div className="space-y-2">
-        <label htmlFor="connect-app" className="text-sm font-medium">
-          App
-        </label>
-        <Controller
-          control={control}
-          name="stack_id"
-          render={({ field }) => (
-            <Select value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger id="connect-app" aria-label="App" onBlur={field.onBlur}>
-                <SelectValue placeholder="Pick a stack" />
-              </SelectTrigger>
-              <SelectContent>
-                {apps.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        />
-      </div>
+      <FormSelect control={control} name="stack_id" label="App" prompt="Pick a stack" options={apps.map((s) => ({ value: s.id, label: s.name }))} />
       <FormInput control={control} name="variable" id="connect-variable" label="Variable" autoComplete="off" spellCheck={false} className="font-mono" />
       {taken && (
         <Controller

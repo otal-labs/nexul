@@ -8,13 +8,13 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ShowcaseSurface } from "@/components/showcase/ShowcaseSurface";
-import { Button } from "@/components/ui/button";
 import { NewServicePickStep } from "@/components/wizard/NewServicePickStep";
 import { NewServiceRail } from "@/components/wizard/NewServiceRail";
 import { NewServiceReviewStep } from "@/components/wizard/NewServiceReviewStep";
 import { NewServiceRunStep } from "@/components/wizard/NewServiceRunStep";
 import { NewServiceSettingsStep } from "@/components/wizard/NewServiceSettingsStep";
 import { WizardFooter } from "@/components/wizard/WizardFooter";
+import { WizardExit } from "@/components/wizard/WizardExit";
 import { WizardShell } from "@/components/wizard/WizardShell";
 import { WizardStepHeader } from "@/components/wizard/WizardStepHeader";
 import {
@@ -49,12 +49,6 @@ export const ProjectWizardNewServicePage = () => {
   return runId ? <RunFlow projectId={projectId} runId={runId} onExit={exit} /> : <FormFlow projectId={projectId} onExit={exit} />;
 };
 
-const exitButton = (onExit: () => void) => (
-  <Button variant="ghost" size="sm" className="-mr-2 h-7 px-2 text-muted-foreground" onClick={onExit}>
-    Exit
-  </Button>
-);
-
 const FormFlow = ({ projectId, onExit }: FlowProps) => {
   const navigate = useNavigate();
   const wsPath = useWorkspacePath();
@@ -85,7 +79,7 @@ const FormFlow = ({ projectId, onExit }: FlowProps) => {
 
   return (
     <ShowcaseSurface quiet>
-      <WizardShell rail={<NewServiceRail template={template} stage={stage} onOpen={(i) => (i === 0 ? pick() : setReviewing(false))} />} exit={exitButton(onExit)}>
+      <WizardShell rail={<NewServiceRail template={template} stage={stage} onOpen={(i) => (i === 0 ? pick() : setReviewing(false))} />} exit={<WizardExit onClick={onExit}>Exit</WizardExit>}>
         {!template && (
           <>
             <WizardStepHeader title="Which template?" lead="A repository on GitHub marked as a template. Nexul makes a new one from it, then deploys it." />
@@ -173,7 +167,7 @@ const RunFlow = ({ projectId, runId, onExit }: FlowProps & { runId: string }) =>
 
   return (
     <ShowcaseSurface quiet>
-      <WizardShell rail={<NewServiceRail template={run?.answers.template ?? null} stage={done ? 4 : 3} />} exit={exitButton(onExit)}>
+      <WizardShell rail={<NewServiceRail template={run?.answers.template ?? null} stage={done ? 4 : 3} />} exit={<WizardExit onClick={onExit}>Exit</WizardExit>}>
         <WizardStepHeader title={titleOf(run, running)} lead={run && `${run.answers.owner}/${run.answers.name}, from ${run.answers.template}`} />
         <div className="mt-8">
           {error && <ErrorDisplay error={error} title={errorMessage(error)} />}
