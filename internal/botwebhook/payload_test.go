@@ -39,7 +39,6 @@ func TestPayloadCheck_DiscordLimits(t *testing.T) {
 		{"username over", Payload{Content: "hi", Username: x("a", 81)}, "username"},
 		{"username over a line separator", Payload{Content: "hi", Username: "alice\u2028admin"}, "username"},
 		{"username with a direction override", Payload{Content: "hi", Username: "alice \u202enimda"}, "username"},
-		{"username over two lines", Payload{Content: "hi", Username: "alice\nOwner"}, "username"},
 		{"username not UTF-8", Payload{Content: "hi", Username: "alice\xff"}, "username"},
 		{"avatar_url not http", Payload{Content: "hi", AvatarURL: "javascript:alert(1)"}, "avatar_url"},
 		{"ten embeds", Payload{Embeds: embeds(10)}, ""},

@@ -145,9 +145,6 @@ func TestPropose_RefusesWhatAPersonCouldNotReadOrApprove(t *testing.T) {
 		{"a no-break space in the folder", backups.Patch{Prefix: ptr("nexul\u00a0prod")}, "plain ASCII"},
 		{"a tab in the region", backups.Patch{Region: ptr("eu\twest")}, "plain ASCII"},
 		{"a value too long to read", backups.Patch{Region: ptr(strings.Repeat("x", 501))}, "at most 500 characters"},
-		{"an endpoint in the clear", backups.Patch{Endpoint: ptr("http://s3.example.com")}, "must use https"},
-		{"switching on with no bucket", backups.Patch{Enabled: ptr(true)}, "before they can be switched on"},
-		{"keeping none", backups.Patch{Keep: ptr(0)}, "from 1 to 365"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

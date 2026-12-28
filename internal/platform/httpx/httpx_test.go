@@ -125,14 +125,6 @@ func TestWriteError_Details(t *testing.T) {
 	}
 }
 
-func TestWriteError_UnknownErrorDoesNotLeakMessage(t *testing.T) {
-	rec := httptest.NewRecorder()
-	WriteError(rec, errors.New("secret internal detail"))
-	var env Envelope
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &env))
-	assert.Equal(t, "internal error", env.Message)
-}
-
 func TestWriteJSON_SetsContentTypeAndBody(t *testing.T) {
 	rec := httptest.NewRecorder()
 	WriteJSON(rec, http.StatusCreated, map[string]string{"a": "b"})

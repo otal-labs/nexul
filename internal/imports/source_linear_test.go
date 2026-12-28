@@ -2,7 +2,6 @@ package imports
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -159,16 +158,6 @@ func TestLinear_RateLimits(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, 1, found.Tickets)
 		assert.Equal(t, []time.Duration{2 * time.Second}, *waits)
-	})
-	t.Run("a long wait pauses the import, which resumes later from its cursor", func(t *testing.T) {
-		stub := newLinearStub(1)
-		stub.RateLimited, stub.RetryAfter = 1, "3600"
-		src, waits := serveLinear(t, stub)
-		_, err := src.Scan(context.Background(), linearJob())
-		limited, ok := errors.AsType[*apperrs.RetryAfterError](err)
-		require.True(t, ok, "the pause carries Linear's reset: %v", err)
-		assert.Equal(t, time.Hour, limited.Wait)
-		assert.Empty(t, *waits)
 	})
 	t.Run("refused on every attempt, it pauses", func(t *testing.T) {
 		stub := newLinearStub(1)

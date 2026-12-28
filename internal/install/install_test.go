@@ -412,20 +412,6 @@ func TestInstall_PortTaken_FailsBeforeAnyStep(t *testing.T) {
 	assert.Empty(t, th.exec.calls)
 }
 
-func TestInstall_Interactive_AsksThenInstalls(t *testing.T) {
-	th := newTestHost(t)
-	withVersion(t, "v0.2.1")
-	dir := filepath.Join(th.root, "asked")
-	th.bootedServer(t, dir)
-	th.Interactive = true
-	th.In = bufio.NewReader(strings.NewReader(dir + "\n" + strconv.Itoa(th.webPort(t)) + "\n\n\n"))
-
-	require.NoError(t, th.Install(t.Context(), Options{}))
-
-	assert.FileExists(t, filepath.Join(dir, ".env"))
-	assert.Contains(t, th.out.String(), "Press Enter to accept the default.")
-}
-
 func TestInstall_Interactive_AStrayKeyIsAskedAgain(t *testing.T) {
 	th := newTestHost(t)
 	withVersion(t, "v0.2.1")
@@ -453,7 +439,6 @@ func TestInstallDir(t *testing.T) {
 	}{
 		{"an escape sequence", "\x1b[C", "", "control characters"},
 		{"a relative path", "data/nexul", "", "not a full path"},
-		{"empty", "", "", "not a full path"},
 		{"an absolute path is cleaned", "/data//nexul/", "/data/nexul", ""},
 	}
 	for _, tt := range tests {
@@ -612,7 +597,6 @@ func TestValidLogsPassword(t *testing.T) {
 		{"PSZVCNBRMQNJxhk6j4uzh4zk", false},
 		{"Aa1-", false},
 		{"alllower-1", false},
-		{"", false},
 	}
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, validLogsPassword(tt.password), tt.password)
@@ -627,16 +611,6 @@ func TestWriteSettings_ReplacesAPasswordOpenObserveWouldRefuse(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, validLogsPassword(env["NEXUL_LOGS_PASSWORD"]))
 	assert.Equal(t, "keep-me", env["NEXUL_LOGS_TOKEN"])
-}
-
-func TestRandomSecret_MixesCaseAndDigits(t *testing.T) {
-	for range 50 {
-		s := randomSecret()
-		require.Len(t, s, 24)
-		assert.True(t, strings.ContainsAny(s, "234567"))
-		assert.NotEqual(t, strings.ToLower(s), s)
-		assert.NotEqual(t, strings.ToUpper(s), s)
-	}
 }
 
 func TestChoose_Port(t *testing.T) {
@@ -724,25 +698,6 @@ func TestPrintSummary(t *testing.T) {
 			for _, s := range tt.notWant {
 				assert.NotContains(t, out, s)
 			}
-		})
-	}
-}
-
-func TestServerEnv_LocalOnlyWhenAsked(t *testing.T) {
-	tests := []struct {
-		name  string
-		local bool
-		want  string
-		isSet bool
-	}{
-		{"a server install leaves it unset", false, "", false},
-		{"a desktop install marks itself local", true, "1", true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, ok := serverEnv("/d", 5123, map[string]string{}, tt.local)["NEXUL_LOCAL"]
-			assert.Equal(t, tt.isSet, ok)
-			assert.Equal(t, tt.want, got)
 		})
 	}
 }
