@@ -49,8 +49,8 @@ export interface CollabProviderOptions {
   onApplyError?: (error: unknown) => void;
   /** A peer renamed the doc (commit relay carried a title). */
   onRemoteTitle?: (title: string) => void;
-  /** The server picked this client to load the doc's body into the empty room. */
-  onSeed?: () => void;
+  /** The server picked this client to load body, the saved text, into the empty room. */
+  onSeed?: (body: string) => void;
   /** The room's replay has landed, so the doc now holds the shared body. */
   onSynced?: () => void;
   /** The room no longer continues this provider's state, which is done with it and should be replaced. keep says the saved
@@ -305,7 +305,7 @@ export class RelayCollabProvider {
         this.hearCommit(frame);
         break;
       case "seed":
-        if (!this.keepsOwn) this.options.onSeed?.();
+        if (!this.keepsOwn) this.options.onSeed?.(frame.body);
         break;
       case "reset":
         this.replace(false);

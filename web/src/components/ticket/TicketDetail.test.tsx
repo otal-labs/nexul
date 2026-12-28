@@ -143,11 +143,12 @@ describe("TicketDetail", () => {
 
     await act(async () => {
       socket.dispatch(JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [] }));
-      socket.dispatch(JSON.stringify({ type: "seed" }));
+      socket.dispatch(JSON.stringify({ type: "seed", body: "Add the runner an agent wrote since." }));
     });
     const editor = await screen.findByLabelText("Ticket description");
     expect(editor).toHaveAttribute("contenteditable", "true");
-    await waitFor(() => expect(editor).toHaveTextContent("Add the migration runner."));
+    // The page's own copy may be from before a write it has not heard of, which its next save would undo.
+    await waitFor(() => expect(editor).toHaveTextContent("Add the runner an agent wrote since."));
   });
 
   it("Enter commits the rename as one line, carrying the typed title", async () => {

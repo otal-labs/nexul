@@ -24,6 +24,7 @@ type fakeStore struct {
 	loadErr    error
 	resetErr   error
 	loaded     func() // runs once a replay is read, before it is returned
+	appending  func() // runs as an update is stored
 }
 
 func newFakeStore() *fakeStore {
@@ -31,6 +32,9 @@ func newFakeStore() *fakeStore {
 }
 
 func (f *fakeStore) AppendUpdate(ctx context.Context, docID, actorID string, kind UpdateKind, payload string, baseSeq int64) (int64, error) {
+	if f.appending != nil {
+		f.appending()
+	}
 	if f.failAppend {
 		return 0, errors.New("disk full")
 	}
@@ -250,18 +254,60 @@ func TestSessionRefusesWritesFromAViewerOrToALockedDoc(t *testing.T) {
 
 func TestSessionUpdatePersistenceFailureStillRelays(t *testing.T) {
 	store := newFakeStore()
-	store.failAppend = true
 	s := newTestSession(store)
 	a := newTestClient("alice")
 	b := newTestClient("bob")
 	s.join(a)
+	s.handleUpdate(context.Background(), a, ClientMsg{Type: msgUpdate, Update: "c2VlZA=="})
 	s.join(b)
+	store.failAppend = true
 
 	s.handleUpdate(context.Background(), a, ClientMsg{Type: msgUpdate, Update: "dXNlcg=="})
 
 	got := drain(t, b)
 	assert.Equal(t, msgUpdate, got.Type)
 	assert.Equal(t, int64(0), got.Seq)
+}
+
+// A room is seeded once: again if its seed was not stored, or everybody after would open it blank, and never twice, which
+// would show the text twice.
+func TestSessionSeed_IsHandedOnOnlyWhenItWasNotStored(t *testing.T) {
+	for name, tt := range map[string]struct{ fails, leaves, handedOn bool }{
+		"the store fails":                       {fails: true, handedOn: true},
+		"the seeder drops as it is stored":      {leaves: true},
+		"the seeder drops as the store refuses": {fails: true, leaves: true, handedOn: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			store := newFakeStore()
+			store.failAppend = tt.fails
+			s := newTestSession(store)
+			s.writer = &fakeWriter{start: "saved"}
+			alice, bob := newTestClient("alice"), newTestClient("bob")
+			hungUp := false
+			alice.hangUp = func() { hungUp = true }
+			require.NoError(t, s.sendInit(ctx, alice))
+			require.NoError(t, s.sendInit(ctx, bob))
+			require.Equal(t, msgInit, drain(t, bob).Type)
+			if tt.leaves {
+				store.appending = func() { s.leave(alice) }
+			}
+
+			s.handleUpdate(ctx, alice, ClientMsg{Type: msgUpdate, Update: "c2VlZA=="})
+
+			var got []string
+			for len(bob.send) > 0 {
+				m := drain(t, bob)
+				got = append(got, m.Type+m.Body)
+			}
+			assert.Equal(t, tt.fails, hungUp, "whoever's seed is lost joins again")
+			if tt.handedOn {
+				assert.Equal(t, []string{msgLeave, msgSeed + "saved"}, got)
+				return
+			}
+			assert.Equal(t, []string{msgLeave, msgUpdate}, got)
+		})
+	}
 }
 
 func TestSessionCommitWritesBodyAndReplacesTheLog(t *testing.T) {

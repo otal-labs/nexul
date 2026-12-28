@@ -52,8 +52,8 @@ export interface CollabSession {
   doc: Y.Doc;
   provider: RelayCollabProvider;
   user: CollabUser;
-  /** The server picked this session to load the doc's body into its empty room. */
-  seed: boolean;
+  /** The saved text, once the server picked this session to load it into its empty room; else "". */
+  seed: string;
   /** The room's replay has landed; before it the doc is empty, so an editor on it would look like a lost body. */
   synced: boolean;
   /** What was typed here in the session before this one, on the text still saved: it goes in as an edit. */
@@ -126,7 +126,7 @@ export const useCollabSession = (
   const keptRef = useRef<{ title: string; body: string } | null>(null);
   const queryClient = useQueryClient();
   const viewing = useIsViewingAs();
-  const [seededDoc, setSeededDoc] = useState<Y.Doc | null>(null);
+  const [seed, setSeed] = useState<{ doc: Y.Doc; body: string } | null>(null);
   const [syncedDoc, setSyncedDoc] = useState<Y.Doc | null>(null);
   const [connected, setConnected] = useState(false);
   const [applyError, setApplyError] = useState(false);
@@ -158,7 +158,7 @@ export const useCollabSession = (
       wsFactory: opts.wsFactory ?? ((u) => new WebSocket(u) as unknown as LiveSocket),
       getState: () => getStateRef.current?.() ?? null,
       onRemoteTitle: (title) => remoteTitleRef.current?.(title),
-      onSeed: () => setSeededDoc(doc),
+      onSeed: (body) => setSeed({ doc, body }),
       onSynced: () => setSyncedDoc(doc),
       // A server-side write replaced the body: reload it first, so the fresh session seeds the new one, not the old.
       onReset: (keep) => {
@@ -238,7 +238,7 @@ export const useCollabSession = (
     doc: session.doc,
     provider: session.provider,
     user: session.user,
-    seed: seededDoc === session.doc,
+    seed: seed?.doc === session.doc ? seed.body : "",
     synced: syncedDoc === session.doc,
     kept: session.kept,
     onKeptRefused,

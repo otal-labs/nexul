@@ -452,6 +452,7 @@ func TestHubResetFencesARoomOpenedDuringItsWrite(t *testing.T) {
 		hub.removeSession("doc-1")
 
 		room = hub.session("doc-1")
+		alice.openedAt = room.lastReset()
 		go func() { opened <- room.sendInit(ctx, alice) }()
 		if room.writeMu.TryLock() { // an opening taking it now would send the text from before the write
 			room.writeMu.Unlock()
@@ -461,9 +462,25 @@ func TestHubResetFencesARoomOpenedDuringItsWrite(t *testing.T) {
 	}
 	require.NoError(t, hub.Reset(ctx, "doc-1", write))
 	require.NoError(t, <-opened)
-	assert.Equal(t, int64(1), drain(t, alice).Seq, "it opens on what the write left")
-	assert.Equal(t, msgSeed, drain(t, alice).Type)
-	assert.Empty(t, alice.send, "with nothing to reload")
+	assert.Equal(t, msgReset, drain(t, alice).Type, "her page fetched the text the write replaced, so it reloads")
+	assert.Empty(t, alice.send)
+}
+
+// TestHubAnOpeningThatWaitedForAWriteReloads is the same through the socket, as a browser opens a room.
+func TestHubAnOpeningThatWaitedForAWriteReloads(t *testing.T) {
+	hub := NewHub(testLogger(), NewMemoryStore(), &fakeAccess{allowed: true}, &fakeWriter{start: "old"}, permissions.DocsWrite, permissions.DocsRead)
+	srv := serveHub(t, hub, "alice")
+	var alice *websocket.Conn
+	require.NoError(t, hub.Reset(t.Context(), "doc-1", func(context.Context) error {
+		alice = dial(t, srv, "/ws/collab/doc-1?mode=edit")
+		require.Eventually(t, func() bool {
+			hub.mu.Lock()
+			defer hub.mu.Unlock()
+			return hub.sessions["doc-1"].holds == 2
+		}, 5*time.Second, time.Millisecond)
+		return nil
+	}))
+	assert.Equal(t, msgReset, recv(t, alice).Type)
 }
 
 // TestHubAWriteDuringAnOpeningWaitsForIt: a server-side write between an opening's read of the room and its answer left the
@@ -474,6 +491,7 @@ func TestHubAWriteDuringAnOpeningWaitsForIt(t *testing.T) {
 	store := newFakeStore()
 	hub := NewHub(testLogger(), store, &fakeAccess{allowed: true}, &fakeWriter{}, permissions.DocsWrite, permissions.DocsRead)
 	room := hub.session("doc-1")
+	room.writer = &fakeWriter{start: "new"}
 	_, err := store.AppendUpdate(ctx, "doc-1", "alice", KindSnapshot, "b2xk", 0)
 	require.NoError(t, err)
 	wrote := make(chan error, 1)
@@ -492,9 +510,11 @@ func TestHubAWriteDuringAnOpeningWaitsForIt(t *testing.T) {
 
 	assert.Equal(t, msgInit, drain(t, alice).Type)
 	assert.Equal(t, msgReset, drain(t, alice).Type)
+	bob.openedAt = room.lastReset()
 	require.NoError(t, room.sendInit(ctx, bob))
-	assert.Empty(t, drain(t, bob).Updates)
-	assert.Len(t, bob.send, 1, "bob is told to load the text into the emptied room")
+	assert.Equal(t, msgInit, drain(t, bob).Type)
+	seed := drain(t, bob)
+	assert.Equal(t, []string{msgSeed, "new"}, []string{seed.Type, seed.Body}, "bob is told to load the saved text, not his page's copy, into the emptied room")
 }
 
 // TestHubNothingReachesAJoinerBeforeItsReplay: what a peer sends while the replay is read comes after it, or the browser
