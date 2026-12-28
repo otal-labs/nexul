@@ -10,7 +10,7 @@ import { useFetchAllContainers, useFetchStacks } from "@/hooks/StackHooks";
 import { useFetchTopology, useSaveTopology } from "@/hooks/TopologyHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { cn } from "@/lib/utils";
-import { RelationKind, type AttentionStatus, type HostnameNode, type RelationEdge, type TopologyNode } from "@/models/Topology";
+import { NodeType, RelationKind, type AttentionStatus, type HostnameNode, type RelationEdge, type TopologyNode } from "@/models/Topology";
 import { useFlowStore } from "@/stores/flowStore";
 import {
   alignPillsToRows,
@@ -68,7 +68,7 @@ export const useTopologyView = () => {
   }, [wiring, cards, measured]);
   const viewNodes = useMemo(() => [...hosts, ...cards], [hosts, cards]);
   const viewEdges = useMemo(
-    () => [...edges.map((e): RelationEdge => (e.data?.kind === RelationKind.DependsOn ? { ...e, markerEnd: arrow } : e)), ...wiring.edges],
+    () => [...edges.map((e): RelationEdge => (e.data?.kind === RelationKind.DependsOn ? { ...e, markerEnd: arrow } : e)), ...wiring.edges.map((e): RelationEdge => ({ ...e, deletable: false }))],
     [edges, wiring.edges],
   );
 
@@ -78,7 +78,9 @@ export const useTopologyView = () => {
   const shownNodes = useMemo(
     () =>
       viewNodes.map((n): TopologyNode => {
-        const node = { ...n, className: cn(fade, lit && !lit.nodes.has(n.id) && "opacity-35") } as TopologyNode;
+        // Only a node drawn by hand can go: the server keeps a service's card and a hostname's pill whatever the canvas says.
+        const deletable = n.type === NodeType.Network || n.type === NodeType.External;
+        const node = { ...n, deletable, className: cn(fade, lit && !lit.nodes.has(n.id) && "opacity-35") } as TopologyNode;
         if (!lit || node.type !== "gateway") return node;
         const litRoutes = node.data.routes.filter((r) => lit.edges.has(`route-${r.id}-in`)).map((r) => r.id);
         return { ...node, data: { ...node.data, litRoutes } };

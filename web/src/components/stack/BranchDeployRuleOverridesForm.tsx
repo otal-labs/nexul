@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
@@ -6,9 +7,9 @@ import { BranchDeployRuleReferenceTags } from "@/components/stack/BranchDeployRu
 import { SettingsHint } from "@/components/settings/SettingsHint";
 import { Button } from "@/components/ui/button";
 import { FormTextarea } from "@/components/ticket/FormTextarea";
+import { formatEnvFile, notAPair, readOverrides } from "@/models/EnvFile";
 import { RuleOverridesFormSchema, type RuleOverridesFormData } from "@/models/Stack";
 import { rebaseEnv } from "@/models/StackEnv";
-import { formatEnv, parseEnv } from "@/lib/env";
 
 interface BranchDeployRuleOverridesFormProps {
   overrides: Record<string, string> | undefined;
@@ -18,15 +19,18 @@ interface BranchDeployRuleOverridesFormProps {
 }
 
 export const BranchDeployRuleOverridesForm = ({ overrides, saving, onSave, onCancel }: BranchDeployRuleOverridesFormProps) => {
+  const [opened] = useState(overrides ?? {});
   const form = useForm<RuleOverridesFormData>({
-    defaultValues: { overrides: formatEnv(overrides) },
+    defaultValues: { overrides: formatEnvFile(opened) },
     resolver: zodResolver(RuleOverridesFormSchema),
   });
 
   const onSubmit = async (data: RuleOverridesFormData) => {
+    const typed = readOverrides(data.overrides, opened);
+    const [wrong] = typed.invalidLines;
+    if (wrong !== undefined) return form.setError("overrides", { message: notAPair(wrong) });
     try {
-      const opened = parseEnv(form.formState.defaultValues?.overrides ?? "");
-      await onSave(rebaseEnv(opened, parseEnv(data.overrides), overrides ?? {}));
+      await onSave(rebaseEnv(opened, typed.values, overrides ?? {}));
     } catch (err) {
       form.setError("overrides", { message: errorMessage(err) });
     }

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
+import { defineQuery } from "@/lib/liveQuery";
 import type { Automation } from "@/models/Automation";
 
 export const getAutomationsKey = "getAutomations";
@@ -10,19 +11,31 @@ export const getAutomationKey = "getAutomation";
 export const getAutomationRunsKey = "getAutomationRuns";
 export const getAutomationRunKey = "getAutomationRun";
 
-// No frame names an automation or its runs, as on the web, so each screen refetches on open, on foreground and on a pull.
+const automationsQuery = defineQuery({
+  key: getAutomationsKey,
+  fetch: (workspaceId: string | undefined) => api.get<Automation[]>(`/api/automations?workspace_id=${encodeURIComponent(workspaceId ?? "")}`),
+  refreshes: { "automation.changed": { key: (p) => p.workspace_id } },
+});
+
 export const useFetchAutomations = () => {
   const workspaceId = useCurrentWorkspaceId();
-  return useQuery({
-    queryKey: [getAutomationsKey, workspaceId],
-    queryFn: () => api.get<Automation[]>(`/api/automations?workspace_id=${encodeURIComponent(workspaceId ?? "")}`),
-    enabled: !!workspaceId,
-  });
+  return useQuery({ ...automationsQuery.options(workspaceId), enabled: !!workspaceId });
 };
 
-export const useFetchAutomation = (id: string) =>
-  useQuery({ queryKey: [getAutomationKey, id], queryFn: () => api.get<Automation>(`/api/automations/${id}`), enabled: !!id });
+const automationQuery = defineQuery({
+  key: getAutomationKey,
+  fetch: (id: string) => api.get<Automation>(`/api/automations/${id}`),
+  // The frame names no automation when only the workspace's secrets changed.
+  refreshes: {
+    "automation.changed": {
+      patch: (client, p) => void client.invalidateQueries({ queryKey: [getAutomationKey, p.automation_id], exact: true }),
+    },
+  },
+});
 
+export const useFetchAutomation = (id: string) => useQuery({ ...automationQuery.options(id), enabled: !!id });
+
+// No frame names a run that ended, as on the web, so runs refetch on open, on foreground and on a pull.
 // The newest 50, the page the web reads; the server limits it in SQL.
 export const useFetchAutomationRuns = (id: string) =>
   useQuery({ queryKey: [getAutomationRunsKey, id], queryFn: () => api.get<AutomationRun[]>(`/api/automations/${id}/runs?limit=50`), enabled: !!id });

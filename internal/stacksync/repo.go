@@ -7,7 +7,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
-// Repo keeps each project's sync, one row a project; every write stores its event in the same transaction.
+// Repo keeps each project's sync, one row a project; a write stores its event in the same transaction.
 type Repo interface {
 	// Get is the project's sync, ErrNotFound when it has none.
 	Get(ctx context.Context, projectID string) (Sync, error)
@@ -18,8 +18,10 @@ type Repo interface {
 	Pushed(ctx context.Context, owner, repo, commit string) error
 	// Waiting lists the enabled syncs something asked a comparison of since their last one.
 	Waiting(ctx context.Context) ([]Sync, error)
-	// Compared stores what comparing s found; an ask that landed since stays waiting.
+	// Compared stores what comparing s found, and nothing when its settings changed since; an ask that landed since stays waiting.
 	Compared(ctx context.Context, s Sync, at time.Time, differences int, failure string, ev eventbus.OutboxEvent) error
+	// Applied stores what is left after s's file was applied, and always its event.
+	Applied(ctx context.Context, s Sync, at time.Time, differences int, ev eventbus.OutboxEvent) error
 	// Stop switches the sync off with why, unless someone else saved it since s was read.
 	Stop(ctx context.Context, s Sync, why string, ev eventbus.OutboxEvent) error
 }

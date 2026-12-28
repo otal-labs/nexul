@@ -1,11 +1,12 @@
-import { useForm } from "react-hook-form";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsHint } from "@/components/settings/SettingsHint";
 import { Textarea } from "@/components/ui/textarea";
+import { useRecordForm } from "@/hooks/useRecordForm";
 import { useFetchVisualPages, useSetVisualPages } from "@/hooks/VisualCheckHooks";
 import { useActionState } from "@/hooks/useActionState";
+import { trackSave } from "@/lib/trackSave";
 import { pageLines } from "@/models/VisualCheck";
 
 interface ProjectVisualPagesCardProps {
@@ -16,10 +17,13 @@ export const ProjectVisualPagesCard = ({ projectId }: ProjectVisualPagesCardProp
   const action = useActionState({ permission: "projects:write", projectId, verb: "choose the pages to check" });
   const { data: pages } = useFetchVisualPages(projectId, action.state !== "hidden");
   const save = useSetVisualPages(projectId);
-  const form = useForm<{ pages: string }>({ values: { pages: (pages ?? []).join("\n") }, resetOptions: { keepDirtyValues: true } });
+  const form = useRecordForm<{ pages: string }>({ values: { pages: (pages ?? []).join("\n") } });
   if (action.state === "hidden") return null;
 
-  const submit = form.handleSubmit(({ pages: text }) => save.mutate(pageLines(text), { onSuccess: (saved) => form.reset({ pages: saved.join("\n") }) }));
+  const submit = form.handleSubmit(({ pages: text }) => {
+    const settle = trackSave(form);
+    save.mutate(pageLines(text), { onSuccess: (saved) => settle({ pages: saved.join("\n") }) });
+  });
 
   return (
     <SettingsCard

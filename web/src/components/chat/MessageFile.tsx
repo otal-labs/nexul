@@ -1,7 +1,5 @@
 import { PaperclipIcon } from "lucide-react";
-import { toast } from "sonner";
 
-import { errorMessage } from "@/api/client";
 import { downloadFile } from "@/hooks/AttachmentHooks";
 
 interface MessageFileProps {
@@ -13,7 +11,7 @@ interface MessageFileProps {
 export const MessageFile = ({ src, name }: MessageFileProps) => (
   <button
     type="button"
-    onClick={() => void downloadFile(src, name).catch((error: unknown) => toast.error(errorMessage(error)))}
+    onClick={() => void downloadFile(src, name)}
     className="mention-chip max-w-full"
     title={`Download ${name}`}
   >

@@ -1,6 +1,5 @@
 import ArrowRightLeft from "lucide-react-native/icons/arrow-right-left";
 import AtSign from "lucide-react-native/icons/at-sign";
-import BellOff from "lucide-react-native/icons/bell-off";
 import BellRing from "lucide-react-native/icons/bell-ring";
 import Brain from "lucide-react-native/icons/brain";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
@@ -27,6 +26,7 @@ import MoonStar from "lucide-react-native/icons/moon-star";
 import PackageCheck from "lucide-react-native/icons/package-check";
 import ShieldAlert from "lucide-react-native/icons/shield-alert";
 import ShieldQuestion from "lucide-react-native/icons/shield-question-mark";
+import Siren from "lucide-react-native/icons/siren";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import UserPlus from "lucide-react-native/icons/user-plus";
@@ -68,11 +68,11 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.ChecksPaused]: CirclePause,
   [NotificationKind.MachineThresholdCrossed]: CircleX,
   [NotificationKind.MachineThresholdRecovered]: CircleCheck,
-  [NotificationKind.OnCallPaged]: BellRing,
+  [NotificationKind.OnCallPaged]: Siren,
   [NotificationKind.OnCallOver]: CircleCheck,
-  [NotificationKind.OnCallAssigned]: BellRing,
+  [NotificationKind.OnCallAssigned]: Siren,
   [NotificationKind.AutomationSkipped]: Workflow,
-  [NotificationKind.OnCallHandover]: BellRing,
+  [NotificationKind.OnCallHandover]: Siren,
   [NotificationKind.PipelineGate]: ShieldQuestion,
   [NotificationKind.PipelineSentBack]: MessageSquareReply,
   [NotificationKind.MeetingInvited]: CalendarPlus,
@@ -89,7 +89,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.ApprovalRequested]: ShieldQuestion,
   [NotificationKind.AutoRunCapCrossed]: Gauge,
   [NotificationKind.BackupFailed]: DatabaseBackup,
-  [NotificationKind.DestinationSwitchedOff]: BellOff,
+  [NotificationKind.DestinationSwitchedOff]: CircleX,
   [NotificationKind.RestoreChanged]: DatabaseBackup,
   [NotificationKind.BackupProposed]: DatabaseBackup,
   [NotificationKind.ShippedDigest]: PackageCheck,
@@ -97,30 +97,4 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.DocsMirrorFailed]: GitBranch,
   [NotificationKind.MailDropped]: MailX,
   [NotificationKind.AccessReviewDue]: UserRoundCheck,
-};
-
-// The notices that carry a state draw their icon in its hue, the web's table; every other kind stays muted.
-export const notificationKindTone: Partial<Record<NotificationKind, "destructive" | "success" | "warning">> = {
-  [NotificationKind.ServiceStopped]: "destructive",
-  [NotificationKind.OnCallPaged]: "destructive",
-  [NotificationKind.OnCallOver]: "success",
-  [NotificationKind.DegradedStarted]: "warning",
-  [NotificationKind.DegradedEnded]: "success",
-  [NotificationKind.ErrorRateCrossed]: "destructive",
-  [NotificationKind.VulnerabilitiesFound]: "destructive",
-  [NotificationKind.CheckFailed]: "destructive",
-  [NotificationKind.DatabaseBackupFailed]: "destructive",
-  [NotificationKind.ServiceRecovered]: "success",
-  [NotificationKind.ErrorRateRecovered]: "success",
-  [NotificationKind.CheckRecovered]: "success",
-  [NotificationKind.CertificateExpiring]: "warning",
-  [NotificationKind.CheckSwitchedOff]: "warning",
-  [NotificationKind.ChecksPaused]: "warning",
-  [NotificationKind.DestinationSwitchedOff]: "warning",
-  [NotificationKind.PlayRunWaiting]: "warning",
-  [NotificationKind.TicketDueSoon]: "warning",
-  [NotificationKind.AgentAsked]: "warning",
-  [NotificationKind.ApprovalRequested]: "warning",
-  [NotificationKind.SecretsFound]: "destructive",
-  [NotificationKind.DocsMirrorFailed]: "destructive",
 };

@@ -15,19 +15,25 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { InstanceLink } from "@/utils/MessageTextUtility";
 
 const SECTION_LABELS: Record<string, string> = {
+  access: "Access",
+  agent: "Agent",
   automations: "Automation",
   board: "Board",
+  calendar: "Calendar",
+  catalog: "Catalog",
   chat: "Chat",
   configuration: "Configuration",
   docs: "Doc",
   inbox: "Inbox",
   memories: "Memories",
   projects: "Project",
+  releases: "Releases",
   runners: "Runners",
   settings: "Settings",
   stacks: "Stack",
   tickets: "Ticket",
   topology: "Topology",
+  transcripts: "Transcript",
   wizard: "Wizard",
 };
 

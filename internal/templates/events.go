@@ -16,7 +16,7 @@ func Topics() []eventbus.Topic {
 
 // UpdatedEvent is the instance_template.updated payload; the body stays out, like the interview template's event.
 type UpdatedEvent struct {
-	Kind      string    `json:"kind" enum:"interview,mention_chip,play_instructions,ticket_body,agent_prompt,role"`
+	Kind      string    `json:"kind" enum:"interview,mention_chip,play_instructions,ticket_body,agent_prompt,role,memory"`
 	Key       string    `json:"key"`
 	AuthorID  string    `json:"author_id"`
 	UpdatedAt time.Time `json:"updated_at"`

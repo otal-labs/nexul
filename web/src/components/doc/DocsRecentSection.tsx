@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 
 interface DocsRecentSectionProps {
   docs: DocListItem[];
+  /** How many docs the search finds, which can be more than the few listed here. */
+  matches: number;
   projectId: string;
   projectToken: string;
   /** "Recently edited", "Archived", or "Matching" while the list's search runs. */
@@ -15,7 +17,7 @@ interface DocsRecentSectionProps {
 }
 
 // Recent edits are headed by their day, so someone coming back stops at what they have seen; a search or the archived view is one flat set under its own head.
-export const DocsRecentSection = ({ docs, projectId, projectToken, heading }: DocsRecentSectionProps) => {
+export const DocsRecentSection = ({ docs, matches, projectId, projectToken, heading }: DocsRecentSectionProps) => {
   const folderName = useDocFolderNames(projectId);
   const byDay = heading === "Recently edited";
   return (
@@ -25,7 +27,7 @@ export const DocsRecentSection = ({ docs, projectId, projectToken, heading }: Do
         <>
           <h2 className={cn(microheaderClass, "flex items-baseline gap-2 pb-1")}>
             {heading}
-            {heading === "Matching" && <span className="tabular-nums">{docs.length}</span>}
+            {heading === "Matching" && <span className="tabular-nums">{matches}</span>}
           </h2>
           <ul>
             {docs.map((doc) => (

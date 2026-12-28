@@ -75,14 +75,13 @@ const ticketLinkSetQuery = defineQuery({
 export const useFetchTicketLinkSet = (id: string | undefined) => useQuery({ ...ticketLinkSetQuery.options(id), enabled: !!id });
 
 // The counts name parents, so only a parent link or a move of some ticket while a parent is on show changes them.
-const whileParents = {
-  patch: (client: QueryClient) =>
-    void client.invalidateQueries({
-      queryKey: [getSubProgressKey],
-      exact: true,
-      predicate: (q) => Object.keys((q.state.data as SubProgressByTicket | undefined) ?? {}).length > 0,
-    }),
-};
+const recount = (client: QueryClient, mayMove = true) =>
+  void client.invalidateQueries({
+    queryKey: [getSubProgressKey],
+    exact: true,
+    predicate: (q) => mayMove && Object.keys((q.state.data as SubProgressByTicket | undefined) ?? {}).length > 0,
+  });
+const whileParents = { patch: (client: QueryClient) => recount(client) };
 
 const parentLink = {
   patch: (client: QueryClient, p: { link: { kind: string } }) =>
@@ -101,6 +100,9 @@ const subProgressQuery = defineQuery({
     "ticket.status_changed": whileParents,
     "ticket.deleted": whileParents,
     "ticket.project_changed": whileParents,
+    // A child counts as done by its column's stage.
+    "status.updated": { patch: (client, p) => recount(client, p.previous_kind !== p.status.kind) },
+    "status.deleted": whileParents,
   },
 });
 

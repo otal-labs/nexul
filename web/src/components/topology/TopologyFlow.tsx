@@ -114,7 +114,11 @@ export const TopologyFlow = () => {
         edgeTypes={edgeTypes}
         onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
+        onConnect={(connection) => {
+          onConnect(connection);
+          save.mutate();
+        }}
+        onDelete={() => save.mutate()}
         onNodeClick={handleNodeClick}
         onNodeDragStop={handleNodeDragStop}
         onMoveEnd={handleMoveEnd}
@@ -124,7 +128,7 @@ export const TopologyFlow = () => {
         nodesDraggable={canWrite}
         nodesConnectable={canWrite}
         edgesReconnectable={canWrite}
-        deleteKeyCode={canDelete ? "Backspace" : null}
+        deleteKeyCode={canDelete && canWrite ? "Backspace" : null}
         proOptions={{ hideAttribution: true }}
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} />

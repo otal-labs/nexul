@@ -371,14 +371,14 @@ func changeAudit(ctx context.Context, a AuditSettings, in *auditIn) (auditlog.Vi
 		return a.Remove(ctx)
 	}
 	patch := auditlog.Patch{RetentionDays: in.RetentionDays, StreamURL: in.StreamURL, StreamSecret: in.StreamSecret, StreamEnabled: in.StreamEnabled}
-	if patch == (auditlog.Patch{}) && in.RetryFailed {
-		return a.RetryFailed(ctx)
-	}
 	// Retention and the stream say how long rows are kept and where they go: a person's own act, never an agent's.
 	if patch != (auditlog.Patch{}) {
 		return auditlog.View{}, auditlog.ErrStreamOnOwnDevice
 	}
-	return a.RetryFailed(ctx)
+	if in.RetryFailed {
+		return a.RetryFailed(ctx)
+	}
+	return a.View(ctx)
 }
 
 // changeBranding applies one branding patch: clear alone, else the name, accent and themes, then the logo.
@@ -388,6 +388,9 @@ func changeBranding(ctx context.Context, b BrandingSettings, in *brandingIn) (br
 	}
 	var out branding.Settings
 	patch := branding.Patch{ProductName: in.ProductName, Accent: in.Accent, Theme: in.ThemeFile, RemoveTheme: in.RemoveTheme, CSS: in.CSS}
+	if patch == (branding.Patch{}) && in.Logo == nil {
+		return b.Get(ctx)
+	}
 	if patch != (branding.Patch{}) {
 		var err error
 		if out, err = b.Update(ctx, patch); err != nil {

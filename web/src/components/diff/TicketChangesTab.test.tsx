@@ -10,6 +10,7 @@ import type { PRLink } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { followFrame } from "@/test/followFrame";
 import { makeTicket } from "@/test/makeTicket";
+import { pickOption } from "@/test/pickOption";
 import { renderWithClient, testClient } from "@/test/renderWithClient";
 import { withOwner } from "@/test/viewer";
 
@@ -33,11 +34,11 @@ const answer = (diff: unknown, comments: unknown[] = []) =>
     }),
   );
 
-const renderTab = (client = testClient()) =>
+const renderTab = (client = testClient(), prs = [pr]) =>
   renderWithClient(
     <>
       <ContextAwareConfirmation.ConfirmationRoot />
-      <TicketChangesTab ticket={makeTicket({ id: "t-1", project_id: "p-1" })} workspaceId="ws-1" prs={[pr]} />
+      <TicketChangesTab ticket={makeTicket({ id: "t-1", project_id: "p-1" })} workspaceId="ws-1" prs={prs} />
     </>,
     client,
   );
@@ -108,6 +109,30 @@ describe("TicketChangesTab", () => {
     expect(await screen.findByText("pushed();")).toBeInTheDocument();
     expect(screen.queryByLabelText("Your comment on line 2")).not.toBeInTheDocument();
     expect(screen.getByText("last line")).toBeInTheDocument();
+  });
+
+  it("asks before another pull request takes a half-written comment away", async () => {
+    answer({ head_sha: HEAD, files: [file] });
+    const user = userEvent.setup();
+    renderTab(testClient(), [{ ...pr, number: 8, state: "closed" }, pr]);
+    await user.click(await screen.findByRole("button", { name: "Comment on line 2, removed" }));
+    await user.type(screen.getByLabelText("Your comment on line 2"), "Half a thou");
+
+    await pickOption(user, "Pull request", "acme/app#8");
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText("Your comment on line 2")).toHaveValue("Half a thou");
+
+    await pickOption(user, "Pull request", "acme/app#8");
+    await user.click(await screen.findByRole("button", { name: "Drop and switch" }));
+    expect(screen.getByRole("combobox", { name: "Pull request" })).toHaveTextContent("acme/app#8");
+    expect(screen.queryByLabelText("Your comment on line 2")).not.toBeInTheDocument();
+  });
+
+  it("opens the files after one too long to open by itself", async () => {
+    answer({ head_sha: HEAD, files: [other, file] });
+    renderTab();
+    expect(await screen.findByText("const a = 1;")).toBeInTheDocument();
+    expect(screen.queryByText("last line")).not.toBeInTheDocument();
   });
 
   it("follows a push at once when nobody is writing", async () => {

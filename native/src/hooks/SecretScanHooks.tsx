@@ -13,11 +13,15 @@ export const getProjectReposKey = "getProjectRepos";
 export const getSecretScansKey = "getSecretScans";
 export const getSecretFindingsKey = "getSecretFindings";
 
-// No frame names a repository attached or removed; the web's list refetches on open too.
+// project.updated carries every rename too, so only one that says its repositories changed refetches the list.
 const projectReposQuery = defineQuery({
   key: getProjectReposKey,
   fetch: (projectId: string | undefined) => api.get<RepoRef[]>(`/api/projects/${projectId}/repos`),
-  refreshes: {},
+  refreshes: {
+    "project.updated": {
+      patch: (client, p) => void client.invalidateQueries({ queryKey: [getProjectReposKey, p.project_id], exact: true, predicate: () => p.repositories === true }),
+    },
+  },
 });
 
 export const useFetchProjectRepos = (projectId: string | undefined) => useQuery({ ...projectReposQuery.options(projectId), enabled: !!projectId });

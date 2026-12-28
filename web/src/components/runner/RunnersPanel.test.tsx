@@ -102,14 +102,14 @@ describe("RunnersPanel", () => {
       "/api/machines": [machine, { ...machine, id: "m-2", name: "lab" }],
       "/api/runners/queue": [
         { id: "d-1", kind: "deploy", service: "web", target: "prod", triggered_by: "bob:mcp", requested_at: new Date(Date.now() - 3 * 60_000).toISOString() },
-        { id: "d-2", kind: "build", target: "lab" },
+        { id: "d-2", kind: "build", target: "lab", triggered_by: "ci" },
       ],
     });
     renderPanel();
 
     const waiting = within(await screen.findByRole("region", { name: /Waiting for a runner/ }));
     await waitFor(() => expect(waiting.getByLabelText("Queue position 1").closest("li")).toHaveTextContent("all runners busy on prod · 3m · Bob"));
-    expect(waiting.getByLabelText("Queue position 2").closest("li")).toHaveTextContent("no runner online on lab");
+    expect(waiting.getByLabelText("Queue position 2").closest("li")).toHaveTextContent("no runner online on lab · ci");
     expect(waiting.getAllByText("build").length).toBeGreaterThan(0);
   });
 

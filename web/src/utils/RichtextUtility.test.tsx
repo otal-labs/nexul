@@ -51,6 +51,11 @@ describe("bodyToMarkdown", () => {
 });
 
 describe("mentions", () => {
+  it.each(["Fix [api] crash", "my_file *now*", "a \\ b", "plain"])("reads back a mention labelled %s from the markdown it was written as", (label) => {
+    const body = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "mention", attrs: { type: "ticket", id: "t-1", label } }] }] });
+    expect(parseBodyToJSON(bodyToMarkdown(body)).content[0].content[0]).toMatchObject({ type: "mention", attrs: { type: "ticket", id: "t-1", label } });
+  });
+
   it("parses canonical internal links in markdown into mention chips on render", () => {
     const html = bodyToHtml("see [Fix the bug](/tickets/t-1) now");
     expect(html).toContain('data-mention-type="ticket"');

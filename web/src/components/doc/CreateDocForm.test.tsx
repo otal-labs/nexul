@@ -47,22 +47,25 @@ const mockApi = (list: unknown[] = projects) => {
   });
 };
 
-const Opener = ({ folderId, onCreated }: { folderId?: string | undefined; onCreated?: ((id: string | undefined) => void) | undefined }) => {
+const Opener = ({ folderId, onCreated, body }: { folderId?: string | undefined; body?: string | undefined; onCreated?: ((id: string | undefined) => void) | undefined }) => {
   const open = useCreateDocDialog("p-1", folderId);
   return (
-    <button type="button" onClick={() => void Promise.resolve(open?.()).then(onCreated)}>
+    <button type="button" onClick={() => void Promise.resolve(open?.(body)).then(onCreated)}>
       Open
     </button>
   );
 };
 
-const openDialog = async (folderId?: string, onCreated?: (id: string | undefined) => void) => {
+const openDialog = async (folderId?: string, onCreated?: (id: string | undefined) => void, body?: string) => {
   const user = userEvent.setup();
   renderWithClient(
-    <MemoryRouter>
+    // Outside the router, as in App.
+    <>
       <ContextAwareConfirmation.ConfirmationRoot />
-      <Opener folderId={folderId} onCreated={onCreated} />
-    </MemoryRouter>,
+      <MemoryRouter>
+        <Opener folderId={folderId} onCreated={onCreated} body={body} />
+      </MemoryRouter>
+    </>,
   );
   await user.click(await screen.findByRole("button", { name: "Open" }));
   return { user, dialog: await screen.findByRole("dialog", { name: "New doc" }) };
@@ -113,6 +116,18 @@ describe("New doc dialog", () => {
     await within(await screen.findByRole("dialog", { name: "New doc" })).findByLabelText("Title");
     await user.keyboard("{Escape}");
     await vi.waitFor(() => expect(onCreated).toHaveBeenLastCalledWith(undefined));
+  });
+
+  it("draws a mentioned ticket as a link to a new tab, so the draft stays, though the dialog has no router", async () => {
+    mockApi();
+    vi.mocked(api.post).mockResolvedValue({ data: { chips: [{ type: "ticket", id: "t-1", title: "Fix the bug", can_open: true }] } });
+    const mention = { type: "mention", attrs: { type: "ticket", id: "t-1", label: "BE-1" } };
+    const { user, dialog } = await openDialog(undefined, undefined, JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [mention] }] }));
+
+    const chip = await within(dialog).findByRole("link", { name: /Fix the bug/ });
+    expect(chip).toHaveAttribute("href", expect.stringContaining("/tickets/t-1"));
+    expect(chip).toHaveAttribute("target", "_blank");
+    await user.keyboard("{Escape}");
   });
 
   it("files a doc started from a folder in that folder", async () => {

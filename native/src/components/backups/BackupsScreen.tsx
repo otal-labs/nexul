@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { ScrollView, View } from "react-native";
 
 import { backupConfigured, backupHeadline, type BackupHeadline, BackupStatus, type Backup, type BackupSettings, type RestoreState } from "@nexul/client-core/backups";
-import { formatMemory } from "@nexul/client-core/stackStats";
+import { formatBytes } from "@nexul/client-core/fileSize";
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -49,7 +49,7 @@ const Newest = ({ backup }: { backup: Backup }) => (
     </FactRow>
     {backup.status === BackupStatus.Completed && (
       <FactRow label="Size">
-        <Text className="font-mono text-row">{formatMemory(backup.size_bytes)}</Text>
+        <Text className="font-mono text-row">{formatBytes(backup.size_bytes)}</Text>
       </FactRow>
     )}
     <FactRow label="Name">

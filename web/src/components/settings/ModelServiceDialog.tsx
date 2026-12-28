@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState, type ReactNode } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useWatch } from "react-hook-form";
 
 import { errorMessage } from "@/api/client";
 import { ActionButton } from "@/components/action/ActionButton";
@@ -9,6 +9,7 @@ import { SecretReferenceFieldTag } from "@/components/SecretReferenceFieldTag";
 import { TickerRow } from "@/components/TickerRow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { useRecordForm } from "@/hooks/useRecordForm";
 import { useTicker } from "@/hooks/useTicker";
 import { modelServiceFormSchema, modelServicePatch, modelServiceValues, type ModelService, type ModelServiceFormData, type ModelServicePatch } from "@/models/ModelService";
 
@@ -30,7 +31,7 @@ interface ModelServiceDialogProps {
 export const ModelServiceDialog = ({ id, saved, title, children, modelPlaceholder, testWhy, onTest, onSave }: ModelServiceDialogProps) => {
   const editing = saved.url !== "";
   const [open, setOpen] = useState(false);
-  const form = useForm<ModelServiceFormData>({ values: modelServiceValues(saved), resetOptions: { keepDirtyValues: true }, resolver: zodResolver(modelServiceFormSchema) });
+  const form = useRecordForm<ModelServiceFormData>({ values: modelServiceValues(saved), resolver: zodResolver(modelServiceFormSchema) });
   const typed = useWatch({ control: form.control });
   const checks = [{ key: "answer", label: "The address answers", why: testWhy }];
   const { fresh, verified, verifying, verify, reset, outcomeFor } = useTicker(checks, typed, onTest);

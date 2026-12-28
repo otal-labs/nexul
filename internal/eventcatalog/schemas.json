@@ -4306,6 +4306,7 @@
         "type": "string",
         "enum": [
           "created",
+          "updated",
           "deleted"
         ]
       }
@@ -8105,7 +8106,8 @@
           "play_instructions",
           "ticket_body",
           "agent_prompt",
-          "role"
+          "role",
+          "memory"
         ]
       },
       "key": {
@@ -10901,6 +10903,7 @@
           "developer",
           "tester",
           "causer",
+          "person",
           "computer"
         ]
       },
@@ -11154,6 +11157,7 @@
           "developer",
           "tester",
           "causer",
+          "person",
           "computer"
         ]
       },
@@ -11411,7 +11415,8 @@
         "enum": [
           "ticket",
           "doc",
-          "interview"
+          "interview",
+          "stack"
         ]
       },
       "target_id": {
@@ -11503,7 +11508,8 @@
         "enum": [
           "ticket",
           "doc",
-          "interview"
+          "interview",
+          "stack"
         ]
       },
       "target_id": {
@@ -11566,7 +11572,8 @@
         "enum": [
           "ticket",
           "doc",
-          "interview"
+          "interview",
+          "stack"
         ]
       },
       "target_id": {
@@ -11630,7 +11637,8 @@
         "enum": [
           "ticket",
           "doc",
-          "interview"
+          "interview",
+          "stack"
         ]
       },
       "target_id": {
@@ -11695,7 +11703,8 @@
         "enum": [
           "ticket",
           "doc",
-          "interview"
+          "interview",
+          "stack"
         ]
       },
       "target_id": {

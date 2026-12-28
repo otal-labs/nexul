@@ -24,7 +24,7 @@ export const AutomationConfigChannelField = ({ control, field }: AutomationConfi
       control={control}
       name={field.key}
       render={({ field: rhf }) => (
-        <Select value={rhf.value} onValueChange={rhf.onChange}>
+        <Select value={rhf.value} onValueChange={rhf.onChange} disabled={rhf.disabled ?? false}>
           <SelectTrigger id={field.key}>
             <SelectValue placeholder="Select a channel" />
           </SelectTrigger>

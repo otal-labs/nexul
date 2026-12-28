@@ -1,5 +1,5 @@
 import { TriangleAlert } from "lucide-react";
-import { useWatch, type Control } from "react-hook-form";
+import { useFormState, useWatch, type Control } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { AdvancedFields } from "@/components/dns/AdvancedFields";
@@ -20,6 +20,7 @@ interface BranchRuleRowProps {
 
 export const BranchRuleRow = ({ control, index, networks, productionNetwork, onRemove }: BranchRuleRowProps) => {
   const row = useWatch({ control, name: `rows.${index}` });
+  const { errors } = useFormState({ control, name: `rows.${index}` });
   const pattern = row.pattern.trim();
   const branch = exampleBranch(pattern);
   // An unknown or unpicked network is not flagged; only a network the machine lists without a gateway is.
@@ -62,7 +63,7 @@ export const BranchRuleRow = ({ control, index, networks, productionNetwork, onR
           Uses production&apos;s services, including its database. Testers are never sent here.
         </p>
       )}
-      <AdvancedFields>
+      <AdvancedFields invalid={!!errors.rows?.[index]?.overrides}>
         <FormInput control={control} name={`rows.${index}.port`} label="Port" inputMode="numeric" placeholder="8080" />
         <FormTextarea
           control={control}

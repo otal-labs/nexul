@@ -1,4 +1,5 @@
 import { exportContents, exportStateLabel, exportTone, type Export, type ExportTone } from "@nexul/client-core/exports";
+import { formatBytes } from "@nexul/client-core/fileSize";
 import ExternalLink from "lucide-react-native/icons/external-link";
 import FileArchive from "lucide-react-native/icons/file-archive";
 import { Linking, View } from "react-native";
@@ -8,7 +9,6 @@ import { StatusTile } from "@/components/StatusTile";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { formatBytes } from "@/models/Attachment";
 import { formatSendTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 

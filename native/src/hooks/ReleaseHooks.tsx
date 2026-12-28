@@ -19,6 +19,7 @@ const releasesQuery = defineQuery({
     "release.created": { key: (p) => p.release.project_id },
     "release.updated": { key: (p) => p.release.project_id },
     "release.shipped": { key: (p) => p.release.project_id },
+    "release.deleted": { key: (p) => p.release.project_id },
   },
 });
 
@@ -30,6 +31,8 @@ const releaseQuery = defineQuery({
   refreshes: {
     "release.updated": { record: (p) => p.release.id },
     "release.shipped": { record: (p) => p.release.id },
+    // A deleted release refetches into its not-found state.
+    "release.deleted": { record: (p) => p.release.id },
   },
 });
 
@@ -63,6 +66,12 @@ const releaseTicketsQuery = defineQuery({
 
 export const useFetchReleaseTickets = (id: string | undefined) => useQuery({ ...releaseTicketsQuery.options(id), enabled: !!id });
 
+// A deletion names no ticket, so the tickets showing that release are found by it.
+const inRelease = {
+  patch: (client: QueryClient, p: { release: { id: string } }) =>
+    void client.invalidateQueries({ queryKey: [getTicketReleaseKey], predicate: (query) => (query.state.data as Release | null | undefined)?.id === p.release.id }),
+};
+
 // The release a ticket is in, or null; a frame naming the ticket refetches it, and a rename or ship refetches them all.
 const ticketReleaseQuery = defineQuery({
   key: getTicketReleaseKey,
@@ -71,6 +80,7 @@ const ticketReleaseQuery = defineQuery({
     "release.created": { key: (p) => p.ticket_id },
     "release.updated": { key: (p) => p.ticket_id },
     "release.shipped": { key: (p) => p.ticket_id },
+    "release.deleted": inRelease,
   },
 });
 

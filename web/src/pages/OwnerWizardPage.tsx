@@ -14,7 +14,7 @@ import { getWelcomeKey } from "@/hooks/WelcomeHooks";
 import { useRenameWorkspace } from "@/hooks/WorkspaceHooks";
 import { useOwnerWizardStore } from "@/stores/ownerWizardStore";
 import { OWNER_STEPS } from "@/models/OwnerWizard";
-import { slugify } from "@/models/Workspace";
+import { slugForName } from "@/models/Workspace";
 
 const CONFIRM_DELAY_MS = 1600;
 
@@ -37,7 +37,7 @@ export const OwnerWizardPage = () => {
       // Back from Tools and Continue again only renames: the owner already exists.
       if (!complete.isSuccess) await complete.mutateAsync(settings.instance_url);
       // Nothing links to the workspace yet, so naming it here also names its URL.
-      await renameWorkspace.mutateAsync({ id: workspaceId, name: workspaceName, slug: slugify(workspaceName) });
+      await renameWorkspace.mutateAsync({ id: workspaceId, name: workspaceName, slug: slugForName(workspaceName) });
       setStep(3);
     } catch {
       // Error is surfaced by the hook's toast; the step stays open to retry.

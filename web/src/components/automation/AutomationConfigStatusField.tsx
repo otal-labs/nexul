@@ -18,7 +18,7 @@ export const AutomationConfigStatusField = ({ control, field }: AutomationConfig
       control={control}
       name={field.key}
       render={({ field: rhf }) => (
-        <Select value={rhf.value} onValueChange={rhf.onChange} disabled={!field.project_id}>
+        <Select value={rhf.value} onValueChange={rhf.onChange} disabled={!field.project_id || rhf.disabled === true}>
           <SelectTrigger id={field.key}>
             <SelectValue placeholder={field.project_id ? "Select a status" : "Its code names no project to list statuses from"} />
           </SelectTrigger>

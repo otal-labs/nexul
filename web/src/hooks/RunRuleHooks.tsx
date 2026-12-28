@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { followEach, type LiveFollower } from "@/lib/live";
 import type { RunRule, RunRuleKind, RunRuleTried, RunRuleTry } from "@/models/RunRule";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -32,11 +33,10 @@ export const useAddRunRule = () => {
 };
 
 export const useRemoveRunRule = () => {
-  const client = useQueryClient();
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
-  return useMutation({
+  return useChange({
     mutationFn: requires("plays:rules", async (id: string) => api.delete(`/api/plays/rules/${id}`)),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getRunRulesKey, workspaceId] }),
+    refresh: [[getRunRulesKey, workspaceId]],
   });
 };
 

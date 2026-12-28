@@ -3,6 +3,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { toast } from "sonner";
 
 import { errorMessage } from "@/api/client";
+import { holdPosition } from "@/components/doc/heldPosition";
 import type { FileStage } from "@/components/doc/image/fileStage";
 import { uploadAttachment } from "@/hooks/AttachmentHooks";
 import { attachmentPath, isInlineImage, uploadName, type AttachmentOwner } from "@/models/Attachment";
@@ -37,15 +38,17 @@ const insertFile = (chain: () => ChainedCommands, at: number, name: string, cont
 };
 
 async function uploadFiles(editor: Editor, owner: AttachmentOwner, options: AttachmentUploadOptions, files: File[], pos?: number) {
+  const dropped = pos === undefined ? undefined : holdPosition(editor, pos);
   for (const file of files) {
     try {
       const attachment = await uploadAttachment(owner, file, uploadName(file));
-      const at = pos ?? editor.state.selection.to;
+      const at = dropped?.at() ?? editor.state.selection.to;
       insertFile(() => editor.chain(), at, attachment.name, attachment.content_type, attachmentPath(attachment.id));
     } catch (error) {
       toast.error(errorMessage(error));
     }
   }
+  dropped?.release();
   options.onUploaded?.();
 }
 
@@ -72,7 +75,11 @@ export const AttachmentUpload = Extension.create<AttachmentUploadOptions>({
           }
           if (!stage) return false;
           // Staging is synchronous, so it inserts through this command's own transaction.
-          for (const file of files) insertFile(chain, pos ?? tr.selection.to, uploadName(file), file.type, stage.add(file));
+          const before = tr.mapping.maps.length;
+          for (const file of files) {
+            const at = pos === undefined ? tr.selection.to : tr.mapping.slice(before).map(pos);
+            insertFile(chain, at, uploadName(file), file.type, stage.add(file));
+          }
           return true;
         },
       pickImage:

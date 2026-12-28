@@ -62,7 +62,7 @@ export const ProjectSettingsPage = () => {
           }
         />
       )}
-      {project && <ProjectSettingsContent project={project} section={section} canManageAccess={canManageAccess} />}
+      {project && <ProjectSettingsContent key={project.id} project={project} section={section} canManageAccess={canManageAccess} />}
     </Container>
   );
 };

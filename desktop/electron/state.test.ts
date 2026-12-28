@@ -47,6 +47,16 @@ describe("vaultReducer — INSTANCE_ADDED", () => {
   });
 });
 
+describe("vaultReducer — CONNECT_FAILED", () => {
+  it.each([
+    ["expired", true],
+    ["unreachable", false],
+  ])("reads %s when the token had run out: %s", (status, expired) => {
+    const state = vaultReducer(add(initialState(), entry("a")), { type: "CONNECT_FAILED", id: "a", expired, error: "why" });
+    expect(connectionFor(state, "a")).toEqual({ status, error: "why" });
+  });
+});
+
 describe("vaultReducer — INSTANCE_REMOVED", () => {
   it("removes the instance and its connection state", () => {
     const s1 = add(initialState(), entry("a"));

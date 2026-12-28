@@ -55,7 +55,7 @@ export const DocsOverview = ({ docs, project, query }: DocsOverviewProps) => {
       )}
       {!empty && <DocsOverviewHeader docs={listed} project={project} />}
       {attention.length > 0 && <DocsAttentionSection items={attention} projectId={project.id} projectToken={token} />}
-      {!empty && (recent.length > 0 || query !== "") && <DocsRecentSection docs={recent} projectId={project.id} projectToken={token} heading={recentHeading(query, showArchived)} />}
+      {!empty && (recent.length > 0 || query !== "") && <DocsRecentSection docs={recent} matches={shown.length} projectId={project.id} projectToken={token} heading={recentHeading(query, showArchived)} />}
     </section>
   );
 };
