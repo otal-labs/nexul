@@ -19,14 +19,16 @@ func (s *Service) PublishCatalog(ctx context.Context, schemas map[string]string)
 		}
 	}
 	now := s.cfg.Now().UTC()
+	var changed []SchemaEntry
 	for topic, schema := range schemas {
 		prev, ok := latest[topic]
 		if ok && prev.Schema == schema {
 			continue
 		}
-		if err := s.cfg.Schemas.Publish(ctx, SchemaEntry{Topic: topic, Version: prev.Version + 1, Schema: schema, CreatedAt: now}); err != nil {
-			return err
-		}
+		changed = append(changed, SchemaEntry{Topic: topic, Version: prev.Version + 1, Schema: schema, CreatedAt: now})
 	}
-	return nil
+	if len(changed) == 0 {
+		return nil
+	}
+	return s.cfg.Schemas.Publish(ctx, changed...)
 }

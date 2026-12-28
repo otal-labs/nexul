@@ -20,13 +20,16 @@ type EventSchemasRepo struct {
 	q  *sqlcgen.Queries
 }
 
-func (r *EventSchemasRepo) Publish(ctx context.Context, entry integrations.SchemaEntry) error {
+func (r *EventSchemasRepo) Publish(ctx context.Context, entries ...integrations.SchemaEntry) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).PublishSchema(ctx, sqlcgen.PublishSchemaParams{
-			Topic: entry.Topic, Version: int64(entry.Version), Schema: entry.Schema, CreatedAt: entry.CreatedAt.Unix(),
-		})
-		if err != nil {
-			return fmt.Errorf("publish schema %s v%d: %w", entry.Topic, entry.Version, err)
+		q := r.q.WithTx(tx)
+		for _, entry := range entries {
+			err := q.PublishSchema(ctx, sqlcgen.PublishSchemaParams{
+				Topic: entry.Topic, Version: int64(entry.Version), Schema: entry.Schema, CreatedAt: entry.CreatedAt.Unix(),
+			})
+			if err != nil {
+				return fmt.Errorf("publish schema %s v%d: %w", entry.Topic, entry.Version, err)
+			}
 		}
 		return nil
 	})

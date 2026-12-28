@@ -281,14 +281,15 @@ func (f *fakeDeliveryStore) ListByInstall(ctx context.Context, installID string)
 
 type fakeSchemaStore struct{ d *fakeData }
 
-func (f *fakeSchemaStore) Publish(ctx context.Context, entry SchemaEntry) error {
+func (f *fakeSchemaStore) Publish(ctx context.Context, entries ...SchemaEntry) error {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()
-	key := entry.Topic + "|" + itoa(entry.Version)
-	if _, ok := f.d.schemas[key]; ok {
-		return nil
+	for _, entry := range entries {
+		key := entry.Topic + "|" + itoa(entry.Version)
+		if _, ok := f.d.schemas[key]; !ok {
+			f.d.schemas[key] = entry
+		}
 	}
-	f.d.schemas[key] = entry
 	return nil
 }
 
