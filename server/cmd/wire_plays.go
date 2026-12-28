@@ -207,6 +207,15 @@ func (a playsMemoryReader) ListForProject(ctx context.Context, projectID string)
 	return toPlayMemories(a.svc.ListForProject(ctx, projectID))
 }
 
+func (a playsMemoryReader) ReadableMemoryIDs(ctx context.Context, workspaceID string) ([]string, error) {
+	ms, err := a.svc.Titles(ctx, workspaceID)
+	ids := make([]string, len(ms))
+	for i, m := range ms {
+		ids[i] = m.ID
+	}
+	return ids, err
+}
+
 func toPlayMemories(ms []*memories.Memory, err error) ([]plays.Memory, error) {
 	if err != nil {
 		return nil, err
