@@ -359,10 +359,7 @@ func (s *Service) machineFor(ctx context.Context, name, stackRoot, maker string,
 	if err := s.makerMayAdd(ctx, maker); err != nil {
 		return "", nil, err
 	}
-	if stackRoot == "" {
-		stackRoot = defaultStackRoot
-	}
-	m = &Machine{ID: ids.New(), Name: name, StackRoot: stackRoot, ReportedHostname: name, FirstSeen: now, LastSeen: now}
+	m = &Machine{ID: ids.New(), Name: name, StackRoot: cmp.Or(stackRoot, defaultStackRoot), ReportedHostname: name, FirstSeen: now, LastSeen: now}
 	return m.ID, &CreatedMachine{Machine: m, Owner: maker}, nil
 }
 

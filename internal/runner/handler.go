@@ -393,7 +393,7 @@ func (h *Handler) handleConn(ctx context.Context, c *runnerConn, info connectInf
 	if err := h.registerRunner(ctx, c, info); err != nil {
 		h.log.Warn("runner repo register failed", "runner_id", c.id, "error", err)
 	}
-	if !h.sendUpdateIfNeeded(ctx, c, c.id, info.version, info.os, info.arch) {
+	if !h.sendUpdateIfNeeded(ctx, c, info) {
 		logging.Go(h.log, "runner update again", func() { h.keepSendingUpdate(ctx, c, info) })
 	}
 	h.askForMetrics(ctx, c)
@@ -454,8 +454,8 @@ func (h *Handler) join(ctx context.Context, c *runnerConn) bool {
 // sendUpdateIfNeeded pushes an "update" frame when this is a release build and the connecting runner reports a
 // different, real version; best-effort like resolveMachine — a lookup failure never blocks or fails the
 // connection. False is a runner that is behind while this server could not read or trust its own release just now.
-func (h *Handler) sendUpdateIfNeeded(ctx context.Context, c *runnerConn, runnerID, reportedVersion, osName, arch string) bool {
-	if !version.IsRelease() || reportedVersion == "" || reportedVersion == "dev" || reportedVersion == version.Version {
+func (h *Handler) sendUpdateIfNeeded(ctx context.Context, c *runnerConn, info connectInfo) bool {
+	if !version.IsRelease() || info.version == "" || info.version == "dev" || info.version == version.Version {
 		return true
 	}
 	h.updateMu.Lock()
@@ -464,23 +464,28 @@ func (h *Handler) sendUpdateIfNeeded(ctx context.Context, c *runnerConn, runnerI
 	if settings == nil || rel == nil {
 		return true
 	}
-	target := osName + "-" + arch
+	target := info.os + "-" + info.arch
 	assetName, ok := AssetName(target)
 	if !ok {
 		return true
 	}
 	instanceURL, err := settings.GetInstanceURL(ctx)
 	if err != nil || instanceURL == "" {
-		h.log.Warn("runner update instance url lookup failed", "runner_id", runnerID, "error", err)
+		h.log.Warn("runner update instance url lookup failed", "runner_id", c.id, "error", err)
 		return err == nil
 	}
-	downloadURL := fmt.Sprintf("%s/%s?version=%s", InstallDownloadURL(instanceURL, "", false), target, url.QueryEscape(version.Version))
-	sha := h.updateChecksum(ctx, rel, runnerID, assetName)
-	if sha == "" && !release.Signed(reportedVersion) {
+	downloads, ok := installDownloadURL(instanceURL)
+	if !ok {
+		h.log.Warn("runner update has no address to download from", "runner_id", c.id)
+		return true
+	}
+	downloadURL := fmt.Sprintf("%s/%s?version=%s", downloads, target, url.QueryEscape(version.Version))
+	sha := h.updateChecksum(ctx, rel, c.id, assetName)
+	if sha == "" && !release.Signed(info.version) {
 		return false // a runner from before signing checks nothing but this sum, and would install the download unchecked
 	}
 	if err := h.sendFrame(ctx, c, Frame{Type: FrameUpdate, Version: version.Version, URL: downloadURL, Sha256: sha}); err != nil {
-		h.log.Warn("update frame send failed", "runner_id", runnerID, "error", err)
+		h.log.Warn("update frame send failed", "runner_id", c.id, "error", err)
 	}
 	return sha != "" // a runner that reads the release through this server got no more of it than this
 }
@@ -489,7 +494,7 @@ func (h *Handler) sendUpdateIfNeeded(ctx context.Context, c *runnerConn, runnerI
 // an upgrade, and one that missed its update then would stay behind until it connects again, which may take months.
 func (h *Handler) keepSendingUpdate(ctx context.Context, c *runnerConn, info connectInfo) {
 	for wait := h.cfg.UpdateRetry; wake.Sleep(ctx, wait, nil); wait = min(2*wait, time.Hour) {
-		if h.sendUpdateIfNeeded(ctx, c, c.id, info.version, info.os, info.arch) {
+		if h.sendUpdateIfNeeded(ctx, c, info) {
 			return
 		}
 	}
@@ -1566,10 +1571,7 @@ func (h *Handler) watchdog(c *runnerConn) {
 func (h *Handler) closeAll(reason string) {
 	h.stopHolds()
 	h.mu.Lock()
-	conns := make([]*runnerConn, 0, len(h.conns))
-	for _, c := range h.conns {
-		conns = append(conns, c)
-	}
+	conns := slices.Collect(maps.Values(h.conns))
 	h.mu.Unlock()
 	for _, c := range conns {
 		c.cancel()

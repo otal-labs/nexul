@@ -31,9 +31,6 @@ func (e *ShellExecutor) SetRoutes(ctx context.Context, gatewayContainer, routes 
 // setGatewayRoutes reads the container's base config from its environment, merges routes into it and swaps the file in
 // by rename, so Traefik never reads a half-written one.
 func setGatewayRoutes(ctx context.Context, cmd CommandRunner, container, routes string) error {
-	if cmd == nil {
-		cmd = ShellCommandRunner
-	}
 	var base strings.Builder
 	if err := cmd(ctx, "", func(l string) { base.WriteString(l) }, "docker", "exec", container, "printenv", gatewayConfigEnv); err != nil {
 		return fmt.Errorf("read the gateway's base config: %w", err)

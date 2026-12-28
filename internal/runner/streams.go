@@ -94,23 +94,29 @@ func (h *Handler) DialComputer(ctx context.Context, computerID string) (net.Conn
 // openStream has c open a stream of bytes with request, which gets the stream's id.
 func (h *Handler) openStream(ctx context.Context, c *runnerConn, request Frame) (net.Conn, error) {
 	request.ID = ids.New()
-	w := &streamWaiter{runnerID: c.id, result: make(chan dialResult), done: make(chan struct{})}
+	r, err := h.askStream(ctx, c, request, false)
+	return r.conn, err
+}
+
+// askStream sends c request and waits for the stream it opens under the request's id: raw for a terminal, else a net.Conn.
+func (h *Handler) askStream(ctx context.Context, c *runnerConn, request Frame, raw bool) (dialResult, error) {
+	w := &streamWaiter{runnerID: c.id, raw: raw, result: make(chan dialResult), done: make(chan struct{})}
 	if err := h.addWaiter(request.ID, w); err != nil {
-		return nil, err
+		return dialResult{}, err
 	}
 	defer h.dropWaiter(request.ID, w)
 	if err := h.sendFrame(ctx, c, request); err != nil {
-		return nil, apperrs.Retryable(fmt.Errorf("ask the runner to open a stream: %w", err))
+		return dialResult{}, apperrs.Retryable(fmt.Errorf("send %s: %w", request.Type, err))
 	}
 	timer := time.NewTimer(streamTTL)
 	defer timer.Stop()
 	select {
 	case r := <-w.result:
-		return r.conn, r.err
+		return r, r.err
 	case <-timer.C:
-		return nil, apperrs.Retryable(fmt.Errorf("the runner opened no stream within %s", streamTTL))
+		return dialResult{}, apperrs.Retryable(fmt.Errorf("the runner opened no stream within %s", streamTTL))
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return dialResult{}, ctx.Err()
 	}
 }
 

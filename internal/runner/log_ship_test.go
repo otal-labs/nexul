@@ -58,20 +58,17 @@ func (r *relayed) count() int {
 func TestFrame_Log_WireShapeAndLimits(t *testing.T) {
 	at := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	f := Frame{Type: FrameLog, Records: []logging.Record{{Time: at, Level: "warn", Message: "slow", Attrs: map[string]any{"ms": 7}}}}
-	data, err := f.Encode()
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"type":"log","records":[{"time":"2026-10-01T12:00:00Z","level":"warn","message":"slow","attrs":{"ms":7}}]}`, string(data))
+	assert.JSONEq(t, `{"type":"log","records":[{"time":"2026-10-01T12:00:00Z","level":"warn","message":"slow","attrs":{"ms":7}}]}`, string(encoded(t, f)))
 
 	for name, records := range map[string][]logging.Record{
 		"no records": nil,
 		"too many":   make([]logging.Record, logging.MaxBatch+1),
 	} {
-		_, err := (&Frame{Type: FrameLog, Records: records}).Encode()
+		err := (&Frame{Type: FrameLog, Records: records}).Validate()
 		require.Error(t, err, name)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid), name)
 	}
-	_, err = (&Frame{Type: FrameLog, Records: make([]logging.Record, logging.MaxBatch)}).Encode()
-	assert.NoError(t, err, "a full batch is allowed")
+	assert.NoError(t, (&Frame{Type: FrameLog, Records: make([]logging.Record, logging.MaxBatch)}).Validate(), "a full batch is allowed")
 }
 
 func logFrame(rec logging.Record) Frame {

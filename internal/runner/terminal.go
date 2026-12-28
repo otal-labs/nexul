@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"net/url"
 	"os"
 	"sync"
 	"time"
@@ -63,24 +61,8 @@ func (h *Handler) openTerminal(ctx context.Context, c *runnerConn, id string, si
 
 // sendTerminalOpen asks c for the terminal open describes and waits for its stream, or for why there is none.
 func (h *Handler) sendTerminalOpen(ctx context.Context, c *runnerConn, open Frame) (shelljob.TerminalStream, error) {
-	w := &streamWaiter{runnerID: c.id, raw: true, result: make(chan dialResult), done: make(chan struct{})}
-	if err := h.addWaiter(open.ID, w); err != nil {
-		return nil, err
-	}
-	defer h.dropWaiter(open.ID, w)
-	if err := h.sendFrame(ctx, c, open); err != nil {
-		return nil, apperrs.Retryable(fmt.Errorf("send %s: %w", open.Type, err))
-	}
-	timer := time.NewTimer(streamTTL)
-	defer timer.Stop()
-	select {
-	case r := <-w.result:
-		return r.terminal, r.err
-	case <-timer.C:
-		return nil, apperrs.Retryable(fmt.Errorf("the runner opened no terminal within %s", streamTTL))
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
+	r, err := h.askStream(ctx, c, open, true)
+	return r.terminal, err
 }
 
 // terminalStream is a terminal's stream from its runner; closing it ends the ServeStream holding it.
@@ -142,11 +124,7 @@ func (c *Client) startTerminal(streamCtx, ctx context.Context, control *websocke
 			return
 		}
 		defer term.close()
-		dialCtx, cancel := context.WithTimeout(streamCtx, c.cfg.ConnectTimeout)
-		ws, _, err := websocket.Dial(dialCtx, c.cfg.StreamURL+"/"+url.PathEscape(f.ID), &websocket.DialOptions{
-			HTTPHeader: http.Header{"Authorization": {"Bearer " + c.cfg.Credential}},
-		})
-		cancel()
+		ws, err := c.dialStream(streamCtx, f.ID)
 		if err != nil {
 			c.log.Warn("terminal stream dial failed", "runner", c.cfg.Name, "stream", f.ID, "error", err)
 			return

@@ -3,6 +3,7 @@ package runner
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -161,11 +162,7 @@ func (e *ShellExecutor) database(ctx context.Context, f Frame, result *Frame) er
 }
 
 func (e *ShellExecutor) dumpDir(f Frame) string {
-	root := f.StackRoot
-	if root == "" {
-		root = e.stackRoot
-	}
-	return filepath.Join(root, "stacks", f.StackSlug, dumpsDir)
+	return filepath.Join(cmp.Or(f.StackRoot, e.stackRoot), "stacks", f.StackSlug, dumpsDir)
 }
 
 // plainPath is err without the machine's folders in it.

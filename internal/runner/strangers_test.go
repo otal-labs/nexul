@@ -77,8 +77,7 @@ func TestOwnContainers_EveryPairOfServerAndRunner(t *testing.T) {
 			require.NoError(t, json.Unmarshal(mustJSON(t, event), &req))
 			f, err := req.toFrame(nil)
 			require.NoError(t, err)
-			raw, err := f.Encode()
-			require.NoError(t, err)
+			raw := encoded(t, f)
 			var wire map[string]any
 			require.NoError(t, json.Unmarshal(raw, &wire))
 			_, says := wire["own_containers"]
