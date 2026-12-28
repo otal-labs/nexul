@@ -30,15 +30,11 @@ interface TicketPageBodyProps {
   ticket: Ticket;
   project: Project | undefined;
   workspaceId: string;
-  onTransition: (statusId: string) => Promise<void>;
-  onSetType: (ticketId: string, typeId: string) => Promise<void>;
-  onAddLabel: (ticketId: string, label: string) => Promise<void>;
-  onRemoveLabel: (ticketId: string, label: string) => Promise<void>;
   /** Rendered inside another page (the Inbox split view), whose detail pane is already the panel. */
   embedded: boolean;
 }
 
-export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...handlers }: TicketPageBodyProps) => {
+export const TicketPageBody = ({ ticket, project, workspaceId, embedded }: TicketPageBodyProps) => {
   const layout = ticketPageLayout(embedded);
   const hasThread = workspaceId !== "";
   const projectProp = project ? { project } : {};
@@ -86,7 +82,7 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
             {!wide && (
               <div id={detailsId} className={cn(body.rail, detailsOpen && layout.railOpen)}>
                 <div className={body.railScroll}>
-                  <TicketRail ticket={ticket} workspaceId={workspaceId} {...handlers} />
+                  <TicketRail ticket={ticket} workspaceId={workspaceId} />
                 </div>
               </div>
             )}

@@ -18,9 +18,7 @@ const node: ServiceNode = {
     service_id: "svc-api",
     name: "api-gateway",
     runtime: "go",
-    url: "https://api.example.com",
     status: ServiceStatus.Healthy,
-    replicas: 3,
   },
 };
 

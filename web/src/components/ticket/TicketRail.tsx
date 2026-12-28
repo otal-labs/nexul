@@ -15,20 +15,10 @@ import type { Ticket } from "@/models/Ticket";
 interface TicketRailProps {
   ticket: Ticket;
   workspaceId: string;
-  onTransition: (statusId: string) => Promise<void>;
-  onSetType: (ticketId: string, typeId: string) => Promise<void>;
-  onAddLabel: (ticketId: string, label: string) => Promise<void>;
-  onRemoveLabel: (ticketId: string, label: string) => Promise<void>;
 }
 
-export const TicketRail = ({ ticket, workspaceId, onTransition, onSetType, onAddLabel, onRemoveLabel }: TicketRailProps) => (
-  <TicketPropertiesPanel
-    ticket={ticket}
-    onTransition={onTransition}
-    onSetType={onSetType}
-    onAddLabel={onAddLabel}
-    onRemoveLabel={onRemoveLabel}
-  >
+export const TicketRail = ({ ticket, workspaceId }: TicketRailProps) => (
+  <TicketPropertiesPanel ticket={ticket}>
     <TicketLinksSection ticket={ticket} />
     <DevelopmentSection ticketId={ticket.id} />
     <ReviewPanel ticketId={ticket.id} />

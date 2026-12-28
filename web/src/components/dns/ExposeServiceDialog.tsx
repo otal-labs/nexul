@@ -17,8 +17,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ZoneSelect } from "@/components/dns/ZoneSelect";
 import { useCreateExposure, useFetchDnsZones } from "@/hooks/DnsHooks";
-import { ExposeServiceFormSchema, type ExposeServiceFormData, type Zone } from "@/models/DNS";
+import { ExposeServiceFormSchema, type ExposeServiceFormData } from "@/models/DNS";
 import { parseContainerPort, type Container } from "@/models/Stack";
 
 interface ExposeServiceDialogProps {
@@ -48,7 +49,6 @@ export const ExposeServiceDialog = ({ containers }: ExposeServiceDialogProps) =>
     resolver: zodResolver(ExposeServiceFormSchema),
   });
 
-  const zoneName = (id: string) => zones?.find((z: Zone) => z.id === id)?.name ?? "";
 
   const onSubmit = async (data: ExposeServiceFormData) => {
     await createExposure.mutateAsync(data);
@@ -88,14 +88,7 @@ export const ExposeServiceDialog = ({ containers }: ExposeServiceDialogProps) =>
               <FormInput control={form.control} name="hostname" label="Hostname" placeholder="app.example.com" className="text-base" />
             </div>
             <FormInput control={form.control} name="port" label="Container port" type="number" placeholder="8080" className="text-base" />
-            <FormSelect
-              control={form.control}
-              name="zone_id"
-              label="Zone"
-              placeholder="Choose a zone…"
-              options={zones.map((z) => ({ value: z.id, label: z.name }))}
-              onChangeValue={(value) => form.setValue("zone", zoneName(value), { shouldValidate: true })}
-            />
+            <ZoneSelect form={form} zones={zones} />
             <DialogFooter>
               <Button type="submit" loading={createExposure.isPending}>
                 {createExposure.isPending ? "Exposing…" : "Expose"}

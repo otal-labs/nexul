@@ -6,6 +6,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FormInput } from "@/components/FormInput";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { InstanceHostNotice } from "@/components/dns/InstanceHostNotice";
+import { ZoneSelect } from "@/components/dns/ZoneSelect";
 import { FormSelect } from "@/components/ticket/FormSelect";
 import { Button } from "@/components/ui/button";
 import { InWizardBar } from "@/components/wizard/InWizardBar";
@@ -37,7 +38,6 @@ const InstanceRecordFields = ({ zones, onDone }: InstanceRecordFieldsProps) => {
     resolver: zodResolver(InstanceRecordFormSchema),
   });
 
-  const zoneName = (id: string) => zones.find((z) => z.id === id)?.name ?? "";
   const zone = useWatch({ control: form.control, name: "zone" });
   const target = useWatch({ control: form.control, name: "target" });
   // A saved instance URL outside the zone can never produce a record; block submit instead of a confusing toast.
@@ -59,14 +59,7 @@ const InstanceRecordFields = ({ zones, onDone }: InstanceRecordFieldsProps) => {
   return (
     <form id={formId} onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormSelect
-          control={form.control}
-          name="zone_id"
-          label="Zone"
-          placeholder="Choose a zone…"
-          options={zones.map((z) => ({ value: z.id, label: z.name }))}
-          onChangeValue={(value) => form.setValue("zone", zoneName(value), { shouldValidate: true })}
-        />
+        <ZoneSelect form={form} zones={zones} />
         <FormSelect
           control={form.control}
           name="type"

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { expect, it, vi } from "vitest";
 
+import { api } from "@/api/client";
 import { TicketStatusRow } from "@/components/ticket/TicketStatusRow";
 import { TicketTypeRow } from "@/components/ticket/TicketTypeRow";
 import type { Ticket } from "@/models/Ticket";
@@ -21,23 +22,23 @@ vi.mock("@/api/client", () => ({
             { id: "ty-bug", name: "bug", position: 1 },
           ],
     }),
+    patch: vi.fn(async () => ({ data: null })),
   },
   errorMessage: () => "error",
 }));
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/liveActions")).liveActions);
 
 const ticket = { id: "t-1", project_id: "p-1", status: "s-todo", type_id: "ty-task" } as Ticket;
-const picked = vi.fn();
 
-it.each<[string, ReactElement, RegExp, RegExp]>([
-  ["status", <TicketStatusRow key="s" ticket={ticket} onTransition={picked} />, /^Status: To do/, /Done/],
-  ["type", <TicketTypeRow key="t" ticket={ticket} onSetType={picked} />, /^Type: task/, /bug/],
-])("the ticket's %s list closes on a pick, as the rows beside it do", async (_, row, trigger, option) => {
-  picked.mockClear();
+it.each<[string, ReactElement, RegExp, RegExp, [string, object]]>([
+  ["status", <TicketStatusRow key="s" ticket={ticket} />, /^Status: To do/, /Done/, ["/api/tickets/t-1/status", { status: "s-done" }]],
+  ["type", <TicketTypeRow key="t" ticket={ticket} />, /^Type: task/, /bug/, ["/api/tickets/t-1/type", { type_id: "ty-bug" }]],
+])("the ticket's %s list closes on a pick, as the rows beside it do", async (_, row, trigger, option, [url, body]) => {
+  vi.mocked(api.patch).mockClear();
   renderWithClient(row);
   await userEvent.click(await screen.findByRole("button", { name: trigger }));
   await userEvent.click(await screen.findByRole("button", { name: option }));
 
-  expect(picked).toHaveBeenCalledOnce();
+  expect(vi.mocked(api.patch).mock.calls.map((call) => call.slice(0, 2))).toEqual([[url, body]]);
   await waitFor(() => expect(screen.queryByRole("button", { name: option })).not.toBeInTheDocument());
 });

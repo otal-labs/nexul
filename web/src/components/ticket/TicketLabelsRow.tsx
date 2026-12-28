@@ -11,6 +11,7 @@ import { hueStyle, labelDotColor } from "@/components/board/ticketTypeColor";
 import { menuItemClass } from "@/components/ticket/ticketFormPillStyles";
 import { rowClass, rowIconClass, rowLabelClass } from "@/components/ticket/ticketPropertyRowStyle";
 import { useFetchAllLabels, useFetchLabelColors } from "@/hooks/LabelHooks";
+import { useAddLabel, useRemoveLabel } from "@/hooks/TicketHooks";
 import { cn } from "@/lib/utils";
 import type { Ticket } from "@/models/Ticket";
 
@@ -95,12 +96,12 @@ const AddLabelPopover = ({ projectId, existingLabels, onAdd }: AddLabelPopoverPr
 
 interface TicketLabelsRowProps {
   ticket: Ticket;
-  onAddLabel: (ticketId: string, label: string) => Promise<void> | void;
-  onRemoveLabel: (ticketId: string, label: string) => Promise<void> | void;
 }
 
-export const TicketLabelsRow = ({ ticket, onAddLabel, onRemoveLabel }: TicketLabelsRowProps) => {
+export const TicketLabelsRow = ({ ticket }: TicketLabelsRowProps) => {
   const labels = ticket.labels ?? [];
+  const addLabel = useAddLabel();
+  const removeLabel = useRemoveLabel();
   const { data: labelColors } = useFetchLabelColors(ticket.project_id);
 
   return (
@@ -122,12 +123,12 @@ export const TicketLabelsRow = ({ ticket, onAddLabel, onRemoveLabel }: TicketLab
               size="icon"
               icon={XIcon}
               aria-label={`Remove label ${label}`}
-              onClick={() => onRemoveLabel(ticket.id, label)}
+              onClick={() => removeLabel.mutate({ id: ticket.id, label })}
               className="size-4 w-0 rounded-sm text-muted-foreground opacity-0 transition-opacity duration-150 ease-standard focus-visible:w-4 focus-visible:opacity-100 group-hover/chip:w-4 group-hover/chip:opacity-100 pointer-coarse:w-4 pointer-coarse:opacity-100 [&_svg]:size-3"
             />
           </span>
         ))}
-        <AddLabelPopover projectId={ticket.project_id} existingLabels={labels} onAdd={(label) => onAddLabel(ticket.id, label)} />
+        <AddLabelPopover projectId={ticket.project_id} existingLabels={labels} onAdd={(label) => addLabel.mutate({ id: ticket.id, label })} />
       </div>
     </div>
   );

@@ -9,6 +9,7 @@ import { FormInput } from "@/components/FormInput";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { MachinePicker } from "@/components/MachinePicker";
 import { InstanceHostNotice } from "@/components/dns/InstanceHostNotice";
+import { ZoneSelect } from "@/components/dns/ZoneSelect";
 import { FormSelect } from "@/components/ticket/FormSelect";
 import { Button } from "@/components/ui/button";
 import { InWizardBar } from "@/components/wizard/InWizardBar";
@@ -55,7 +56,6 @@ const ProxyEntryPathFields = ({ zones, machines, onDone }: ProxyEntryPathFieldsP
     resolver: zodResolver(ProxyEntryPathSchema),
   });
 
-  const zoneName = (id: string) => zones.find((z) => z.id === id)?.name ?? "";
   const zone = useWatch({ control: form.control, name: "zone" });
   const serverAddress = useWatch({ control: form.control, name: "server_address" });
   const busy = provision.isPending || createInstanceRecord.isPending;
@@ -87,14 +87,7 @@ const ProxyEntryPathFields = ({ zones, machines, onDone }: ProxyEntryPathFieldsP
   return (
     <form id={formId} onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormSelect
-          control={form.control}
-          name="zone_id"
-          label="Zone"
-          placeholder="Choose a zone…"
-          options={zones.map((z) => ({ value: z.id, label: z.name }))}
-          onChangeValue={(value) => form.setValue("zone", zoneName(value), { shouldValidate: true })}
-        />
+        <ZoneSelect form={form} zones={zones} />
         <FormSelect
           control={form.control}
           name="record_type"

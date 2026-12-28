@@ -25,7 +25,7 @@ const answer = (fields: unknown[], values: unknown[]) =>
 
 const renderRows = (client = testClient()) => 
   renderWithClient(
-    <TicketPropertiesPanel ticket={makeTicket({ id: "t-1", project_id: "p-1" })} onTransition={vi.fn()} onSetType={vi.fn()} onAddLabel={vi.fn()} onRemoveLabel={vi.fn()} />,
+    <TicketPropertiesPanel ticket={makeTicket({ id: "t-1", project_id: "p-1" })} />,
     client,
   );
 
