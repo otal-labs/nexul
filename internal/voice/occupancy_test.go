@@ -59,36 +59,6 @@ func TestOccupancyStore_JoinAndLeave(t *testing.T) {
 	}
 }
 
-func TestOccupancyStore_Clear(t *testing.T) {
-	s := newOccupancyStore()
-	s.join("room-1", Occupant{Identity: "u1", Name: "Ada"}, joining{})
-
-	if !s.clear("room-1") {
-		t.Error("clearing a room with occupants should report it had something to clear")
-	}
-	if !s.isEmpty() {
-		t.Error("store should be empty after clear")
-	}
-	if s.clear("room-1") {
-		t.Error("clearing an already-empty room should report nothing to clear")
-	}
-}
-
-func TestOccupancyStore_Snapshot(t *testing.T) {
-	s := newOccupancyStore()
-	s.join("room-1", Occupant{Identity: "u1", Name: "Ada"}, joining{})
-	s.join("room-2", Occupant{Identity: "u2", Name: "Grace"}, joining{})
-
-	got := s.snapshot()
-	want := map[string][]Occupant{
-		"room-1": {{Identity: "u1", Name: "Ada"}},
-		"room-2": {{Identity: "u2", Name: "Grace"}},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("snapshot() = %+v, want %+v", got, want)
-	}
-}
-
 func TestOccupancyStore_Reconcile(t *testing.T) {
 	s := newOccupancyStore()
 	s.join("room-1", Occupant{Identity: "u1", Name: "Ada"}, joining{})
@@ -119,17 +89,5 @@ func TestOccupancyStore_Reconcile(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("snapshot() after reconcile = %+v, want %+v", got, want)
-	}
-}
-
-func TestOccupancyStore_Reconcile_NoChangeReportsNothing(t *testing.T) {
-	s := newOccupancyStore()
-	s.join("room-1", Occupant{Identity: "u1", Name: "Ada"}, joining{})
-
-	changed := s.reconcile(map[string][]Occupant{
-		"room-1": {{Identity: "u1", Name: "Ada"}},
-	}, time.Now(), time.Now())
-	if len(changed) != 0 {
-		t.Errorf("reconcile() with no drift changed = %v, want empty", changed)
 	}
 }

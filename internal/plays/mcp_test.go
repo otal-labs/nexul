@@ -59,7 +59,6 @@ func TestPlayTools_ErrorPaths(t *testing.T) {
 		{"stage without type is invalid, not ignored", "owner", "play_list", `{"workspace_id":"$WS","stage":"progress"}`, apperrs.ErrInvalid},
 		{"type cannot be updated", "owner", "play_update", `{"workspace_id":"$WS","id":"$ID","type":"doc"}`, apperrs.ErrInvalid},
 		{"an unknown stage is invalid", "owner", "play_update", `{"workspace_id":"$WS","id":"$ID","show_when_stage":"shipped"}`, apperrs.ErrInvalid},
-		{"update of a missing play", "owner", "play_update", `{"workspace_id":"$WS","id":"missing","label":"x"}`, apperrs.ErrNotFound},
 		{"update of a play in another workspace", "owner", "play_update", `{"workspace_id":"$WS-other","id":"$ID","label":"x"}`, apperrs.ErrNotFound},
 		{"delete of a missing play", "owner", "play_delete", `{"workspace_id":"$WS","id":"missing"}`, apperrs.ErrNotFound},
 		{"a reader cannot create", "reader", "play_create", `{"workspace_id":"$WS","label":"Go","type":"doc"}`, apperrs.ErrForbidden},

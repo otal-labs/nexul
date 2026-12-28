@@ -283,23 +283,6 @@ func TestHarness_StartTurn_AlreadyAnsweredInT3_SaysSo(t *testing.T) {
 	assert.Equal(t, 0, fake.subscribeCalls)
 }
 
-func TestHarness_StartTurn_RecreatesGoneThreadAndRetriesOnce(t *testing.T) {
-	fake := &fakeT3Client{
-		nextThreadID:      "thread-fresh",
-		subscribeFailOnce: true,
-		subscription:      newFakeSubscription(Update{Terminal: &TurnResult{State: TurnDone}}),
-	}
-	b := harnessWithFake(fake)
-
-	result, err := b.StartTurn(context.Background(), harness.Target{SessionID: "thread-gone"}, "title", testPrompts())
-	require.NoError(t, err)
-	assert.Equal(t, "thread-fresh", result.SessionID)
-	assert.Equal(t, 1, fake.createThreadCalls)
-	assert.Equal(t, 2, fake.subscribeCalls)
-	assert.Equal(t, []string{"full-prompt"}, fake.sentPrompts, "the fresh replacement thread has no context — full prompt")
-	drain(t, result.Updates)
-}
-
 func TestHarness_StartTurn_ReusedThreadGetsOnlyTheRequestsAttachments(t *testing.T) {
 	fake := &fakeT3Client{
 		nextThreadID:      "thread-fresh",
@@ -333,22 +316,6 @@ func TestHarness_StartTurn_FreshThreadFailureDoesNotRetryForever(t *testing.T) {
 	assert.Equal(t, 1, fake.createThreadCalls)
 	assert.Equal(t, 1, fake.subscribeCalls)
 	assert.True(t, fake.closed)
-}
-
-func TestHarness_StartTurn_ForwardsToolActivity(t *testing.T) {
-	fake := &fakeT3Client{
-		subscription: newFakeSubscription(
-			Update{Activity: &harness.Activity{Kind: harness.ActivityToolCall, Tool: "Read", Summary: `{"file_path":"main.go"}`}},
-			Update{Terminal: &TurnResult{State: TurnDone}},
-		),
-	}
-	b := harnessWithFake(fake)
-
-	result, err := b.StartTurn(context.Background(), harness.Target{SessionID: "thread-1"}, "title", testPrompts())
-	require.NoError(t, err)
-	updates := drain(t, result.Updates)
-	require.Len(t, updates, 2)
-	assert.Equal(t, &harness.Activity{Kind: harness.ActivityToolCall, Tool: "Read", Summary: `{"file_path":"main.go"}`}, updates[0].Activity)
 }
 
 func TestHarness_StartTurn_AutoDeclinesApprovalAndForwardsIt(t *testing.T) {

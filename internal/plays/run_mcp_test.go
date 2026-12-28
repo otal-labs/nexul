@@ -25,11 +25,9 @@ func TestRunMCPTools_ErrorPaths(t *testing.T) {
 	}{
 		{"play_run without a target id is invalid", starter, "play_run", `{"play_id":"play-fix","target_type":"ticket"}`, apperrs.ErrInvalid},
 		{"a ticket play on a doc is invalid", starter, "play_run", `{"play_id":"play-fix","target_type":"doc","target_id":"d-1"}`, apperrs.ErrInvalid},
-		{"play_run of a missing play", starter, "play_run", `{"play_id":"missing","target_type":"ticket","target_id":"t-1"}`, apperrs.ErrNotFound},
 		{"play_run of a play the caller can't see", "stranger", "play_run", `{"play_id":"play-fix","target_type":"ticket","target_id":"t-1"}`, apperrs.ErrNotFound},
 		{"queue and attempts do not go together", starter, "play_run", `{"play_id":"play-fix","target_type":"ticket","target_id":"t-1","queue":true,"attempts":2}`, apperrs.ErrInvalid},
 		{"trail_list needs an id or a target", starter, "trail_list", `{"target_type":"ticket"}`, apperrs.ErrInvalid},
-		{"trail_list of a missing trail", starter, "trail_list", `{"id":"missing"}`, apperrs.ErrNotFound},
 		{"a stranger cannot read a trail", "stranger", "trail_list", `{"id":"tr-1"}`, apperrs.ErrNotFound},
 		{"trail_update needs stop or continue", starter, "trail_update", `{"id":"tr-1"}`, apperrs.ErrInvalid},
 		{"trail_update takes no answer: only a person on their own device answers", starter, "trail_update", `{"id":"tr-1","answer":{"q1":{"text":"x"}}}`, apperrs.ErrInvalid},

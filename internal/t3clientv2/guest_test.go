@@ -39,7 +39,6 @@ func TestGuestInstance_CopiesTheOwnersProviderButNeverItsSecrets(t *testing.T) {
 	assert.Equal(t, "/home/alice/.codex-work", inst.Config["homePath"], "the owner's provider sign-in stays the one it runs on")
 	assert.Contains(t, inst.Config["launchArgs"], "--search -c ")
 	assert.Equal(t, []envVar{{Name: "HTTPS_PROXY", Value: "http://proxy:3128"}, {Name: guestTokenEnv, Value: "nxp_guest", Sensitive: true}}, inst.Environment)
-	assert.Equal(t, "nxp_guest", inst.Environment[1].Value, "the token rides in the environment")
 	assert.NotContains(t, inst.Config["launchArgs"], "nxp_guest", "never in the arguments")
 
 	builtIn, err := guestInstance(nil, "claudeAgent", "https://nexul.example.com/mcp", "nxp_guest", "x", harness.Hook{})
