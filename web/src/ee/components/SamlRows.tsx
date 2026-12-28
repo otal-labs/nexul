@@ -1,5 +1,7 @@
 import { RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 
+import { errorMessage } from "@/api/client";
 import { ActionButton } from "@/components/action/ActionButton";
 import { SettingsRow, SettingsRows } from "@/components/settings/SettingsRow";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
@@ -37,7 +39,7 @@ const MetadataRefresh = ({ saml }: { saml: SamlSettings }) => {
         size="sm"
         icon={RefreshCw}
         loading={save.isPending}
-        onClick={() => save.mutate({ source: "url", metadata_url: saml.metadata_url })}
+        onClick={() => save.mutate({ source: "url", metadata_url: saml.metadata_url }, { onError: (error) => toast.error(errorMessage(error)) })}
       >
         Refresh
       </ActionButton>

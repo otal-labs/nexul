@@ -8,6 +8,7 @@ import { avatarFillHex } from "@nexul/client-core/avatarFill";
 import type { LiveSocket } from "@nexul/client-core/liveSocket";
 
 import { getDocKey } from "@/hooks/DocHooks";
+import { copyText } from "@/lib/clipboard";
 import { collabAddress } from "@/lib/collab/url";
 import { RelayCollabProvider } from "@/lib/collab/provider";
 import { onNetworkChange } from "@/lib/networkChange";
@@ -83,9 +84,16 @@ export interface CollabSessionOptions {
 // The room drops what was typed since its last save (ADR 0109), so whoever has it on screen hears so and can take it with them.
 const sayReplaced = (body: string | undefined, typed: boolean) => {
   if (!body) return;
-  toast.warning(typed ? "This text was replaced while you were typing" : "This text was replaced", {
+  const id = toast.warning(typed ? "This text was replaced while you were typing" : "This text was replaced", {
     description: typed ? "What you typed since the last save isn't in it." : "It held words that were never saved.",
-    action: { label: "Copy my version", onClick: () => void navigator.clipboard.writeText(bodyToMarkdown(body)) },
+    action: {
+      label: "Copy my version",
+      // The toast holds the only copy, so it goes once the words are safely out of it.
+      onClick: (event) => {
+        event.preventDefault();
+        void copyText(bodyToMarkdown(body)).then((copied) => copied && toast.dismiss(id));
+      },
+    },
     duration: Infinity,
     closeButton: true,
   });

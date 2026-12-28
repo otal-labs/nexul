@@ -267,9 +267,20 @@ describe("useCollabSession", () => {
     act(() => void result.current!.doc.getText("body").insert(0, "Half a sentence"));
     act(() => socket.dispatch(JSON.stringify({ type: "reset" })));
     await waitFor(() => expect(warning).toHaveBeenCalledWith("This text was replaced while you were typing", expect.anything()));
-    const { action } = warning.mock.lastCall![1] as unknown as { action: { onClick: () => void } };
-    action.onClick();
-    expect(copied).toHaveBeenCalledWith("Half a sentence");
+    const { action } = warning.mock.lastCall![1] as unknown as { action: { onClick: (event: Event) => void } };
+    const press = () => {
+      const event = new MouseEvent("click", { cancelable: true });
+      action.onClick(event);
+      return event;
+    };
+    const dismiss = vi.spyOn(toast, "dismiss");
+    copied.mockRejectedValueOnce(new Error("denied"));
+    expect(press().defaultPrevented, "the toast closes itself on a press unless told not to").toBe(true);
+    await waitFor(() => expect(copied).toHaveBeenCalledWith("Half a sentence"));
+    await act(async () => {});
+    expect(dismiss, "it holds the only copy").not.toHaveBeenCalled();
+    press();
+    await waitFor(() => expect(dismiss).toHaveBeenCalled());
     vi.unstubAllGlobals();
   });
 

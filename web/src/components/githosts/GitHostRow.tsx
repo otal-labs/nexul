@@ -1,5 +1,8 @@
+import { toast } from "sonner";
+
 import { gitHostKindLabel, type GitHost } from "@nexul/client-core/gitHosts";
 
+import { errorMessage } from "@/api/client";
 import { GitHostForm } from "@/components/githosts/GitHostForm";
 import { GitHostMark } from "@/components/ProviderMarks";
 import { RowActionsMenu, type RowAction } from "@/components/settings/RowActionsMenu";
@@ -7,7 +10,7 @@ import { SettingsListRow } from "@/components/settings/SettingsListRow";
 import { useCheckGitHost, useDisconnectGitHost, useUpdateGitHost } from "@/hooks/GitHostHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
-import { gitHostFormSchema, gitHostFormValues, gitHostPatchOf, sendsInTheClear, type GitHostFormData } from "@/models/GitHost";
+import { gitHostFormSchema, gitHostFormValues, gitHostPatchOf, sendsInTheClear, type GitHostFormData, type GitHostPatch } from "@/models/GitHost";
 import { countLabel } from "@/utils/CountUtility";
 
 const write = { permission: "git_hosts:write" as const };
@@ -31,6 +34,9 @@ export const GitHostRow = ({ host }: { host: GitHost }) => {
       form: <GitHostForm editing onSave={(data) => update.mutateAsync({ id: host.id, patch: gitHostPatchOf(data) })} />,
     });
 
+  // The form shows its own refusal; a menu item has nowhere to.
+  const forget = (patch: GitHostPatch) => update.mutate({ id: host.id, patch }, { onError: (error) => toast.error(errorMessage(error)) });
+
   const remove = async () => {
     const ok = await confirm({
       title: `Disconnect ${host.key}?`,
@@ -47,8 +53,8 @@ export const GitHostRow = ({ host }: { host: GitHost }) => {
   const actions: RowAction[] = [
     { label: "Check now", ...write, verb: "check git hosts", disabled: check.isPending, onSelect: () => check.mutate(host.id) },
     { label: "Change tokens", ...write, verb: "change git hosts", onSelect: edit },
-    ...(access?.has_clone_token ? [{ label: "Forget the token for builds", ...write, verb: "change git hosts", onSelect: () => update.mutate({ id: host.id, patch: { clone_token: "" } }) }] : []),
-    ...(access?.has_ca_cert ? [{ label: "Forget the certificate", ...write, verb: "change git hosts", onSelect: () => update.mutate({ id: host.id, patch: { ca_cert: "" } }) }] : []),
+    ...(access?.has_clone_token ? [{ label: "Forget the token for builds", ...write, verb: "change git hosts", onSelect: () => forget({ clone_token: "" }) }] : []),
+    ...(access?.has_ca_cert ? [{ label: "Forget the certificate", ...write, verb: "change git hosts", onSelect: () => forget({ ca_cert: "" }) }] : []),
     { label: "Disconnect", destructive: true, ...write, verb: "disconnect git hosts", onSelect: () => void remove() },
   ];
 
