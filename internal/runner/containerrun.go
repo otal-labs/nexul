@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"os/exec"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/coder/websocket"
 
+	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 	"github.com/otal-labs/nexul/internal/platform/version"
@@ -161,7 +161,7 @@ func (e *ShellExecutor) killInContainer(ctx context.Context, in containerStart, 
 
 // runTail keeps a command's process id, its first line, and then its last keep lines.
 type runTail struct {
-	mask *strings.Replacer
+	mask *containerlog.Mask
 	keep int
 
 	mu      sync.Mutex
@@ -187,8 +187,7 @@ func (t *runTail) stdout(line string) {
 }
 
 func (t *runTail) add(stream, line string) {
-	line = headString(line, logLineMaxBytes)
-	l := ContainerLogLine{TS: time.Now().UTC().Format(time.RFC3339Nano), Stream: stream, Line: t.mask.Replace(line)}
+	l := ContainerLogLine{TS: time.Now().UTC().Format(time.RFC3339Nano), Stream: stream, Line: headString(t.mask.Replace(line), logLineMaxBytes)}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if len(t.lines) == t.keep {

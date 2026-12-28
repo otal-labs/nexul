@@ -38,6 +38,12 @@ const (
 	maskMinLen = 6
 )
 
+// LineMaxBytes is what a runner sends of one line, ending a longer one in cutMark.
+const (
+	LineMaxBytes = 8 << 10
+	cutMark      = "…"
+)
+
 // Line is one line a container printed, with its timestamp and stream.
 type Line struct {
 	TS     string `json:"ts"`
@@ -84,20 +90,51 @@ func Snapshot(ctx context.Context, open Open, tail int, what string) ([]Line, er
 	}
 }
 
-// EnvMask masks env values of six or more characters, longest first so one holding another goes whole (ADR 0091).
-func EnvMask(env map[string]string) *strings.Replacer {
+// Mask hides env values in what a container prints.
+type Mask struct {
+	*strings.Replacer
+	values []string
+}
+
+// EnvMask masks env values of six or more characters, longest first so one holding another goes whole (ADR 0091), and
+// each line of a value of several, since output is read line by line.
+func EnvMask(env map[string]string) *Mask {
 	var values []string
 	for _, v := range env {
-		if utf8.RuneCountInString(v) >= maskMinLen {
-			values = append(values, v)
+		values = append(values, v)
+		if strings.Contains(v, "\n") {
+			for line := range strings.SplitSeq(v, "\n") {
+				values = append(values, strings.TrimSpace(line))
+			}
 		}
 	}
+	values = slices.DeleteFunc(values, func(v string) bool { return utf8.RuneCountInString(v) < maskMinLen })
 	slices.SortFunc(values, func(a, b string) int { return len(b) - len(a) })
 	pairs := make([]string, 0, 2*len(values))
 	for _, v := range values {
 		pairs = append(pairs, v, mask)
 	}
-	return strings.NewReplacer(pairs...)
+	return &Mask{Replacer: strings.NewReplacer(pairs...), values: values}
+}
+
+// Line hides the values in one line as a runner sent it, the start of one that the runner's own cut left at its end included.
+func (m *Mask) Line(line string) string {
+	kept, cut := strings.CutSuffix(line, cutMark)
+	if !cut || len(kept) <= LineMaxBytes-utf8.UTFMax {
+		return m.Replace(line)
+	}
+	left := 0
+	for _, v := range m.values {
+		for n := len(v); n > left; n-- {
+			if strings.HasSuffix(kept, v[:n]) {
+				left = n
+			}
+		}
+	}
+	if left > 0 {
+		kept = kept[:len(kept)-left] + mask
+	}
+	return m.Replace(kept) + cutMark
 }
 
 // CutForAgent cuts every line past agentLineChars, in place.

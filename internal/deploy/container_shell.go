@@ -76,8 +76,7 @@ func containerIn(stack *Stack, name string) shelljob.Container {
 	}
 }
 
-// terminalMask hides the stack's env values as its logs do. A value of several lines is hidden as a terminal prints it, and
-// line by line, since a command's output comes in lines and what is kept can start in the middle of one.
+// terminalMask hides the stack's env values as its logs do, and a value of several lines as a terminal prints it.
 func terminalMask(env map[string]string) shelljob.Mask {
 	printed := make(map[string]string, len(env))
 	for name, value := range env {
@@ -85,16 +84,13 @@ func terminalMask(env map[string]string) shelljob.Mask {
 		if strings.Contains(value, "\n") {
 			lines := strings.Split(strings.ReplaceAll(value, "\r\n", "\n"), "\n")
 			printed[name+"\n"] = strings.Join(lines, "\r\n")
-			for i, line := range lines {
-				printed[fmt.Sprintf("%s\n%d", name, i)] = strings.TrimSpace(line)
-			}
 		}
 	}
 	return containerMask{containerlog.EnvMask(printed)}
 }
 
 // containerMask also hides the stack's own token, which is no variable the stack knows the value of.
-type containerMask struct{ env *strings.Replacer }
+type containerMask struct{ env *containerlog.Mask }
 
 func (m containerMask) Replace(text string) string { return hideCredential(m.env.Replace(text)) }
 
