@@ -13,8 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/roles"
 )
 
-// An auto play takes only memories its editor can read, and says of a hidden one what it says of one that is not there;
-// one that somebody who can read it picked stays through the editor's other changes.
+// A hidden memory is refused in the words of a missing one, and one that somebody who can read it picked stays through other changes.
 func TestAutoPlays_TakeOnlyMemoriesTheEditorCanRead(t *testing.T) {
 	parallel(t)
 	f := newPermFixture(t)
