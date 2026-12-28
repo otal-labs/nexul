@@ -2,7 +2,9 @@ package automations
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -36,27 +38,91 @@ func (s *statements) count() int {
 	return s.n
 }
 
-// countingLog is an event log with nothing in it.
-type countingLog struct{ *statements }
-
-func (c countingLog) After(context.Context, []string, Cursor, int) ([]LogEvent, error) {
-	c.add()
-	return nil, nil
+// countingLog is an event log of heads alone, which no pass finds anything in. fails makes that many of its next reads fail.
+type countingLog struct {
+	*statements
+	heads []LogHead
+	added int
+	fails int
+	// during, when set, runs once inside the next pass, after it has read the log.
+	during func()
 }
 
-func (c countingLog) Replays(context.Context, string, int) ([]LogEvent, error) {
+// read counts one statement, and is an error while reads are to fail.
+func (c *countingLog) read() error {
 	c.add()
-	return nil, nil
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.fails == 0 {
+		return nil
+	}
+	c.fails--
+	return errors.New("the disk is away")
 }
 
-func (c countingLog) Latest(context.Context) (Cursor, bool, error) {
-	c.add()
-	return Cursor{}, false, nil
+func (c *countingLog) failing() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.fails > 0
 }
 
-func (c countingLog) Settled(context.Context, Cursor) (Cursor, bool, error) {
-	c.add()
-	return Cursor{}, false, nil
+func (c *countingLog) failNext(n int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.fails = n
+}
+
+// append adds an event on topic, as a commit would before it wakes anyone.
+func (c *countingLog) append(topic string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.added++
+	c.heads = append(c.heads, LogHead{ID: fmt.Sprintf("ev-%d", c.added), Topic: topic})
+}
+
+func (c *countingLog) HeadsFrom(_ context.Context, id string, limit int) ([]LogHead, error) {
+	if err := c.read(); err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	at := slices.IndexFunc(c.heads, func(h LogHead) bool { return h.ID == id })
+	if at < 0 {
+		return nil, nil
+	}
+	return slices.Clone(c.heads[at:min(at+limit, len(c.heads))]), nil
+}
+
+func (c *countingLog) After(context.Context, []string, Cursor, int) ([]LogEvent, error) {
+	c.mu.Lock()
+	during := c.during
+	c.during = nil
+	c.mu.Unlock()
+	err := c.read()
+	if during != nil {
+		during()
+	}
+	return nil, err
+}
+
+func (c *countingLog) Replays(context.Context, string, int) ([]LogEvent, error) {
+	return nil, c.read()
+}
+
+func (c *countingLog) Latest(context.Context) (Cursor, bool, error) {
+	if err := c.read(); err != nil {
+		return Cursor{}, false, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.heads) == 0 {
+		return Cursor{}, false, nil
+	}
+	return Cursor{ID: c.heads[len(c.heads)-1].ID}, true, nil
+}
+
+func (c *countingLog) Settled(context.Context, Cursor) (Cursor, bool, error) {
+	return Cursor{}, false, c.read()
 }
 
 type countingCursors struct{ *statements }
@@ -81,50 +147,190 @@ func (r countingRepo) Get(ctx context.Context, id string) (*Automation, error) {
 	return r.Repo.Get(ctx, id)
 }
 
-// startDeliverLoops runs one delivery loop per automation id over a shared empty log and commit broadcast, and counts
-// the statements they run.
-func startDeliverLoops(t *testing.T, commits *wake.Broadcast, automationIDs ...string) *statements {
-	t.Helper()
-	repo := newFakeRepo()
-	for _, id := range automationIDs {
-		repo.rows[id] = &Automation{ID: id, Enabled: true, Subscriptions: []string{"ticket.created"}}
-	}
-	st := &statements{}
-	h := NewDialinHandler(nil, DialinConfig{
-		Repo: countingRepo{repo, st}, Cursors: countingCursors{st}, EventLog: countingLog{st}, Wake: commits.Next, Logger: testLogger(),
-	})
-	ctx, cancel := context.WithCancel(t.Context())
-	t.Cleanup(cancel)
-	for _, id := range automationIDs {
-		go h.deliverLoop(ctx, &automationConn{id: id})
-	}
-	synctest.Wait()
-	return st
+// deliverRig is one delivery loop per automation over a shared log, with the two broadcasts that wake them.
+type deliverRig struct {
+	*countingLog
+	h                 *DialinHandler
+	repo              *fakeRepo
+	changed, appended wake.Broadcast
 }
 
-func TestDeliverLoop_ACommitWakesEveryConnectionBeforeTheNextPoll(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		var commits wake.Broadcast
-		st := startDeliverLoops(t, &commits, "a1", "a2", "a3")
-		atStart := st.count()
+// newDeliverRig runs a delivery loop for each automation id in topics, which follows that one topic.
+func newDeliverRig(t *testing.T, topics map[string]string) *deliverRig {
+	t.Helper()
+	st := &statements{}
+	r := &deliverRig{countingLog: &countingLog{statements: st}, repo: newFakeRepo()}
+	for id, topic := range topics {
+		r.repo.rows[id] = &Automation{ID: id, Enabled: true, Subscriptions: []string{topic}}
+	}
+	r.append("ws.created")
+	r.h = NewDialinHandler(nil, DialinConfig{
+		Repo: countingRepo{r.repo, st}, Cursors: countingCursors{st}, EventLog: r.countingLog, Wake: r.changed.Next, Appended: r.appended.Next, Logger: testLogger(),
+	})
+	for id := range topics {
+		r.connect(t, id)
+	}
+	synctest.Wait()
+	return r
+}
 
-		commits.Notify()
+// connect runs a delivery loop for id and returns how to end it.
+func (r *deliverRig) connect(t *testing.T, id string) context.CancelFunc {
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	go r.h.deliverLoop(ctx, &automationConn{id: id})
+	return cancel
+}
+
+// costs is the statements do leads to, with no time passing.
+func (r *deliverRig) costs(do func()) int {
+	before := r.count()
+	do()
+	synctest.Wait()
+	return r.count() - before
+}
+
+func (r *deliverRig) publish(topics ...string) func() {
+	return func() {
+		for _, topic := range topics {
+			r.append(topic)
+		}
+		r.appended.Notify()
+	}
+}
+
+// One read of the log's end tells every connection, so an event nobody follows costs the same however many are connected.
+func TestDeliverLoop_AnEventWakesOnlyTheConnectionsThatFollowItsTopic(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newDeliverRig(t, map[string]string{"a1": "ticket.created", "a2": "ticket.created", "a3": "doc.updated"})
+
+		assert.Equal(t, 1, r.costs(r.publish("chat.message.posted")), "nobody follows it")
+		assert.Equal(t, 1+passStatements, r.costs(r.publish("doc.updated")), "one follows it")
+		assert.Equal(t, 1+2*passStatements, r.costs(r.publish("chat.message.posted", "ticket.created", "ticket.created")), "two follow one of the commit's topics")
+		assert.Equal(t, 3*passStatements, r.costs(r.changed.Notify), "a setting may change what any of them follows")
+	})
+}
+
+// A pass may take as long as the runs it starts. An event added meanwhile, which another connection's look finds first, is
+// read by the next pass.
+func TestDeliverLoop_AnEventAddedWhileAPassGoesOnIsReadAfterIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newDeliverRig(t, map[string]string{"a1": "ticket.created", "a2": "doc.updated"})
+		goOn := make(chan struct{})
+		r.mu.Lock()
+		r.during = func() { <-goOn }
+		r.mu.Unlock()
+
+		require.Equal(t, 1+passStatements, r.costs(r.publish("ticket.created")), "it is still in its pass")
+		require.Equal(t, 1, r.costs(r.publish("ticket.created")), "the other one looks")
+		assert.Equal(t, passStatements, r.costs(func() { close(goOn) }))
+	})
+}
+
+// A look that failed has told nobody anything, so the next one, whoever makes it, starts where it did.
+func TestDeliverLoop_ALookThatFailedLeavesItsEventsToTheNext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newDeliverRig(t, map[string]string{"a1": "ticket.created", "a2": "doc.updated"})
+		goOn := make(chan struct{})
+		r.mu.Lock()
+		r.during = func() { <-goOn }
+		r.mu.Unlock()
+		require.Equal(t, 1+passStatements, r.costs(r.publish("doc.updated")), "a2 is still in its pass")
+		r.failNext(1)
+		require.Equal(t, 1+passStatements, r.costs(r.publish("doc.updated")), "a1 can't tell, so it reads for itself")
+
+		assert.Equal(t, 1+passStatements, r.costs(func() { close(goOn) }))
+	})
+}
+
+func TestDeliverLoop_AFollowedTopicPastOneReadOfTheLogsEndIsStillFound(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newDeliverRig(t, map[string]string{"a1": "ticket.created"})
+		topics := append(slices.Repeat([]string{"chat.message.posted"}, 2*tailBatch), "ticket.created")
+
+		assert.Equal(t, 3+passStatements, r.costs(r.publish(topics...)))
+	})
+}
+
+// What an automation follows is read before the log each pass, so a topic it was given is waited for from then on.
+func TestDeliverLoop_AnAutomationGivenATopicOrConnectedLaterHearsItsNextEvent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newDeliverRig(t, map[string]string{"a1": "ticket.created"})
+		require.Equal(t, 1, r.costs(r.publish("doc.updated")))
+
+		r.repo.mu.Lock()
+		r.repo.rows["a1"] = &Automation{ID: "a1", Enabled: true, Subscriptions: []string{"ticket.created", "doc.updated"}}
+		r.repo.rows["a2"] = &Automation{ID: "a2", Enabled: true, Subscriptions: []string{"doc.updated"}}
+		r.repo.mu.Unlock()
+		require.Equal(t, passStatements, r.costs(r.changed.Notify))
+		require.Equal(t, passStatements, r.costs(func() { r.connect(t, "a2") }), "it reads what it missed by itself")
+
+		assert.Equal(t, 1+2*passStatements, r.costs(r.publish("doc.updated")))
+	})
+}
+
+// The clean-up may delete the event the shared read stands on, and nobody keeps its place while no automation is connected.
+func TestDeliverLoop_APlaceInTheLogThatIsGoneHasEveryoneRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newDeliverRig(t, map[string]string{"a1": "ticket.created", "a2": "doc.updated"})
+		r.mu.Lock()
+		r.heads = nil
+		r.mu.Unlock()
+
+		assert.Equal(t, 2+2*passStatements, r.costs(r.publish("chat.message.posted")), "the look that finds it gone, a new place, and a pass each")
+		assert.Equal(t, 1, r.costs(r.publish("chat.message.posted")), "and it follows on from there")
+	})
+}
+
+func TestDeliverLoop_WithNobodyConnectedAnEventCostsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newDeliverRig(t, nil)
+		leave := r.connect(t, "gone")
+		synctest.Wait()
+		leave()
 		synctest.Wait()
 
-		assert.Equal(t, atStart+3*passStatements, st.count(), "each of the three connections runs one pass, with no time passing")
+		assert.Zero(t, r.costs(r.publish("ticket.created")))
+	})
+}
+
+// Nothing else may come to bring a failed read back, so it is made again by itself, long before the fallback.
+func TestDeliverLoop_AFailedReadIsMadeAgainByItself(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newDeliverRig(t, map[string]string{"a1": "ticket.created"})
+		r.failNext(3) // the end of the log, and the first read of two passes
+
+		require.Positive(t, r.costs(r.publish("ticket.created")))
+		began := time.Now()
+		for r.failing() {
+			time.Sleep(100 * time.Millisecond)
+			synctest.Wait()
+		}
+		assert.Positive(t, r.costs(func() { time.Sleep(3 * time.Second) }), "the pass that works")
+		assert.Less(t, time.Since(began), 10*time.Second)
+		assert.Zero(t, r.costs(func() { time.Sleep(time.Minute) }), "and no more after it")
+	})
+}
+
+// A database that stays away is not asked every second for ever.
+func TestDeliverLoop_AReadThatKeepsFailingIsMadeLessAndLess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newDeliverRig(t, map[string]string{"a1": "ticket.created"})
+		r.failNext(1000)
+
+		assert.LessOrEqual(t, r.costs(func() { r.publish("ticket.created")(); time.Sleep(time.Hour) }), 100)
 	})
 }
 
 func TestDeliverLoop_TenIdleMinutesRunAHandfulOfStatements(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var commits wake.Broadcast
-		st := startDeliverLoops(t, &commits, "a1")
+		st := newDeliverRig(t, map[string]string{"a1": "ticket.created"})
 
 		time.Sleep(10 * time.Minute)
 		synctest.Wait()
 
 		assert.Greater(t, st.count(), passStatements, "the safety net still reads an idle connection")
-		assert.LessOrEqual(t, st.count(), 3*passStatements, "an idle connection runs a pass at connect and every few minutes, not every few seconds")
+		assert.LessOrEqual(t, st.count(), 1+3*passStatements, "an idle connection runs a pass at connect and every few minutes, not every few seconds")
 	})
 }
 
@@ -140,6 +346,8 @@ func (l pagedLog) After(_ context.Context, _ []string, c Cursor, limit int) ([]L
 	}
 	return out, nil
 }
+
+func (pagedLog) HeadsFrom(context.Context, string, int) ([]LogHead, error) { return nil, nil }
 
 func (pagedLog) Replays(context.Context, string, int) ([]LogEvent, error) { return nil, nil }
 

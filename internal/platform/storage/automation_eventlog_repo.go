@@ -89,6 +89,15 @@ func (r *AutomationEventLogRepo) Event(ctx context.Context, id string) (*automat
 	return &ev, nil
 }
 
+// HeadsFrom returns up to limit rows in commit order from the one with id on, that one first; none when it is gone.
+func (r *AutomationEventLogRepo) HeadsFrom(ctx context.Context, id string, limit int) ([]automations.LogHead, error) {
+	rows, err := r.q.ListOutboxHeadsFrom(ctx, sqlcgen.ListOutboxHeadsFromParams{ID: id, Limit: int64(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("read the end of the event log: %w", err)
+	}
+	return toAll(rows, func(row sqlcgen.ListOutboxHeadsFromRow) automations.LogHead { return automations.LogHead(row) }), nil
+}
+
 // Latest returns the newest event's position, or ok=false when the log is
 // empty.
 func (r *AutomationEventLogRepo) Latest(ctx context.Context) (automations.Cursor, bool, error) {

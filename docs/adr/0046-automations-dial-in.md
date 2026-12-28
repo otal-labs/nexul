@@ -36,3 +36,5 @@ remain what they were, the delivery path for third-party integrations — two
 delivery paths over one event log.
 
 Decided: 2026-08-27.
+
+Amended: a new event wakes only the connections whose automation follows its topic. One read of the end of the log per commit serves all of them; it matches the topic and nothing else, and the pass it wakes still reads from the automation's own cursor and asks about workspace, project and access. A commit that changes an automation, its workspace or its creator's account, or adds a replay, wakes every connection. A pass that fails is made again by itself, after a second and then twice as long each time, up to the fallback's five minutes. A quiet automation's cursor moves with that fallback, so it can stand up to five minutes behind the log, and an automation given a new topic hears that topic's events from there.

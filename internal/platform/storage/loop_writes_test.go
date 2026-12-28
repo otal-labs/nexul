@@ -98,12 +98,14 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _ = s.IntegrationDeliveries.Due(ctx, 50, now.Unix(), nil)
 			_, _, _ = s.IntegrationDeliveries.NextAttempt(ctx, nil)
 		}},
-		{"automation dial-in", DialinWrites, []string{"automation_cursors"}, func(ctx context.Context, s *Store) {
+		{"automation dial-in", slices.Concat(DialinWrites, EventLogWrites), []string{"automation_cursors"}, func(ctx context.Context, s *Store) {
 			_, _ = s.Automations.Get(ctx, "auto-acme")
 			_, _, _ = s.AutomationCursors.Get(ctx, "auto-acme")
 			_, _, _ = s.AutomationEventLog.Settled(ctx, automations.Cursor{})
 			_, _ = s.AutomationEventLog.After(ctx, []string{"ticket.created"}, automations.Cursor{}, 50)
 			_, _ = s.AutomationEventLog.Replays(ctx, "auto-acme", 50)
+			_, _ = s.AutomationEventLog.HeadsFrom(ctx, "ev-1", 50)
+			_, _, _ = s.AutomationEventLog.Latest(ctx)
 		}},
 		{"docs mirror", DocsMirrorWrites, []string{"projects"}, func(ctx context.Context, s *Store) {
 			_, _ = s.Docs.EnabledMirrors(ctx)
@@ -263,7 +265,7 @@ func TestStore_CommitsTo_AMachineTouchWakesNoLoopButTheMemo(t *testing.T) {
 	loops := map[string]*wake.Broadcast{
 		"outbox relay":       s.CommitsTo(OutboxRelayWrites...),
 		"webhook relay":      s.CommitsTo(WebhookRelayWrites...),
-		"automation dial-in": s.CommitsTo(DialinWrites...),
+		"automation dial-in": s.CommitsTo(slices.Concat(DialinWrites, EventLogWrites)...),
 		"doc settle":         s.CommitsTo(SettleWrites...),
 		"calendar reminders": s.CommitsTo(ReminderWrites...),
 		"scheduled messages": s.CommitsTo(ScheduleWrites...),
