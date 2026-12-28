@@ -138,6 +138,10 @@ describe("TopologyCanvas", () => {
     expect(mocks.put).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Add external node" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Arrange in lanes" })).not.toBeInTheDocument();
+
+    const moved = { ...canvas, nodes: canvas.nodes.map((n) => ({ ...n, position: { x: 700, y: 7 } })) } as Canvas;
+    act(() => useFlowStore.getState().takeAnswer(moved, "ws-1"));
+    expect(useFlowStore.getState().nodes.map((n) => n.position)).toEqual([{ x: 700, y: 7 }, { x: 700, y: 7 }]);
   });
 
   it("locks the External node button for a viewer whose role shows locked actions", async () => {

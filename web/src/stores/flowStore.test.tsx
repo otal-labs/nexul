@@ -34,7 +34,7 @@ const canvas: Canvas = {
 
 describe("useFlowStore", () => {
   beforeEach(() => {
-    useFlowStore.setState({ nodes: [], edges: [], viewport: null, selectedNodeId: null });
+    useFlowStore.setState(useFlowStore.getInitialState());
   });
 
  it("serializes nodes and edges back to the stored canvas shape", () => {
@@ -51,7 +51,7 @@ describe("useFlowStore", () => {
     expect(useFlowStore.getState().toCanvas()).not.toHaveProperty("viewport");
     useFlowStore.getState().setViewport({ x: 10, y: -20, zoom: 0.75 });
     expect(useFlowStore.getState().toCanvas().viewport).toEqual({ x: 10, y: -20, zoom: 0.75 });
-    useFlowStore.getState().setCanvas({ ...canvas, viewport: { x: 1, y: 2, zoom: 1 } }, "ws-1");
+    useFlowStore.getState().setCanvas({ ...canvas, viewport: { x: 1, y: 2, zoom: 1 } }, "ws-2");
     expect(useFlowStore.getState().viewport).toEqual({ x: 1, y: 2, zoom: 1 });
   });
 
