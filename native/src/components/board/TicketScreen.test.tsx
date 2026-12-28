@@ -187,6 +187,28 @@ describe("TicketScreen", () => {
     });
   });
 
+  test("a box ticked after somebody dragged the ticket on the board is saved", async () => {
+    const body = "- [ ] Tests added";
+    currentTicket = { ...ticket, body };
+    // The server refuses a save made on an older read than what it holds (ADR 0269).
+    jest.mocked(api.patch).mockImplementation(async (_url, sent) => {
+      const { expected_updated_at, body: saved } = sent as { expected_updated_at: string; body: string };
+      if (expected_updated_at < currentTicket.updated_at) throw new ApiError(409, "conflict", "saved after you read it");
+      currentTicket = { ...currentTicket, body: saved, updated_at: "2026-12-19T10:06:00Z" };
+      return currentTicket;
+    });
+    const client = await renderScreen();
+    await waitFor(() => expect(screen.getByText(body).props.onTaskPress).toBeDefined());
+
+    currentTicket = { ...currentTicket, position: 3, updated_at: "2026-12-19T10:05:00Z" };
+    const { project_id, status, position, updated_at } = currentTicket;
+    await act(async () => dispatch(client)({ topic: "ticket.position_changed", type: "event", payload: { ticket_id: "t-1", project_id, status, category_id: "", position, revision: 2, updated_at } }));
+    await act(async () => fireEvent(screen.getByText(body), "taskPress", 0, "Tests added"));
+
+    expect(await screen.findByText("- [x] Tests added")).toBeTruthy();
+    expect(currentTicket.body).toBe("- [x] Tests added");
+  });
+
   test("a role that can't write the ticket can't tick", async () => {
     myRole = { role_name: "Client", permissions: ["tickets:read"], show_locked_actions: false };
     currentTicket = { ...ticket, body: "- [ ] Tests added" };
