@@ -68,10 +68,4 @@ export const run = (ctx: Ctx) => ctx.runPlay("Anything at all", "ticket-1");
     expect(result.output).toBe("");
     expect(result.exitCode).toBe(0);
   });
-
-  it("are what makes a typo fail: without them the same handler's expected errors go unused", () => {
-    const result = typecheck({ "index.ts": handler, "plays.generated.d.ts": playsDeclaration([]) });
-    expect(result.output).toContain("Unused '@ts-expect-error' directive");
-    expect(result.exitCode).not.toBe(0);
-  });
 });

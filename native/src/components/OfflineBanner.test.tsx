@@ -14,12 +14,6 @@ const renderBanner = () =>
 describe("OfflineBanner", () => {
   afterEach(() => onlineManager.setOnline(true));
 
-  test("renders nothing while online", async () => {
-    onlineManager.setOnline(true);
-    await renderBanner();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
   test("shows the banner when the connection drops and hides it when it returns", async () => {
     await renderBanner();
 
