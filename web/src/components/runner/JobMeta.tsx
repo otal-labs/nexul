@@ -1,4 +1,4 @@
-import { usePersonNamer } from "@/hooks/usePersonNamer";
+import { useActorNamer } from "@/hooks/usePersonNamer";
 import { formatAge } from "@/utils/TimeUtility";
 
 interface JobMetaProps {
@@ -12,7 +12,7 @@ interface JobMetaProps {
 
 // How long a job has run or waited, and, where its cell is 22rem wide, who started it; a job from before the server sent either shows neither.
 export const JobMeta = ({ at, by, inline = false }: JobMetaProps) => {
-  const nameOf = usePersonNamer();
+  const nameOf = useActorNamer();
   const age = at && formatAge(at);
   const who = by && nameOf(by.replace(/:mcp$/, ""));
   return (

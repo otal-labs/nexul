@@ -27,7 +27,7 @@ export type VaultAction =
   | { readonly type: "ACTIVE_SET"; readonly id: string }
   | { readonly type: "CONNECT_STARTED"; readonly id: string }
   | { readonly type: "CONNECT_SUCCEEDED"; readonly id: string }
-  | { readonly type: "CONNECT_FAILED"; readonly id: string; readonly error: string };
+  | { readonly type: "CONNECT_FAILED"; readonly id: string; readonly error: string; readonly expired?: boolean };
 
 export function initialState(): VaultState {
   return { instances: [], activeId: null, connections: {} };
@@ -68,7 +68,7 @@ export function vaultReducer(state: VaultState, action: VaultAction): VaultState
     case "CONNECT_SUCCEEDED":
       return withConnection(state, action.id, { status: "connected", error: null });
     case "CONNECT_FAILED":
-      return withConnection(state, action.id, { status: "unreachable", error: action.error });
+      return withConnection(state, action.id, { status: action.expired ? "expired" : "unreachable", error: action.error });
   }
 }
 

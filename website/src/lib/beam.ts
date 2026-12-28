@@ -255,6 +255,8 @@ export function startBeam(canvas: HTMLCanvasElement, frame: HTMLElement, { at = 
 	watcher.observe(canvas);
 	document.addEventListener('visibilitychange', sync);
 	const stop = () => {
+		// The CSS beam stands in only while the canvas is not marked as drawn.
+		delete canvas.dataset.ready;
 		cancelAnimationFrame(frameId);
 		running = false;
 		resizer.disconnect();
