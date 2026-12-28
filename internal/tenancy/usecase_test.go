@@ -959,6 +959,12 @@ func newInviteFixture() *inviteTestFixture {
 	return f
 }
 
+// pending stores an invite as an older version left it: nothing makes one any more.
+func (f *inviteTestFixture) pending(t *testing.T, workspaceID, login, roleID string) {
+	t.Helper()
+	require.NoError(t, f.invites.Upsert(t.Context(), &Invite{WorkspaceID: workspaceID, Login: login, RoleID: roleID, InvitedBy: "actor"}))
+}
+
 func (f *inviteTestFixture) grantManageMembers(actorID string) {
 	f.wsPerms.perms[actorID] = []string{"members:read", "members:write", "members:delete"}
 }
@@ -994,6 +1000,7 @@ func TestInviteMember(t *testing.T) {
 	t.Run("login not on the instance allowlist is invalid", func(t *testing.T) {
 		f := newInviteFixture()
 		f.grantManageMembers("actor")
+		f.users.register("bob", "u-bob")
 		f.allowlist.allowed["bob"] = false
 		err := f.svc.InviteMember(context.Background(), "actor", "ws-1", "bob", "role-editor")
 		require.Error(t, err)
@@ -1013,30 +1020,17 @@ func TestInviteMember(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, pending)
 	})
-	t.Run("login with no User yet is held as a pending invite", func(t *testing.T) {
+	t.Run("a login nobody has signed in with is refused, pointing at invitation links", func(t *testing.T) {
 		f := newInviteFixture()
 		f.grantManageMembers("actor")
 
-		require.NoError(t, f.svc.InviteMember(context.Background(), "actor", "ws-1", "Bob", "role-editor"))
+		err := f.svc.InviteMember(context.Background(), "actor", "ws-1", "Bob", "role-editor")
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+		assert.ErrorContains(t, err, "send them an invitation link")
 
 		pending, err := f.invites.ListByWorkspace(context.Background(), "ws-1")
 		require.NoError(t, err)
-		require.Len(t, pending, 1)
-		assert.Equal(t, "bob", pending[0].Login, "login is normalized to lowercase")
-		assert.Equal(t, "role-editor", pending[0].RoleID)
-		assert.Equal(t, "actor", pending[0].InvitedBy)
-	})
-	t.Run("re-inviting the same pending login updates the role, not a duplicate", func(t *testing.T) {
-		f := newInviteFixture()
-		f.grantManageMembers("actor")
-
-		require.NoError(t, f.svc.InviteMember(context.Background(), "actor", "ws-1", "bob", "role-editor"))
-		require.NoError(t, f.svc.InviteMember(context.Background(), "actor", "ws-1", "bob", "role-admin"))
-
-		pending, err := f.invites.ListByWorkspace(context.Background(), "ws-1")
-		require.NoError(t, err)
-		require.Len(t, pending, 1)
-		assert.Equal(t, "role-admin", pending[0].RoleID)
+		assert.Empty(t, pending)
 	})
 }
 
@@ -1051,7 +1045,7 @@ func TestCancelInvite(t *testing.T) {
 	t.Run("withdraws a pending invite", func(t *testing.T) {
 		f := newInviteFixture()
 		f.grantManageMembers("actor")
-		require.NoError(t, f.svc.InviteMember(context.Background(), "actor", "ws-1", "bob", "role-editor"))
+		f.pending(t, "ws-1", "bob", "role-editor")
 
 		require.NoError(t, f.svc.CancelInvite(context.Background(), "actor", "ws-1", "bob"))
 
@@ -1081,7 +1075,7 @@ func TestListWorkspaceMembers(t *testing.T) {
 		f.grantManageMembers("actor")
 		f.users.register("bob", "u-bob")
 		require.NoError(t, f.repo.AddMember(context.Background(), &Member{UserID: "u-bob", WorkspaceID: "ws-1", RoleID: "role-editor"}))
-		require.NoError(t, f.svc.InviteMember(context.Background(), "actor", "ws-1", "carol", "role-editor"))
+		f.pending(t, "ws-1", "carol", "role-editor")
 
 		got, err := f.svc.ListWorkspaceMembers(context.Background(), "actor", "ws-1")
 		require.NoError(t, err)
@@ -1246,8 +1240,8 @@ func TestResolvePendingInvites(t *testing.T) {
 	t.Run("resolves every pending invite across workspaces into memberships and clears them", func(t *testing.T) {
 		f := newInviteFixture()
 		f.grantManageMembers("actor")
-		require.NoError(t, f.svc.InviteMember(context.Background(), "actor", "ws-1", "bob", "role-editor"))
-		require.NoError(t, f.svc.InviteMember(context.Background(), "actor", "ws-2", "bob", "role-admin"))
+		f.pending(t, "ws-1", "bob", "role-editor")
+		f.pending(t, "ws-2", "bob", "role-admin")
 
 		require.NoError(t, f.svc.ResolvePendingInvites(context.Background(), "bob", "u-bob"))
 
@@ -1285,9 +1279,7 @@ func TestJoiningAWorkspace_TellsWhoeverHasItOpen(t *testing.T) {
 			return f.svc.InviteMember(ctx, "actor", "ws-1", "bob", "role-editor", "role-admin")
 		}, MemberEvent{UserID: "u-bob", WorkspaceID: "ws-1", ActorID: "actor", RoleIDsAdded: []string{"role-editor", "role-admin"}}},
 		{"a first sign-in with an invite waiting", func(f *inviteTestFixture) error {
-			if err := f.svc.InviteMember(ctx, "actor", "ws-1", "bob", "role-editor"); err != nil {
-				return err
-			}
+			f.pending(t, "ws-1", "bob", "role-editor")
 			return f.svc.ResolvePendingInvites(ctx, "bob", "u-bob")
 		}, MemberEvent{UserID: "u-bob", WorkspaceID: "ws-1", ActorID: "actor", RoleIDsAdded: []string{"role-editor"}}},
 	} {

@@ -225,7 +225,7 @@ func (s *Service) ListMembers(ctx context.Context, userID string) ([]string, err
 	return s.cfg.Allowlist.List(ctx)
 }
 
-// AddMember adds a git provider username to the allowlist (accounts:write, ADR 0040).
+// AddMember adds a username somebody has signed in with to the allowlist (accounts:write), which lets nobody new sign in (ADR 0061).
 func (s *Service) AddMember(ctx context.Context, userID, login string) error {
 	if err := s.requireAnywhere(ctx, userID, permissions.AccountsWrite); err != nil {
 		return err
@@ -236,6 +236,13 @@ func (s *Service) AddMember(ctx context.Context, userID, login string) error {
 	}
 	if err := limits.Name("a username", login, ""); err != nil {
 		return err
+	}
+	_, found, err := s.UserIDForLogin(ctx, login)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return fmt.Errorf("%w: nobody has signed in as %s yet; send them an invitation link instead (POST /api/invitations)", apperrs.ErrInvalid, login)
 	}
 	return s.cfg.Allowlist.Add(ctx, login)
 }

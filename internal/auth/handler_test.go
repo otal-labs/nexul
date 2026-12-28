@@ -642,6 +642,13 @@ func TestHandler_Members(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), `"bob"`)
 	})
 
+	t.Run("a username nobody has signed in with is refused, pointing at invitation links", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, protectedRequest(t, s, users, http.MethodPost, "/api/auth/members", "u1", `{"login":"carol"}`))
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Contains(t, rec.Body.String(), "invitation link")
+	})
+
 	t.Run("duplicate add conflicts", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, protectedRequest(t, s, users, http.MethodPost, "/api/auth/members", "u1", `{"login":"bob"}`))

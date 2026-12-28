@@ -44,7 +44,7 @@ func newRoleGiving(t *testing.T) roleGiving {
 func seedRoleGiving(t *testing.T, f permFixture) roleGiving {
 	t.Helper()
 	ctx, now, hr := t.Context(), time.Now(), "u-hr"
-	for _, id := range []string{hr, "u-new"} {
+	for _, id := range []string{hr, "u-new", "later"} {
 		_, _, err := f.store.Users.UpsertUser(ctx, &auth.Identity{UserID: id, Provider: auth.ProviderGitHub, ProviderUserID: id, Login: id})
 		require.NoError(t, err)
 	}
@@ -101,10 +101,10 @@ func (f roleGiving) rule(t *testing.T, kind, id string, to access.Targets, state
 func (f roleGiving) doors(actor, roleID string) map[string]func() error {
 	ctx, s := as(actor), f.svc.tenancySvc
 	return map[string]func() error{
-		"to themselves":       func() error { return s.UpdateMemberRoles(ctx, actor, wsDefault, actor, []string{roleID}, nil) },
-		"to a member":         func() error { return s.UpdateMemberRoles(ctx, actor, wsDefault, uPlain, []string{roleID}, nil) },
-		"to an account":       func() error { return s.AddMember(ctx, actor, wsDefault, "u-new", roleID) },
-		"to a pending invite": func() error { return s.InviteMember(ctx, actor, wsDefault, "later", roleID) },
+		"to themselves":          func() error { return s.UpdateMemberRoles(ctx, actor, wsDefault, actor, []string{roleID}, nil) },
+		"to a member":            func() error { return s.UpdateMemberRoles(ctx, actor, wsDefault, uPlain, []string{roleID}, nil) },
+		"to an account":          func() error { return s.AddMember(ctx, actor, wsDefault, "u-new", roleID) },
+		"to an account by login": func() error { return s.InviteMember(ctx, actor, wsDefault, "later", roleID) },
 		"through a link": func() error {
 			_, err := f.svc.invitationSvc.Create(ctx, actor, tenancy.CreateInvitationInput{Grants: []*tenancy.InvitationGrant{{WorkspaceID: wsDefault, RoleID: roleID}}})
 			return err
@@ -487,7 +487,10 @@ func TestPendingInvite_IsHeldToWhatItsSenderMayGiveNow(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := newRoleGiving(t)
-			require.NoError(t, f.svc.tenancySvc.InviteMember(as(f.hr), f.hr, wsDefault, "later", roleInside))
+			pending := func(f roleGiving, sender string) {
+				require.NoError(t, f.store.WorkspaceInvites.Upsert(t.Context(), &tenancy.Invite{WorkspaceID: wsDefault, Login: "later", RoleID: roleInside, InvitedBy: sender, CreatedAt: time.Now()}))
+			}
+			pending(f, f.hr)
 			happens(t, f)
 
 			require.NoError(t, f.svc.tenancySvc.ResolvePendingInvites(t.Context(), "later", "u-new"))
@@ -495,7 +498,7 @@ func TestPendingInvite_IsHeldToWhatItsSenderMayGiveNow(t *testing.T) {
 			_, err := f.svc.tenancySvc.MemberRoleID(as(uOwner), wsDefault, "u-new")
 			require.ErrorIs(t, err, apperrs.ErrNotFound)
 
-			require.NoError(t, f.svc.tenancySvc.InviteMember(as(uOwner), uOwner, wsDefault, "later", roleInside), "the Owner sends it in their own name")
+			pending(f, uOwner)
 			require.NoError(t, f.svc.tenancySvc.ResolvePendingInvites(t.Context(), "later", "u-new"))
 			held, err := f.svc.tenancySvc.MemberRoleID(as(uOwner), wsDefault, "u-new")
 			require.NoError(t, err)

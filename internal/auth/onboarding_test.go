@@ -152,12 +152,22 @@ func TestUpdateInstanceURL_OwnerOnly(t *testing.T) {
 	})
 }
 
+// signedIn makes an account "<login>-id" for each login, as their first sign-in does.
+func signedIn(t *testing.T, users UserStore, logins ...string) {
+	t.Helper()
+	for _, login := range logins {
+		_, _, err := users.UpsertUser(t.Context(), &Identity{UserID: login + "-id", Provider: ProviderGitHub, ProviderUserID: "gh-" + login, Login: login})
+		require.NoError(t, err)
+	}
+}
+
 func TestListMembers_OwnerOnly(t *testing.T) {
-	s, _, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "owner")})
+	s, users, _, _ := newTestHarness(&fakeGitHub{user: ghUser("1", "owner")})
 	token, err := s.Login(context.Background(), "good-code")
 	require.NoError(t, err)
 	ownerID := mustVerify(t, s, token)
 	require.NoError(t, s.CompleteOwnerWizard(context.Background(), ownerID, "https://deploy.example.com"))
+	signedIn(t, users, "bob", "alice")
 	require.NoError(t, s.AddMember(context.Background(), ownerID, "Bob"))
 	require.NoError(t, s.AddMember(context.Background(), ownerID, "alice"))
 
@@ -173,6 +183,8 @@ func TestAddMember_ValidationAndDuplicates(t *testing.T) {
 	ownerID := mustVerify(t, s, token)
 	require.NoError(t, s.CompleteOwnerWizard(context.Background(), ownerID, "https://deploy.example.com"))
 
+	signedIn(t, users, "bob")
+
 	t.Run("blank rejected", func(t *testing.T) {
 		require.ErrorIs(t, s.AddMember(context.Background(), ownerID, "   "), apperrs.ErrInvalid)
 	})
@@ -183,8 +195,6 @@ func TestAddMember_ValidationAndDuplicates(t *testing.T) {
 	})
 
 	t.Run("non-owner forbidden", func(t *testing.T) {
-		_, _, err := users.UpsertUser(context.Background(), &Identity{UserID: "bob-id", Provider: ProviderGitHub, ProviderUserID: "2", Login: "bob"})
-		require.NoError(t, err)
 		require.ErrorIs(t, s.AddMember(context.Background(), "bob-id", "x"), apperrs.ErrForbidden)
 	})
 }
@@ -195,11 +205,8 @@ func TestRemoveMember_BlocksSignInButKeepsUserRow(t *testing.T) {
 	require.NoError(t, err)
 	ownerID := mustVerify(t, s, ownerToken)
 	require.NoError(t, s.CompleteOwnerWizard(context.Background(), ownerID, "https://deploy.example.com"))
+	signedIn(t, users, "bob")
 	require.NoError(t, s.AddMember(context.Background(), ownerID, "bob"))
-
-	user, _, err := users.UpsertUser(context.Background(), &Identity{UserID: "bob-id", Provider: ProviderGitHub, ProviderUserID: "2", Login: "bob"})
-	require.NoError(t, err)
-	require.NotNil(t, user)
 
 	require.NoError(t, s.RemoveMember(context.Background(), ownerID, "Bob"))
 
@@ -215,7 +222,7 @@ func TestRemoveMember_BlocksSignInButKeepsUserRow(t *testing.T) {
 		require.ErrorIs(t, s.RemoveMember(context.Background(), ownerID, "nobody"), apperrs.ErrNotFound)
 	})
 
-	s.cfg.GitHub = &fakeGitHub{user: ghUser("2", "bob")}
+	s.cfg.GitHub = &fakeGitHub{user: ghUser("gh-bob", "bob")}
 	_, err = s.Login(context.Background(), "good-code")
 	require.NoError(t, err)
 }

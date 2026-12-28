@@ -168,9 +168,7 @@ func TestCatalog_RemovingAMemberOrRoleOnlyEverRefusesMore(t *testing.T) {
 		require.NoError(t, v.f.store.Roles.Create(ctx, spare))
 		require.NoError(t, v.f.store.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: actor, WorkspaceID: wsDefault, RoleID: role.ID, CreatedAt: now}))
 		require.NoError(t, v.f.store.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: member, WorkspaceID: wsDefault, RoleID: "role-plain", CreatedAt: now}))
-		require.NoError(t, v.f.store.Allowlist.Add(ctx, invitee))
-		rec := v.do(t, uOwner, http.MethodPost, "/api/workspaces/"+wsDefault+"/members", `{"login":"`+invitee+`","role_id":"role-plain"}`)
-		require.Less(t, rec.Code, 300, rec.Body.String())
+		require.NoError(t, v.f.store.WorkspaceInvites.Upsert(ctx, &tenancy.Invite{WorkspaceID: wsDefault, Login: invitee, RoleID: "role-plain", InvitedBy: uOwner, CreatedAt: now}))
 		session, err := v.f.svc.authSvc.CreateSession(ctx, actor)
 		require.NoError(t, err)
 		for _, call := range []struct {
