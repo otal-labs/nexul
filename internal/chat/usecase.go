@@ -554,9 +554,10 @@ func (s *Service) workspaceMemberIDs(ctx context.Context, workspaceID string) ([
 
 // cleanIDs trims blanks and drops duplicates, keeping order.
 func cleanIDs(in []string) []string {
-	out := make([]string, 0, len(in))
+	out, seen := make([]string, 0, len(in)), make(map[string]bool, len(in))
 	for _, id := range in {
-		if id = strings.TrimSpace(id); id != "" && !slices.Contains(out, id) {
+		if id = strings.TrimSpace(id); id != "" && !seen[id] {
+			seen[id] = true
 			out = append(out, id)
 		}
 	}

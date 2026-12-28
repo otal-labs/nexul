@@ -976,6 +976,25 @@ func TestCreateDM(t *testing.T) {
 		assert.True(t, repo.participants[c.ID]["u-1"])
 		assert.True(t, repo.participants[c.ID]["u-2"])
 	})
+	t.Run("a refused caller's ids cost no more than reading them once", func(t *testing.T) {
+		s := newTestService(newFakeRepo())
+		s.SetGate(refuseGate{"": {permissions.ChatWrite}})
+		sent := make([]string, 100_000) // the most a request's body holds
+		for i := range sent {
+			sent[i] = fmt.Sprintf("u-%d", i)
+		}
+		refused := make(chan error, 1)
+		go func() {
+			_, err := s.CreateDM(context.Background(), "w-1", "u-1", sent)
+			refused <- err
+		}()
+		select {
+		case err := <-refused:
+			require.ErrorIs(t, err, apperrs.ErrForbidden)
+		case <-time.After(5 * time.Second): // milliseconds when each id is looked up, 26 seconds when the list is searched
+			t.Fatal("the ids are compared with each other")
+		}
+	})
 }
 
 func TestGetOrCreateTicketThread(t *testing.T) {
