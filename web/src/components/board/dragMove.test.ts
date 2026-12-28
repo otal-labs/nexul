@@ -44,21 +44,18 @@ describe("resolveDragMove", () => {
     expect(resolveDragMove(active, { type: "column", statusId: "done", categoryId: "c-9" }, [])).toEqual([
       { kind: "status", ticketId: "t-1", status: "done" },
       { kind: "category", ticketId: "t-1", categoryId: "c-9" },
-      { kind: "reorder", ticketId: "t-1", order: ["t-1"] },
     ]);
   });
 
   it("moves a card dropped on the stage row to that stage in its own lane", () => {
     expect(resolveDragMove(active, { type: "column", statusId: "done", categoryId: STAGE_HEADER, kind: "done" }, [])).toEqual([
       { kind: "status", ticketId: "t-1", status: "done" },
-      { kind: "reorder", ticketId: "t-1", order: ["t-1"] },
     ]);
   });
 
   it("maps a lane drop to a category move", () => {
     expect(resolveDragMove(active, { type: "lane", categoryId: "c-2" }, [])).toEqual([
       { kind: "category", ticketId: "t-1", categoryId: "c-2" },
-      { kind: "reorder", ticketId: "t-1", order: ["t-1"] },
     ]);
   });
 
@@ -82,7 +79,6 @@ describe("resolveDragMove", () => {
     const target = { type: "card" as const, ticketId: "t-9", statusId: "open", categoryId: "c-9" };
     expect(resolveDragMove(active, target, [])).toEqual([
       { kind: "category", ticketId: "t-1", categoryId: "c-9" },
-      { kind: "reorder", ticketId: "t-1", order: ["t-1"] },
     ]);
   });
 

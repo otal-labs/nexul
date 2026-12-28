@@ -61,10 +61,11 @@ export const resolveDragMove = (
   if (targetStatus !== active.status) actions.push({ kind: "status", ticketId: active.id, status: targetStatus });
   if (targetCategory !== active.categoryId) actions.push({ kind: "category", ticketId: active.id, categoryId: targetCategory });
 
-  // A status/category change makes the backend append the ticket to its new cell, so its slot must always be sent explicitly.
+  // The backend appends the ticket to its new cell, so its slot is sent, unless the board shows no other card there: a filter may hide some.
   const cellChanged = actions.length > 0;
   const ordered = placeInCell(cellTickets, active, target.type === "card" ? target.ticketId : undefined);
   const order = ordered.map((ticket) => ticket.id);
-  if (cellChanged || order.some((id, index) => id !== cellTickets[index]?.id)) actions.push({ kind: "reorder", ticketId: active.id, order });
+  const placed = order.length > 1 && (cellChanged || order.some((id, index) => id !== cellTickets[index]?.id));
+  if (placed) actions.push({ kind: "reorder", ticketId: active.id, order });
   return actions;
 };
