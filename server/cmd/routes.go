@@ -418,11 +418,11 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	// A stack's token, then automation tokens, then integration tokens, then session/PAT/setup pass — one audit-logged
 	// handler underneath all.
 	audited := rejectViewAsOffSession(svc.integrationsSvc.AuditLog(resolveAuditActor, apiMux))
-	httpMux.Handle("/api/", withAccessMemo(svc.accessSvc, svc.deploySvc.CredentialGateway(httpx.RoutesOf(apiMux),
+	httpMux.Handle("/api/", httpx.Compress(withAccessMemo(svc.accessSvc, svc.deploySvc.CredentialGateway(httpx.RoutesOf(apiMux),
 		svc.automationsSvc.RequireAutomation(
 			func(h http.Handler) http.Handler { return svc.integrationsSvc.RequireIntegration(userAuth, h) }, audited),
 		audited,
-	)))
+	))))
 	httpMux.Handle("/ws/events", svc.authSvc.RequireWS(withIdentity(liveEventsHandler(svc.presenceKeeper, liveHub))))
 	httpMux.Handle("GET /ws/collab/{id}", svc.authSvc.RequireWS(withIdentity(svc.collabHub)))
 	httpMux.Handle("GET /ws/collab/notes/{id}", svc.authSvc.RequireWS(withIdentity(svc.notesHub)))
@@ -438,7 +438,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("/ws/runner", wsHandler)
 	// A computer's stream authenticates with the runner's own credential, like /ws/runner.
 	httpMux.HandleFunc("GET /api/runners/streams/{id}", wsHandler.ServeStream)
-	httpMux.Handle("/mcp", svc.authSvc.RequireMCPAuth(withMCPIdentity(mcpServer)))
+	httpMux.Handle("/mcp", httpx.Compress(svc.authSvc.RequireMCPAuth(withMCPIdentity(mcpServer))))
 	oauthRoutes := svc.authHandler.OAuthRoutes()
 	for _, path := range auth.OAuthPaths {
 		httpMux.Handle(path, oauthRoutes)
