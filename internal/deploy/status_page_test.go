@@ -54,6 +54,8 @@ func TestLasted(t *testing.T) {
 	assert.Equal(t, "40 min", lasted(40*time.Minute))
 	assert.Equal(t, "2 h", lasted(2*time.Hour+10*time.Second))
 	assert.Equal(t, "1 h 5 min", lasted(65*time.Minute))
+	assert.Equal(t, "1 h", lasted(59*time.Minute+40*time.Second))
+	assert.Equal(t, "2 h", lasted(time.Hour+59*time.Minute+40*time.Second))
 }
 
 func TestStatusPage_ShowsTypedTextInItsOwnDirection(t *testing.T) {

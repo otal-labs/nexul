@@ -289,9 +289,10 @@ func TestService_SetThenRemove_StoresTheKeyAndAnnouncesEachChange(t *testing.T) 
 	assert.Equal(t, StateNone, st.State)
 	assert.False(t, s.Enabled(t.Context(), FeatureBranding))
 
+	repo.auto = true
 	st, err = s.Remove(asOwner(t))
 	require.NoError(t, err, "removing no key changes nothing")
-	assert.Equal(t, StateNone, st.State)
+	assert.Equal(t, Status{State: StateNone, AutoRefresh: true}, st)
 
 	require.Len(t, repo.events, 2)
 	set := repo.events[0].Payload.(ChangedEvent)

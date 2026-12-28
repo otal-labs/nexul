@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -163,6 +164,9 @@ func (s *Service) FeedICS(ctx context.Context, secret string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read calendar feed tickets: %w", err)
 	}
+	// What is due keeps its room; past it the farthest dates go, never a whole series.
+	slices.SortFunc(events, func(a, b icsEvent) int { return a.Start.Compare(b.Start) })
+	events = events[:min(len(events), maxFeedEvents-len(ts))]
 	base, err := s.base(ctx)
 	if err != nil {
 		return nil, err
@@ -178,10 +182,10 @@ func (s *Service) FeedICS(ctx context.Context, secret string) ([]byte, error) {
 		}
 		events = append(events, e)
 	}
-	return writeICS(now, events[:min(len(events), maxFeedEvents)]), nil
+	return writeICS(now, events), nil
 }
 
-// feedMeetings is each time the owner's meetings take place in the window, in order, at most maxFeedEvents.
+// feedMeetings is each time the owner's meetings take place in the window.
 func (s *Service) feedMeetings(ctx context.Context, userID string, workspaceIDs []string, window RangeFilter) ([]icsEvent, error) {
 	ms, err := s.feeds.FeedMeetings(ctx, userID, workspaceIDs, window, maxFeedMeetings)
 	if err != nil {
@@ -194,9 +198,6 @@ func (s *Service) feedMeetings(ctx context.Context, userID string, workspaceIDs 
 	var out []icsEvent
 	for _, m := range ms {
 		for _, o := range byMeeting[m.ID] {
-			if len(out) == maxFeedEvents {
-				return out, nil
-			}
 			out = append(out, icsEvent{
 				UID: fmt.Sprintf("%s-%d@nexul", m.ID, o.Slot.Unix()), Summary: m.Title, Start: o.StartsAt, End: o.EndsAt, URL: m.Link,
 			})
