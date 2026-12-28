@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/backoff"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/testutil"
 	"github.com/otal-labs/nexul/internal/platform/logging"
@@ -77,7 +78,7 @@ func TestBus_RetryableHandler_SucceedsAfterTransientFailure(t *testing.T) {
 	bus := New(Options{
 		Logger:           testutil.DiscardLogger(),
 		RetryMaxAttempts: 3,
-		RetryBackoff:     NewBackoff(time.Millisecond, time.Millisecond, nil),
+		RetryBackoff:     backoff.Backoff{Base: time.Millisecond, Max: time.Millisecond, Exact: true},
 	})
 	defer func() { require.NoError(t, bus.Close()) }()
 	var calls atomic.Int32

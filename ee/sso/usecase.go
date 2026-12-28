@@ -2,8 +2,6 @@ package sso
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -13,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/otal-labs/nexul/ee/license"
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -298,15 +297,7 @@ func (s *Service) validate(ctx context.Context, cur, next Settings) error {
 // readSecret returns the secret a stored value stands for, asking the manager for a reference being saved and refusing
 // one that does not resolve, naming only why.
 func (s *Service) readSecret(ctx context.Context, stored string) (string, error) {
-	kind, ref := secretref.Parse(stored)
-	if s.cfg.Secrets == nil || kind != secretref.Reference {
-		return stored, nil
-	}
-	v, err := s.cfg.Secrets.Read(ctx, stored)
-	if err != nil {
-		return "", fmt.Errorf("%w: client secret: %s", apperrs.ErrInvalid, secretref.Reason(secretref.ManagerName(ref.Scheme), err))
-	}
-	return v, nil
+	return secretref.ReadForSave(ctx, s.cfg.Secrets, "client secret", stored)
 }
 
 // reach connects to the provider with what is about to be saved, so a wrong issuer or a reference that does not resolve
@@ -456,11 +447,7 @@ func (s *Service) Start(ctx context.Context) (authorizeURL, state string, err er
 	if err != nil {
 		return "", "", err
 	}
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", "", fmt.Errorf("generate sign-in state: %w", err)
-	}
-	state = hex.EncodeToString(b)
+	state = crypto.RandomHex(16)
 	return idp.AuthURL(state), state, nil
 }
 

@@ -659,20 +659,11 @@ func (c *conn) builtinSummary(p toolPayload) string {
 	}
 	switch p.ItemType {
 	case itemCommand:
-		return firstNonEmpty(p.Data.Command, in.Command, p.Data.Item.Command)
+		return cmp.Or(p.Data.Command, in.Command, p.Data.Item.Command)
 	case itemFileChange:
-		return firstNonEmpty(in.FilePath, quotedField(p.Detail, "file_path"))
+		return cmp.Or(in.FilePath, quotedField(p.Detail, "file_path"))
 	case itemImageView:
 		return p.Data.ImagePath
-	}
-	return ""
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
 	}
 	return ""
 }

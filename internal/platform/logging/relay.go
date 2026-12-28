@@ -63,24 +63,11 @@ func (r *Relay) Emit(ctx context.Context, s Stamp, recs []Record) {
 		if at.IsZero() || at.After(now.Add(time.Minute)) {
 			at = now
 		}
-		out := slog.NewRecord(at, relayLevel(rec.Level), cut(redact.Tokens(rec.Message)), 0)
+		out := slog.NewRecord(at, parseLevel(strings.ToLower(rec.Level)), cut(redact.Tokens(rec.Message)), 0)
 		out.AddAttrs(slog.String("source", s.Source), slog.String("name", s.Name), slog.String("source_id", s.ID),
 			slog.String("machine", s.Machine), slog.String("version", s.Version))
 		out.AddAttrs(payloadAttrs(rec.Attrs)...)
 		_ = r.h.Handle(ctx, out) //nolint:errcheck // best-effort, as the exporter's own drops are
-	}
-}
-
-func relayLevel(level string) slog.Level {
-	switch strings.ToLower(level) {
-	case "debug":
-		return slog.LevelDebug
-	case "warn":
-		return slog.LevelWarn
-	case "error":
-		return slog.LevelError
-	default:
-		return slog.LevelInfo
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math/rand"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/otal-labs/nexul/internal/platform/backoff"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
@@ -77,7 +77,7 @@ func hostDockerOutput(ctx context.Context, args ...string) (string, error) {
 // watchContainers keeps the host's container events flowing to the server until the connection ends. Each time the
 // stream (re)starts it also sends a snapshot, so a death while it was down is still reported.
 func (c *Client) watchContainers(ctx context.Context, conn *websocket.Conn) {
-	backoff := NewBackoff(c.cfg.BackoffBase, c.cfg.BackoffMax, rand.New(rand.NewSource(time.Now().UnixNano())))
+	wait := backoff.Backoff{Base: c.cfg.BackoffBase, Max: c.cfg.BackoffMax}
 	attempt := 0
 	for {
 		started := time.Now()
@@ -90,7 +90,7 @@ func (c *Client) watchContainers(ctx context.Context, conn *websocket.Conn) {
 		}
 		attempt++
 		c.log.Warn("docker events ended; restarting", "runner", c.cfg.Name, "error", err, "attempt", attempt)
-		if !backoff.Wait(ctx, attempt) {
+		if !wait.Wait(ctx, attempt) {
 			return
 		}
 	}

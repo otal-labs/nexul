@@ -47,18 +47,23 @@ type Cases struct {
 // Load reads the shared answers.
 func Load(t testing.TB) Cases {
 	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(Testdata(t), "mirrored.json"))
+	require.NoError(t, err)
+	var c Cases
+	require.NoError(t, json.Unmarshal(raw, &c))
+	return c
+}
+
+// Testdata is client-core's testdata folder, which both languages' tests read.
+func Testdata(t testing.TB) string {
+	t.Helper()
 	dir, err := os.Getwd()
 	require.NoError(t, err)
 	// The test runs in its package's folder, somewhere under the module's root.
 	for ; ; dir = filepath.Dir(dir) {
 		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			break
+			return filepath.Join(dir, "client-core", "testdata")
 		}
 		require.NotEqual(t, dir, filepath.Dir(dir), "no go.mod above the test")
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "client-core", "testdata", "mirrored.json"))
-	require.NoError(t, err)
-	var c Cases
-	require.NoError(t, json.Unmarshal(raw, &c))
-	return c
 }

@@ -390,7 +390,7 @@ func TestClient_Refresh(t *testing.T) {
 	tag := "v0.2.0-beta.9"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
-		require.NoError(t, jsonEncode(w, []ghRelease{{TagName: tag, Prerelease: true}}))
+		require.NoError(t, jsonEncode(w, []ghRelease{{TagName: tag}}))
 	}))
 	t.Cleanup(srv.Close)
 	c := New(Config{APIBase: srv.URL})
@@ -421,12 +421,12 @@ func TestClient_BetaOrderIsByPublishTime(t *testing.T) {
 	at := func(h int) time.Time { return time.Date(2026, 9, 28, h, 0, 0, 0, time.UTC) }
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		require.NoError(t, jsonEncode(w, []ghRelease{
-			{TagName: "v0.2.0-beta.9", Prerelease: true, PublishedAt: at(10)},
-			{TagName: "v0.2.0-beta.8", Prerelease: true, PublishedAt: at(9)},
-			{TagName: "v0.2.0-beta.7", Prerelease: true, PublishedAt: at(0)},
-			{TagName: "v0.2.0-beta.12", Prerelease: true, Draft: true, CreatedAt: at(16)},
-			{TagName: "v0.2.0-beta.11", Prerelease: true, PublishedAt: at(15)},
-			{TagName: "v0.2.0-beta.10", Prerelease: true, PublishedAt: at(11)},
+			{TagName: "v0.2.0-beta.9", PublishedAt: at(10)},
+			{TagName: "v0.2.0-beta.8", PublishedAt: at(9)},
+			{TagName: "v0.2.0-beta.7", PublishedAt: at(0)},
+			{TagName: "v0.2.0-beta.12", Draft: true, CreatedAt: at(16)},
+			{TagName: "v0.2.0-beta.11", PublishedAt: at(15)},
+			{TagName: "v0.2.0-beta.10", PublishedAt: at(11)},
 		}))
 	}))
 	t.Cleanup(srv.Close)
@@ -449,10 +449,10 @@ func TestClient_ListIgnoresAppReleases(t *testing.T) {
 	at := func(h int) time.Time { return time.Date(2026, 9, 28, h, 0, 0, 0, time.UTC) }
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		require.NoError(t, jsonEncode(w, []ghRelease{
-			{TagName: "phone-v0.1.4-beta", Prerelease: true, PublishedAt: at(13)},
-			{TagName: "android-v0.1.0", Prerelease: true, PublishedAt: at(12)},
-			{TagName: "v0.2.0-beta.9", Prerelease: true, PublishedAt: at(10)},
-			{TagName: "v0.2.0-beta.8", Prerelease: true, PublishedAt: at(9)},
+			{TagName: "phone-v0.1.4-beta", PublishedAt: at(13)},
+			{TagName: "android-v0.1.0", PublishedAt: at(12)},
+			{TagName: "v0.2.0-beta.9", PublishedAt: at(10)},
+			{TagName: "v0.2.0-beta.8", PublishedAt: at(9)},
 		}))
 	}))
 	t.Cleanup(srv.Close)

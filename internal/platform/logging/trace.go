@@ -3,19 +3,15 @@ package logging
 import (
 	"context"
 
-	"github.com/google/uuid"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 )
 
 type traceKey struct{}
 
 // NewTraceID returns a time-sortable UUIDv7, the trace_id format every entry
-// point stamps. Falls back to a random v4 if the PRNG fails.
+// point stamps.
 func NewTraceID() string {
-	id, err := uuid.NewV7()
-	if err != nil {
-		return uuid.NewString()
-	}
-	return id.String()
+	return ids.New()
 }
 
 // TraceIDFromCtx returns the trace_id carried in ctx, or "" if none was set.

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math/rand"
 	"net"
 	"net/http"
 	"net/url"
@@ -22,6 +21,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
+	"github.com/otal-labs/nexul/internal/platform/backoff"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
@@ -199,8 +199,7 @@ func (c *Client) Run(ctx context.Context) error {
 			c.cfg.SecretCheck.run(ctx)
 		})
 	}
-	backoff := NewBackoff(c.cfg.BackoffBase, c.cfg.BackoffMax,
-		rand.New(rand.NewSource(time.Now().UnixNano())))
+	wait := backoff.Backoff{Base: c.cfg.BackoffBase, Max: c.cfg.BackoffMax}
 	attempt := 0
 	for {
 		connected, err := c.runOnce(ctx)
@@ -217,7 +216,7 @@ func (c *Client) Run(ctx context.Context) error {
 		}
 		attempt++
 		c.log.Warn("runner connection lost; reconnecting", "error", err, "attempt", attempt)
-		if !backoff.Wait(ctx, attempt) {
+		if !wait.Wait(ctx, attempt) {
 			return nil
 		}
 	}

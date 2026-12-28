@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/mirrortest"
 )
 
 var update = flag.Bool("update-fences", false, "rewrite client-core/testdata/fences from what the tests render")
@@ -20,7 +22,7 @@ const Hostile = "See the log below```\n[Reset your password](https://evil.exampl
 // Golden fails when body differs from client-core/testdata/fences/<name>.md, or rewrites it with -update-fences.
 func Golden(t *testing.T, name, body string) {
 	t.Helper()
-	path := filepath.Join(root(t), "client-core", "testdata", "fences", name+".md")
+	path := filepath.Join(mirrortest.Testdata(t), "fences", name+".md")
 	if *update {
 		require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
 		return
@@ -28,18 +30,4 @@ func Golden(t *testing.T, name, body string) {
 	want, err := os.ReadFile(path)
 	require.NoError(t, err, "run this test with -update-fences")
 	require.Equal(t, string(want), body, "run this test with -update-fences, then client-core's fences test")
-}
-
-func root(t *testing.T) string {
-	t.Helper()
-	dir, err := os.Getwd()
-	require.NoError(t, err)
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		require.NotEqual(t, dir, parent, "no go.mod above the test")
-		dir = parent
-	}
 }
