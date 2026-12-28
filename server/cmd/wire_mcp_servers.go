@@ -15,11 +15,7 @@ const outsideToolsName = toolservers.AgentPrefix + "tools"
 type playWorkspaces struct{ plays *storage.PlaysRepo }
 
 func (p playWorkspaces) WorkspaceOfPlay(ctx context.Context, playID string) (string, error) {
-	play, err := p.plays.Get(ctx, playID)
-	if err != nil {
-		return "", err
-	}
-	return play.WorkspaceID, nil
+	return fieldOf(ctx, playID, p.plays.Get, func(p *plays.Play) string { return p.WorkspaceID })
 }
 
 // playsOutsideServers adapts outside MCP servers to the play runner's seam (ADR 0017).

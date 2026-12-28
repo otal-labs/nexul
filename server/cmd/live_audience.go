@@ -645,19 +645,13 @@ var welcomeFrame = perPerson(func(ctx context.Context, a liveAudience, p userPay
 })
 
 // destinationFrame reaches whoever may read the workspace's notification destinations.
-var destinationFrame = perPerson(func(ctx context.Context, a liveAudience, p workspacePayload) bool {
-	return a.access.Require(ctx, p.WorkspaceID, permissions.DestinationsRead) == nil
-})
+var destinationFrame = inWorkspace(permissions.DestinationsRead)
 
 // mcpServersFrame reaches whoever reads the workspace's plays, as the list of its servers does.
-var mcpServersFrame = perPerson(func(ctx context.Context, a liveAudience, p workspacePayload) bool {
-	return a.access.Require(ctx, p.WorkspaceID, permissions.PlaysRead) == nil
-})
+var mcpServersFrame = inWorkspace(permissions.PlaysRead)
 
 // workspaceFrame carries what only the workspace's members may see, such as its new name and slug.
-var workspaceFrame = perPerson(func(ctx context.Context, a liveAudience, p workspacePayload) bool {
-	return a.access.Require(ctx, p.WorkspaceID, permissions.Member) == nil
-})
+var workspaceFrame = inWorkspace(permissions.Member)
 
 // archiveFrame reaches the members it names, whom an archived workspace no longer resolves, and whoever holds the restore.
 func archiveFrame(a liveAudience, raw json.RawMessage) liveCheck {
@@ -702,15 +696,25 @@ var machineShellFrame = perPerson(func(ctx context.Context, a liveAudience, p st
 	return p.MachineID != "" && a.access.RequireMachine(ctx, p.MachineID, permissions.MachinesShell) == nil
 })
 
-var topologyCanvasFrame = perPerson(func(ctx context.Context, a liveAudience, p workspacePayload) bool {
-	return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, permissions.TopologyRead) == nil
-})
+var topologyCanvasFrame = inWorkspace(permissions.TopologyRead)
 
 // installationFrame reaches who may create projects in the workspace: the installations card names those workspaces
 // as using an account.
-var installationFrame = perPerson(func(ctx context.Context, a liveAudience, p workspacePayload) bool {
-	return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, permissions.ProjectsCreate) == nil
-})
+var installationFrame = inWorkspace(permissions.ProjectsCreate)
+
+// inProject reaches whoever holds action in the project the frame names; a frame naming none reaches nobody.
+func inProject(action permissions.Action) liveRule {
+	return perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
+		return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, action) == nil
+	})
+}
+
+// inWorkspace is inProject for the workspace a frame names.
+func inWorkspace(action permissions.Action) liveRule {
+	return perPerson(func(ctx context.Context, a liveAudience, p workspacePayload) bool {
+		return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, action) == nil
+	})
+}
 
 func anywhere(action permissions.Action) liveRule {
 	return func(a liveAudience, _ json.RawMessage) liveCheck {
@@ -760,9 +764,7 @@ var ticketProjectChangedFrame = perPerson(func(ctx context.Context, a liveAudien
 })
 
 // projectTicketsFrame reaches whoever reads the project's tickets, whose board holds the one the frame names.
-var projectTicketsFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.TicketsRead) == nil
-})
+var projectTicketsFrame = inProject(permissions.TicketsRead)
 
 // ticketDeletedFrame carries the gone ticket's title, which a reader of its project's tickets saw on the board.
 var ticketDeletedFrame = projectTicketsFrame
@@ -812,29 +814,19 @@ var releaseFrame = prepared(func(a liveAudience, p struct {
 })
 
 // projectSettingsFrame reaches whoever may read the project's settings, as its CI reports and issue syncs are read.
-var projectSettingsFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.ProjectsRead) == nil
-})
+var projectSettingsFrame = inProject(permissions.ProjectsRead)
 
 // findingsFrame counts what a push added, which only who may see the project's findings learns.
-var findingsFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.RepositoriesFindings) == nil
-})
+var findingsFrame = inProject(permissions.RepositoriesFindings)
 
 // repositoriesFrame names a repository whose scan switch or findings changed, for whoever reads its row to refetch.
-var repositoriesFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.RepositoriesRead) == nil
-})
+var repositoriesFrame = inProject(permissions.RepositoriesRead)
 
 // stackSyncFrame tells whoever reads the project's stacks that its file was compared, applied or set up again.
-var stackSyncFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.StacksRead) == nil
-})
+var stackSyncFrame = inProject(permissions.StacksRead)
 
 // projectFrame reaches whoever may open the project, the people whose sidebar lists it.
-var projectFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.Member) == nil
-})
+var projectFrame = inProject(permissions.Member)
 
 var docFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	Doc struct {
@@ -856,14 +848,10 @@ var fileFrame = prepared(func(a liveAudience, p struct {
 })
 
 // docDeletedFrame names the gone doc by id alone: its rules went with it, so nobody can tell who saw its title.
-var docDeletedFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.DocsRead) == nil
-})
+var docDeletedFrame = inProject(permissions.DocsRead)
 
 // docsMirrorFrame names at most the repository and the error, which a reader of the project's docs sees on the mirror's card.
-var docsMirrorFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.DocsRead) == nil
-})
+var docsMirrorFrame = inProject(permissions.DocsRead)
 
 // folderPayload is the folder a doc.folder frame is about.
 type folderPayload struct {
@@ -973,14 +961,10 @@ var memoryFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 })
 
 // memoryProjectFrame reads a memories frame's top-level project; a frame without one reaches nobody.
-var memoryProjectFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.MemoriesRead) == nil
-})
+var memoryProjectFrame = inProject(permissions.MemoriesRead)
 
 // memoryProposalFrame reaches the people who decide proposals: memories:write in the frame's project.
-var memoryProposalFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.MemoriesWrite) == nil
-})
+var memoryProposalFrame = inProject(permissions.MemoriesWrite)
 
 // conversationFrame covers every chat-shaped payload: a conversation, a message, or a bare conversation id.
 var conversationFrame = prepared(func(a liveAudience, p struct {
@@ -1138,19 +1122,13 @@ var goalFrame = prepared(func(a liveAudience, p plays.GoalChangedEvent) liveChec
 })
 
 // pipelineFrame reaches whoever reads the workspace's plays, as its pipelines do.
-var pipelineFrame = perPerson(func(ctx context.Context, a liveAudience, p plays.PipelineChangedEvent) bool {
-	return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, permissions.PlaysRead) == nil
-})
+var pipelineFrame = inWorkspace(permissions.PlaysRead)
 
 // skippedEventFrame reaches whoever reads the automation's runs, where the skipped event is.
-var skippedEventFrame = perPerson(func(ctx context.Context, a liveAudience, p automations.EventSkippedEvent) bool {
-	return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, permissions.AutomationsRead) == nil
-})
+var skippedEventFrame = inWorkspace(permissions.AutomationsRead)
 
 // automationFrame reaches whoever reads the workspace's automations.
-var automationFrame = perPerson(func(ctx context.Context, a liveAudience, p automations.ChangedEvent) bool {
-	return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, permissions.AutomationsRead) == nil
-})
+var automationFrame = inWorkspace(permissions.AutomationsRead)
 
 // runRulesFrame reaches whoever reads the workspace's plays, whose runs its rules hold, and of a project's rule only the
 // people in it, who are the ones the list shows it to.
@@ -1324,29 +1302,19 @@ var outageFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 })
 
 // intakeFormFrame reaches whoever reads the project's tickets, as the form's settings do.
-var intakeFormFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.TicketsRead) == nil
-})
+var intakeFormFrame = inProject(permissions.TicketsRead)
 
 // mailAddressFrame reaches whoever may read the project's mail address, which takes projects:write.
-var mailAddressFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.ProjectsWrite) == nil
-})
+var mailAddressFrame = inProject(permissions.ProjectsWrite)
 
 // statusPageFrame reaches whoever reads the project's stacks, as the page's settings do.
-var statusPageFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.StacksRead) == nil
-})
+var statusPageFrame = inProject(permissions.StacksRead)
 
 // campaignFrame reaches whoever reads the project's stacks, as its campaigns and its on-call rotation do.
-var campaignFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.StacksRead) == nil
-})
+var campaignFrame = inProject(permissions.StacksRead)
 
 // feedbackBoardFrame reaches whoever reads the project's tickets, as the board's requests do.
-var feedbackBoardFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
-	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.TicketsRead) == nil
-})
+var feedbackBoardFrame = inProject(permissions.TicketsRead)
 
 // statsFrame reaches whoever reads one of the machine's stacks it names, checked through the stack's own read and
 // stopping at the first, so one frame a machine a minute costs about one read per person.

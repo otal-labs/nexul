@@ -21,6 +21,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -662,7 +663,7 @@ func (a playsStackReader) StackState(ctx context.Context, stackID, deployID, ser
 	}
 	// A person may run a stack play without deploys:read; the run is then told so instead of refused.
 	recent, deploysErr := a.deploy.RecentByStackID(ctx, stackID, stackRunDeploys)
-	if deploysErr != nil && !refused(deploysErr) {
+	if deploysErr != nil && !permissions.Refused(deploysErr) {
 		return plays.StackState{}, deploysErr
 	}
 	runbooks, err := a.deploy.Runbooks(ctx, stackID, false)
@@ -718,7 +719,7 @@ func (a playsStackReader) unhealthyFacts(ctx context.Context, stackID string) ([
 func (a playsStackReader) deployState(ctx context.Context, stackID, deployID string) (*plays.DeployFacts, []plays.StackOutput, error) {
 	d, err := a.deploy.Get(ctx, deployID)
 	// One answer for a deploy that is missing and one in a stack the caller cannot read, so neither is told apart.
-	if refused(err) {
+	if permissions.Refused(err) {
 		return nil, nil, fmt.Errorf("deploy %s: %w", deployID, apperrs.ErrNotFound)
 	}
 	if err != nil {
@@ -744,11 +745,6 @@ func (a playsStackReader) deployState(ctx context.Context, stackID, deployID str
 		out.Lines = append(out.Lines, l.Text)
 	}
 	return facts, []plays.StackOutput{out}, nil
-}
-
-// refused is a read the caller's access stops, which hides whether the record exists.
-func refused(err error) bool {
-	return errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, apperrs.ErrForbidden)
 }
 
 // printingServices are the services whose output a run reads: the one named, else each that is down or exited.

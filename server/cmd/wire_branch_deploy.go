@@ -19,13 +19,7 @@ type deployGatewayLookupAdapter struct {
 
 func (a deployGatewayLookupAdapter) NetworkHasGateway(ctx context.Context, dockerNetwork string) (bool, error) {
 	_, err := a.dns.GatewayForNetwork(ctx, dockerNetwork)
-	if err != nil {
-		if errors.Is(err, apperrs.ErrNotFound) {
-			return false, nil
-		}
-		return false, err
-	}
-	return true, nil
+	return found(err)
 }
 
 func (a deployGatewayLookupAdapter) NetworkHasProxy(ctx context.Context, dockerNetwork string) (bool, error) {

@@ -130,7 +130,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	workspaceRoutes := requireUserID(workspaceHandler)
 	mountGateway(apiMux, "/api/projects", workspaceRoutes)
 	// Exact pattern, more specific than the "/api/projects/" subtree: what project_get answers, read by the same function.
-	projectReader := composite.NewProjectReader(svc.workspaceSvc, svc.ticketsSvc, svc.docsSvc, svc.issueSyncSvc, svc.emailSvc, secretScanReader(svc.secretScanSvc), svc.deploySvc)
+	projectReader := composite.NewProjectReader(svc.workspaceSvc, svc.ticketsSvc, svc.docsSvc, svc.issueSyncSvc, svc.emailSvc, svc.secretScanSvc, svc.deploySvc)
 	apiMux.Handle("GET /api/projects/{id}/detail", requireUserID(projectDetailHandler(projectReader)))
 	mountGateway(apiMux, "/api/categories", workspaceRoutes)
 	mountGateway(apiMux, "/api/ticket-types", workspaceRoutes)

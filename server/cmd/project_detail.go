@@ -5,7 +5,6 @@ import (
 
 	"github.com/otal-labs/nexul/internal/mcp/composite"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
-	"github.com/otal-labs/nexul/internal/secretscan"
 )
 
 // projectDetailHandler answers a project with its parts through the reader project_get uses.
@@ -16,12 +15,4 @@ func projectDetailHandler(reader composite.ProjectReader) http.Handler {
 		httpx.Reply(w, http.StatusOK, d, err)
 	})
 	return mux
-}
-
-// secretScanReader is the secret scans a project's detail reads, none without the service.
-func secretScanReader(svc *secretscan.Service) composite.SecretScans {
-	if svc == nil {
-		return nil
-	}
-	return svc
 }
