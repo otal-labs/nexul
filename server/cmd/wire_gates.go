@@ -467,7 +467,7 @@ func (g membershipGate) IsMember(ctx context.Context, userID, workspaceID string
 }
 
 func (g membershipGate) MemberIDs(ctx context.Context, workspaceID string) ([]string, error) {
-	return workspaceMembersStore{members: g.members}.ListMemberUserIDs(ctx, workspaceID)
+	return workspaceMembersStore(g).ListMemberUserIDs(ctx, workspaceID)
 }
 
 // chatThreadGate checks a ticket thread through its ticket's project and an interview thread through its project.
