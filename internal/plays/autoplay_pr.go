@@ -260,7 +260,7 @@ func pullRequestLock(it *QueueItem) string {
 	return fmt.Sprintf("pull_request:%s:%s#%d", it.WorkspaceID, strings.ToLower(it.Repository), it.PullRequest)
 }
 
-// takenBy names the other ticket the pull request's run for it's auto play already landed on, "" when none did.
+// takenBy says which other ticket the pull request's run for it's auto play already landed on, "" when none did.
 func (r *Runner) takenBy(ctx context.Context, it *QueueItem, key string) (string, error) {
 	other, err := r.queue.GetQueueItem(ctx, pullRequestRunID(it, key))
 	if errors.Is(err, apperrs.ErrNotFound) {
@@ -272,11 +272,14 @@ func (r *Runner) takenBy(ctx context.Context, it *QueueItem, key string) (string
 	if other.TargetID == it.TargetID {
 		return "", nil
 	}
-	t, err := r.targets.GetTicket(identity.WithActor(ctx, identity.Actor{ID: it.PersonID}), other.TargetID)
-	if err != nil || t.Key == "" {
-		return "another ticket", nil
+	name := "another ticket"
+	if t, err := r.targets.GetTicket(identity.WithActor(ctx, identity.Actor{ID: it.PersonID}), other.TargetID); err == nil && t.Key != "" {
+		name = t.Key
 	}
-	return t.Key, nil
+	if other.Status == QueueSkipped {
+		return fmt.Sprintf("it was skipped on %s, which links the same pull request", name), nil
+	}
+	return fmt.Sprintf("it runs on %s, which links the same pull request", name), nil
 }
 
 // wakeBlocks hands a pull request run what woke it: the failing checks, or the review's text.

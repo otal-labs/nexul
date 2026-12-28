@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"regexp"
+	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
 // adfNode is one node of an Atlassian Document Format tree, the rich text Jira Cloud keeps descriptions and comments in.
@@ -60,7 +58,7 @@ func adfBlock(n adfNode, depth int) string {
 		return lineStart(adfInline(n.Content))
 	case "heading":
 		level := min(max(adfInt(n.Attrs["level"], 1), 1), 6)
-		return strings.Repeat("#", level) + " " + strings.ReplaceAll(adfInline(n.Content), "\n", " ")
+		return strings.Repeat("#", level) + " " + strings.ReplaceAll(adfInline(n.Content), "  \n", " ")
 	case "bulletList", "orderedList":
 		return adfList(n, depth+1)
 	case "taskList":
@@ -125,104 +123,59 @@ func adfTasks(n adfNode, depth int) string {
 	return strings.Join(lines, "\n")
 }
 
+// adfInline ends a line that breaks in two spaces, since a bare line end reads back as a space.
 func adfInline(nodes []adfNode) string {
-	var b strings.Builder
-	for i, n := range nodes {
+	return strings.ReplaceAll(inlineMarkdown(adfSpans(nodes)), "\n", "  \n")
+}
+
+func adfSpans(nodes []adfNode) []span {
+	var out []span
+	for _, n := range nodes {
 		switch n.Type {
 		case "text":
-			b.WriteString(adfMarked(n, adfInWord(b.String(), n, nodes[i+1:])))
+			out = append(out, adfMarked(n))
 		case "hardBreak":
-			b.WriteString("\n")
+			out = append(out, span{text: "\n"})
 		case "mention":
-			b.WriteString(adfEscape(strings.TrimPrefix(adfAttr(n, "text"), "@")))
+			out = append(out, span{text: strings.TrimPrefix(adfAttr(n, "text"), "@")})
 		default:
-			b.WriteString(adfPlain(n))
+			out = append(out, adfPlain(n)...)
 		}
 	}
-	return b.String()
+	return out
 }
 
-// adfAddress is an address in plain text, which the reader links as it stands and a backslash would cut short.
-var adfAddress = regexp.MustCompile(`https?://[^\s<>]+`)
-
-// adfEscape keeps text the characters it is, since Jira's holds no markdown: a tag, an asterisk or an underscore in it
-// would else be read as markup and vanish.
-func adfEscape(text string) string {
-	var b strings.Builder
-	at := 0
-	for _, m := range adfAddress.FindAllStringIndex(text, -1) {
-		b.WriteString(escapeMarkdown(text[at:m[0]]) + text[m[0]:m[1]])
-		at = m[1]
-	}
-	return b.String() + escapeMarkdown(text[at:])
-}
-
-// adfInWord is whether a letter of plain text touches n on either side.
-func adfInWord(before string, n adfNode, after []adfNode) bool {
-	last, _ := utf8.DecodeLastRuneInString(before)
-	next := rune(0)
-	if len(after) > 0 && after[0].Type == "text" && len(after[0].Marks) == 0 {
-		next, _ = utf8.DecodeRuneInString(after[0].Text)
-	}
-	letter := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
-	return letter(last) && strings.TrimLeft(n.Text, " ") == n.Text || letter(next) && strings.TrimRight(n.Text, " ") == n.Text
-}
-
-// adfMarked is a text node with its marks, each applied once, since a code fence around a fence doubles it, and the spaces
-// at its ends outside them, where they still parse; a link keeps only a web or mail address, anything else is its text.
-func adfMarked(n adfNode, inWord bool) string {
-	core := strings.TrimSpace(n.Text)
-	if core == "" {
-		return n.Text
-	}
-	lead, trail, _ := strings.Cut(n.Text, core)
-	return lead + adfMarkedCore(n, core, inWord) + trail
-}
-
-func adfMarkedCore(n adfNode, text string, inWord bool) string {
-	t := adfEscape(text)
-	href := ""
-	marks := map[string]bool{}
+// adfMarked is a text node with its marks; a link keeps only a web or mail address, anything else is its text.
+func adfMarked(n adfNode) span {
+	out := span{text: n.Text}
 	for _, m := range n.Marks {
-		marks[m.Type] = true
+		mark := map[string]string{"strong": "**", "em": "*", "strike": "~~"}[m.Type]
 		if m.Type == "link" {
-			href = adfAttr(m, "href")
+			mark = adfLink(adfAttr(m, "href"))
+		}
+		out.code = out.code || m.Type == "code"
+		if mark != "" && !slices.Contains(out.marks, mark) {
+			out.marks = append(out.marks, mark)
 		}
 	}
-	if marks["code"] {
-		fence := strings.Repeat("`", longestRun(text, '`')+1)
-		if strings.HasPrefix(text, "`") || strings.HasSuffix(text, "`") {
-			text = " " + text + " "
-		}
-		t = fence + text + fence
-	}
-	// An underscore marks nothing inside a word, and an asterisk runs into those of bold text that touches it.
-	em := "_"
-	if inWord {
-		em = "*"
-	}
-	for _, m := range [][2]string{{"strong", "**"}, {"em", em}, {"strike", "~~"}} {
-		if marks[m[0]] {
-			t = m[1] + t + m[1]
-		}
-	}
+	return out
+}
+
+func adfLink(href string) string {
 	u, err := url.Parse(href)
 	if href == "" || err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "mailto") {
-		return t
+		return ""
 	}
-	return "[" + t + "](" + strings.NewReplacer("(", "%28", ")", "%29", " ", "%20").Replace(href) + ")"
+	return "](" + strings.NewReplacer("(", "%28", ")", "%29", " ", "%20").Replace(href) + ")"
 }
 
 // adfPlain is a node's own text, from its attributes for a node such as an emoji, a status or a link card, else its
 // children's.
-func adfPlain(n adfNode) string {
-	if t := cmp.Or(adfAttr(n, "text"), n.Text); t != "" {
-		return adfEscape(t)
+func adfPlain(n adfNode) []span {
+	if t := cmp.Or(adfAttr(n, "text"), n.Text, adfAttr(n, "url")); t != "" {
+		return []span{{text: t}}
 	}
-	if u := adfAttr(n, "url"); u != "" {
-		return u
-	}
-	return adfInline(n.Content)
+	return adfSpans(n.Content)
 }
 
 // adfText is the raw text under nodes, for a code block.

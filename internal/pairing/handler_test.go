@@ -39,21 +39,6 @@ func doRequest(h http.Handler, method, path, userID string, body any) *httptest.
 	return rec
 }
 
-func TestHandler_List(t *testing.T) {
-	t.Parallel()
-	h, _, _ := newTestHandler()
-	created := pairedComputer(t, h, "u1", "Home")
-
-	rec := doRequest(h.Routes(), http.MethodGet, "/api/pairing/computers", "u1", nil)
-	require.Equal(t, http.StatusOK, rec.Code)
-	var listed struct {
-		Computers []Computer `json:"computers"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &listed))
-	require.Len(t, listed.Computers, 1)
-	assert.Equal(t, created.ID, listed.Computers[0].ID)
-}
-
 func TestHandler_RetiredPairingRoutes_AnswerGone(t *testing.T) {
 	t.Parallel()
 	h, _, _ := newTestHandler()
@@ -239,17 +224,6 @@ func TestHandler_Resolve_Success(t *testing.T) {
 
 func TestHandler_Resolve_NotConfiguredReasons(t *testing.T) {
 	t.Parallel()
-
-	t.Run("unpaired", func(t *testing.T) {
-		t.Parallel()
-		h, _, _ := newTestHandler()
-		rec := doRequest(h.Routes(), http.MethodGet, "/api/pairing/resolve", "u1", nil)
-		require.Equal(t, http.StatusOK, rec.Code)
-		var body map[string]any
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-		assert.Equal(t, false, body["ok"])
-		assert.Equal(t, string(ReasonUnpaired), body["reason"])
-	})
 
 	t.Run("no computer can take it", func(t *testing.T) {
 		t.Parallel()

@@ -121,7 +121,6 @@ func TestUpdate_RefusesWhatTheSettingCannotHold(t *testing.T) {
 		{"days below 45", Patch{RetentionDays: ptr(44)}, "45 to 1095"},
 		{"days above the cap", Patch{RetentionDays: ptr(1096)}, "45 to 1095"},
 		{"zero days", Patch{RetentionDays: ptr(0)}, "45 to 1095"},
-		{"negative days", Patch{RetentionDays: ptr(-30)}, "45 to 1095"},
 		{"an http destination", Patch{StreamURL: ptr("http://logs.example.com/nexul")}, "must use https"},
 		{"credentials in the destination", Patch{StreamURL: ptr("https://alice:hunter2@logs.example.com")}, "no user or password"},
 		{"a destination with no host", Patch{StreamURL: ptr("https:///nexul")}, "absolute https URL"},

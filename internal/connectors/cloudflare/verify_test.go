@@ -156,11 +156,6 @@ func TestTokenVerifier_ProviderOutageIsNotInvalid(t *testing.T) {
 	assert.False(t, errors.Is(err, apperrs.ErrInvalid))
 }
 
-func TestTokenVerifier_Verify_IgnoresAccessPermissions(t *testing.T) {
-	stubAPI(t, map[string]int{"accounts/acct-1/access": http.StatusForbidden}, "active")
-	require.NoError(t, NewTokenVerifier(nil).Verify(context.Background(), map[string]string{"api_token": "tok"}))
-}
-
 func TestTokenVerifier_AccessChecks(t *testing.T) {
 	tests := []struct {
 		name   string

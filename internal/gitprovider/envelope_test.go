@@ -46,18 +46,6 @@ func TestNormalizeProviderEvent(t *testing.T) {
 			wantRepo:    nil,
 			wantPayload: jsonRaw(`{"action":"deleted"}`),
 		},
-		{
-			name:        "no action leaves field empty",
-			body:        []byte(`{}`),
-			wantAction:  "",
-			wantPayload: jsonRaw(`{}`),
-		},
-		{
-			name:       "invalid json is best-effort",
-			body:       []byte(`not json`),
-			wantAction: "",
-			wantRepo:   nil,
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -341,8 +341,17 @@ func (ex *slackExport) body(m slackMessage) string {
 // slackMarkup is Slack's <...> markup: a person, a channel, a broadcast, or a link with an optional label.
 var slackMarkup = regexp.MustCompile(`<([^<>|]+)(?:\|([^<>]*))?>`)
 
+// slackBold is Slack's *bold*, which markdown reads as italics, or code, whose asterisks are its own.
+var slackBold = regexp.MustCompile("(?s:```.*?```)|`[^`\n]*`|\\B\\*([^\\s*](?:[^*\n]*[^\\s*])?)\\*\\B")
+
 // text turns Slack markup into plain markdown; a person stays a name, never a mention of anyone here.
 func (ex *slackExport) text(s string) string {
+	s = slackBold.ReplaceAllStringFunc(s, func(part string) string {
+		if part[0] == '*' {
+			return "*" + part + "*"
+		}
+		return part
+	})
 	s = slackMarkup.ReplaceAllStringFunc(s, func(tag string) string {
 		parts := slackMarkup.FindStringSubmatch(tag)
 		target, label := parts[1], parts[2]

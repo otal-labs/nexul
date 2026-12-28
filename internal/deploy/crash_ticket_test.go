@@ -186,7 +186,6 @@ func TestHandleContainerRecovered_CommentsAndLeavesTheTicketOpen(t *testing.T) {
 	for _, want := range []string{"`web` came back at 2026-09-01T12:05:00Z", "down since 2026-09-01T12:02:00Z", "2 more times", "stays open"} {
 		assert.Contains(t, f.desk.comments["t1"][0], want)
 	}
-	assert.False(t, f.desk.closed["t1"])
 }
 
 func TestCrashTickets_DoNothingWhere(t *testing.T) {

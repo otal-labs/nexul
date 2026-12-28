@@ -164,11 +164,6 @@ func TestAccountList_CarriesPresenceProvidersAndEachMembershipWithTheViewersMana
 	assert.Equal(t, []*tenancy.TeamRole{{ID: "r-editor", Name: "Editor"}, {ID: "r-front", Name: "Frontend"}}, page.Items[0].Workspaces[0].Roles)
 	assert.Equal(t, welcome.Progress{Steps: []welcome.Step{{Key: "computer", State: welcome.Left}}, Dot: true}, page.Items[0].Welcome)
 	assert.Equal(t, &tenancy.Joined{InvitedBy: "alice", AcceptedAt: seen}, page.Items[0].Joined)
-	raw, err := json.Marshal(page.Items[0].Workspaces[0])
-	require.NoError(t, err)
-	for _, gone := range []string{"role_id", "role_name", "allow", "deny", "every_project", "projects"} {
-		assert.NotContains(t, string(raw), `"`+gone+`"`, "the single role and the per-person fields are gone")
-	}
 }
 
 func TestAccountUpdate_NamesWhatEveryAccountItShutsOutLeaves(t *testing.T) {

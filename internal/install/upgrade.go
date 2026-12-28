@@ -613,8 +613,16 @@ func (h *Host) loadAll(load func() ([]Unit, error)) ([]Unit, *installed, error) 
 	prev, err := h.loadInstall()
 	if err == nil && len(units) == 0 && prev == nil {
 		err = errors.New("nexul is not installed on this host; run nexul install")
+		if h.hasComputer() {
+			err = errors.New("only this computer's runner is installed here; its commands are nexul install computer and nexul uninstall computer")
+		}
 	}
 	return units, prev, err
+}
+
+// hasComputer is whether a computer's runner lies beside the server's units, as it does on a Mac.
+func (h *Host) hasComputer() bool {
+	return fileExists(filepath.Join(h.unitDir(computerUnit), "unit.json"))
 }
 
 // Uninstall removes every unit on this machine, the server's settings and the nexul command. The install directory
@@ -691,6 +699,9 @@ func (h *Host) deleteLeftovers() error {
 
 func (h *Host) printUninstallPlan(prev *installed, purge bool) {
 	h.printf("This stops and removes every Nexul service on this machine. Stacks you deployed keep running.\n")
+	if h.hasComputer() {
+		h.printf("This computer's own runner stays; remove it with `nexul uninstall computer`.\n")
+	}
 	if prev != nil && purge {
 		h.printf("It also DELETES %s and the database, the logs and every stack checkout.\n", prev.Dir)
 	}

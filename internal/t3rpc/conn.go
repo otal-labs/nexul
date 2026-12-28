@@ -488,6 +488,10 @@ func (c *Conn) Call(ctx context.Context, method string, payload any) (json.RawMe
 			_ = c.send(c.ctx, interruptEnvelope{Tag: "Interrupt", RequestID: id}) //nolint:errcheck // best-effort: the call already fails with the context's error
 			return nil, fmt.Errorf("%s: %w", method, ctx.Err())
 		case <-c.done:
+			// A stopped caller often takes its connection with it: it was stopped, and lost nothing worth a retry.
+			if ctx.Err() != nil {
+				return nil, fmt.Errorf("%s: %w", method, ctx.Err())
+			}
 			return nil, c.lost(method)
 		}
 	}
@@ -532,6 +536,9 @@ func (s *Stream) Next(ctx context.Context) ([]json.RawMessage, error) {
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-s.c.done:
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, s.c.lost(s.method)
 	}
 }

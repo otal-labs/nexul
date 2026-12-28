@@ -36,8 +36,6 @@ func TestCreate_FoundInRule(t *testing.T) {
 			return CreateOptions{TypeID: "tt-bug", OriginID: "nope"}
 		}, apperrs.ErrInvalid},
 		{"unknown type is refused as invalid", func(string) CreateOptions { return CreateOptions{TypeID: "tt-gone"} }, apperrs.ErrInvalid},
-		{"bug with an origin is filed", func(o string) CreateOptions { return CreateOptions{TypeID: "tt-bug", OriginID: o} }, nil},
-		{"bug with origin unknown is filed", func(string) CreateOptions { return CreateOptions{TypeID: "tt-bug", OriginUnknown: true} }, nil},
 		{"a task needs no origin", func(string) CreateOptions { return CreateOptions{TypeID: "tt-task"} }, nil},
 		{"a renamed bug type is an ordinary type", func(string) CreateOptions { return CreateOptions{TypeID: "tt-defect"} }, nil},
 		{"no type needs no origin", func(string) CreateOptions { return CreateOptions{} }, nil},

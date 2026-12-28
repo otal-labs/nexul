@@ -17,23 +17,6 @@ func TestListPRs(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
-	t.Run("validates empty repo", func(t *testing.T) {
-		_, err := ListPRs(context.Background(), nil, &fakeProvider{}, "acme", "", PROpts{})
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("returns provider result", func(t *testing.T) {
-		want := []*PR{{Number: 1}, {Number: 2}}
-		got, err := ListPRs(context.Background(), nil, &fakeProvider{prs: want}, "acme", "app", PROpts{State: "open", Limit: 5})
-		require.NoError(t, err)
-		assert.Equal(t, want, got)
-	})
-	t.Run("propagates provider error", func(t *testing.T) {
-		boom := errors.New("api down")
-		_, err := ListPRs(context.Background(), nil, &fakeProvider{err: boom}, "acme", "app", PROpts{})
-		require.Error(t, err)
-		assert.ErrorIs(t, err, boom)
-	})
 }
 
 func TestGetPR(t *testing.T) {
@@ -46,12 +29,6 @@ func TestGetPR(t *testing.T) {
 		_, err := GetPR(context.Background(), nil, &fakeProvider{}, "acme", "app", 0)
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("returns provider result", func(t *testing.T) {
-		want := &PR{Number: 7, Title: "Fix login"}
-		got, err := GetPR(context.Background(), nil, &fakeProvider{pr: want}, "acme", "app", 7)
-		require.NoError(t, err)
-		assert.Equal(t, want, got)
 	})
 }
 

@@ -181,6 +181,26 @@ func TestComplete_AnExchangeWithoutARefreshToken_LeavesTheOldGrant(t *testing.T)
 	assert.Equal(t, "rt-old", h.repo.grants["u-linked"].RefreshToken)
 }
 
+// Changing the provider drops every token, but not one a sign-in is still waiting for.
+func TestComplete_WhileTheProviderIsChanged_KeepsNoTokenOfTheOldOne(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(*Settings){
+		"another issuer": func(st *Settings) { st.IssuerURL = "https://id.example.com" },
+		"another client": func(st *Settings) { st.ClientID = "client-2" },
+	} {
+		h := newHarness(t, true)
+		h.accounts.bySubject[issuerKey] = Account{UserID: "u-linked", Status: "active"}
+		h.idp.refreshToken = "rt-old-provider"
+		h.idp.exchanging = func() { change(&h.repo.st) }
+
+		userID, err := h.svc.Complete(t.Context(), "state", "code")
+
+		require.NoError(t, err, name)
+		assert.Equal(t, "u-linked", userID)
+		assert.Empty(t, h.repo.grants, name)
+	}
+}
+
 func TestComplete_ARefusedAccount_StoresNoGrant(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, true)

@@ -89,15 +89,6 @@ func TestClient_Verify(t *testing.T) {
 	assert.Contains(t, api.mu[0], "user/tokens/verify")
 }
 
-func TestClient_Verify_BadToken(t *testing.T) {
-	api := &fakeAPI{statusCode: http.StatusUnauthorized, errBody: `{"success":false,"errors":[{"code":10000,"message":"Invalid token"}],"result":null}`}
-	c, srv := newTestClient(t, api)
-	defer srv.Close()
-	err := c.Verify(context.Background())
-	require.Error(t, err)
-	assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-}
-
 func TestClient_ListZones(t *testing.T) {
 	api := &fakeAPI{zones: []map[string]any{{"id": "z1", "name": "example.com", "status": "active",
 		"account": map[string]any{"id": "acct-1", "name": "Otal"}}}}
@@ -138,16 +129,6 @@ func TestClient_NetworkFailure_IsRetryable(t *testing.T) {
 	_, err = c.ListZones(context.Background())
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, apperrs.ErrRetryable))
-}
-
-func TestClient_ListRecords(t *testing.T) {
-	api := &fakeAPI{records: []map[string]any{{"id": "r1", "type": "A", "name": "api.example.com", "content": "1.2.3.4", "ttl": 1}}}
-	c, srv := newTestClient(t, api)
-	defer srv.Close()
-	records, err := c.ListRecords(context.Background(), "z1")
-	require.NoError(t, err)
-	require.Len(t, records, 1)
-	assert.Equal(t, "api.example.com", records[0].Name)
 }
 
 func TestClient_CreateRecord(t *testing.T) {

@@ -408,62 +408,46 @@ func fileLabel(c notionContent, u string) string {
 
 // text renders rich text with its marks; a link or mention of an imported page points at its doc.
 func (w *notionWriter) text(rts []notionRichText) string {
-	var b strings.Builder
+	spans := make([]span, 0, len(rts))
 	for _, rt := range rts {
-		b.WriteString(w.span(rt))
+		spans = append(spans, w.span(rt))
 	}
-	return strings.ReplaceAll(b.String(), "\n", "\\\n")
+	return strings.ReplaceAll(inlineMarkdown(spans), "\n", "\\\n")
 }
 
-func (w *notionWriter) span(rt notionRichText) string {
+func (w *notionWriter) span(rt notionRichText) span {
 	if rt.Type == "equation" && rt.Equation != nil {
 		w.unsupported++
-		return "`" + strings.ReplaceAll(rt.Equation.Expression, "`", "'") + "`"
+		return span{text: rt.Equation.Expression, code: true}
 	}
 	if rt.Type == "mention" && rt.Mention != nil && rt.Mention.Page != nil {
-		return w.linked(escapeMarkdown(rt.PlainText), rt.Mention.Page.ID)
+		return span{text: rt.PlainText, marks: []string{w.pageMark(rt.Mention.Page.ID)}}
 	}
-	text := marked(rt)
-	if rt.Href == "" {
-		return text
-	}
-	if id, ok := notionPageID(rt.Href); ok {
-		return w.linked(text, id)
-	}
-	return "[" + text + "](" + rt.Href + ")"
-}
-
-// linked links text to an imported page's doc, or else back to the page on Notion.
-func (w *notionWriter) linked(text, id string) string {
-	if l, ok := w.link(id); ok {
-		return "[" + text + "](" + l.Href + ")"
-	}
-	return "[" + text + "](https://www.notion.so/" + strings.ReplaceAll(id, "-", "") + ")"
-}
-
-// marked wraps text in its marks, keeping its surrounding spaces outside them so the marks still parse.
-func marked(rt notionRichText) string {
-	raw := rt.PlainText
-	core := strings.TrimSpace(raw)
-	if core == "" {
-		return raw
-	}
-	lead, trail := raw[:strings.Index(raw, core)], raw[strings.Index(raw, core)+len(core):]
 	a := rt.Annotations
-	if a.Code {
-		return lead + "`" + strings.ReplaceAll(core, "`", "'") + "`" + trail
+	out := span{text: rt.PlainText, code: a.Code}
+	for mark, on := range map[string]bool{"**": a.Bold, "*": a.Italic, "~~": a.Strikethrough} {
+		if on && !a.Code {
+			out.marks = append(out.marks, mark)
+		}
 	}
-	core = escapeMarkdown(core)
-	if a.Bold {
-		core = "**" + core + "**"
+	slices.Sort(out.marks)
+	if rt.Href == "" {
+		return out
 	}
-	if a.Italic {
-		core = "*" + core + "*"
+	mark := "](" + rt.Href + ")"
+	if id, ok := notionPageID(rt.Href); ok {
+		mark = w.pageMark(id)
 	}
-	if a.Strikethrough {
-		core = "~~" + core + "~~"
+	out.marks = append(out.marks, mark)
+	return out
+}
+
+// pageMark links to an imported page's doc, or else back to the page on Notion.
+func (w *notionWriter) pageMark(id string) string {
+	if l, ok := w.link(id); ok {
+		return "](" + l.Href + ")"
 	}
-	return lead + core + trail
+	return "](https://www.notion.so/" + strings.ReplaceAll(id, "-", "") + ")"
 }
 
 // notionIDPattern is a Notion id, with or without its dashes.
@@ -693,7 +677,12 @@ var markdownEscaper = strings.NewReplacer(
 	`\`, `\\`, "`", "\\`", `*`, `\*`, `_`, `\_`, `[`, `\[`, `]`, `\]`, `<`, `\<`, `>`, `\>`, `~`, `\~`, `|`, `\|`,
 )
 
-func escapeMarkdown(s string) string { return markdownEscaper.Replace(s) }
+// entity is text that would read as the character it names, such as "&lt;".
+var entity = regexp.MustCompile(`&(#?[A-Za-z0-9]+;)`)
+
+func escapeMarkdown(s string) string {
+	return entity.ReplaceAllString(markdownEscaper.Replace(s), `\&$1`)
+}
 
 // orderedStart is text that would read as an ordered list item, such as "1. ".
 var orderedStart = regexp.MustCompile(`^(\d+)([.)])(\s|$)`)

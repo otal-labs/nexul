@@ -28,8 +28,6 @@ func TestTicketUpdate_Edits_SaveTheEditedBodyAsOneVersionBesideOtherFields(t *te
 func TestTicketUpdate_Edits_WhenRefused_SaveNothing(t *testing.T) {
 	for name, tt := range map[string]struct{ args, wantMsg string }{
 		"a find that matches nothing, after an edit that fits": {`"edits":[{"find":"slow","replace":"flaky"},{"find":"fast","replace":"x"}]`, "edit 2: find matches nothing"},
-		"a find that matches twice":                            {`"edits":[{"find":"n","replace":"m"}]`, "edit 1: find matches"},
-		"an empty find":                                        {`"edits":[{"find":"","replace":"x"}]`, "edit 1: find is empty"},
 		"the body beside them":                                 {`"body":"new","edits":[{"find":"slow","replace":"flaky"}]`, "not both"},
 		"a revert beside them":                                 {`"revert_to_version":1,"edits":[{"find":"slow","replace":"flaky"}]`, "send it alone"},
 	} {

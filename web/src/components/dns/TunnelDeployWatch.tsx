@@ -6,7 +6,7 @@ import { latestDeploy } from "@nexul/client-core/deployLog";
 import { Button } from "@/components/ui/button";
 import { useFetchDeployLog } from "@/hooks/DeployHooks";
 import { useFetchTunnelStatus } from "@/hooks/DnsHooks";
-import { useFetchServiceDeploys } from "@/hooks/ServiceHooks";
+import { useFetchStackDeploys } from "@/hooks/StackHooks";
 import type { TunnelDeployment } from "@/models/DNS";
 
 interface TunnelDeployWatchProps {
@@ -19,7 +19,7 @@ const FAILURE_TAIL_LINES = 5;
 
 // Watches the runner's deploy and Cloudflare's connector state; the rung completes only once cloudflared is connected.
 export const TunnelDeployWatch = ({ deployment, onConnected, onRetry }: TunnelDeployWatchProps) => {
-  const { data: deploys } = useFetchServiceDeploys(deployment.serviceId, 3000);
+  const { data: deploys } = useFetchStackDeploys(deployment.serviceId, 3000);
   const { data: tunnel } = useFetchTunnelStatus(deployment.tunnelId);
   const deploy = latestDeploy(deploys?.items);
   const failed = deploy?.status === "failed";

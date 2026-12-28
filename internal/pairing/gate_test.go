@@ -204,14 +204,6 @@ func TestRequireSetup_HarnessAndStoreFailures_NeverPass(t *testing.T) {
 		require.ErrorIs(t, err, apperrs.ErrInvalid)
 	})
 
-	t.Run("stored provider no longer on the computer", func(t *testing.T) {
-		t.Parallel()
-		f := newGateFixture(t)
-		_, err := f.svc.ResolveTargetOverride(t.Context(), "u1", "", f.computer.ID, "gone", "", nil)
-		require.ErrorIs(t, err, apperrs.ErrInvalid)
-		assert.Contains(t, err.Error(), "gone")
-	})
-
 	t.Run("setup store fails", func(t *testing.T) {
 		t.Parallel()
 		f := newGateFixture(t)

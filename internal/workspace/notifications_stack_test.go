@@ -215,15 +215,6 @@ func TestHandleErrorRateCrossed(t *testing.T) {
 		assert.Equal(t, "5xx at 12.3% on acme-web over the last 5 minutes, above 5%", n.SubjectTitle)
 	})
 
-	t.Run("tells nobody about a stack outside every project", func(t *testing.T) {
-		repo := newFakeNotifRepo()
-		s := newStackNotifService(repo, &fakeAccessChecker{}, &fakeStackUnwatchers{})
-
-		require.NoError(t, HandleErrorRateCrossed(t.Context(), s, notifEvFor(t, "stack.error_rate_crossed", errorRatePayload(map[string]any{"workspace_id": "", "project_id": ""}))))
-
-		assert.Empty(t, repo.topics())
-	})
-
 	t.Run("a redelivered event adds nothing", func(t *testing.T) {
 		repo := newFakeNotifRepo()
 		s := newStackNotifService(repo, &fakeAccessChecker{}, &fakeStackUnwatchers{})

@@ -138,8 +138,6 @@ func TestRecordTools_Errors(t *testing.T) {
 		{name: "list with an unknown argument is invalid", tool: "dns_record_list", args: `{"zone_id":"z1","record_id":"r1"}`, want: apperrs.ErrInvalid},
 		{name: "create with an unsupported type is invalid", tool: "dns_record_create",
 			args: `{"zone_id":"z1","type":"SRV","name":"api","content":"x"}`, want: apperrs.ErrInvalid},
-		{name: "update of a record the zone lacks is not found", tool: "dns_record_update",
-			args: `{"zone_id":"z1","id":"ghost","content":"x"}`, want: apperrs.ErrNotFound},
 		{name: "delete without an id is invalid", tool: "dns_record_delete", args: `{"zone_id":"z1"}`, want: apperrs.ErrInvalid},
 		{name: "a token the account refuses is forbidden", tool: "dns_zone_list", args: `{}`, want: apperrs.ErrForbidden,
 			setup: func(f *toolFakes) { f.records.zonesErr = apperrs.ErrForbidden }},

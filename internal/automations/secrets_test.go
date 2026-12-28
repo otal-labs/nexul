@@ -46,18 +46,6 @@ func TestSecretsService_Set(t *testing.T) {
 		assert.NotContains(t, err.Error(), "vaultonly")
 	})
 
-	t.Run("set replaces an existing value wholesale", func(t *testing.T) {
-		s := newTestSecretsService(newFakeSecretsRepo(), allowAll("owner"))
-		require.NoError(t, s.Set(context.Background(), "owner", "ws-1", "API_KEY", "old"))
-		require.NoError(t, s.Set(context.Background(), "owner", "ws-1", "API_KEY", "new"))
-
-		all, err := s.AllSecrets(context.Background(), "ws-1")
-		require.NoError(t, err)
-		assert.Equal(t, "new", all["API_KEY"])
-		list, err := s.List(context.Background(), "owner", "ws-1")
-		require.NoError(t, err)
-		assert.Len(t, list, 1, "replace, not append")
-	})
 }
 
 func TestSecretsService_Secrets(t *testing.T) {

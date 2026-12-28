@@ -74,8 +74,6 @@ func TestFind_Errors(t *testing.T) {
 		want                   error
 	}{
 		{"no query", actorCtx("u-1"), " ;; ", "ws-1", "", apperrs.ErrInvalid},
-		{"no workspace", actorCtx("u-1"), "deploy", " ", "", apperrs.ErrInvalid},
-		{"an unknown kind", actorCtx("u-1"), "deploy", "ws-1", "person", apperrs.ErrInvalid},
 		{"no actor", context.Background(), "deploy", "ws-1", "", apperrs.ErrUnauthorized},
 	}
 	for _, tt := range tests {

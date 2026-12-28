@@ -31,6 +31,7 @@ import type {
 } from "@/models/User";
 import { followEach, type LiveFollower } from "@/lib/live";
 import { getGitHubLinkKey } from "@/hooks/GitHubLinkHooks";
+import { finishTopologySaves } from "@/hooks/TopologyHooks";
 
 export const getMeKey = "getMe";
 const getSettingsKey = "getSettings";
@@ -233,7 +234,8 @@ export const useLogout = (to = "/") => {
         useViewAsStore.getState().exit();
         client.clear();
       }
-      // Before the session goes, so the server still accepts the leave.
+      // Before the session goes, so the server still accepts them.
+      await finishTopologySaves();
       await useVoiceCallStore.getState().leave();
       return api.delete("/api/auth/sessions/current");
     }),

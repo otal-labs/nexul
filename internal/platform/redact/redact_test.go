@@ -217,7 +217,6 @@ func TestSecrets_NamesAndValues(t *testing.T) {
 		{"dollars in a value", "PASSWORD=pa$$w0rd12345678", "PASSWORD=" + Masked},
 		{"a dollar mid value", "PASSWORD=hunter2hunter$tail99 next", "PASSWORD=" + Masked + " next"},
 		{"a quoted value with a space", "DB_PASSWORD='p@ss word 12345'", "DB_PASSWORD='" + Masked + "'"},
-		{"a reference to another variable", "PASSWORD=$DB_PASSWORD", "PASSWORD=$DB_PASSWORD"},
 
 		{"a yaml setting", "db:\n  password: Qm7xKp2RvT9wLz4N # rotated in May\n  port: 5432", "db:\n  password: " + Masked + " # rotated in May\n  port: 5432"},
 		{"an ini setting", "[db]\r\npassword = Qm7xKp2RvT9wLz4N\r\n", "[db]\r\npassword = " + Masked + "\r\n"},

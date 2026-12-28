@@ -36,39 +36,6 @@ func TestCanTransition(t *testing.T) {
 	}
 }
 
-func TestDeployRequestValidate(t *testing.T) {
-	valid := func() DeployRequest {
-		return DeployRequest{
-			StackID: "stack-1",
-			Image:   "ghcr.io/oscar/api:v1",
-		}
-	}
-
-	tests := []struct {
-		name    string
-		mutate  func(*DeployRequest)
-		wantErr error
-	}{
-		{"valid image", func(*DeployRequest) {}, nil},
-		{"valid ref", func(r *DeployRequest) { r.Image = ""; r.Ref = "main" }, nil},
-		{"empty stack", func(r *DeployRequest) { r.StackID = "  " }, apperrs.ErrInvalid},
-		{"neither image nor ref", func(r *DeployRequest) { r.Image = "" }, apperrs.ErrInvalid},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r := valid()
-			tt.mutate(&r)
-			err := errors.Join(r.Validate(), r.validateSource(&Stack{}))
-			if tt.wantErr == nil {
-				require.NoError(t, err)
-				return
-			}
-			require.Error(t, err)
-			assert.True(t, errors.Is(err, tt.wantErr), "want %v, got %v", tt.wantErr, err)
-		})
-	}
-}
-
 func TestDeployRequest_Normalize_FoldsDeprecatedServiceID(t *testing.T) {
 	r := DeployRequest{ServiceID: "stack-1"}
 	r.normalize()

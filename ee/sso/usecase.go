@@ -477,14 +477,14 @@ func (s *Service) Complete(ctx context.Context, state, code string) (string, err
 	if grant.RefreshToken == "" {
 		return userID, nil
 	}
-	return userID, s.keepGrant(ctx, userID, grant.RefreshToken)
+	return userID, s.keepGrant(ctx, st, userID, grant.RefreshToken)
 }
 
-func (s *Service) keepGrant(ctx context.Context, userID, refreshToken string) error {
+func (s *Service) keepGrant(ctx context.Context, st Settings, userID, refreshToken string) error {
 	s.grants.Lock()
 	defer s.grants.Unlock()
 	s.signedIn[userID] = true
-	return s.cfg.Repo.SaveGrant(ctx, userID, refreshToken, s.cfg.Now())
+	return s.cfg.Repo.SaveGrant(ctx, st, userID, refreshToken, s.cfg.Now())
 }
 
 // exchange trades the code for claims; a provider that rejects the client while its secret is a reference gets the

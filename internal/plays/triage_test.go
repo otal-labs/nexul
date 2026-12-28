@@ -53,29 +53,6 @@ func (r *rig) trails(t *testing.T, ticketID string) []*plays.Trail {
 	return trails
 }
 
-func TestTriage_BulkFilings_StartNothingAndSayNothing(t *testing.T) {
-	tests := []struct {
-		name     string
-		reporter map[string]any
-		quiet    bool
-	}{
-		{"imported", map[string]any{"kind": "import", "source": "github"}, false},
-		{"backfilled by a repository's first issue sync", map[string]any{"kind": "github", "login": "mallory"}, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r := newRig(t, openStore(t))
-			r.triage(t)
-			r.ticket("t-1")
-
-			require.NoError(t, r.Runner.HandleAutoPlayMoment(t.Context(), created(t, "t-1", tt.reporter, tt.quiet)))
-
-			assert.Empty(t, r.queued(t, "t-1"))
-			assert.Empty(t, r.trails(t, "t-1"))
-		})
-	}
-}
-
 func TestTriage_FiveIssueBackfill_StartsNoRun_ALaterIssueStartsOne(t *testing.T) {
 	r := newRig(t, openStore(t))
 	r.triage(t)

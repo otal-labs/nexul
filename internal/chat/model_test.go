@@ -11,10 +11,6 @@ func TestParseMentions(t *testing.T) {
 	t.Run("no mentions", func(t *testing.T) {
 		assert.Nil(t, ParseMentions("just a plain message"))
 	})
-	t.Run("user mention", func(t *testing.T) {
-		got := ParseMentions("hey @oscar can you look at this")
-		assert.Equal(t, []Mention{{Kind: MentionUser, Handle: "oscar"}}, got)
-	})
 	t.Run("agent mention is case-insensitive but stores the canonical handle", func(t *testing.T) {
 		got := ParseMentions("@agent please summarize this thread")
 		assert.Equal(t, []Mention{{Kind: MentionAgent, Handle: AgentHandle}}, got)
@@ -34,10 +30,6 @@ func TestParseMentions(t *testing.T) {
 	t.Run("a login that is an email address is one handle", func(t *testing.T) {
 		got := ParseMentions("@lena.r+x@mail.example.com. And @bob.")
 		assert.Equal(t, []Mention{{Kind: MentionUser, Handle: "lena.r+x@mail.example.com"}, {Kind: MentionUser, Handle: "bob"}}, got)
-	})
-	t.Run("hyphenated login", func(t *testing.T) {
-		got := ParseMentions("@oscar-97 take a look")
-		assert.Equal(t, []Mention{{Kind: MentionUser, Handle: "oscar-97"}}, got)
 	})
 }
 

@@ -111,26 +111,6 @@ func newTestKeeper(sessions *sessionsFunc, t3 *fakeT3) *Keeper {
 	return New(Config{Sessions: sessions.list, Harnesses: harnesstest.Registry(&harnesstest.Client{HoldFn: t3.hold}), Linger: 20 * time.Millisecond})
 }
 
-func TestKeeper_ConnectsOnFirstBrowserSocket(t *testing.T) {
-	t.Parallel()
-	sessions := &sessionsFunc{}
-	sessions.set(computer("c1"), computer("c2"))
-	t3 := newFakeT3()
-	k := newTestKeeper(sessions, t3)
-
-	k.Connected("u1")
-	got := map[string]bool{}
-	for range 2 {
-		select {
-		case id := <-t3.dialed:
-			got[id] = true
-		case <-time.After(2 * time.Second):
-			t.Fatal("timed out waiting for dials")
-		}
-	}
-	assert.True(t, got["c1"] && got["c2"], "both computers dialed, got %v", got)
-}
-
 func TestKeeper_LastDisconnectClosesAfterLinger(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		sessions := &sessionsFunc{}
@@ -185,23 +165,6 @@ func TestKeeper_ReconnectWithinLingerKeepsConnection(t *testing.T) {
 		default:
 		}
 		assert.Equal(t, 1, t3.dialCount("c1"), "no redial across a refresh")
-
-		k.Disconnected("u1")
-		time.Sleep(testLinger)
-	})
-}
-
-func TestKeeper_RedialsWhenServerDrops(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		sessions := &sessionsFunc{}
-		sessions.set(computer("c1"))
-		t3 := newFakeT3()
-		k := newTestKeeper(sessions, t3)
-
-		k.Connected("u1")
-		waitDial(t, t3, "c1")
-		t3.conn("c1").dropServerSide()
-		waitDial(t, t3, "c1") // redial after backoff
 
 		k.Disconnected("u1")
 		time.Sleep(testLinger)

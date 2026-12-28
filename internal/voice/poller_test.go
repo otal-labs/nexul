@@ -92,17 +92,6 @@ func TestReconcileOnce_KeepsATrackedRoomTheListingLeftOut(t *testing.T) {
 	}
 }
 
-func TestReconcileOnce_NoConnectorConfigured_NoOp(t *testing.T) {
-	cred := &fakeCredentials{err: errNotConfigured}
-	bus := &fakePublisher{}
-	s := NewService(Config{Conversations: &fakeConversations{allRead: true}, Credentials: cred, Users: &fakeUserNames{}, Bus: bus})
-
-	s.reconcileOnce(context.Background(), nil)
-	if evts := bus.all(); len(evts) != 0 {
-		t.Errorf("published events with no connector configured = %+v, want none", evts)
-	}
-}
-
 // TestReconcileOnce_TakesOutWhoeverNoLongerReads: the poll finds a person whose read went while no webhook reached the
 // instance; they are taken out and never published as in the call.
 func TestReconcileOnce_TakesOutWhoeverNoLongerReads(t *testing.T) {

@@ -14,7 +14,7 @@ import {
 import { AddNodeDialog } from "@/components/topology/AddNodeDialog";
 import { CanvasEmptyHint } from "@/components/topology/CanvasEmptyHint";
 import { ExternalNode as ExternalNodeView } from "@/components/topology/ExternalNode";
-import { onConnect, onEdgesChange } from "@/components/topology/flowActions";
+import { isRelation, onConnect, onEdgesChange } from "@/components/topology/flowActions";
 import { FreeNodeDialog } from "@/components/topology/FreeNodeDialog";
 import { GatewayNode as GatewayNodeView } from "@/components/topology/GatewayNode";
 import { HostnameNode as HostnameNodeView } from "@/components/topology/HostnameNode";
@@ -114,6 +114,7 @@ export const TopologyFlow = () => {
         edgeTypes={edgeTypes}
         onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
+        isValidConnection={isRelation}
         onConnect={(connection) => {
           onConnect(connection);
           save.mutate();
@@ -142,7 +143,7 @@ export const TopologyFlow = () => {
       <LaneFade lanes={lanes} />
       {!isPending && nodes.length === 0 && <CanvasEmptyHint onAddNode={() => setAddingExternal(true)} />}
       </div>
-      <AddNodeDialog kind={NodeType.External} open={addingExternal} onClose={() => setAddingExternal(false)} />
+      <AddNodeDialog open={addingExternal} onClose={() => setAddingExternal(false)} />
       <FreeNodeDialog key={freeNode?.id} node={freeNode} onClose={() => selectNode(null)} />
     </div>
   );

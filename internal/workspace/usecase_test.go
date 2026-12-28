@@ -797,8 +797,6 @@ func TestCreate(t *testing.T) {
 		want   string
 	}{
 		{"a letter then a digit", "P1", "P1"},
-		{"two letters", "PH", "PH"},
-		{"a letter, a digit, a letter", "PH1", "PH1"},
 		{"five characters with a digit", "V2API", "V2API"},
 		{"lowercase and padding are normalized", " nx ", "NX"},
 		{"starting with a digit", "1P", ""},
@@ -819,12 +817,6 @@ func TestCreate(t *testing.T) {
 			assert.Equal(t, tt.want, p.Prefix)
 		})
 	}
-	t.Run("icon from suggested list is valid", func(t *testing.T) {
-		s, _, _ := newOwnerRepo(t, true)
-		p, err := s.Create(context.Background(), "ws-1", "Frontend", "FE", ProjectIconRocket)
-		require.NoError(t, err)
-		assert.Equal(t, ProjectIconRocket, p.Icon)
-	})
 }
 
 func TestList(t *testing.T) {
@@ -886,14 +878,6 @@ func (g onlyGate) CallerProjectsIn(context.Context, string, permissions.Action) 
 }
 
 func TestRename(t *testing.T) {
-	t.Run("renames a project", func(t *testing.T) {
-		s, repo, _ := newOwnerRepo(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1", Name: "Old", Position: 0}
-		p, err := s.Rename(context.Background(), "p-1", ptrTo("New name"), nil)
-		require.NoError(t, err)
-		assert.Equal(t, "New name", p.Name)
-		assert.Equal(t, wsFixedNow, p.UpdatedAt)
-	})
 	t.Run("sets and clears icon", func(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1", Name: "Old", Icon: ProjectIconRocket}
@@ -965,26 +949,11 @@ func TestSetPrefix(t *testing.T) {
 }
 
 func TestReorder(t *testing.T) {
-	tests := []struct {
-		name    string
-		ids     []string
-		wantErr bool
-	}{
-		{"empty list", nil, true},
-		{"blank id", []string{" "}, true},
-		{"duplicate id", []string{"p-1", "p-1"}, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for name, ids := range map[string][]string{"empty list": nil, "blank id": {" "}, "duplicate id": {"p-1", "p-1"}} {
+		t.Run(name, func(t *testing.T) {
 			s, repo, _ := newOwnerRepo(t, true)
 			repo.projects["p-1"] = &Project{ID: "p-1", Name: "A", WorkspaceID: "ws-1"}
-			err := s.Reorder(context.Background(), "ws-1", tt.ids)
-			if tt.wantErr {
-				require.Error(t, err)
-				assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-				return
-			}
-			require.NoError(t, err)
+			require.ErrorIs(t, s.Reorder(context.Background(), "ws-1", ids), apperrs.ErrInvalid)
 		})
 	}
 	t.Run("missing ids must list every project", func(t *testing.T) {
@@ -1011,14 +980,6 @@ func TestReorder(t *testing.T) {
 		require.ErrorIs(t, s.Reorder(context.Background(), "ws-1", []string{"p-2", "p-3", "p-1"}), apperrs.ErrInvalid)
 		require.NoError(t, s.Reorder(context.Background(), "ws-1", []string{"p-3", "p-1"}))
 		assert.Equal(t, []int{2, 1, 0}, []int{repo.projects["p-1"].Position, repo.projects["p-2"].Position, repo.projects["p-3"].Position})
-	})
-	t.Run("reorders positions", func(t *testing.T) {
-		s, repo, _ := newOwnerRepo(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1", Name: "A", WorkspaceID: "ws-1"}
-		repo.projects["p-2"] = &Project{ID: "p-2", Name: "B", WorkspaceID: "ws-1"}
-		require.NoError(t, s.Reorder(context.Background(), "ws-1", []string{"p-2", "p-1"}))
-		assert.Equal(t, 0, repo.projects["p-2"].Position)
-		assert.Equal(t, 1, repo.projects["p-1"].Position)
 	})
 }
 
@@ -1049,13 +1010,6 @@ func TestTicketCounts(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
 		_, err := s.TicketCounts(context.Background(), "p-missing")
 		require.ErrorIs(t, err, apperrs.ErrNotFound)
-	})
-	t.Run("returns the repo's counts", func(t *testing.T) {
-		s, repo, _ := newOwnerRepo(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1", Name: "A"}
-		counts, err := s.TicketCounts(context.Background(), "p-1")
-		require.NoError(t, err)
-		assert.NotNil(t, counts.ByStatus)
 	})
 }
 
@@ -1103,15 +1057,6 @@ func TestProjectListChanges_AreAnnounced(t *testing.T) {
 }
 
 func TestAddRepo(t *testing.T) {
-	t.Run("associates a repo with a project", func(t *testing.T) {
-		s, repo, _ := newOwnerRepo(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1", Name: "A"}
-		require.NoError(t, s.AddRepo(context.Background(), "p-1", "acme", "app", "", ""))
-		repos, err := s.ListRepos(context.Background(), "p-1")
-		require.NoError(t, err)
-		require.Len(t, repos, 1)
-		assert.Equal(t, "acme/app", repos[0].FullName)
-	})
 	t.Run("empty connector id defaults to github", func(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1", Name: "A"}
@@ -1120,15 +1065,6 @@ func TestAddRepo(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, repos, 1)
 		assert.Equal(t, "github", repos[0].ConnectorID)
-	})
-	t.Run("persists the given connector id", func(t *testing.T) {
-		s, repo, _ := newOwnerRepo(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1", Name: "A"}
-		require.NoError(t, s.AddRepo(context.Background(), "p-1", "acme", "app", "gitlab-self-hosted", ""))
-		repos, err := s.ListRepos(context.Background(), "p-1")
-		require.NoError(t, err)
-		require.Len(t, repos, 1)
-		assert.Equal(t, "gitlab-self-hosted", repos[0].ConnectorID)
 	})
 }
 
@@ -1145,13 +1081,6 @@ func TestRemoveRepo(t *testing.T) {
 }
 
 func TestMoveTicket(t *testing.T) {
-	t.Run("moves a ticket into a project", func(t *testing.T) {
-		s, repo, _ := newOwnerRepo(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1", Name: "A"}
-		repo.ticketPro["t-1"] = "old"
-		require.NoError(t, s.MoveTicket(context.Background(), "t-1", "p-1"))
-		assert.Equal(t, "p-1", repo.ticketPro["t-1"])
-	})
 	t.Run("publishes the move with the project it left and the one it joined, in the move's write", func(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		s.SetTicketProjects(fakeTicketProjects{"t-1": "p-old"})

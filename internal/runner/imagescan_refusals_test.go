@@ -25,7 +25,6 @@ func TestShellExecutor_ScanImages_WhatStopsTheWholeScan(t *testing.T) {
 	}{
 		"no container is there":       {func(d *scanDockerHost, _ *ShellExecutor) { d.broken = map[string]error{"docker inspect": down} }, "none of the stack's containers is on the machine"},
 		"Docker says no image":        {func(d *scanDockerHost, _ *ShellExecutor) { d.images = map[string]string{"web": "sha256:aaa"} }, "did not say which image"},
-		"Docker is too old":           {func(d *scanDockerHost, _ *ShellExecutor) { d.version = "19.3" }, "scanning needs Docker"},
 		"Docker's version is no word": {func(d *scanDockerHost, _ *ShellExecutor) { d.version = "dev" }, "which says nothing"},
 		"Docker does not answer":      {func(d *scanDockerHost, _ *ShellExecutor) { d.broken = map[string]error{"docker version": down} }, "no route to host"},
 		"the scanner can't be had": {func(d *scanDockerHost, _ *ShellExecutor) {

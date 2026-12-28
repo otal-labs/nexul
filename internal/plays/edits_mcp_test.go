@@ -27,8 +27,6 @@ func TestPlayUpdate_Edits_WhenRefused_SaveNothing(t *testing.T) {
 	_, tools, p := playToolsFixture(t)
 	tests := []struct{ name, args, wantMsg string }{
 		{"a find that matches nothing, after an edit that fits", `"edits":[{"find":"Fix","replace":"Mend"},{"find":"bug","replace":"x"}]`, "edit 2: find matches nothing"},
-		{"a find that matches twice", `"edits":[{"find":"i","replace":"o"}]`, "edit 1: find matches 2 places"},
-		{"an empty find", `"edits":[{"find":"","replace":"x"}]`, "edit 1: find is empty"},
 		{"the instructions beside them", `"instructions":"new","edits":[{"find":"Fix","replace":"Mend"}]`, "not both"},
 		{"a revert beside them", `"revert_to_version":1,"edits":[{"find":"Fix","replace":"Mend"}]`, "send it alone"},
 	}

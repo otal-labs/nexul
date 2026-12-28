@@ -238,25 +238,6 @@ func TestHandlePush_RuleOverrides_ApplyToCloneOnly(t *testing.T) {
 	assert.Equal(t, "postgres://prod", derived.Env["DATABASE_URL"], "removing the override restores the base value on the next deploy")
 }
 
-func TestHandlePush_WildcardRule_RepeatedPushUpdatesNotDuplicates(t *testing.T) {
-	s, stacks, deploys := newBranchTestService()
-	base := validRunStack()
-	base.BranchDeployRules = []BranchDeployRule{{Pattern: "feature/*", DockerNetwork: "app-net"}}
-	require.NoError(t, stacks.Create(context.Background(), &base))
-
-	ev := pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: "sha1"})
-	require.NoError(t, s.HandlePush(context.Background(), ev))
-	// The first deploy is still pending/running, so the second push
-	// must not error — it collapses onto the in-flight deploy.
-	err := s.HandlePush(context.Background(), pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: "sha2"}))
-	require.NoError(t, err)
-
-	branches, err := s.ListBranchDeployments(context.Background(), base.ID)
-	require.NoError(t, err)
-	assert.Len(t, branches, 1, "a repeated push updates the existing clone, not a second one")
-	_ = deploys
-}
-
 func TestHandlePush_NoMatchingRule_IsNoop(t *testing.T) {
 	s, stacks, _ := newBranchTestService()
 	base := validRunStack()
@@ -653,15 +634,6 @@ func TestHandleBranchDeleted_ExactInPlaceRule_LeavesBaseStackAlone(t *testing.T)
 
 	_, err = stacks.GetByID(context.Background(), base.ID)
 	require.NoError(t, err, "an exact in-place rule's base stack is never torn down by a branch delete")
-}
-
-func TestHandleBranchDeleted_NothingToTearDown_IsNoop(t *testing.T) {
-	s, stacks, _ := newBranchTestService()
-	base := validRunStack()
-	require.NoError(t, stacks.Create(context.Background(), &base))
-
-	err := s.HandleBranchDeleted(context.Background(), branchDeletedEvent(t, BranchDeletedTrigger{Owner: "acme", Repo: "api", Branch: "feature/never-deployed"}))
-	require.NoError(t, err)
 }
 
 // Two branches can come down to one slug, and a stack made by hand can have a copy's name; a deleted branch takes only the

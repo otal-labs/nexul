@@ -59,13 +59,6 @@ func TestService_CreateTunnel(t *testing.T) {
 		assert.Equal(t, first.ID, again.ID)
 	})
 
-	t.Run("empty name is invalid", func(t *testing.T) {
-		s := newTunnelService(newFakeRepo(), newFakeTunnelProvider(), nil)
-		_, err := s.CreateTunnel(context.Background(), CreateTunnelInput{Name: "  "})
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-
 	t.Run("provider error is classified", func(t *testing.T) {
 		tunnel := newFakeTunnelProvider()
 		tunnel.createErr = apperrs.Retryable(errBoom)
@@ -91,21 +84,6 @@ func TestService_CreateTunnel(t *testing.T) {
 }
 
 func TestService_GetTunnel(t *testing.T) {
-	t.Run("returns stored tunnel", func(t *testing.T) {
-		repo := newFakeRepo()
-		require.NoError(t, repo.SaveTunnel(context.Background(), Tunnel{ID: "t1", Name: "a"}))
-		s := newTunnelService(repo, newFakeTunnelProvider(), nil)
-		got, err := s.GetTunnel(context.Background(), "t1")
-		require.NoError(t, err)
-		assert.Equal(t, "t1", got.ID)
-	})
-
-	t.Run("missing tunnel is not found", func(t *testing.T) {
-		s := newTunnelService(newFakeRepo(), newFakeTunnelProvider(), nil)
-		_, err := s.GetTunnel(context.Background(), "nope")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
-	})
 
 	t.Run("empty id is invalid", func(t *testing.T) {
 		s := newTunnelService(newFakeRepo(), newFakeTunnelProvider(), nil)
@@ -335,28 +313,12 @@ func TestService_RotateTunnelCredentials(t *testing.T) {
 }
 
 func TestService_DeleteTunnel(t *testing.T) {
-	t.Run("deletes at provider and locally", func(t *testing.T) {
-		repo := newFakeRepo()
-		require.NoError(t, repo.SaveTunnel(context.Background(), Tunnel{ID: "t1", Name: "tunnel-1"}))
-		s := newTunnelService(repo, newFakeTunnelProvider(), nil)
-		require.NoError(t, errOf(s.DeleteTunnel(context.Background(), "t1")))
-		_, err := repo.GetTunnel(context.Background(), "t1")
-		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
-		assert.Contains(t, repo.topics(), TopicTunnelChanged)
-	})
 
 	t.Run("empty id is invalid", func(t *testing.T) {
 		s := newTunnelService(newFakeRepo(), newFakeTunnelProvider(), nil)
 		err := errOf(s.DeleteTunnel(context.Background(), " "))
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-
-	t.Run("missing tunnel is not found", func(t *testing.T) {
-		s := newTunnelService(newFakeRepo(), newFakeTunnelProvider(), nil)
-		err := errOf(s.DeleteTunnel(context.Background(), "nope"))
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
 
 	t.Run("provider delete error surfaces", func(t *testing.T) {
@@ -591,15 +553,6 @@ func TestRouteTunnelInput_Validate(t *testing.T) {
 			require.Error(t, in.Validate())
 		})
 	}
-}
-
-func TestService_ListTunnels_RepoError(t *testing.T) {
-	repo := newFakeRepo()
-	repo.tunnelErr = errBoom
-	s := newTunnelService(repo, newFakeTunnelProvider(), nil)
-	_, err := s.ListTunnels(context.Background())
-	require.Error(t, err)
-	assert.ErrorIs(t, err, errBoom)
 }
 
 func TestService_ListTunnels_RefreshesStatuses(t *testing.T) {

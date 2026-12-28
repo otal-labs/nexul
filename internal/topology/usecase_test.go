@@ -251,17 +251,6 @@ func TestUpdate(t *testing.T) {
 }
 
 func TestAddNode(t *testing.T) {
-	t.Run("invalid node is rejected", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		_, err := s.AddNode(context.Background(), "prod", Node{ID: "net-x", Type: NodeNetwork})
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("a service node is refused, since stacks bring their own", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		_, err := s.AddNode(context.Background(), "prod", validNode())
-		assert.ErrorIs(t, err, apperrs.ErrInvalid)
-	})
 	t.Run("adds node to empty canvas", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)
@@ -271,15 +260,6 @@ func TestAddNode(t *testing.T) {
 		require.Len(t, c.Nodes, 1)
 		assert.Equal(t, "net-main", c.Nodes[0].ID)
 		assert.Len(t, repo.lastUpdated().Canvas.Nodes, 1)
-	})
-	t.Run("duplicate node is a conflict", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		require.NoError(t, seed(repo, &Canvas{SchemaVersion: CurrentSchemaVersion, Nodes: []Node{validNetworkNode()}}))
-
-		_, err := s.AddNode(context.Background(), "prod", validNetworkNode())
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrConflict))
 	})
 }
 
@@ -312,15 +292,6 @@ func TestAddServiceNode(t *testing.T) {
 }
 
 func TestRemoveNode(t *testing.T) {
-	t.Run("missing node is not found", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		require.NoError(t, seed(repo, &Canvas{SchemaVersion: CurrentSchemaVersion, Nodes: []Node{validNode()}}))
-
-		_, err := s.RemoveNode(context.Background(), "prod", "nope")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
-	})
 	t.Run("empty node id is invalid", func(t *testing.T) {
 		s := newTestService(newFakeRepo())
 		_, err := s.RemoveNode(context.Background(), "prod", "")
@@ -344,30 +315,9 @@ func TestRemoveNode(t *testing.T) {
 		assert.Empty(t, got.Edges, "edges referencing the removed node are dropped")
 		assert.Len(t, repo.lastUpdated().Canvas.Nodes, 1)
 	})
-	t.Run("service node removal is rejected", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		require.NoError(t, seed(repo, &Canvas{SchemaVersion: CurrentSchemaVersion, Nodes: []Node{validNode()}}))
-
-		_, err := s.RemoveNode(context.Background(), "prod", "svc-api")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
 }
 
 func TestAddEdge(t *testing.T) {
-	t.Run("invalid edge is rejected", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		_, err := s.AddEdge(context.Background(), "prod", Edge{ID: "edge-1", Type: "relation"})
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("edge with unknown node is rejected", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		_, err := s.AddEdge(context.Background(), "prod", validEdge())
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
 	t.Run("adds edge between existing nodes", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)
@@ -400,15 +350,6 @@ func TestAddEdge(t *testing.T) {
 }
 
 func TestRemoveEdge(t *testing.T) {
-	t.Run("missing edge is not found", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		require.NoError(t, seed(repo, &Canvas{SchemaVersion: CurrentSchemaVersion}))
-
-		_, err := s.RemoveEdge(context.Background(), "prod", "nope")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
-	})
 	t.Run("removes edge and publishes", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)

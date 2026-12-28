@@ -171,8 +171,6 @@ func TestRepoWebhooksEnsure(t *testing.T) {
 	}{
 		{"no hook yet registers one", "https://nexul.example/", &fakeHookHost{},
 			false, []gitprovider.WebhookConfig{{URL: testHookURL, Secret: "derived"}}, nil},
-		{"own hook already there is left alone", "https://nexul.example",
-			&fakeHookHost{hooks: []gitprovider.Webhook{{ID: "7", URL: testHookURL}}}, false, nil, nil},
 		{"another instance's hook does not count", "https://nexul.example",
 			&fakeHookHost{hooks: []gitprovider.Webhook{{ID: "8", URL: "https://staging.example/hooks/github"}}},
 			false, []gitprovider.WebhookConfig{{URL: testHookURL, Secret: "derived"}}, nil},

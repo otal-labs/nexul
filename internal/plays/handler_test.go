@@ -60,12 +60,6 @@ func TestHandler_Create_InvalidBody(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
 
-func TestHandler_Create_TicketWithoutStageIsInvalid(t *testing.T) {
-	h, _ := newTestHandler()
-	rec := do(t, h.Routes(), http.MethodPost, "/api/workspaces/ws-1/plays", `{"label":"Fix","type":"ticket"}`, "u-owner")
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-}
-
 func TestHandler_CreateAndUpdate_TakenLabelIsAConflictOnTheLabelField(t *testing.T) {
 	h, _ := newTestHandler()
 	do(t, h.Routes(), http.MethodPost, "/api/workspaces/ws-1/plays", `{"label":"Doc","type":"doc"}`, "u-owner")

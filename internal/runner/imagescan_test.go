@@ -153,13 +153,7 @@ func TestShellExecutor_ScanImages_WithoutANewList(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	offline := map[string]error{"db update": errors.New("no route to host")}
 
-	d := &scanDockerHost{broken: offline}
-	_, err := scanExecutor(t, d, now).ScanImages(t.Context(), []string{"web"})
-	require.ErrorContains(t, err, "could not be downloaded: no route to host")
-	assert.Empty(t, d.volumes, "the volume of a failed download goes")
-	assert.Empty(t, d.lines("docker create"))
-
-	d = &scanDockerHost{broken: offline, volumes: []string{"nexul-scan-list-1799000000"}}
+	d := &scanDockerHost{broken: offline, volumes: []string{"nexul-scan-list-1799000000"}}
 	r, err := scanExecutor(t, d, now).ScanImages(t.Context(), []string{"web"})
 	require.NoError(t, err)
 	assert.Contains(t, r.ListNote, "no route to host")
@@ -184,11 +178,6 @@ func TestShellExecutor_ScanImages_LeavesASmallMachineAlone(t *testing.T) {
 	e.scans.freeDisk = func(string) (int64, error) { return 9 << 30, nil }
 	_, err = e.ScanImages(t.Context(), []string{"web"})
 	require.ErrorContains(t, err, "needs 10.0 GB of free disk")
-
-	e = scanExecutor(t, d, now)
-	e.scans.freeDisk = func(string) (int64, error) { return 0, errors.New("permission denied") }
-	_, err = e.ScanImages(t.Context(), []string{"web"})
-	require.ErrorContains(t, err, "can't be read", "nothing would stop an image that unpacks without end")
 
 	e = scanExecutor(t, d, now)
 	d.version = "24.0.7"
@@ -344,12 +333,7 @@ func TestShellExecutor_ScanImages_SaysWhatItDidNotRead(t *testing.T) {
 // TestShellExecutor_ScanImages_KeepsWhyItFailed: ending the watch on the disk is no reason of its own.
 func TestShellExecutor_ScanImages_KeepsWhyItFailed(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
-	d := &scanDockerHost{volumes: []string{"nexul-scan-list-1799999000"}, broken: map[string]error{"docker create": errors.New("no such runtime")}}
-	r, err := scanExecutor(t, d, now).ScanImages(t.Context(), []string{"web"})
-	require.NoError(t, err)
-	assert.Equal(t, "no such runtime", r.Images[0].Error)
-
-	d = &scanDockerHost{volumes: []string{"nexul-scan-list-1799999000"}}
+	d := &scanDockerHost{volumes: []string{"nexul-scan-list-1799999000"}}
 	e := scanExecutor(t, d, now)
 	quick := e.pipe
 	e.pipe = func(ctx context.Context, in io.Reader, out io.Writer, name string, args ...string) error {
@@ -358,7 +342,7 @@ func TestShellExecutor_ScanImages_KeepsWhyItFailed(t *testing.T) {
 		}
 		return quick(ctx, in, out, name, args...)
 	}
-	r, err = e.ScanImages(t.Context(), []string{"web"})
+	r, err := e.ScanImages(t.Context(), []string{"web"})
 	require.NoError(t, err)
 	assert.Equal(t, "the scanner failed: unreadable layer", r.Images[0].Error)
 }

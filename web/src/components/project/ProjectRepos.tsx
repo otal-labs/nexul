@@ -12,7 +12,7 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { useRowGlide } from "@/hooks/useRowGlide";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useFetchProjectRepos } from "@/hooks/ProjectHooks";
-import { useFetchServices } from "@/hooks/ServiceHooks";
+import { useFetchStacks } from "@/hooks/StackHooks";
 import { useFormDialog } from "@/hooks/useFormDialog";
 import { AddProjectRepoFormSchema, type AddProjectRepoFormData } from "@/models/Project";
 
@@ -25,7 +25,7 @@ export const ProjectRepos = ({ projectId }: ProjectReposProps) => {
   const { open: openAdd } = useFormDialog();
   const { ref: glideRef, prepare: prepareGlide } = useRowGlide();
   const canReadStacks = useAreaAccess(projectId)?.("stacks") ?? false;
-  const { data: services } = useFetchServices(projectId, canReadStacks);
+  const { data: services } = useFetchStacks(projectId, canReadStacks);
   const buildsFrom = (repo: { owner: string; name: string }) =>
     services?.filter((s) => s.build_source?.repo_owner === repo.owner && s.build_source?.repo_name === repo.name).length;
 

@@ -92,15 +92,18 @@ func TestServerCommands_AComputerInTheSameFolder_IsLeftAlone(t *testing.T) {
 	require.NoError(t, os.WriteFile(computer.Exec, []byte("mine"), 0o755))
 	require.NoError(t, th.saveUnit(computer))
 
-	require.NoError(t, th.Upgrade(t.Context(), "v0.2.1"))
-	assert.Equal(t, "mine", readFile(t, computer.Exec))
 	require.NoError(t, th.Status(t.Context()))
 	assert.Contains(t, th.out.String(), computerUnit, "status still lists it")
-	require.NoError(t, th.Uninstall(t.Context(), true, true))
+	record := filepath.Join(dir, "unit.json")
+	require.NoError(t, os.WriteFile(record, []byte(`{"name":"nexul-comp`), 0o600)) // cut off, which is no reason for the server to stop
+
+	require.NoError(t, th.Upgrade(t.Context(), "v0.2.1"))
 	assert.Equal(t, "mine", readFile(t, computer.Exec))
-	left, err := th.loadUnit(computerUnit)
-	require.NoError(t, err)
-	assert.NotNil(t, left)
+	require.NoError(t, th.Uninstall(t.Context(), true, true))
+	assert.Contains(t, th.out.String(), "This computer's own runner stays; remove it with `nexul uninstall computer`.")
+	assert.Equal(t, "mine", readFile(t, computer.Exec))
+	assert.FileExists(t, record)
+	require.ErrorContains(t, th.Uninstall(t.Context(), true, true), "nexul uninstall computer", "with the server gone, it names what is left")
 }
 
 func TestUpgrade_ServerNeverAnswers_FailsNamingTheWayBack(t *testing.T) {

@@ -17,7 +17,7 @@ func TestADFMarkdown(t *testing.T) {
 			{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Plan"}]},
 			{"type":"paragraph","content":[{"type":"text","text":"bold","marks":[{"type":"strong"}]},{"type":"text","text":" and "},
 				{"type":"text","text":"a` + "`" + `b","marks":[{"type":"code"}]},{"type":"hardBreak"},{"type":"text","text":"gone","marks":[{"type":"strike"}]}]}]}`,
-			"## Plan\n\n**bold** and ``a`b``\n~~gone~~"},
+			"## Plan\n\n**bold** and ``a`b``  \n~~gone~~"},
 		{"italics inside a word, and code that ends in a backtick", `{"type":"doc","content":[{"type":"paragraph","content":[
 			{"type":"text","text":"un"},{"type":"text","text":"believ","marks":[{"type":"em"}]},{"type":"text","text":"able "},
 			{"type":"text","text":"` + "`a`" + `","marks":[{"type":"code"}]}]}]}`,
@@ -44,7 +44,7 @@ func TestADFMarkdown(t *testing.T) {
 				{"type":"taskItem","attrs":{"localId":"3","state":"DONE"},"content":[{"type":"text","text":"EU"}]},
 				{"type":"blockTaskItem","attrs":{"localId":"4","state":"TODO"},"content":[{"type":"paragraph","content":[{"type":"text","text":"US"}]}]}]},
 			{"type":"taskItem","attrs":{"localId":"5","state":"TODO"}}]}]}`,
-			"- [x] back up\n  \\- twice\n- [ ] **migrate**\n  - [x] EU\n  - [ ] US\n- [ ]"},
+			"- [x] back up  \n  \\- twice\n- [ ] **migrate**\n  - [x] EU\n  - [ ] US\n- [ ]"},
 		{"code, quote and rule", `{"type":"doc","content":[
 			{"type":"codeBlock","attrs":{"language":"go"},"content":[{"type":"text","text":"x := 1\n` + "```" + `"}]},
 			{"type":"blockquote","content":[{"type":"paragraph","content":[{"type":"text","text":"a"}]},{"type":"paragraph","content":[{"type":"text","text":"b"}]}]},
@@ -54,7 +54,10 @@ func TestADFMarkdown(t *testing.T) {
 			{"type":"paragraph","content":[{"type":"text","text":"use <div> in __init__ of *args, see https://example.com/a_b"}]},
 			{"type":"paragraph","content":[{"type":"text","text":"steps"},{"type":"hardBreak"},{"type":"text","text":"- one"},{"type":"hardBreak"},{"type":"text","text":"# two"}]},
 			{"type":"paragraph","content":[{"type":"text","text":"Note: ","marks":[{"type":"strong"}]},{"type":"text","text":"a_b","marks":[{"type":"code"}]}]}]}`,
-			"use \\<div\\> in \\_\\_init\\_\\_ of \\*args, see https://example.com/a_b\n\nsteps\n\\- one\n\\# two\n\n**Note:** `a_b`"},
+			"use \\<div\\> in \\_\\_init\\_\\_ of \\*args, see https://example.com/a_b\n\nsteps  \n\\- one  \n\\# two\n\n**Note:** `a_b`"},
+		{"bold text with a link in it is bold once", `{"type":"doc","content":[{"type":"paragraph","content":[
+			{"type":"text","text":"Note:","marks":[{"type":"strong"}]},{"type":"text","text":"the plan","marks":[{"type":"strong"},{"type":"link","attrs":{"href":"https://example.com"}}]},{"type":"text","text":" v2"}]}]}`,
+			"**Note:[the plan](https://example.com)** v2"},
 		{"unknown nodes keep their text and drop media", `{"type":"doc","content":[
 			{"type":"panel","attrs":{"panelType":"info"},"content":[{"type":"paragraph","content":[{"type":"text","text":"note"},{"type":"status","attrs":{"text":"DONE"}}]}]},
 			{"type":"mediaSingle","content":[{"type":"media","attrs":{"id":"m1","type":"file"}}]},

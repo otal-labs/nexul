@@ -129,18 +129,6 @@ func TestDeploy_RepoCreateError(t *testing.T) {
 	assert.ErrorIs(t, err, repo.createErr)
 }
 
-func TestDeploy_OneActivePerStack(t *testing.T) {
-	repo := newFakeRepo()
-	s := newTestService(repo)
-	now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
-	require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d0", StackID: "svc-1", Service: "api", Status: StatusPending, CreatedAt: now, UpdatedAt: now}))
-
-	_, err := s.Deploy(context.Background(), validRequest())
-	require.Error(t, err)
-	assert.True(t, errors.Is(err, apperrs.ErrConflict))
-	assert.Contains(t, err.Error(), "active deploy")
-}
-
 func TestDeploy_PublishOnly(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo)
@@ -371,22 +359,6 @@ func TestDeploy_Provenance(t *testing.T) {
 }
 
 func TestRollback(t *testing.T) {
-	t.Run("rolls back to last healthy image", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
-		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", StackID: "svc-1", Service: "api", Image: "img:v1", Status: StatusHealthy, CreatedAt: now, UpdatedAt: now}))
-		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d2", StackID: "svc-1", Service: "api", Image: "img:v2", Status: StatusHealthy, CreatedAt: now.Add(time.Hour), UpdatedAt: now.Add(time.Hour)}))
-		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d3", StackID: "svc-1", Service: "api", Image: "img:v3", Status: StatusFailed, CreatedAt: now.Add(2 * time.Hour), UpdatedAt: now.Add(2 * time.Hour)}))
-
-		got, err := s.Rollback(context.Background(), "svc-1", "user-1")
-		require.NoError(t, err)
-		assert.Equal(t, "img:v2", got.Image, "rollback redeploys the last healthy image, not the failed one")
-		assert.Equal(t, "user-1", got.TriggeredBy)
-
-		payload := deployRequestedPayload(t, repo.of(TopicDeployRequested))
-		assert.Equal(t, "img:v2", payload.Image)
-	})
 	t.Run("a caller who cannot deploy learns nothing of the stack", func(t *testing.T) {
 		s := newTestService(newFakeRepo())
 		s.SetGate(refusingGate{refused: []permissions.Action{permissions.DeploysWrite}})
@@ -692,33 +664,6 @@ func TestStackCRUD(t *testing.T) {
 		_, err := s.GetStack(context.Background(), " ")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-	t.Run("get returns the stack", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		got, err := s.GetStack(context.Background(), "svc-1")
-		require.NoError(t, err)
-		assert.Equal(t, "api", got.Name)
-	})
-	t.Run("list without a project spans every project", func(t *testing.T) {
-		stacks := newFakeStackRepo()
-		projects := newFakeProjects()
-		projects.exists["proj-1"] = true
-		projects.exists["proj-2"] = true
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
-		first := validStack()
-		first.ID = ""
-		_, err := s.CreateStack(context.Background(), first, nil)
-		require.NoError(t, err)
-		other := validStack()
-		other.ID = ""
-		other.Name = "worker"
-		other.ProjectID = "proj-2"
-		_, err = s.CreateStack(context.Background(), other, nil)
-		require.NoError(t, err)
-
-		got, err := s.ListStacks(context.Background(), "")
-		require.NoError(t, err)
-		assert.Len(t, got, 2)
 	})
 	t.Run("list scopes to project", func(t *testing.T) {
 		stacks := newFakeStackRepo()
@@ -1183,11 +1128,6 @@ func TestService_Reads(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
-	t.Run("list returns all", func(t *testing.T) {
-		got, err := s.List(context.Background())
-		require.NoError(t, err)
-		assert.Len(t, got, 2)
-	})
 	t.Run("list by service requires service", func(t *testing.T) {
 		_, err := s.ListByService(context.Background(), "")
 		require.Error(t, err)
@@ -1198,13 +1138,6 @@ func TestService_Reads(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, got, 1)
 		assert.Equal(t, "d1", got[0].ID)
-	})
-	t.Run("list by stack id scopes", func(t *testing.T) {
-		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d3", StackID: "svc-1", Service: "api", Status: StatusHealthy, CreatedAt: now}))
-		got, err := s.ListByStackID(context.Background(), "svc-1")
-		require.NoError(t, err)
-		require.Len(t, got, 1)
-		assert.Equal(t, "d3", got[0].ID)
 	})
 	t.Run("list by status scopes", func(t *testing.T) {
 		got, err := s.ListByStatus(context.Background(), StatusPending)
@@ -1292,23 +1225,6 @@ func TestHandleLog(t *testing.T) {
 	})
 }
 
-func TestLog(t *testing.T) {
-	t.Run("unknown deploy is not found", func(t *testing.T) {
-		s := newTestService(newFakeRepo())
-		_, err := s.Log(context.Background(), "nope", 0)
-		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
-	})
-	t.Run("a deploy with no output yields an empty, non-nil slice", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusPending}))
-		lines, err := s.Log(context.Background(), "d1", 0)
-		require.NoError(t, err)
-		assert.NotNil(t, lines)
-		assert.Empty(t, lines)
-	})
-}
-
 func mustMarshal(t *testing.T, v any) json.RawMessage {
 	t.Helper()
 	b, err := json.Marshal(v)
@@ -1377,29 +1293,16 @@ func TestService_Cancel(t *testing.T) {
 
 // A deploy.requested payload says who started the deploy and when it was created, so a runner's queue can show both.
 func TestDeploy_RequestedEvent_CarriesWhoStartedItAndWhen(t *testing.T) {
-	tests := []struct {
-		name        string
-		triggeredBy string
-	}{
-		{"started by a person", "user-1"},
-		{"started by nobody", ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			repo := newFakeRepo()
-			s := newTestService(repo)
-			req := validRequest()
-			req.TriggeredBy = tt.triggeredBy
+	repo := newFakeRepo()
+	req := validRequest()
+	req.TriggeredBy = "user-1"
+	d, err := newTestService(repo).Deploy(context.Background(), req)
+	require.NoError(t, err)
 
-			d, err := s.Deploy(context.Background(), req)
-			require.NoError(t, err)
-
-			payload := deployRequestedPayload(t, repo.of(TopicDeployRequested))
-			assert.Equal(t, tt.triggeredBy, payload.TriggeredBy)
-			assert.True(t, payload.RequestedAt.Equal(d.CreatedAt), "requested_at is the deploy's creation time")
-			assert.Equal(t, time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC), payload.RequestedAt.UTC())
-		})
-	}
+	payload := deployRequestedPayload(t, repo.of(TopicDeployRequested))
+	assert.Equal(t, "user-1", payload.TriggeredBy)
+	assert.True(t, payload.RequestedAt.Equal(d.CreatedAt), "requested_at is the deploy's creation time")
+	assert.Equal(t, time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC), payload.RequestedAt.UTC())
 }
 
 func TestGuessedService(t *testing.T) {

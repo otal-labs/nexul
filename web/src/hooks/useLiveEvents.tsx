@@ -73,7 +73,6 @@ import { roleFollower } from "@/hooks/RoleHooks";
 import { secretScanFollower } from "@/hooks/SecretScanHooks";
 import { runnerFollower } from "@/hooks/RunnerHooks";
 import { feedbackBoardFollower } from "@/hooks/FeedbackBoardHooks";
-import { serviceFollower } from "@/hooks/ServiceHooks";
 import { stackCheckFollower } from "@/hooks/StackCheckHooks";
 import { stackDatabaseFollower } from "@/hooks/StackDatabaseHooks";
 import { stackJobFollower } from "@/hooks/StackJobHooks";
@@ -225,7 +224,6 @@ const followers: LiveFollower[] = [
   roleFollower,
   secretScanFollower,
   runnerFollower,
-  serviceFollower,
   stackFollower,
   stackCheckFollower,
   stackJobFollower,

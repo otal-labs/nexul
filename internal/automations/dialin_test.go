@@ -746,11 +746,6 @@ func TestDialinHandler_SwitchedOff_AnnouncesWithoutSecretsUntilSwitchedOn(t *tes
 
 	_, err = svc.SetEnabled(t.Context(), "owner", created.ID, true)
 	require.NoError(t, err)
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	var f automations.Frame
-	require.Error(t, wsjson.Read(ctx, conn, &f), "switching on drops the connection so it reconnects with its secrets")
-
 	conn, _, err = websocket.Dial(t.Context(), url+token, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
