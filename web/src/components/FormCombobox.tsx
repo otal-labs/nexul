@@ -64,7 +64,8 @@ export const FormCombobox = <T extends FieldValues>({
   };
 
   const scrollHighlightIntoView = (index: number) => {
-    listRef.current?.children[index]?.scrollIntoView({ block: "nearest" });
+    // The placeholder's row, drawn until something is typed, comes before the options.
+    listRef.current?.children[placeholder && !query ? index + 1 : index]?.scrollIntoView({ block: "nearest" });
   };
 
   return (

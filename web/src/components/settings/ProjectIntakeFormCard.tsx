@@ -26,7 +26,7 @@ export const ProjectIntakeFormCard = ({ projectId }: ProjectIntakeFormCardProps)
   const title = data?.title || INTAKE_DEFAULT_TITLE;
   const { text, setText, settle } = useDraftText(title);
   if (read.state === "hidden") return null;
-  const locked = publish.state !== "live" || !data || save.isPending;
+  const locked = publish.state !== "live" || !data;
 
   return (
     <SettingsCard
@@ -42,7 +42,7 @@ export const ProjectIntakeFormCard = ({ projectId }: ProjectIntakeFormCardProps)
       )}
       <SettingsRows>
         <SettingsRow label={INTAKE_SWITCH} description={publish.state === "locked" ? publish.reason : undefined} htmlFor="intake-public">
-          <Switch id="intake-public" checked={data?.public ?? false} disabled={locked} onCheckedChange={(on) => save.mutate({ title, public: on })} />
+          <Switch id="intake-public" checked={data?.public ?? false} disabled={locked} onCheckedChange={(on) => save.mutate({ title: text.trim() || title, public: on })} />
         </SettingsRow>
         {data?.url && (
           <SettingsRow label="Address" description={INTAKE_ADDRESS_HINT} stacked>
@@ -61,7 +61,7 @@ export const ProjectIntakeFormCard = ({ projectId }: ProjectIntakeFormCardProps)
             value={text}
             onChange={(e) => setText(e.target.value)}
             maxLength={120}
-            disabled={locked}
+            disabled={locked || save.isPending}
             onBlur={() => {
               const next = text.trim();
               if (next && next !== title) save.mutate({ title: next, public: data?.public ?? false }, { onSuccess: () => settle(text) });
