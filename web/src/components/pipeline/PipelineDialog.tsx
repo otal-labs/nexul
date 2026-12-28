@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { PlusIcon } from "lucide-react";
-import { useFieldArray } from "react-hook-form";
+import { useFieldArray, useForm } from "react-hook-form";
 
 import type { Pipeline, PipelineStep } from "@nexul/client-core/pipelines";
 
@@ -10,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { useCreatePipeline, useUpdatePipeline } from "@/hooks/PipelineHooks";
 import { useFetchWorkspacePlays } from "@/hooks/PlayHooks";
 import { useFetchWorkspaceRoles } from "@/hooks/RoleHooks";
-import { useRecordForm } from "@/hooks/useRecordForm";
+import { changesBetween } from "@/lib/changes";
 
 const MAX_STEPS = 20;
 
@@ -24,7 +25,8 @@ interface PipelineDialogProps {
 const newPlay = { kind: "play" as const, name: "", play_id: "", role_id: "" };
 const newGate = { kind: "gate" as const, name: "", play_id: "", role_id: "" };
 
-const fieldsOf = (steps: PipelineStep[]) => steps.map((s) => ({ kind: s.kind, name: s.name ?? "", play_id: s.play_id ?? "", role_id: s.role_id ?? "" }));
+const stepFields = (s: PipelineStep) => ({ kind: s.kind, name: s.name ?? "", play_id: s.play_id ?? "", role_id: s.role_id ?? "" });
+const fieldsOf = (pipeline: Pipeline | undefined): PipelineFields => ({ name: pipeline?.name ?? "", steps: pipeline?.steps.map(stepFields) ?? [newPlay, newGate, newPlay] });
 
 export const PipelineDialog = ({ workspaceId, pipeline, onClose }: PipelineDialogProps) => {
   const create = useCreatePipeline(workspaceId);
@@ -32,13 +34,13 @@ export const PipelineDialog = ({ workspaceId, pipeline, onClose }: PipelineDialo
   const save = pipeline ? update : create;
   const { data: plays = [] } = useFetchWorkspacePlays(workspaceId);
   const { data: roles = [] } = useFetchWorkspaceRoles(workspaceId);
-  const form = useRecordForm<PipelineFields>({
-    values: { name: pipeline?.name ?? "", steps: pipeline ? fieldsOf(pipeline.steps) : [newPlay, newGate, newPlay] },
-  });
+  const [opened] = useState(() => fieldsOf(pipeline));
+  const form = useForm<PipelineFields>({ defaultValues: opened });
   const steps = useFieldArray({ control: form.control, name: "steps" });
   const full = steps.fields.length >= MAX_STEPS;
 
-  const submit = form.handleSubmit((values) =>
+  const submit = form.handleSubmit((typed) => {
+    const values = { ...fieldsOf(pipeline), ...changesBetween(opened, typed) };
     save.mutate(
       {
         workspace_id: workspaceId,
@@ -46,8 +48,8 @@ export const PipelineDialog = ({ workspaceId, pipeline, onClose }: PipelineDialo
         steps: values.steps.map((s) => (s.kind === "play" ? { kind: s.kind, play_id: s.play_id } : { kind: s.kind, name: s.name, role_id: s.role_id })),
       },
       { onSuccess: onClose },
-    ),
-  );
+    );
+  });
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>

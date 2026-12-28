@@ -159,6 +159,7 @@ const seededOnceForms = {
   "src/components/autoplay/AutoPlayEditor.tsx": mergesForms,
   "src/components/stack/StackEnvironmentForm.tsx": mergesForms,
   "src/components/stack/BranchDeployRuleOverridesForm.tsx": mergesForms,
+  "src/components/pipeline/PipelineDialog.tsx": mergesForms,
   "src/components/automation/AutomationRunDialog.tsx": "starts a run and saves nothing: its defaults are a first suggestion",
   "src/components/calendar/CallNotesForm.tsx": "names the notes it was written over, and the server refuses a save over newer ones",
   "src/components/settings/PairingDefaultsForm.tsx": autoSaveForms,
@@ -220,7 +221,8 @@ const enterKeyFiles = {
 };
 // The library gives resetOptions to every reset, so a Discard under it kept what it should drop.
 const bareResetOptions = { selector: 'Property[key.name="resetOptions"]', message: "Use useRecordForm (hooks/useRecordForm.ts): its Discard drops the edits." };
-const srcSyntax = [noElse, noBarrel, bareResetOptions, keyedByContent, titleList, tooltipList, rawOverflowCount, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
+const bareValues = { selector: 'CallExpression[callee.name="useForm"] > ObjectExpression > Property[key.name="values"]', message: "Use useRecordForm (hooks/useRecordForm.ts): someone else's save keeps what is being typed." };
+const srcSyntax = [noElse, noBarrel, bareResetOptions, bareValues, keyedByContent, titleList, tooltipList, rawOverflowCount, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
   { selector: `Literal[value=${pattern}]`, message },
   { selector: `TemplateElement[value.raw=${pattern}]`, message },
 ])];
