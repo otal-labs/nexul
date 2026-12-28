@@ -170,6 +170,27 @@ describe("TicketTestSection", () => {
     );
   });
 
+  it("holds the report back while a file uploads, so it never goes out without it", async () => {
+    mockApi({ url: "" });
+    let uploaded = () => {};
+    vi.mocked(api.post).mockImplementation(async (url: string) => {
+      if (url !== "/api/attachments") return { data: ticket };
+      return new Promise((resolve) => (uploaded = () => resolve({ data: { id: "att-2", name: "trace.zip" } })));
+    });
+    const user = userEvent.setup();
+    renderSection();
+    await user.click(await screen.findByRole("button", { name: "Fail" }));
+    await user.type(await screen.findByLabelText("Actual result"), "Blank page");
+    await user.upload(screen.getByLabelText("Add trace.zip"), new File(["PK"], "trace.zip", { type: "application/zip" }));
+
+    expect(screen.getByRole("button", { name: "Send back" })).toBeDisabled();
+    uploaded();
+    expect(await screen.findByText("trace.zip")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Send back" }));
+
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/tickets/t-1/test/fail", expect.objectContaining({ traces: ["att-2"] })));
+  });
+
   it("names the stack without linking to it when the viewer can't read stacks", async () => {
     access.areas = [];
     mockApi({ url: "" });
