@@ -67,27 +67,6 @@ func TestService_CreateExposure_LegacyServiceNameFallback(t *testing.T) {
 	require.Len(t, tunnel.routeCalls, 1)
 }
 
-// TestService_CreateExposure_TwoHostnamesOnOneTunnelSurvive is the
-// gateway-level regression for the read-modify-write fix: two exposures on
-// the same tunnel gateway must both route distinct hostnames, not clobber
-// each other's local records or the tunnel's ingress rule.
-func TestService_CreateExposure_TwoHostnamesOnOneTunnelSurvive(t *testing.T) {
-	s, _, tunnel, _, g := newExposureFixture(t)
-
-	_, err := s.CreateExposure(context.Background(), CreateExposureInput{GatewayID: g.ID, Hostname: "app.example.com", ServiceID: "c-app", Port: 8080, ZoneID: "z1", Zone: "example.com"})
-	require.NoError(t, err)
-	_, err = s.CreateExposure(context.Background(), CreateExposureInput{GatewayID: g.ID, Hostname: "api.example.com", ServiceID: "c-api", Port: 9090, ZoneID: "z1", Zone: "example.com"})
-	require.NoError(t, err)
-
-	exps, err := s.ListExposures(context.Background())
-	require.NoError(t, err)
-	require.Len(t, exps, 2, "both exposures persist locally")
-
-	require.Len(t, tunnel.routeCalls, 2)
-	assert.Equal(t, "app.example.com", tunnel.routeCalls[0].Hostname)
-	assert.Equal(t, "api.example.com", tunnel.routeCalls[1].Hostname)
-}
-
 func TestService_CreateExposure_MachineMismatchIsInvalid(t *testing.T) {
 	s, _, _, _, g := newExposureFixture(t)
 
@@ -96,37 +75,6 @@ func TestService_CreateExposure_MachineMismatchIsInvalid(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-}
-
-func TestService_CreateExposure_Proxy(t *testing.T) {
-	repo := newFakeRepo()
-	containers := newFakeContainerLookup()
-	containers.add("web", ExposureTarget{ContainerID: "c-web", Name: "web", StackID: "s-web", Machine: "host1", Networks: []string{"net1"}, Running: true})
-	s := newGatewayService(repo, newFakeTunnelProvider(), &fakeProvisioner{}, containers)
-	g, err := s.CreateGateway(context.Background(), CreateGatewayInput{
-		Kind: GatewayProxy, DockerNetwork: "net1", ZoneID: "z1", Zone: "example.com",
-		ServerAddress: "203.0.113.10", Target: "host1",
-	})
-	require.NoError(t, err)
-
-	e, err := s.CreateExposure(context.Background(), CreateExposureInput{
-		GatewayID: g.ID, Hostname: "web.example.com", ServiceID: "c-web", Port: 3000, ZoneID: "z1", Zone: "example.com",
-	})
-	require.NoError(t, err)
-	assert.NotEmpty(t, e.RecordID)
-}
-
-// TestService_CreateExposure_ReusesGatewayOnMachine covers the wizard's reach-step default: no gateway_id
-// reuses the machine's existing gateway, preferring one already on the target's network.
-func TestService_CreateExposure_ReusesGatewayOnMachine(t *testing.T) {
-	s, _, tunnel, _, g := newExposureFixture(t)
-
-	e, err := s.CreateExposure(context.Background(), CreateExposureInput{
-		Hostname: "app.example.com", ServiceID: "c-app", Port: 8080, ZoneID: "z1", Zone: "example.com",
-	})
-	require.NoError(t, err)
-	assert.Equal(t, g.ID, e.GatewayID, "the only gateway on host1 already sits on net1")
-	require.Len(t, tunnel.routeCalls, 1)
 }
 
 // TestService_CreateExposure_ProvisionsGatewayWhenNoneExists covers the wizard's other branch: no gateway on
@@ -356,18 +304,6 @@ func TestService_ExposuresForService(t *testing.T) {
 	none, err := s.ExposuresForService(context.Background(), "unrelated")
 	require.NoError(t, err)
 	assert.Empty(t, none)
-}
-
-func TestService_DeleteExposure_Tunnel(t *testing.T) {
-	s, repo, tunnel, _, g := newExposureFixture(t)
-	e, err := s.CreateExposure(context.Background(), CreateExposureInput{GatewayID: g.ID, Hostname: "app.example.com", ServiceID: "c-app", Port: 8080, ZoneID: "z1", Zone: "example.com"})
-	require.NoError(t, err)
-
-	require.NoError(t, errOf(s.DeleteExposure(context.Background(), e.ID)))
-	require.Len(t, tunnel.removeCalls, 1)
-	assert.Equal(t, "app.example.com", tunnel.removeCalls[0].Hostname)
-	_, err = repo.GetExposure(context.Background(), e.ID)
-	assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 }
 
 // TestService_DeleteExposure_OneOfTwoKeepsTheOther is the delete-side

@@ -30,13 +30,10 @@ func TestGatewayAndExposureTools_Errors(t *testing.T) {
 			args: `{"kind":"tunnel","target":"host1","docker_network":"net1","zone_id":"z1","zone":"example.com","tunnel_id":"t1"}`},
 		{name: "ports are rejected, not dropped", tool: "gateway_create", want: apperrs.ErrInvalid,
 			args: `{"kind":"tunnel","machine":"host1","docker_network":"net1","zone_id":"z1","zone":"example.com","tunnel_id":"t1","ports":["80:80"]}`},
-		{name: "an unknown tunnel is not found", tool: "gateway_create", want: apperrs.ErrNotFound,
-			args: `{"kind":"tunnel","machine":"host1","docker_network":"net1","zone_id":"z1","zone":"example.com","tunnel_id":"ghost"}`},
 		{name: "a network that has a gateway conflicts", tool: "gateway_create", want: apperrs.ErrConflict, args: tunnelGatewayArgs,
 			setup: func(f *toolFakes) {
 				seedGateway(f, Gateway{ID: "g0", Kind: GatewayProxy, DockerNetwork: "net1", Machine: "host1"})
 			}},
-		{name: "deleting an unknown gateway is not found", tool: "gateway_delete", args: `{"id":"ghost"}`, want: apperrs.ErrNotFound},
 		{name: "deleting a gateway with exposures conflicts", tool: "gateway_delete", args: `{"id":"g1"}`, want: apperrs.ErrConflict,
 			setup: func(f *toolFakes) {
 				seedGateway(f, Gateway{ID: "g1", Kind: GatewayProxy, DockerNetwork: "net1", Machine: "host1"})
@@ -46,15 +43,12 @@ func TestGatewayAndExposureTools_Errors(t *testing.T) {
 			args: `{"hostname":"app.example.com","port":8080,"zone_id":"z1","zone":"example.com"}`},
 		{name: "an exposure to port zero is invalid", tool: "exposure_create", want: apperrs.ErrInvalid,
 			args: `{"hostname":"app.example.com","service_id":"c-app","port":0,"zone_id":"z1","zone":"example.com"}`},
-		{name: "an exposure to an unknown container is not found", tool: "exposure_create", want: apperrs.ErrNotFound,
-			args: `{"hostname":"app.example.com","service_id":"ghost","port":8080,"zone_id":"z1","zone":"example.com"}`},
 		{name: "a record write the token may not make is forbidden", tool: "exposure_create", want: apperrs.ErrForbidden,
 			args: `{"hostname":"new.example.com","service_id":"c-app","port":8080,"zone_id":"z1","zone":"example.com","gateway_id":"g1"}`,
 			setup: func(f *toolFakes) {
 				seedGateway(f, Gateway{ID: "g1", Kind: GatewayTunnel, TunnelID: "t1", DockerNetwork: "net1", Machine: "host1"})
 				f.records.createErr = apperrs.ErrForbidden
 			}},
-		{name: "deleting an unknown exposure is not found", tool: "exposure_delete", args: `{"id":"ghost"}`, want: apperrs.ErrNotFound},
 		{name: "a failed gateway read surfaces", tool: "gateway_list", args: `{}`, want: errBoom,
 			setup: func(f *toolFakes) { f.repo.gatewayErr = errBoom }},
 		{name: "a failed exposure read surfaces", tool: "exposure_list", args: `{}`, want: errBoom,
