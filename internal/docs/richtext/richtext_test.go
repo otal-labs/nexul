@@ -258,10 +258,10 @@ func TestToMarkdown_ATypeItDoesNotKnow_KeepsWhatIsInIt(t *testing.T) {
 		embed,
 		{Type: "paragraph", Content: []Node{{Type: "text", Text: "see "}, embed}},
 	}}))
-	stored := `{"type":"embed","attrs":{"src":"https://example.com/` + "`x`" + `"}}`
+	stored := `{"unread":true,"type":"embed","attrs":{"src":"https://example.com/` + "`x`" + `"}}`
 	assert.Equal(t, "one\n\ntwo\n\n"+
-		"`{\"type\":\"callout\",\"attrs\":{\"title\":\"Mind this\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"three\"}]}]}`\n\n"+
-		"`{\"type\":\"stamp\",\"text\":\"four\"}`\n\n"+
+		"`{\"unread\":true,\"type\":\"callout\",\"attrs\":{\"title\":\"Mind this\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"three\"}]}]}`\n\n"+
+		"`{\"unread\":true,\"type\":\"stamp\",\"text\":\"four\"}`\n\n"+
 		"```\na\nb "+stored+"\n```\n\n"+
 		"``"+stored+"``\n\nsee ``"+stored+"``", md)
 }

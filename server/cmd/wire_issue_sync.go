@@ -499,7 +499,7 @@ func (s issueSource) markdown(ctx context.Context, body string, bare bool) (stri
 	if err != nil {
 		return "", err
 	}
-	return richtext.ForOutside(richtext.ToMarkdown(body), base, func(userID, login string) (richtext.Outsider, bool) { return s.person(ctx, userID, login) }, bare), nil
+	return richtext.ForOutside(richtext.ToOutsideMarkdown(body), base, func(userID, login string) (richtext.Outsider, bool) { return s.person(ctx, userID, login) }, bare), nil
 }
 
 // person is who has userID, else Nexul login, as GitHub shows them: their GitHub login when they sign in with GitHub,

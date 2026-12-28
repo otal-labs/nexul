@@ -1,12 +1,11 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Node, Schema } from "@tiptap/pm/model";
 
-// A part this editor has no way to show, as the code it is stored as.
-const asCode = (node: JSONContent): JSONContent => ({
-  type: "codeBlock",
-  attrs: { language: "json" },
-  content: [{ type: "text", text: JSON.stringify(node, null, 2) }],
-});
+// A part this editor has no way to show, as the code it is stored as. It begins as the server's own does (richtext/unread.go),
+// which leaves it out of public pages and GitHub issues by that.
+const asStored = (node: JSONContent): JSONContent => ({ type: "text", text: JSON.stringify({ unread: true, ...node }) });
+
+const asCode = (node: JSONContent): JSONContent => ({ type: "codeBlock", attrs: { language: "json" }, content: [asStored(node)] });
 
 const isUnread = (schema: Schema, node: JSONContent): boolean =>
   !schema.nodes[node.type ?? ""] ||
@@ -15,7 +14,7 @@ const isUnread = (schema: Schema, node: JSONContent): boolean =>
 
 const showNode = (schema: Schema, node: JSONContent, inline: boolean): JSONContent => {
   const type = schema.nodes[node.type ?? ""];
-  if (!type) return inline ? { type: "text", text: JSON.stringify(node), marks: [{ type: "code" }] } : asCode(node);
+  if (!type) return inline ? { ...asStored(node), marks: [{ type: "code" }] } : asCode(node);
   return {
     ...node,
     ...(node.marks ? { marks: node.marks.filter((mark) => schema.marks[mark.type]) } : {}),

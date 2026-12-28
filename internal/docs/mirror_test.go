@@ -612,3 +612,10 @@ func TestMirrorFileName_IsAPlainLowercaseNameWhateverTheTitle(t *testing.T) {
 	}
 	assert.NotEqual(t, mirrorFileName(&Doc{ID: "01a11c3f-ab8f-74c0-8f6e-1e9472acf3f9", Title: "Plan"}), mirrorFileName(&Doc{ID: "01a11c3f-ab8f-74c0-8f6e-000000000001", Title: "PLAN"}))
 }
+
+func TestMirrorFile_LeavesOutWhatABlockItCannotShowSaysOfItself(t *testing.T) {
+	file, err := mirrorFile(&Doc{ID: "doc-1", Title: "Plan", Body: `{"type":"doc","content":[{"type":"callout","attrs":{"by":"alice@example.com"},"content":[{"type":"paragraph","content":[{"type":"text","text":"Mind the gap"}]}]}]}`})
+	require.NoError(t, err)
+	assert.Contains(t, string(file), "Mind the gap")
+	assert.NotContains(t, string(file), "alice@example.com")
+}

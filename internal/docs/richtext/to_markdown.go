@@ -1,7 +1,6 @@
 package richtext
 
 import (
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -215,11 +214,6 @@ func renderUnknownBlock(n Node) string {
 		return renderBlocks(n.Content)
 	}
 	return renderInline(n.Content)
-}
-
-func asStored(n Node) string {
-	b, _ := json.Marshal(n) //nolint:errcheck // what was read from JSON always encodes
-	return string(b)
 }
 
 // renderTable writes a GFM table as the editor does: a blank header when the first row has none, one line per cell.

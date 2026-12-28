@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/docs/richtext"
 )
 
 const (
@@ -71,10 +73,21 @@ func TestPublicPage_KeepsTheProseAndDropsWhatIsPrivate(t *testing.T) {
  {"type":"text","text":" <script>alert(1)</script> <!-- internal: ask Bob -->"}]},
 {"type":"codeBlock","attrs":{"language":"html-page"},"content":[{"type":"text","text":"<script>alert(1)</script>"}]},
 {"type":"paragraph","content":[{"type":"image","attrs":{"src":"/api/attachments/` + pageFile + `","alt":"Drawing","title":"drawing:/api/attachments/` + sceneFile + `"}}]},
-{"type":"paragraph","content":[{"type":"image","attrs":{"src":"/api/attachments/` + pageFile + `","alt":"Chart","title":"from /acme/docs/WEB/` + privateDoc + `"}}]}]}`
+{"type":"paragraph","content":[{"type":"image","attrs":{"src":"/api/attachments/` + pageFile + `","alt":"Chart","title":"from /acme/docs/WEB/` + privateDoc + `"}}]},
+{"type":"embed","attrs":{"src":"` + instanceURL + `/acme/docs/WEB/` + privateDoc + `","label":"Salaries 2027"}},
+{"type":"callout","attrs":{"by":"bob@example.org","file":"/api/attachments/` + sceneFile + `"},"content":[{"type":"paragraph","content":[
+ {"type":"mention","attrs":{"type":"person","id":"u-1","label":"alice"}},{"type":"text","text":"Mind the gap"}]}]}]}`
 
 	md, err := testLinks().markdown(body)
 	require.NoError(t, err)
+	assert.Contains(t, md, "Mind the gap")
+	assert.NotContains(t, md, "Salaries", "what a block this version can't show says of itself is for the editor")
+	edited, err := testLinks().markdown(richtext.Normalize(richtext.ToMarkdown(body)))
+	require.NoError(t, err)
+	assert.Contains(t, edited, "Mind the gap")
+	for _, private := range []string{"Salaries", "alice", "bob@example.org", sceneFile, "unread"} {
+		assert.NotContains(t, edited, private, "nor once an agent's edit made it code")
+	}
 	assert.Contains(t, md, "See the plan")
 	assert.NotContains(t, md, "Secret roadmap")
 	assert.NotContains(t, md, "]("+instanceURL)

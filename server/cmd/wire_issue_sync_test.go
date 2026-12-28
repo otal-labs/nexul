@@ -27,6 +27,11 @@ func TestIssueSource_NeverShowsANexulLogin(t *testing.T) {
 	assert.Equal(t, "Ask [a Nexul member](https://nexul.example.com/people/u-sam) and @alice", body,
 		"someone without GitHub, or a name, shows as neither their login nor their email")
 
+	body, err = src.markdown(ctx, `{"type":"doc","content":[{"type":"callout","attrs":{"by":"sam@example.com"},"content":[{"type":"paragraph","content":[
+		{"type":"text","text":"ask "},{"type":"mention","attrs":{"type":"person","id":"u-sam","label":"sam@example.com"}}]}]}]}`, false)
+	require.NoError(t, err)
+	assert.Equal(t, "ask [a Nexul member](https://nexul.example.com/people/u-sam)", body, "nor in a block this version can't show")
+
 	sam, ok := src.person(ctx, "", "sam@example.com")
 	require.True(t, ok)
 	assert.Equal(t, "", sam.Name+sam.Login, "a message header falls back to a neutral name")

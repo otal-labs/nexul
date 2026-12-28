@@ -42,6 +42,11 @@ describe("a body with what this editor doesn't know", () => {
     expect(doc.textContent).toContain('"chip"');
     expect(doc.textContent.split("https://example.com/x")).toHaveLength(3);
     expect(bodyToHtml(body)).toContain("<strong>bold</strong>");
+    // The server finds it by how it begins, and leaves it out of public pages and GitHub issues (richtext/unread.go).
+    const shown: string[] = [];
+    doc.descendants((node) => void (node.isText && node.text?.includes("example.com/x") && shown.push(node.text)));
+    expect(shown).toEqual(Array(2).fill('{"unread":true,"type":"embed","attrs":{"src":"https://example.com/x"}}'));
+    expect(doc.textContent).toContain('{"unread":true,"type":"chip","attrs":{"id":"c-1"}}');
   });
 
   it("shows a block that holds what it may not as code too, since a live room deletes one", () => {

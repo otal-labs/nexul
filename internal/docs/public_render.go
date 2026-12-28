@@ -131,7 +131,7 @@ func (l publicLinks) markdown(body string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	doc.Content = l.nodes(doc.Content)
+	doc.Content = l.nodes(richtext.ForStrangers(doc.Content))
 	return richtext.DocToMarkdown(doc), nil
 }
 

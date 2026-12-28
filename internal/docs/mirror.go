@@ -347,7 +347,7 @@ func mirrorFileName(d *Doc) string {
 }
 
 func mirrorFile(d *Doc) ([]byte, error) {
-	md := richtext.ToMarkdown(d.Body)
+	md := richtext.ToOutsideMarkdown(d.Body)
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "---\nnexul_doc_id: %s\ntitle: %s\nversion: %d\n---\n\n", strconv.Quote(d.ID), strconv.Quote(d.Title), d.Version)
 	b.WriteString("<!-- Written by Nexul from the doc; edit it in Nexul, as the next push replaces this file. -->\n\n")
