@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -124,7 +125,7 @@ func (h *Handler) deploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Who and what started a deploy is never the caller's word (ADR 0049).
-	d, err := h.svc.Deploy(r.Context(), DeployRequest{StackID: req.StackID, ServiceID: req.ServiceID, Image: req.Image, Ref: req.Ref, TriggeredBy: triggeredBy(r)})
+	d, err := h.svc.Deploy(r.Context(), DeployRequest{StackID: req.StackID, ServiceID: req.ServiceID, Image: req.Image, Ref: req.Ref, TriggeredBy: identity.ActorID(r.Context())})
 	httpx.Reply(w, http.StatusCreated, d, err)
 }
 
@@ -201,7 +202,7 @@ func (h *Handler) cancel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) retry(w http.ResponseWriter, r *http.Request) {
-	d, err := h.svc.Retry(r.Context(), r.PathValue("id"), triggeredBy(r))
+	d, err := h.svc.Retry(r.Context(), r.PathValue("id"), identity.ActorID(r.Context()))
 	httpx.Reply(w, http.StatusCreated, d, err)
 }
 
@@ -230,7 +231,7 @@ func (h *Handler) createStack(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	opts := CreateStackOptions{LinkRepository: req.LinkRepository, Deploy: req.Deploy, Ref: req.Ref, TriggeredBy: triggeredBy(r)}
+	opts := CreateStackOptions{LinkRepository: req.LinkRepository, Deploy: req.Deploy, Ref: req.Ref, TriggeredBy: identity.ActorID(r.Context())}
 	stack, d, err := h.svc.CreateStackWithOptions(r.Context(), req.Stack, req.Declared, opts)
 	if err != nil && stack != nil && stack.Template != "" {
 		httpx.WriteJSON(w, http.StatusCreated, createStackResponse{Stack: stack, DeployError: httpx.Message(err)})
@@ -626,7 +627,7 @@ func (h *Handler) deleteStack(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) rollback(w http.ResponseWriter, r *http.Request) {
-	d, err := h.svc.Rollback(r.Context(), r.PathValue("id"), triggeredBy(r))
+	d, err := h.svc.Rollback(r.Context(), r.PathValue("id"), identity.ActorID(r.Context()))
 	httpx.Reply(w, http.StatusCreated, d, err)
 }
 

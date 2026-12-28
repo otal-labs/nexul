@@ -196,7 +196,7 @@ func (r *Runner) StartPipeline(own identity.OwnDevice, pipelineID, ticketID stri
 	if err := r.startable(ctx, p, f.ProjectID); err != nil {
 		return nil, err
 	}
-	run := &PipelineRun{ID: ids.New(), PipelineID: p.ID, Name: p.Name, WorkspaceID: p.WorkspaceID, TicketID: ticketID, PersonID: actorID(ctx),
+	run := &PipelineRun{ID: ids.New(), PipelineID: p.ID, Name: p.Name, WorkspaceID: p.WorkspaceID, TicketID: ticketID, PersonID: identity.ActorID(ctx),
 		Steps: p.Steps, State: PipelineRunning, Log: []PipelineEntry{}, Rev: 1, StartedAt: r.now().UTC(), YesAt: r.now().UTC(), ReadStranger: f.Stranger}
 	evts, err := r.arrive(ctx, run)
 	if err != nil {
@@ -235,7 +235,7 @@ func (r *Runner) startable(ctx context.Context, p *Pipeline, projectID string) e
 			return fmt.Errorf("%w: the play of step %d was deleted; change the pipeline first", apperrs.ErrInvalid, i+1)
 		}
 		play := list[at]
-		if err := r.checkPlay(ctx, actorID(ctx), play, projectID); err != nil {
+		if err := r.checkPlay(ctx, identity.ActorID(ctx), play, projectID); err != nil {
 			return fmt.Errorf("step %d: %w", i+1, err)
 		}
 		p.Steps[i].Name = play.Label
@@ -317,7 +317,7 @@ func (r *Runner) DecideGate(own identity.OwnDevice, runID string, d PipelineDeci
 	if utf8.RuneCountInString(d.Note) > maxPipelineNote {
 		return nil, fmt.Errorf("%w: a note runs to %d characters", apperrs.ErrInvalid, maxPipelineNote)
 	}
-	me := actorID(ctx)
+	me := identity.ActorID(ctx)
 	entry := PipelineEntry{Step: run.Step, Outcome: OutcomeApproved, By: me, Note: d.Note, At: r.now().UTC()}
 	if d.Approve {
 		run.Log = append(run.Log, entry)
@@ -382,7 +382,7 @@ func (r *Runner) moveRun(ctx context.Context, run *PipelineRun) (*PipelineRun, e
 // mayDecide refuses a gate to anyone but its role's holders, or, when it names none, whoever may change the ticket. A gate
 // whose role was deleted is nobody's: opening it to more people than it named is a person's choice, not a default.
 func (r *Runner) mayDecide(ctx context.Context, run *PipelineRun) error {
-	me := actorID(ctx)
+	me := identity.ActorID(ctx)
 	gate := run.at()
 	if gate.RoleID == "" {
 		f, err := r.facts.Facts(ctx, TargetTicket, run.TicketID)
@@ -421,7 +421,7 @@ func (r *Runner) ResumePipeline(own identity.OwnDevice, runID string) (*Pipeline
 	if err != nil {
 		return nil, err
 	}
-	if run.PersonID != actorID(ctx) {
+	if run.PersonID != identity.ActorID(ctx) {
 		return nil, fmt.Errorf("%w: only the person who started this pipeline runs its plays; cancel it to start one of your own", apperrs.ErrForbidden)
 	}
 	if run.State != PipelineStopped {
@@ -438,7 +438,7 @@ func (r *Runner) CancelPipeline(own identity.OwnDevice, runID string) (*Pipeline
 	if err != nil {
 		return nil, err
 	}
-	if run.PersonID != actorID(ctx) {
+	if run.PersonID != identity.ActorID(ctx) {
 		if err := r.requireTicketWrite(ctx, projectID); err != nil {
 			return nil, err
 		}
@@ -447,7 +447,7 @@ func (r *Runner) CancelPipeline(own identity.OwnDevice, runID string) (*Pipeline
 		return nil, fmt.Errorf("%w: this pipeline is already %s", apperrs.ErrConflict, run.State)
 	}
 	now := r.now().UTC()
-	run.State, run.Reason, run.EndedAt = PipelineCancelled, "cancelled by "+r.login(ctx, actorID(ctx)), &now
+	run.State, run.Reason, run.EndedAt = PipelineCancelled, "cancelled by "+r.login(ctx, identity.ActorID(ctx)), &now
 	if err := r.pipelines.SavePipelineRun(ctx, run, runEvent(run)); err != nil {
 		return nil, err
 	}

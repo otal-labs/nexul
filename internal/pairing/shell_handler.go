@@ -7,6 +7,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 )
@@ -24,7 +25,7 @@ func (h *Handler) runCommand(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	job, err := h.svc.RunCommand(r.Context(), actorID(r), r.PathValue("id"), shelljob.Input{
+	job, err := h.svc.RunCommand(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), shelljob.Input{
 		Command: req.Command, Shell: req.Shell, Cwd: req.Cwd, Timeout: time.Duration(req.TimeoutSeconds) * time.Second, Adapter: shelljob.AdapterWeb,
 	})
 	httpx.Reply(w, http.StatusAccepted, job, err)
@@ -32,29 +33,29 @@ func (h *Handler) runCommand(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listCommands(w http.ResponseWriter, r *http.Request) {
 	win := httpx.Window(r).Clamped()
-	jobs, total, err := h.svc.ListShellJobs(r.Context(), actorID(r), r.PathValue("id"), win)
+	jobs, total, err := h.svc.ListShellJobs(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), win)
 	httpx.Reply(w, http.StatusOK, mcptool.PageOf(jobs, total, win), err)
 }
 
 func (h *Handler) listSharedRuns(w http.ResponseWriter, r *http.Request) {
-	runs, err := h.svc.ListSharedRuns(r.Context(), actorID(r), r.PathValue("id"))
+	runs, err := h.svc.ListSharedRuns(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, map[string]any{"runs": runs}, err)
 }
 
 func (h *Handler) getCommand(w http.ResponseWriter, r *http.Request) {
-	job, err := h.svc.GetShellJob(r.Context(), actorID(r), r.PathValue("jobID"))
+	job, err := h.svc.GetShellJob(r.Context(), identity.ActorID(r.Context()), r.PathValue("jobID"))
 	httpx.Reply(w, http.StatusOK, job, err)
 }
 
 func (h *Handler) cancelCommand(w http.ResponseWriter, r *http.Request) {
-	job, err := h.svc.CancelShellJob(r.Context(), actorID(r), r.PathValue("jobID"))
+	job, err := h.svc.CancelShellJob(r.Context(), identity.ActorID(r.Context()), r.PathValue("jobID"))
 	httpx.Reply(w, http.StatusOK, job, err)
 }
 
 // CommandOutputSocket streams one command's output from its first line to its computer's owner or the person who ran
 // it, live while it runs.
 func (h *Handler) CommandOutputSocket(w http.ResponseWriter, r *http.Request) {
-	userID, jobID := actorID(r), r.PathValue("jobID")
+	userID, jobID := identity.ActorID(r.Context()), r.PathValue("jobID")
 	may := func(ctx context.Context) error {
 		_, err := h.svc.GetShellJob(ctx, userID, jobID)
 		return err
@@ -70,13 +71,13 @@ func (h *Handler) openTerminal(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	job, err := h.svc.OpenTerminal(r.Context(), actorID(r), r.PathValue("id"), req)
+	job, err := h.svc.OpenTerminal(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), req)
 	httpx.Reply(w, http.StatusCreated, job, err)
 }
 
 // TerminalSocket carries a terminal the caller opened, until either end closes it.
 func (h *Handler) TerminalSocket(w http.ResponseWriter, r *http.Request) {
-	userID, jobID := actorID(r), r.PathValue("jobID")
+	userID, jobID := identity.ActorID(r.Context()), r.PathValue("jobID")
 	may := func(ctx context.Context) error { return h.svc.mayUseTerminal(ctx, userID, jobID) }
 	shelljob.ServeTerminal(w, r, may, func(ctx context.Context, accept func() (shelljob.TerminalStream, error)) error {
 		return h.svc.AttachTerminal(ctx, userID, jobID, accept)

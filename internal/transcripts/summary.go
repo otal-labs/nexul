@@ -85,7 +85,7 @@ func (s *Service) summarise(ctx context.Context, id string) error {
 	if !t.SummaryAgent {
 		return fmt.Errorf("%w: summaries were off when these notes started, so nobody in the call was told that an agent gets what they said", apperrs.ErrInvalid)
 	}
-	if t.StartedBy != actorID(ctx) {
+	if t.StartedBy != identity.ActorID(ctx) {
 		return fmt.Errorf("%w: only whoever switched the notes on has them summarised, by their own agent, as the call was told", apperrs.ErrForbidden)
 	}
 	if t.ReadyAt == nil {
@@ -102,7 +102,7 @@ func (s *Service) summarise(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	by := actorID(ctx)
+	by := identity.ActorID(ctx)
 	if err := s.repo.BeginSummary(ctx, t.ID, by, s.now().UTC(), changed(t, false)); err != nil {
 		return err
 	}
@@ -239,7 +239,7 @@ func (s *Service) spoken(ctx context.Context, t Transcript) (string, error) {
 
 // canSummarise is what shows the button; pressing checks it all again.
 func (s *Service) canSummarise(ctx context.Context, t Transcript) bool {
-	return t.SummaryAgent && t.StartedBy == actorID(ctx) && t.ReadyAt != nil && s.mayRunSummary(ctx, t.ConversationID)
+	return t.SummaryAgent && t.StartedBy == identity.ActorID(ctx) && t.ReadyAt != nil && s.mayRunSummary(ctx, t.ConversationID)
 }
 
 // mayRunSummary is whether the workspace's summary play is on and the caller's to run.
@@ -262,7 +262,7 @@ func (s *Service) StopSummary(own identity.OwnDevice, id string) error {
 	if err != nil {
 		return err
 	}
-	if !may && (t.Summary == nil || t.Summary.By != actorID(ctx)) {
+	if !may && (t.Summary == nil || t.Summary.By != identity.ActorID(ctx)) {
 		return fmt.Errorf("%w: a summary is stopped by whoever asked for it, or whoever may delete the transcript", apperrs.ErrForbidden)
 	}
 	if !s.stopSummary(t.ID) {

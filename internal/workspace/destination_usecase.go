@@ -129,7 +129,7 @@ func (s *NotificationService) StoppingWith(ctx context.Context, userID string) (
 	}
 	closes := false
 	for _, action := range []permissions.Action{permissions.AccountsWrite, permissions.AccountsDelete, permissions.SignInsMove} {
-		held, err := d.gate.HoldsAnywhere(ctx, actorID(ctx), action)
+		held, err := d.gate.HoldsAnywhere(ctx, identity.ActorID(ctx), action)
 		if err != nil {
 			return nil, fmt.Errorf("check %s: %w", action, err)
 		}
@@ -163,7 +163,7 @@ func (s *NotificationService) readsDelivery(ctx context.Context, workspaceID str
 		return true
 	}
 	n := notice{subjectType: row.SubjectType, subjectID: row.SubjectID, workspaceID: workspaceID, projectID: row.ProjectID}
-	return s.canOpen(ctx, n, actorID(ctx))
+	return s.canOpen(ctx, n, identity.ActorID(ctx))
 }
 
 // ErrDestinationOnOwnDevice refuses adding or changing where notifications are sent to anything but a person's own
@@ -225,7 +225,7 @@ func (s *NotificationService) newDestination(ctx context.Context, workspaceID st
 	now := s.now().UTC()
 	dest := &Destination{
 		ID: ids.New(), WorkspaceID: workspaceID, Name: name, Kind: in.Kind, URL: strings.TrimSpace(in.URL), URLHost: host,
-		Events: events, ProjectID: projectID, Enabled: true, OwnerID: actorID(ctx), CreatedAt: now, UpdatedAt: now, Secret: secret,
+		Events: events, ProjectID: projectID, Enabled: true, OwnerID: identity.ActorID(ctx), CreatedAt: now, UpdatedAt: now, Secret: secret,
 	}
 	if in.Kind != DestinationWebhook || secret != "" {
 		return dest, nil
@@ -287,21 +287,23 @@ func (s *NotificationService) checkedPatch(ctx context.Context, dest *Destinatio
 		if err := s.dest.reachable(ctx, host); err != nil {
 			return nil, err
 		}
-		sets = append(sets, func(d *Destination) { d.URL, d.URLHost, d.OwnerID = strings.TrimSpace(*p.URL), host, actorID(ctx) })
+		sets = append(sets, func(d *Destination) {
+			d.URL, d.URLHost, d.OwnerID = strings.TrimSpace(*p.URL), host, identity.ActorID(ctx)
+		})
 	}
 	if p.Events != nil {
 		events, err := checkAlertEvents(*p.Events)
 		if err != nil {
 			return nil, err
 		}
-		sets = append(sets, func(d *Destination) { d.Events, d.OwnerID = events, actorID(ctx) })
+		sets = append(sets, func(d *Destination) { d.Events, d.OwnerID = events, identity.ActorID(ctx) })
 	}
 	if p.ProjectID != nil {
 		projectID, err := s.checkDestinationProject(ctx, dest.WorkspaceID, *p.ProjectID)
 		if err != nil {
 			return nil, err
 		}
-		sets = append(sets, func(d *Destination) { d.ProjectID, d.OwnerID = projectID, actorID(ctx) })
+		sets = append(sets, func(d *Destination) { d.ProjectID, d.OwnerID = projectID, identity.ActorID(ctx) })
 	}
 	if p.Enabled != nil {
 		sets = append(sets, func(d *Destination) {
@@ -311,7 +313,7 @@ func (s *NotificationService) checkedPatch(ctx context.Context, dest *Destinatio
 			}
 			// It sends only what an active owner may read, so whoever switches on a closed account's becomes its owner.
 			if d.Enabled && d.OwnerClosed {
-				d.OwnerID, d.OwnerClosed = actorID(ctx), false
+				d.OwnerID, d.OwnerClosed = identity.ActorID(ctx), false
 			}
 		})
 	}
@@ -417,11 +419,6 @@ func newSigningSecret() string {
 	secret := crypto.RandomHex(32)
 	redact.Learn(secret)
 	return secret
-}
-
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
 }
 
 // reachable refuses a destination whose host is, or resolves to, an address the dial would refuse, naming the host and

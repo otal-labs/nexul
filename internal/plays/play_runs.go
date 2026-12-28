@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -17,7 +18,7 @@ func ticketRuns(ctx context.Context, perm PermissionGate) (*TicketRuns, error) {
 	if all {
 		return nil, nil //nolint:nilnil // nil is every ticket's runs, as in RunScope
 	}
-	return &TicketRuns{ProjectIDs: projectIDs, Mine: actorID(ctx)}, nil
+	return &TicketRuns{ProjectIDs: projectIDs, Mine: identity.ActorID(ctx)}, nil
 }
 
 // runScope is the runs the caller may see on a play they see: those in projects they open, a doc's run only where they
@@ -31,7 +32,7 @@ func runScope(ctx context.Context, perm PermissionGate) (RunScope, error) {
 	if all {
 		return scope, nil
 	}
-	docs, err := perm.DocsWith(ctx, actorID(ctx), "", permissions.DocsThread)
+	docs, err := perm.DocsWith(ctx, identity.ActorID(ctx), "", permissions.DocsThread)
 	if err != nil {
 		return RunScope{}, fmt.Errorf("list the docs whose thread the caller may see: %w", err)
 	}

@@ -379,7 +379,7 @@ func (r *Runner) Stop(ctx context.Context, trailID string) (*Trail, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get trail %s: %w", trailID, err)
 	}
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	if err := r.requireSteer(ctx, trail, "stop a run"); err != nil {
 		return nil, err
 	}

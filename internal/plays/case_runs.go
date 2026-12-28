@@ -57,7 +57,7 @@ func (r *Runner) RunCase(own identity.OwnDevice, caseID string, versions []int, 
 	if shown != shownCase(c, handed) {
 		return nil, fmt.Errorf("%w: what this case gives its agent is not what you were shown; read it again before you run it", apperrs.ErrConflict)
 	}
-	person := actorID(ctx)
+	person := identity.ActorID(ctx)
 	choice, err := r.harness.ResolvePersonTarget(ctx, person, c.ProjectID, HarnessChoice{Tests: play.Repository == RepositoryTests, Needs: play.Needs, OwnOnly: true}.orModelOf(play))
 	if err != nil {
 		return nil, err

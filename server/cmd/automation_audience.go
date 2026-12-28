@@ -52,7 +52,7 @@ func (a automationAudience) shownTo(ctx context.Context, ev automations.LogEvent
 func (a automationAudience) shown(ctx context.Context, ev automations.LogEvent) ([]byte, bool) {
 	// What the event is about is gone, and with it the rules on it, so only the people it names could read it.
 	if ev.Audience != nil {
-		return ev.Payload, slices.Contains(ev.Audience, actorID(ctx))
+		return ev.Payload, slices.Contains(ev.Audience, identity.ActorID(ctx))
 	}
 	if rule, ok := automationRules[ev.Topic]; ok {
 		return ev.Payload, rule(a, ev.Payload)(ctx)
@@ -186,7 +186,7 @@ var automationRules = map[string]automationRule{
 
 // failedMailFrame reaches the person mailed and whoever reads accounts: it says whose mail failed.
 var failedMailFrame = perPerson(func(ctx context.Context, a liveAudience, p userPayload) bool {
-	return p.UserID != "" && p.UserID == actorID(ctx) || passes(ctx, a.access.RequireAnywhere(ctx, permissions.AccountsRead))
+	return p.UserID != "" && p.UserID == identity.ActorID(ctx) || passes(ctx, a.access.RequireAnywhere(ctx, permissions.AccountsRead))
 })
 
 // ownNoticesEvent reaches a creator every one of whose notices it is: the event carries what each of them says.
@@ -199,7 +199,7 @@ func ownNoticesEvent(_ automationAudience, raw json.RawMessage) liveCheck {
 	}
 	return func(ctx context.Context) bool {
 		for _, n := range p.Notifications {
-			if n.UserID != actorID(ctx) {
+			if n.UserID != identity.ActorID(ctx) {
 				return false
 			}
 		}

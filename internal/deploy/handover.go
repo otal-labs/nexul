@@ -175,7 +175,7 @@ func (s *Service) loadHandover(ctx context.Context, projectID string, week time.
 	if week = week.UTC(); !week.Equal(turnStart(week)) || week.Before(this) || week.After(this.Add(maxWeeksShown*rotaTurn)) {
 		return handoverAt{}, fmt.Errorf("%w: a week starts on a Monday at 00:00 UTC, from this one on and within a year", apperrs.ErrInvalid)
 	}
-	at := handoverAt{rotation: r, callerID: actorID(ctx)}
+	at := handoverAt{rotation: r, callerID: identity.ActorID(ctx)}
 	if at.workspaceID, at.people, err = s.rotationPeople(ctx, r); err != nil {
 		return handoverAt{}, err
 	}

@@ -362,16 +362,16 @@ func TestIntegration_PermissionTable(t *testing.T) {
 			return err
 		}, map[string]string{uOwner: ok, uCopier: ok, uEditor: forbidden, uCloner: forbidden, uWriter: notFound, uOutsider: notFound}},
 		{"docs: create a folder", func(ctx context.Context) error {
-			_, err := s.docsSvc.CreateFolder(ctx, "project-general", "", "Folder "+actorID(ctx))
+			_, err := s.docsSvc.CreateFolder(ctx, "project-general", "", "Folder "+identity.ActorID(ctx))
 			return err
 		}, map[string]string{uOwner: ok, uEditor: ok, uReader: forbidden, uOutsider: notFound}},
 		{"docs: delete a folder", func(ctx context.Context) error {
-			folder, err := s.docsSvc.CreateFolder(context.Background(), "project-general", "", "Doomed "+actorID(ctx))
+			folder, err := s.docsSvc.CreateFolder(context.Background(), "project-general", "", "Doomed "+identity.ActorID(ctx))
 			require.NoError(t, err)
 			return s.docsSvc.DeleteFolder(ctx, folder.ID)
 		}, map[string]string{uOwner: ok, uEditor: ok, uReader: forbidden, uOutsider: notFound}},
 		{"docs: move a doc to a folder", func(ctx context.Context) error {
-			folder, err := s.docsSvc.CreateFolder(context.Background(), "project-general", "", "Target "+actorID(ctx))
+			folder, err := s.docsSvc.CreateFolder(context.Background(), "project-general", "", "Target "+identity.ActorID(ctx))
 			require.NoError(t, err)
 			_, err = s.docsSvc.MoveToFolder(ctx, f.doc, folder.ID)
 			return err
@@ -382,13 +382,13 @@ func TestIntegration_PermissionTable(t *testing.T) {
 			return err
 		}, map[string]string{uOwner: ok, uWriter: ok, uPlain: forbidden, uOutsider: notFound}},
 		{"channels: rename one", func(ctx context.Context) error {
-			c, err := s.chatSvc.CreateVoiceChannel(context.Background(), "workspace-default", uOwner, "rename-"+actorID(ctx))
+			c, err := s.chatSvc.CreateVoiceChannel(context.Background(), "workspace-default", uOwner, "rename-"+identity.ActorID(ctx))
 			require.NoError(t, err)
-			_, err = s.chatSvc.RenameChannel(ctx, c.ID, "renamed-"+actorID(ctx))
+			_, err = s.chatSvc.RenameChannel(ctx, c.ID, "renamed-"+identity.ActorID(ctx))
 			return err
 		}, map[string]string{uOwner: ok, uWriter: ok, uPlain: forbidden, uOutsider: notFound}},
 		{"channels: delete one", func(ctx context.Context) error {
-			c, err := s.chatSvc.CreateChannel(context.Background(), "workspace-default", uOwner, "delete-"+actorID(ctx))
+			c, err := s.chatSvc.CreateChannel(context.Background(), "workspace-default", uOwner, "delete-"+identity.ActorID(ctx))
 			require.NoError(t, err)
 			_, err = s.chatSvc.DeleteChannel(ctx, c.ID)
 			return err
@@ -467,7 +467,7 @@ func TestIntegration_PermissionTable(t *testing.T) {
 			return err
 		}, map[string]string{uOwner: ok, uReader: ok, uPlain: forbidden, uOutsider: forbidden}},
 		{"connectors: disconnect", func(ctx context.Context) error {
-			return s.connectorsSvc.Disconnect(onDevice(actorID(ctx)), "cloudflare")
+			return s.connectorsSvc.Disconnect(onDevice(identity.ActorID(ctx)), "cloudflare")
 		}, map[string]string{uOwner: ok, uReader: forbidden, uWriter: forbidden, uOutsider: forbidden}},
 		{"repositories: list the caller's own", func(ctx context.Context) error {
 			_, err := repos.ListRepos(ctx, "", "", "", false)
@@ -517,15 +517,15 @@ func TestIntegration_PermissionTable(t *testing.T) {
 		// Everything below took the instance administrator flag before ADR 0088; the gate runs before any lookup, so
 		// a holder reaching a missing id or an unset instance URL proves the gate let them through.
 		{"instance: change the instance URL", func(ctx context.Context) error {
-			_, err := s.authSvc.UpdateInstanceURL(identitytest.OwnDevice(signedIn(actorID(ctx))), actorID(ctx), "https://nexul.example.com")
+			_, err := s.authSvc.UpdateInstanceURL(identitytest.OwnDevice(signedIn(identity.ActorID(ctx))), identity.ActorID(ctx), "https://nexul.example.com")
 			return err
 		}, instance},
 		{"instance: turn a sign-in provider off", func(ctx context.Context) error {
-			_, err := s.authSvc.SetProviderOAuth(identitytest.OwnDevice(signedIn(actorID(ctx))), actorID(ctx), auth.ProviderGoogle, "", "")
+			_, err := s.authSvc.SetProviderOAuth(identitytest.OwnDevice(signedIn(identity.ActorID(ctx))), identity.ActorID(ctx), auth.ProviderGoogle, "", "")
 			return err
 		}, instance},
 		{"instance: mint a connection token", func(ctx context.Context) error {
-			_, err := s.authSvc.GenerateConnectionToken(ctx, actorID(ctx))
+			_, err := s.authSvc.GenerateConnectionToken(ctx, identity.ActorID(ctx))
 			return err
 		}, instance},
 		{"instance: read the version and upgrade facts", func(ctx context.Context) error {
@@ -533,67 +533,67 @@ func TestIntegration_PermissionTable(t *testing.T) {
 			return err
 		}, instance},
 		{"instance: start an upgrade (a dev build is refused past the gate)", func(ctx context.Context) error {
-			_, err := upgrades.RequestUpgrade(ctx, actorID(ctx))
+			_, err := upgrades.RequestUpgrade(ctx, identity.ActorID(ctx))
 			return err
 		}, map[string]string{uOwner: conflict, uSteward: conflict, uPlain: forbidden, uOutsider: forbidden}},
 		{"accounts: list every account", func(ctx context.Context) error {
-			_, err := s.authSvc.ListAccounts(ctx, actorID(ctx))
+			_, err := s.authSvc.ListAccounts(ctx, identity.ActorID(ctx))
 			return err
 		}, map[string]string{uOwner: ok, uSteward: ok, uClerk: ok, uPlain: forbidden, uManager: forbidden, uOutsider: forbidden}},
 		{"accounts: read someone else's", func(ctx context.Context) error {
-			_, err := s.authSvc.GetAccount(ctx, actorID(ctx), uReader)
+			_, err := s.authSvc.GetAccount(ctx, identity.ActorID(ctx), uReader)
 			return err
 		}, map[string]string{uOwner: ok, uClerk: ok, uPlain: forbidden, uOutsider: forbidden}},
 		{"accounts: the user directory", func(ctx context.Context) error {
-			_, err := s.accessSvc.ListUsers(ctx, actorID(ctx))
+			_, err := s.accessSvc.ListUsers(ctx, identity.ActorID(ctx))
 			return err
 		}, map[string]string{uOwner: ok, uClerk: ok, uPlain: forbidden, uOutsider: forbidden}},
 		{"accounts: disable one", func(ctx context.Context) error {
-			return s.authSvc.UpdateAccountStatus(ctx, actorID(ctx), "u-ghost", auth.AccountDisabled)
+			return s.authSvc.UpdateAccountStatus(ctx, identity.ActorID(ctx), "u-ghost", auth.AccountDisabled)
 		}, map[string]string{uOwner: notFound, uSteward: notFound, uClerk: notFound, uPlain: forbidden, uOutsider: forbidden}},
 		{"accounts: remove one", func(ctx context.Context) error {
-			return s.authSvc.RemoveAccount(ctx, actorID(ctx), "u-ghost")
+			return s.authSvc.RemoveAccount(ctx, identity.ActorID(ctx), "u-ghost")
 		}, map[string]string{uOwner: notFound, uSteward: notFound, uClerk: forbidden, uPlain: forbidden, uOutsider: forbidden}},
 		{"accounts: the whole Team, or the workspaces one manages", func(ctx context.Context) error {
-			_, err := s.tenancySvc.ListTeam(ctx, actorID(ctx))
+			_, err := s.tenancySvc.ListTeam(ctx, identity.ActorID(ctx))
 			return err
 		}, map[string]string{uOwner: ok, uClerk: ok, uManager: ok, uPlain: forbidden, uOutsider: forbidden}},
 		{"workspaces: create one", func(ctx context.Context) error {
-			_, err := s.tenancySvc.Create(ctx, actorID(ctx), "Made by "+actorID(ctx))
+			_, err := s.tenancySvc.Create(ctx, identity.ActorID(ctx), "Made by "+identity.ActorID(ctx))
 			return err
 		}, instance},
 		{"workspaces: rename one (where it lives)", func(ctx context.Context) error {
 			name := "Default"
-			_, err := s.tenancySvc.Rename(ctx, actorID(ctx), "workspace-default", &name, nil)
+			_, err := s.tenancySvc.Rename(ctx, identity.ActorID(ctx), "workspace-default", &name, nil)
 			return err
 		}, map[string]string{uOwner: ok, uSteward: forbidden, uPlain: forbidden, uOutsider: forbidden}},
 		{"runners: enroll one", func(ctx context.Context) error {
-			_, err := machines.CreateEnrollment(ctx, "box-"+actorID(ctx), "")
+			_, err := machines.CreateEnrollment(ctx, "box-"+identity.ActorID(ctx), "")
 			return err
 		}, map[string]string{uOwner: conflict, uSteward: conflict, uPlain: forbidden, uManager: forbidden, uOutsider: forbidden}},
 		{"runners: remove one", func(ctx context.Context) error {
 			return machines.RemoveRunner(ctx, "runner-ghost")
 		}, map[string]string{uOwner: notFound, uSteward: notFound, uPlain: notFound, uOutsider: notFound}},
 		{"automations hosts: enroll one", func(ctx context.Context) error {
-			_, err := s.automationHostsSvc.CreateEnrollment(ctx, "jobs-"+actorID(ctx), "")
+			_, err := s.automationHostsSvc.CreateEnrollment(ctx, "jobs-"+identity.ActorID(ctx), "")
 			return err
 		}, map[string]string{uOwner: ok, uSteward: forbidden, uPlain: forbidden, uManager: forbidden, uOutsider: forbidden}},
 		{"automations hosts: remove one", func(ctx context.Context) error {
 			return s.automationHostsSvc.Remove(ctx, "host-ghost")
 		}, map[string]string{uOwner: notFound, uSteward: notFound, uPlain: notFound, uOutsider: notFound}},
 		{"connectors: register an app", func(ctx context.Context) error {
-			_, err := s.connectorsSvc.SetAppConfig(onDevice(actorID(ctx)), actorID(ctx), "connector-ghost", "id", "secret", "", "")
+			_, err := s.connectorsSvc.SetAppConfig(onDevice(identity.ActorID(ctx)), identity.ActorID(ctx), "connector-ghost", "id", "secret", "", "")
 			return err
 		}, map[string]string{uOwner: notFound, uSteward: notFound, uReader: forbidden, uPlain: forbidden, uOutsider: forbidden}},
 		{"integrations: list installs", func(ctx context.Context) error {
-			_, err := s.integrationsSvc.ListInstalls(ctx, actorID(ctx))
+			_, err := s.integrationsSvc.ListInstalls(ctx, identity.ActorID(ctx))
 			return err
 		}, instance},
 		{"integrations: revoke one", func(ctx context.Context) error {
-			return s.integrationsSvc.RevokeInstall(ctx, actorID(ctx), "install-ghost")
+			return s.integrationsSvc.RevokeInstall(ctx, identity.ActorID(ctx), "install-ghost")
 		}, map[string]string{uOwner: notFound, uSteward: notFound, uPlain: forbidden, uOutsider: forbidden}},
 		{"audit: read the log", func(ctx context.Context) error {
-			_, err := s.integrationsSvc.ListAudit(ctx, actorID(ctx), 10)
+			_, err := s.integrationsSvc.ListAudit(ctx, identity.ActorID(ctx), 10)
 			return err
 		}, instance},
 	}
@@ -621,21 +621,21 @@ func TestIntegration_GrantsNeverExceedTheGiver(t *testing.T) {
 		call func(ctx context.Context) error
 	}{
 		{"a role carrying instance:write", func(ctx context.Context) error {
-			_, err := s.rolesSvc.Create(ctx, "workspace-default", actorID(ctx), "Admins "+actorID(ctx), "", instanceWrite, nil, false)
+			_, err := s.rolesSvc.Create(ctx, "workspace-default", identity.ActorID(ctx), "Admins "+identity.ActorID(ctx), "", instanceWrite, nil, false)
 			return err
 		}},
 		{"instance:write added to an existing role", func(ctx context.Context) error {
-			_, err := s.rolesSvc.Update(ctx, "workspace-default", "role-plain", actorID(ctx), "Member", nil, instanceWrite, nil, nil)
+			_, err := s.rolesSvc.Update(ctx, "workspace-default", "role-plain", identity.ActorID(ctx), "Member", nil, instanceWrite, nil, nil)
 			return err
 		}},
 		{"a member given a role carrying instance:write", func(ctx context.Context) error {
-			return s.tenancySvc.SetMemberRoles(ctx, actorID(ctx), "workspace-default", uPlain, "role-steward")
+			return s.tenancySvc.SetMemberRoles(ctx, identity.ActorID(ctx), "workspace-default", uPlain, "role-steward")
 		}},
 		{"taking away a role carrying instance:write", func(ctx context.Context) error {
-			return s.tenancySvc.SetMemberRoles(ctx, actorID(ctx), "workspace-default", uSteward, "role-plain")
+			return s.tenancySvc.SetMemberRoles(ctx, identity.ActorID(ctx), "workspace-default", uSteward, "role-plain")
 		}},
 		{"an invitation into a role carrying instance:write", func(ctx context.Context) error {
-			_, err := s.invitationSvc.Create(ctx, actorID(ctx), tenancy.CreateInvitationInput{ExpiresInDays: 1,
+			_, err := s.invitationSvc.Create(ctx, identity.ActorID(ctx), tenancy.CreateInvitationInput{ExpiresInDays: 1,
 				Grants: []*tenancy.InvitationGrant{{WorkspaceID: "workspace-default", RoleID: "role-steward"}}})
 			return err
 		}},

@@ -223,7 +223,7 @@ func (s *Service) Update(own identity.OwnDevice, p Patch) (View, error) {
 	if err := s.validate(ctx, cur, next); err != nil {
 		return View{}, err
 	}
-	next.UpdatedBy, next.UpdatedAt = actorID(ctx), s.cfg.Now()
+	next.UpdatedBy, next.UpdatedAt = identity.ActorID(ctx), s.cfg.Now()
 	evt := s.changed(ChangedEvent{DisplayName: next.DisplayName, IssuerURL: next.IssuerURL, Only: next.Only, ChangedBy: next.UpdatedBy}, next.UpdatedAt)
 	if err := s.save(ctx, cur, next, evt); err != nil {
 		return View{}, err
@@ -244,7 +244,7 @@ func (s *Service) turnOnlyOff(ctx context.Context, p Patch) (View, error) {
 	if !st.Only {
 		return View{}, errNeedsLicense
 	}
-	st.Only, st.UpdatedBy, st.UpdatedAt = false, actorID(ctx), s.cfg.Now()
+	st.Only, st.UpdatedBy, st.UpdatedAt = false, identity.ActorID(ctx), s.cfg.Now()
 	evt := s.changed(ChangedEvent{DisplayName: st.DisplayName, IssuerURL: st.IssuerURL, ChangedBy: st.UpdatedBy}, st.UpdatedAt)
 	if err := s.cfg.Repo.Set(ctx, st, evt); err != nil {
 		return View{}, err
@@ -393,7 +393,7 @@ func (s *Service) Remove(own identity.OwnDevice) (View, error) {
 	if cur.IssuerURL == "" {
 		return s.view(ctx, Settings{})
 	}
-	evt := s.changed(ChangedEvent{Removed: true, ChangedBy: actorID(ctx)}, s.cfg.Now())
+	evt := s.changed(ChangedEvent{Removed: true, ChangedBy: identity.ActorID(ctx)}, s.cfg.Now())
 	if err := s.cfg.Repo.Delete(ctx, evt); err != nil {
 		return View{}, err
 	}
@@ -569,9 +569,4 @@ func admit(a Account) (string, error) {
 func (s *Service) changed(e ChangedEvent, at time.Time) eventbus.OutboxEvent {
 	e.ChangedAt = at.UTC()
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChanged, Payload: e}
-}
-
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
 }

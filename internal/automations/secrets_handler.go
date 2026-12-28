@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 // SecretsHandler adapts the secrets use-cases, mounted separately since secrets aren't scoped to one automation.
@@ -30,7 +31,7 @@ type setSecretRequest struct {
 }
 
 func (h *SecretsHandler) list(w http.ResponseWriter, r *http.Request) {
-	list, err := h.svc.List(r.Context(), actorID(r), r.URL.Query().Get("workspace_id"))
+	list, err := h.svc.List(r.Context(), identity.ActorID(r.Context()), r.URL.Query().Get("workspace_id"))
 	httpx.Reply(w, http.StatusOK, list, err)
 }
 
@@ -40,9 +41,9 @@ func (h *SecretsHandler) set(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	httpx.NoContent(w, h.svc.Set(r.Context(), actorID(r), r.URL.Query().Get("workspace_id"), r.PathValue("name"), req.Value))
+	httpx.NoContent(w, h.svc.Set(r.Context(), identity.ActorID(r.Context()), r.URL.Query().Get("workspace_id"), r.PathValue("name"), req.Value))
 }
 
 func (h *SecretsHandler) delete(w http.ResponseWriter, r *http.Request) {
-	httpx.NoContent(w, h.svc.Delete(r.Context(), actorID(r), r.URL.Query().Get("workspace_id"), r.PathValue("name")))
+	httpx.NoContent(w, h.svc.Delete(r.Context(), identity.ActorID(r.Context()), r.URL.Query().Get("workspace_id"), r.PathValue("name")))
 }

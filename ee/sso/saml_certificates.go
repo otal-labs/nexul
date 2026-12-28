@@ -77,7 +77,7 @@ func (s *Service) RotateSAMLCertificate(own identity.OwnDevice) (SAMLView, error
 		return SAMLView{}, fmt.Errorf("%w: an old certificate is still published; retire it once the provider uses the new one, then rotate again", apperrs.ErrConflict)
 	}
 	next := cur
-	next.UpdatedBy, next.UpdatedAt = actorID(ctx), s.cfg.Now()
+	next.UpdatedBy, next.UpdatedAt = identity.ActorID(ctx), s.cfg.Now()
 	if next.SPKey, next.SPCertificate, err = s.spKeyPair(ctx, next.UpdatedAt); err != nil {
 		return SAMLView{}, err
 	}
@@ -99,7 +99,7 @@ func (s *Service) RetireSAMLCertificate(own identity.OwnDevice) (SAMLView, error
 	}
 	next := cur
 	next.SPPreviousCertificate = ""
-	next.UpdatedBy, next.UpdatedAt = actorID(ctx), s.cfg.Now()
+	next.UpdatedBy, next.UpdatedAt = identity.ActorID(ctx), s.cfg.Now()
 	return s.saveCertificates(ctx, next)
 }
 

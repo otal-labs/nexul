@@ -58,7 +58,7 @@ func accountGetTool(s *Service) mcptool.Tool {
 			if err := ownAccountOnly(ctx, in.ID); err != nil {
 				return nil, err
 			}
-			u, err := s.GetAccount(ctx, actorID(ctx), in.ID)
+			u, err := s.GetAccount(ctx, identity.ActorID(ctx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -81,11 +81,4 @@ func ownAccountOnly(ctx context.Context, id string) error {
 		return nil
 	}
 	return fmt.Errorf("%w: this run's Nexul tools read only its own account; call account_get with no id", apperrs.ErrForbidden)
-}
-
-func actorID(ctx context.Context) string {
-	if actor, ok := identity.ActorFromCtx(ctx); ok {
-		return actor.ID
-	}
-	return ""
 }

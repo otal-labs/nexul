@@ -387,7 +387,7 @@ func (s *Service) RenameChannel(ctx context.Context, id, name string) (*Conversa
 	renamed := *c
 	renamed.Name, renamed.UpdatedAt = name, s.now().UTC()
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicConversationUpdated, Payload: ConversationUpdatedEvent{
-		ConversationID: c.ID, WorkspaceID: c.WorkspaceID, Kind: c.Kind, Name: name, PreviousName: c.Name, ActorID: actorID(ctx),
+		ConversationID: c.ID, WorkspaceID: c.WorkspaceID, Kind: c.Kind, Name: name, PreviousName: c.Name, ActorID: identity.ActorID(ctx),
 		MembersOnly: c.Private,
 	}}
 	if err := s.repo.RenameConversation(ctx, c.ID, name, renamed.UpdatedAt, evt); err != nil {
@@ -406,7 +406,7 @@ func (s *Service) DeleteChannel(ctx context.Context, id string) (*Conversation, 
 		return nil, fmt.Errorf("%w: #%s is the workspace's general channel, which can be renamed but not deleted", apperrs.ErrInvalid, c.Name)
 	}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicConversationDeleted, Payload: ConversationDeletedEvent{
-		ConversationID: c.ID, WorkspaceID: c.WorkspaceID, Kind: c.Kind, Name: c.Name, ActorID: actorID(ctx),
+		ConversationID: c.ID, WorkspaceID: c.WorkspaceID, Kind: c.Kind, Name: c.Name, ActorID: identity.ActorID(ctx),
 		Private: c.Private, MemberIDs: c.ParticipantIDs, MembersOnly: c.Private,
 	}}
 	if err := s.repo.DeleteConversation(ctx, c.ID, evt); err != nil {
@@ -433,7 +433,7 @@ func (s *Service) SetChannelPrivate(ctx context.Context, id string, private bool
 	if c.Private == private {
 		return c, nil
 	}
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	if !private {
 		return s.switchPrivate(ctx, c, false, nil, nil)
 	}
@@ -499,7 +499,7 @@ func (s *Service) RemoveChannelMembers(ctx context.Context, id string, userIDs [
 	if len(userIDs) == 0 {
 		return nil, fmt.Errorf("%w: name at least one member to remove", apperrs.ErrInvalid)
 	}
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	if slices.ContainsFunc(userIDs, func(id string) bool { return id != actor }) {
 		if err := s.require(ctx, c.WorkspaceID, permissions.ChannelsWrite); err != nil {
 			return nil, err
@@ -537,7 +537,7 @@ func (s *Service) privateChannel(ctx context.Context, id string) (*Conversation,
 func (s *Service) membersChanged(ctx context.Context, c *Conversation, added, removed []string) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicConversationMembersChanged, Payload: ConversationMembersChangedEvent{
 		ConversationID: c.ID, WorkspaceID: c.WorkspaceID, Private: c.Private,
-		AddedUserIDs: added, RemovedUserIDs: removed, ActorID: actorID(ctx), MembersOnly: c.Private,
+		AddedUserIDs: added, RemovedUserIDs: removed, ActorID: identity.ActorID(ctx), MembersOnly: c.Private,
 	}}
 }
 
@@ -589,9 +589,4 @@ func (s *Service) manageableChannel(ctx context.Context, id string, action permi
 		return nil, err
 	}
 	return c, nil
-}
-
-func actorID(ctx context.Context) string {
-	actor, _ := identity.ActorFromCtx(ctx)
-	return actor.ID
 }

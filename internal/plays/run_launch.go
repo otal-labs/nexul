@@ -30,7 +30,7 @@ func (r *Runner) Run(ctx context.Context, in RunInput) (*Trail, error) {
 }
 
 func (r *Runner) startRun(ctx context.Context, in RunInput, mode launchMode) (*Trail, error) {
-	starter := actorID(ctx)
+	starter := identity.ActorID(ctx)
 	if starter == "" {
 		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
 	}
@@ -523,7 +523,7 @@ func (r *Runner) Answer(own identity.OwnDevice, trailID, requestID string, answe
 	if err != nil {
 		return nil, fmt.Errorf("get trail %s: %w", trailID, err)
 	}
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	if err := r.requireSteer(ctx, trail, "answer"); err != nil {
 		return nil, err
 	}
@@ -648,7 +648,7 @@ func (r *Runner) Continue(ctx context.Context, trailID, message string, via Via)
 	if err := r.mayContinue(ctx, trail); err != nil {
 		return nil, err
 	}
-	if _, err := r.threads.PostMessage(ctx, trail.ConversationID, actorID(ctx), message); err != nil {
+	if _, err := r.threads.PostMessage(ctx, trail.ConversationID, identity.ActorID(ctx), message); err != nil {
 		return nil, fmt.Errorf("post message: %w", err)
 	}
 	return r.resume(ctx, trail, message, via)
@@ -688,7 +688,7 @@ func (r *Runner) ContinueThread(ctx context.Context, m agent.Mention) bool {
 // else sends one: an ended run has no teammate steering left (ADR 0128). A ticket a stranger's text has reached since
 // is continued only from a person's own device, as it is pressed (ADR 0281).
 func (r *Runner) mayContinue(ctx context.Context, trail *Trail) error {
-	if actor := actorID(ctx); actor == "" || actor != trail.StarterID {
+	if actor := identity.ActorID(ctx); actor == "" || actor != trail.StarterID {
 		if err := r.requireReadable(ctx, trail); err != nil {
 			return err
 		}

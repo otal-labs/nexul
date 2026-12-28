@@ -12,6 +12,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -56,7 +57,7 @@ func (s *Service) Test(ctx context.Context, p Patch) (TestResult, error) {
 	if st.SecretLost {
 		return TestResult{}, fmt.Errorf("%w: this server can't read the stream's secret any more, so a test would carry a signature the destination refuses; enter the secret again or make a new one", apperrs.ErrInvalid)
 	}
-	sample := Pending{ID: "test-" + ids.New(), ActorType: "user", ActorID: actorID(ctx), Action: "test", CreatedAt: s.cfg.Now().UTC()}
+	sample := Pending{ID: "test-" + ids.New(), ActorType: "user", ActorID: identity.ActorID(ctx), Action: "test", CreatedAt: s.cfg.Now().UTC()}
 	status, err := s.send(ctx, st, sample)
 	if err != nil {
 		return TestResult{Status: status, Error: err.Error()}, nil
@@ -98,7 +99,7 @@ func (s *Service) RotateSecret(ctx context.Context) (Saved, error) {
 	}
 	made := newSecret()
 	next := cur
-	next.StreamSecret, next.SecretLost, next.UpdatedBy, next.UpdatedAt = made, false, actorID(ctx), s.cfg.Now()
+	next.StreamSecret, next.SecretLost, next.UpdatedBy, next.UpdatedAt = made, false, identity.ActorID(ctx), s.cfg.Now()
 	evt := s.changed(SettingsChangedEvent{
 		RetentionDays: next.Days(), StreamURL: next.StreamURL, StreamEnabled: next.StreamEnabled, ChangedBy: next.UpdatedBy,
 	}, next.UpdatedAt)

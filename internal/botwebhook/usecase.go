@@ -200,7 +200,7 @@ func (s *Service) createKind(ctx context.Context, conversationID, name, avatar s
 		return nil, err
 	}
 	now := s.now().UTC()
-	b.ID, b.ConversationID, b.Name, b.Avatar, b.CreatedBy, b.CreatedAt, b.UpdatedAt, b.Token = ids.New(), c.ID, name, avatar, actorID(ctx), now, now, newToken()
+	b.ID, b.ConversationID, b.Name, b.Avatar, b.CreatedBy, b.CreatedAt, b.UpdatedAt, b.Token = ids.New(), c.ID, name, avatar, identity.ActorID(ctx), now, now, newToken()
 	if err := s.repo.Create(ctx, &b, event(ctx, TopicCreated, &b, c, nil)); err != nil {
 		return nil, fmt.Errorf("create bot in conversation %s: %w", c.ID, err)
 	}
@@ -329,7 +329,7 @@ func (s *Service) Delete(ctx context.Context, id string) (*Bot, error) {
 	now := s.now().UTC()
 	next := *b
 	// The new token is never shown, so the old URL stops working even on a path that forgets to check deleted_at.
-	next.DeletedAt, next.DeletedBy, next.UpdatedAt, next.Token, next.MailToken = &now, actorID(ctx), now, newToken(), ""
+	next.DeletedAt, next.DeletedBy, next.UpdatedAt, next.Token, next.MailToken = &now, identity.ActorID(ctx), now, newToken(), ""
 	if err := s.repo.Update(ctx, &next, event(ctx, TopicDeleted, &next, c, nil)); err != nil {
 		return nil, fmt.Errorf("delete bot %s: %w", b.ID, err)
 	}
@@ -422,7 +422,7 @@ func (s *Service) withURL(ctx context.Context, b *Bot) error {
 
 func event(ctx context.Context, topic string, b *Bot, c *Conversation, changes []Change) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: Event{
-		BotwebhookID: b.ID, ConversationID: c.ID, WorkspaceID: c.WorkspaceID, Name: b.Name, ActorID: actorID(ctx),
+		BotwebhookID: b.ID, ConversationID: c.ID, WorkspaceID: c.WorkspaceID, Name: b.Name, ActorID: identity.ActorID(ctx),
 		Changes: changes, MembersOnly: c.MembersOnly,
 	}}
 }
@@ -465,9 +465,4 @@ func newToken() string {
 	token := crypto.RandomToken(32)
 	redact.Learn(token)
 	return token
-}
-
-func actorID(ctx context.Context) string {
-	actor, _ := identity.ActorFromCtx(ctx)
-	return actor.ID
 }

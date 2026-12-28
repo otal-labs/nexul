@@ -118,7 +118,7 @@ func (s *Service) Set(ctx context.Context, projectID, owner, repo string, enable
 		return Setting{}, err
 	}
 	current.ProjectID, current.Enabled = projectID, enabled
-	if err := s.d.Repo.PutSetting(ctx, current, actorID(ctx), s.d.Now().UTC(), changed(projectID, owner, repo)); err != nil {
+	if err := s.d.Repo.PutSetting(ctx, current, identity.ActorID(ctx), s.d.Now().UTC(), changed(projectID, owner, repo)); err != nil {
 		return Setting{}, err
 	}
 	return current, nil
@@ -142,7 +142,7 @@ func (s *Service) Dismiss(ctx context.Context, projectID, id, reason string) (Fi
 	if reason == "" || utf8.RuneCountInString(reason) > 500 {
 		return Finding{}, fmt.Errorf("%w: a dismissal needs a reason of 1 to 500 characters, such as a test fixture or already rotated", apperrs.ErrInvalid)
 	}
-	return s.setDismissal(ctx, projectID, id, &Dismissal{ByID: actorID(ctx), Reason: reason, At: s.d.Now().UTC()})
+	return s.setDismissal(ctx, projectID, id, &Dismissal{ByID: identity.ActorID(ctx), Reason: reason, At: s.d.Now().UTC()})
 }
 
 // Restore puts a dismissed finding back in the open list.
@@ -171,9 +171,4 @@ func (s *Service) setDismissal(ctx context.Context, projectID, id string, d *Dis
 
 func changed(projectID, owner, repo string) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChanged, Payload: ChangedEvent{ProjectID: projectID, Owner: owner, Repo: repo}}
-}
-
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
 }

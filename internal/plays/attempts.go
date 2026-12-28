@@ -375,7 +375,7 @@ func (r *Runner) attemptsOn(ctx context.Context, ticketID string) ([]*Attempts, 
 		a.ProjectID = f.ProjectID
 		playIDs = append(playIDs, a.PlayID)
 	}
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	sees, err := playsWith(ctx, r.perm, actor, workspaceID, permissions.PlaysRead, playIDs)
 	if err != nil {
 		return nil, err
@@ -420,7 +420,7 @@ func (r *Runner) ownAttempts(ctx context.Context, id string) (*Attempts, error) 
 		return nil, fmt.Errorf("get attempts %s: %w", id, apperrs.ErrNotFound)
 	}
 	a.ProjectID = f.ProjectID
-	if a.PersonID != actorID(ctx) {
+	if a.PersonID != identity.ActorID(ctx) {
 		return nil, fmt.Errorf("%w: only the person who asked for these attempts keeps one", apperrs.ErrForbidden)
 	}
 	return a, nil

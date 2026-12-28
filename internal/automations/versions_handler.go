@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 // versionRoutes registers the version-history endpoints, called only when a VersionsService is wired.
@@ -30,17 +31,17 @@ func (h *Handler) pushVersion(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	v, err := h.versions.Push(r.Context(), actorID(r), r.PathValue("id"), req.Code, req.Source, req.Message)
+	v, err := h.versions.Push(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), req.Code, req.Source, req.Message)
 	httpx.Reply(w, http.StatusCreated, v, err)
 }
 
 func (h *Handler) listVersions(w http.ResponseWriter, r *http.Request) {
-	list, err := h.versions.List(r.Context(), actorID(r), r.PathValue("id"))
+	list, err := h.versions.List(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, list, err)
 }
 
 func (h *Handler) history(w http.ResponseWriter, r *http.Request) {
-	out, err := h.versions.History(r.Context(), actorID(r), r.PathValue("id"))
+	out, err := h.versions.History(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, out, err)
 }
 
@@ -48,11 +49,11 @@ func (h *Handler) history(w http.ResponseWriter, r *http.Request) {
 // its code as the body. An id is a UUID, never all digits.
 func (h *Handler) getVersion(w http.ResponseWriter, r *http.Request) {
 	if sequence, err := strconv.Atoi(r.PathValue("versionID")); err == nil {
-		out, err := h.versions.VersionBody(r.Context(), actorID(r), r.PathValue("id"), sequence)
+		out, err := h.versions.VersionBody(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), sequence)
 		httpx.Reply(w, http.StatusOK, out, err)
 		return
 	}
-	v, err := h.versions.Get(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("versionID"))
+	v, err := h.versions.Get(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), r.PathValue("versionID"))
 	httpx.Reply(w, http.StatusOK, v, err)
 }
 
@@ -63,12 +64,12 @@ type diffResponse struct {
 }
 
 func (h *Handler) diffVersions(w http.ResponseWriter, r *http.Request) {
-	active, pending, err := h.versions.Diff(r.Context(), actorID(r), r.PathValue("id"))
+	active, pending, err := h.versions.Diff(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, diffResponse{Active: active, Pending: pending}, err)
 }
 
 // activateVersion is both a merge and a rollback: each makes the version it names the active one.
 func (h *Handler) activateVersion(w http.ResponseWriter, r *http.Request) {
-	v, err := h.versions.Activate(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("versionID"))
+	v, err := h.versions.Activate(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), r.PathValue("versionID"))
 	httpx.Reply(w, http.StatusOK, v, err)
 }

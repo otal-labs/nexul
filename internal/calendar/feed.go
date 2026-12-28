@@ -73,7 +73,7 @@ var errFeedOnOwnDevice = fmt.Errorf("%w: a calendar feed address is handed only 
 // Feed says whether the caller has a feed and since when.
 func (s *Service) Feed(own identity.OwnDevice) (*FeedStatus, error) {
 	ctx := own.Context()
-	userID := actorID(ctx)
+	userID := identity.ActorID(ctx)
 	at, err := s.feeds.FeedCreatedAt(ctx, userID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return &FeedStatus{}, nil
@@ -87,7 +87,7 @@ func (s *Service) Feed(own identity.OwnDevice) (*FeedStatus, error) {
 // MakeFeed makes the caller's feed address, or replaces it so the old one stops answering, and shows it this once.
 func (s *Service) MakeFeed(own identity.OwnDevice) (*FeedStatus, error) {
 	ctx := own.Context()
-	userID := actorID(ctx)
+	userID := identity.ActorID(ctx)
 	secret := crypto.RandomToken(32)
 	redact.Learn(secret)
 	at := s.now().UTC().Truncate(time.Second)
@@ -104,7 +104,7 @@ func (s *Service) MakeFeed(own identity.OwnDevice) (*FeedStatus, error) {
 // DeleteFeed switches the caller's feed off; its address answers as one that never existed.
 func (s *Service) DeleteFeed(own identity.OwnDevice) error {
 	ctx := own.Context()
-	userID := actorID(ctx)
+	userID := identity.ActorID(ctx)
 	if err := s.feeds.DeleteFeed(ctx, userID, feedChanged(userID, false)); err != nil {
 		return fmt.Errorf("delete calendar feed: %w", err)
 	}

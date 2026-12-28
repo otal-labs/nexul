@@ -137,11 +137,6 @@ func view(s *Server, manages bool) View {
 	return v
 }
 
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
-}
-
 // requireManage asks for both: the servers' own permission, and the plays they are for.
 func (s *Service) requireManage(ctx context.Context, workspaceID string) error {
 	if err := s.gate.Require(ctx, workspaceID, permissions.PlaysWrite); err != nil {
@@ -171,7 +166,7 @@ func (s *Service) List(ctx context.Context, workspaceID string) (Listing, error)
 	for _, t := range ticks {
 		playIDs = append(playIDs, t.PlayID)
 	}
-	sees := s.gate.PlaysWith(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
+	sees := s.gate.PlaysWith(ctx, identity.ActorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
 	out.Ticks = append(out.Ticks, slices.DeleteFunc(ticks, func(t Tick) bool { return !sees[t.PlayID] })...)
 	return out, nil
 }
@@ -190,7 +185,7 @@ func (s *Service) Create(own identity.OwnDevice, workspaceID string, in CreateIn
 		return nil, err
 	}
 	now := s.now().UTC()
-	srv.ID, srv.WorkspaceID, srv.AddedBy, srv.CreatedAt, srv.UpdatedAt, srv.CheckedAt = ids.New(), workspaceID, actorID(ctx), now, now, now
+	srv.ID, srv.WorkspaceID, srv.AddedBy, srv.CreatedAt, srv.UpdatedAt, srv.CheckedAt = ids.New(), workspaceID, identity.ActorID(ctx), now, now, now
 	// One with a sign-in lists its tools only to whoever signed in, so it is asked then.
 	if srv.SignIn == nil {
 		offers, err := s.offers(ctx, srv)
@@ -360,10 +355,10 @@ func (s *Service) SetPlayServers(own identity.OwnDevice, workspaceID, playID str
 	if err != nil {
 		return nil, err
 	}
-	if home != workspaceID || !s.gate.PlaysWith(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, []string{playID})[playID] {
+	if home != workspaceID || !s.gate.PlaysWith(ctx, identity.ActorID(ctx), workspaceID, permissions.PlaysRead, []string{playID})[playID] {
 		return nil, fmt.Errorf("play %s: %w", playID, apperrs.ErrNotFound)
 	}
-	if !s.gate.PlaysWith(ctx, actorID(ctx), workspaceID, permissions.PlaysWrite, []string{playID})[playID] {
+	if !s.gate.PlaysWith(ctx, identity.ActorID(ctx), workspaceID, permissions.PlaysWrite, []string{playID})[playID] {
 		return nil, fmt.Errorf("%w: %s required on this play", apperrs.ErrForbidden, permissions.PlaysWrite)
 	}
 	servers, err := s.repo.List(ctx, workspaceID)

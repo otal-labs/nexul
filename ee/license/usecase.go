@@ -116,7 +116,7 @@ func (s *Service) Set(ctx context.Context, key string) (Status, error) {
 	}
 	s.changing.Lock()
 	defer s.changing.Unlock()
-	st, err := s.store(ctx, key, actorID(ctx))
+	st, err := s.store(ctx, key, identity.ActorID(ctx))
 	if err != nil {
 		return Status{}, err
 	}
@@ -165,7 +165,7 @@ func (s *Service) Remove(ctx context.Context) (Status, error) {
 	if key == "" {
 		return s.withAutoRefresh(ctx, Status{State: StateNone})
 	}
-	evt := s.changed(ChangedEvent{Removed: true, ChangedBy: actorID(ctx)}, s.now())
+	evt := s.changed(ChangedEvent{Removed: true, ChangedBy: identity.ActorID(ctx)}, s.now())
 	if err := s.repo.DeleteKey(ctx, evt); err != nil {
 		return Status{}, err
 	}
@@ -181,7 +181,7 @@ func (s *Service) SetAutoRefresh(ctx context.Context, on bool) (Status, error) {
 	s.changing.Lock()
 	defer s.changing.Unlock()
 	now := s.now()
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicAutoRefreshChanged, Payload: AutoRefreshChangedEvent{Enabled: on, ChangedBy: actor, ChangedAt: now.UTC()}}
 	if err := s.repo.SetAutoRefresh(ctx, on, actor, now, evt); err != nil {
 		return Status{}, err
@@ -197,9 +197,4 @@ func (s *Service) SetAutoRefresh(ctx context.Context, on bool) (Status, error) {
 func (s *Service) changed(e ChangedEvent, at time.Time) eventbus.OutboxEvent {
 	e.ChangedAt = at.UTC()
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChanged, Payload: e}
-}
-
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
 }

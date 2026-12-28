@@ -130,7 +130,7 @@ func (s *Service) Propose(ctx context.Context, p Patch) (View, error) {
 	if next == cur {
 		return View{}, fmt.Errorf("%w: the backup settings are like this already", apperrs.ErrInvalid)
 	}
-	made := Proposal{ID: ids.New(), Changes: p.as(next), ProposedBy: actorID(ctx), ProposedAt: s.cfg.Now().UTC()}
+	made := Proposal{ID: ids.New(), Changes: p.as(next), ProposedBy: identity.ActorID(ctx), ProposedAt: s.cfg.Now().UTC()}
 	if s.cfg.Token != nil {
 		made.TokenID, made.TokenName = s.cfg.Token(ctx)
 		made.TokenName = shownName(made.TokenName)
@@ -296,6 +296,6 @@ func (s *Service) blocked(ctx context.Context, p Proposal) (string, error) {
 func (s *Service) proposalChanged(ctx context.Context, p Proposal, state ProposalState) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProposalChanged, Payload: ProposalChangedEvent{
 		ProposalID: p.ID, State: state, ProposedBy: p.ProposedBy, TokenID: p.TokenID, TokenName: p.TokenName, ProposedAt: p.ProposedAt,
-		ChangedBy: actorID(ctx), ChangedAt: s.cfg.Now().UTC(),
+		ChangedBy: identity.ActorID(ctx), ChangedAt: s.cfg.Now().UTC(),
 	}}
 }

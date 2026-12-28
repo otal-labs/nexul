@@ -83,12 +83,12 @@ func (h *Handler) Routes() http.Handler {
 }
 
 func (h *Handler) listComputers(w http.ResponseWriter, r *http.Request) {
-	cs, err := h.svc.ListComputers(r.Context(), actorID(r))
+	cs, err := h.svc.ListComputers(r.Context(), identity.ActorID(r.Context()))
 	httpx.Reply(w, http.StatusOK, map[string]any{"computers": cs}, err)
 }
 
 func (h *Handler) listLiveSessions(w http.ResponseWriter, r *http.Request) {
-	sessions, err := h.svc.LiveSessions(r.Context(), actorID(r))
+	sessions, err := h.svc.LiveSessions(r.Context(), identity.ActorID(r.Context()))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -119,17 +119,17 @@ func (h *Handler) showSessions(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, fmt.Errorf("%w: on is required", apperrs.ErrInvalid))
 		return
 	}
-	c, err := h.svc.ShowSessions(own, actorID(r), r.PathValue("id"), *req.On)
+	c, err := h.svc.ShowSessions(own, identity.ActorID(r.Context()), r.PathValue("id"), *req.On)
 	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) listProjects(w http.ResponseWriter, r *http.Request) {
-	projects, err := h.svc.ListProjects(r.Context(), actorID(r), r.PathValue("id"))
+	projects, err := h.svc.ListProjects(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	canClone, err := h.svc.CanClone(r.Context(), actorID(r), r.PathValue("id"))
+	canClone, err := h.svc.CanClone(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, map[string]any{"projects": projects, "can_clone": canClone}, err)
 }
 
@@ -145,41 +145,41 @@ func (h *Handler) addProject(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	project, err := h.svc.AddProject(r.Context(), actorID(r), r.PathValue("id"), req.Repository, req.Name)
+	project, err := h.svc.AddProject(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), req.Repository, req.Name)
 	httpx.Reply(w, http.StatusCreated, project, err)
 }
 
 func (h *Handler) listProviders(w http.ResponseWriter, r *http.Request) {
-	providers, err := h.svc.ListProviders(r.Context(), actorID(r), r.PathValue("id"))
+	providers, err := h.svc.ListProviders(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, map[string]any{"providers": providers}, err)
 }
 
 func (h *Handler) listContainers(w http.ResponseWriter, r *http.Request) {
-	containers, err := h.svc.ListContainers(r.Context(), actorID(r), r.PathValue("id"))
+	containers, err := h.svc.ListContainers(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, map[string]any{"containers": containers}, err)
 }
 
 func (h *Handler) containerLogs(w http.ResponseWriter, r *http.Request) {
-	containerlog.ServeSnapshot(w, r, h.svc.containerLogOpener(actorID(r), r.PathValue("id"), r.PathValue("name")), r.PathValue("name"))
+	containerlog.ServeSnapshot(w, r, h.svc.containerLogOpener(identity.ActorID(r.Context()), r.PathValue("id"), r.PathValue("name")), r.PathValue("name"))
 }
 
 func (h *Handler) runnerLogs(w http.ResponseWriter, r *http.Request) {
-	containerlog.ServeSnapshot(w, r, h.svc.runnerLogOpener(actorID(r), r.PathValue("id")), "the runner")
+	containerlog.ServeSnapshot(w, r, h.svc.runnerLogOpener(identity.ActorID(r.Context()), r.PathValue("id")), "the runner")
 }
 
 // RunnerLogsSocket serves the live tail of a computer's runner's own log to its owner or a person its share lets read logs.
 func (h *Handler) RunnerLogsSocket(w http.ResponseWriter, r *http.Request) {
-	containerlog.ServeSocket(w, r, h.mayReadLogs(r), h.svc.runnerLogOpener(actorID(r), r.PathValue("id")))
+	containerlog.ServeSocket(w, r, h.mayReadLogs(r), h.svc.runnerLogOpener(identity.ActorID(r.Context()), r.PathValue("id")))
 }
 
 // ContainerLogsSocket serves one container's live tail to its computer's owner or a person its share lets read logs; closing it stops docker logs there.
 func (h *Handler) ContainerLogsSocket(w http.ResponseWriter, r *http.Request) {
-	containerlog.ServeSocket(w, r, h.mayReadLogs(r), h.svc.containerLogOpener(actorID(r), r.PathValue("id"), r.PathValue("name")))
+	containerlog.ServeSocket(w, r, h.mayReadLogs(r), h.svc.containerLogOpener(identity.ActorID(r.Context()), r.PathValue("id"), r.PathValue("name")))
 }
 
 // mayReadLogs is the check a log tail of the request's computer stays open under.
 func (h *Handler) mayReadLogs(r *http.Request) opensocket.Check {
-	userID, computerID := actorID(r), r.PathValue("id")
+	userID, computerID := identity.ActorID(r.Context()), r.PathValue("id")
 	return func(ctx context.Context) error {
 		_, err := h.svc.logsComputer(ctx, userID, computerID)
 		return err
@@ -187,7 +187,7 @@ func (h *Handler) mayReadLogs(r *http.Request) opensocket.Check {
 }
 
 func (h *Handler) getSetup(w http.ResponseWriter, r *http.Request) {
-	setup, err := h.svc.GetSetup(r.Context(), actorID(r), r.PathValue("id"))
+	setup, err := h.svc.GetSetup(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, setup, err)
 }
 
@@ -206,7 +206,7 @@ func (h *Handler) startSetup(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	run, err := h.svc.StartSetup(r.Context(), actorID(r), r.PathValue("id"), req.Models, req.ModelOptions, req.Folder, req.Providers)
+	run, err := h.svc.StartSetup(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), req.Models, req.ModelOptions, req.Folder, req.Providers)
 	httpx.Reply(w, http.StatusAccepted, run, err)
 }
 
@@ -216,7 +216,7 @@ func (h *Handler) saveSetupChoices(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	setup, err := h.svc.SaveSetupChoices(r.Context(), actorID(r), r.PathValue("id"), req)
+	setup, err := h.svc.SaveSetupChoices(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), req)
 	httpx.Reply(w, http.StatusOK, setup, err)
 }
 
@@ -232,20 +232,20 @@ func (h *Handler) retrySetupProvider(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	run, err := h.svc.RetrySetupProvider(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("provider"), req.Model, req.ModelOptions, req.Folder)
+	run, err := h.svc.RetrySetupProvider(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), r.PathValue("provider"), req.Model, req.ModelOptions, req.Folder)
 	httpx.Reply(w, http.StatusAccepted, run, err)
 }
 
 func (h *Handler) forgetSetupProvider(w http.ResponseWriter, r *http.Request) {
-	httpx.NoContent(w, h.svc.ForgetSetupProvider(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("provider")))
+	httpx.NoContent(w, h.svc.ForgetSetupProvider(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), r.PathValue("provider")))
 }
 
 func (h *Handler) stopSetupProvider(w http.ResponseWriter, r *http.Request) {
-	httpx.NoContent(w, h.svc.StopSetupProvider(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("provider")))
+	httpx.NoContent(w, h.svc.StopSetupProvider(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), r.PathValue("provider")))
 }
 
 func (h *Handler) updateSkills(w http.ResponseWriter, r *http.Request) {
-	run, err := h.svc.UpdateSkills(r.Context(), actorID(r), r.PathValue("id"))
+	run, err := h.svc.UpdateSkills(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusAccepted, run, err)
 }
 
@@ -264,7 +264,7 @@ func retired(w http.ResponseWriter, _ *http.Request) {
 
 // pairComputer pairs an existing computer now, through its runner.
 func (h *Handler) pairComputer(w http.ResponseWriter, r *http.Request) {
-	c, err := h.svc.PairComputer(r.Context(), actorID(r), r.PathValue("id"))
+	c, err := h.svc.PairComputer(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	if err != nil {
 		writePairError(w, err)
 		return
@@ -303,7 +303,7 @@ func (h *Handler) enrollComputer(w http.ResponseWriter, r *http.Request) {
 	if req.ID != "" {
 		enroll, arg = h.svc.EnrollComputer, req.ID
 	}
-	enrolled, err := enroll(own, actorID(r), arg)
+	enrolled, err := enroll(own, identity.ActorID(r.Context()), arg)
 	if err != nil {
 		writePairError(w, err)
 		return
@@ -318,7 +318,7 @@ func (h *Handler) updateComputer(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	c, err := h.svc.UpdateComputer(r.Context(), actorID(r), r.PathValue("id"), ComputerPatch(req))
+	c, err := h.svc.UpdateComputer(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), ComputerPatch(req))
 	if err != nil {
 		writePairError(w, err)
 		return
@@ -343,11 +343,11 @@ type reorderRequest struct {
 
 // addToOrder puts a computer shared with the caller under Run agents at the end of their run order (ADR 0211).
 func (h *Handler) addToOrder(w http.ResponseWriter, r *http.Request) {
-	httpx.NoContent(w, h.svc.AddToOrder(r.Context(), actorID(r), r.PathValue("id")))
+	httpx.NoContent(w, h.svc.AddToOrder(r.Context(), identity.ActorID(r.Context()), r.PathValue("id")))
 }
 
 func (h *Handler) removeFromOrder(w http.ResponseWriter, r *http.Request) {
-	httpx.NoContent(w, h.svc.RemoveFromOrder(r.Context(), actorID(r), r.PathValue("id")))
+	httpx.NoContent(w, h.svc.RemoveFromOrder(r.Context(), identity.ActorID(r.Context()), r.PathValue("id")))
 }
 
 func (h *Handler) reorderComputers(w http.ResponseWriter, r *http.Request) {
@@ -356,17 +356,17 @@ func (h *Handler) reorderComputers(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	err := h.svc.ReorderComputers(r.Context(), actorID(r), req.ComputerIDs)
+	err := h.svc.ReorderComputers(r.Context(), identity.ActorID(r.Context()), req.ComputerIDs)
 	httpx.Reply(w, http.StatusOK, map[string][]string{"computer_ids": req.ComputerIDs}, err)
 }
 
 func (h *Handler) deleteComputer(w http.ResponseWriter, r *http.Request) {
-	err := h.svc.DeleteComputer(r.Context(), actorID(r), r.PathValue("id"))
+	err := h.svc.DeleteComputer(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, map[string]string{"status": "deleted"}, err)
 }
 
 func (h *Handler) getMCPToken(w http.ResponseWriter, r *http.Request) {
-	token, err := h.svc.GetMCPToken(r.Context(), actorID(r), r.PathValue("id"))
+	token, err := h.svc.GetMCPToken(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, map[string]any{"mcp_token": token}, err)
 }
 
@@ -376,19 +376,19 @@ func (h *Handler) mintMCPToken(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	minted, err := h.svc.MintMCPToken(own, actorID(r), r.PathValue("id"))
+	minted, err := h.svc.MintMCPToken(own, identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusCreated, minted, err)
 }
 
 func (h *Handler) revokeMCPToken(w http.ResponseWriter, r *http.Request) {
-	err := h.svc.RevokeMCPToken(r.Context(), actorID(r), r.PathValue("id"))
+	err := h.svc.RevokeMCPToken(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, map[string]string{"status": "revoked"}, err)
 }
 
 // resolve answers whether the caller can run a play right now, without starting a turn or leaking the bearer token.
 func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	target, err := h.svc.PreviewTarget(r.Context(), actorID(r), q.Get("project_id"), q.Get("tests") == "true", q.Get("provider"), q.Get("model"))
+	target, err := h.svc.PreviewTarget(r.Context(), identity.ActorID(r.Context()), q.Get("project_id"), q.Get("tests") == "true", q.Get("provider"), q.Get("model"))
 	if err != nil {
 		var nc *NotConfiguredError
 		if errors.As(err, &nc) {
@@ -407,7 +407,7 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 		"model_options":      target.ModelOptions,
 		"passed_over":        target.PassedOver,
 		// Presence lists the caller's own computers only; a shared one is known to be up by this answer alone.
-		"shared": target.Computer.UserID != actorID(r),
+		"shared": target.Computer.UserID != identity.ActorID(r.Context()),
 	})
 }
 
@@ -425,12 +425,12 @@ func (h *Handler) projectPlacement(w http.ResponseWriter, r *http.Request) {
 	for i, raw := range q["needs"] {
 		asks = append(asks, PlacementAsk{Needs: strings.FieldsFunc(raw, func(c rune) bool { return c == ',' }), Provider: at(q["provider"], i), Model: at(q["model"], i)})
 	}
-	answers, err := h.svc.PlacementAnswers(r.Context(), actorID(r), r.PathValue("id"), asks)
+	answers, err := h.svc.PlacementAnswers(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), asks)
 	httpx.Reply(w, http.StatusOK, map[string]any{"answers": answers}, err)
 }
 
 func (h *Handler) getDefaults(w http.ResponseWriter, r *http.Request) {
-	d, err := h.svc.GetDefaults(r.Context(), actorID(r))
+	d, err := h.svc.GetDefaults(r.Context(), identity.ActorID(r.Context()))
 	httpx.Reply(w, http.StatusOK, d, err)
 }
 
@@ -449,7 +449,7 @@ func (h *Handler) setDefaults(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	d, err := h.svc.SetDefaults(r.Context(), actorID(r), Defaults{
+	d, err := h.svc.SetDefaults(r.Context(), identity.ActorID(r.Context()), Defaults{
 		Provider: req.Provider, Model: req.Model, ModelOptions: req.ModelOptions, StartIn: req.StartIn,
 		Placement: req.Placement, CloneAutomatically: req.CloneAutomatically,
 	})
@@ -457,12 +457,12 @@ func (h *Handler) setDefaults(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listProjectLinks(w http.ResponseWriter, r *http.Request) {
-	links, err := h.svc.ListProjectLinks(r.Context(), actorID(r))
+	links, err := h.svc.ListProjectLinks(r.Context(), identity.ActorID(r.Context()))
 	httpx.Reply(w, http.StatusOK, map[string]any{"links": links}, err)
 }
 
 func (h *Handler) getProjectLink(w http.ResponseWriter, r *http.Request) {
-	link, err := h.svc.GetProjectLink(r.Context(), actorID(r), r.PathValue("id"))
+	link, err := h.svc.GetProjectLink(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, link, err)
 }
 
@@ -482,7 +482,7 @@ func (h *Handler) setProjectLink(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	link, err := h.svc.SetProjectLink(r.Context(), actorID(r), r.PathValue("id"), ProjectLink{
+	link, err := h.svc.SetProjectLink(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), ProjectLink{
 		Provider: req.Provider, Model: req.Model, ModelOptions: req.ModelOptions, StartIn: req.StartIn,
 		Placement: req.Placement, Computers: req.Computers, Checkouts: req.Checkouts,
 	})
@@ -490,20 +490,12 @@ func (h *Handler) setProjectLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) clearProjectLink(w http.ResponseWriter, r *http.Request) {
-	err := h.svc.ClearProjectLink(r.Context(), actorID(r), r.PathValue("id"))
+	err := h.svc.ClearProjectLink(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, map[string]string{"status": "cleared"}, err)
 }
 
-// actorID reads the identity injected by the composition root's middleware; pairing never imports auth (ADR 0017).
-func actorID(r *http.Request) string {
-	if a, ok := identity.ActorFromCtx(r.Context()); ok {
-		return a.ID
-	}
-	return ""
-}
-
 func (h *Handler) restartApp(w http.ResponseWriter, r *http.Request) {
-	httpx.NoContent(w, h.svc.RestartApp(r.Context(), actorID(r), r.PathValue("id")))
+	httpx.NoContent(w, h.svc.RestartApp(r.Context(), identity.ActorID(r.Context()), r.PathValue("id")))
 }
 
 func (h *Handler) installTool(w http.ResponseWriter, r *http.Request) {
@@ -516,15 +508,15 @@ func (h *Handler) installTool(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	httpx.NoContent(w, h.svc.InstallTool(r.Context(), actorID(r), r.PathValue("id"), in.Tool, in.SudoPassword))
+	httpx.NoContent(w, h.svc.InstallTool(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), in.Tool, in.SudoPassword))
 }
 
 func (h *Handler) setGitIdentity(w http.ResponseWriter, r *http.Request) {
-	set, err := h.svc.SetGitIdentity(r.Context(), actorID(r), r.PathValue("id"))
+	set, err := h.svc.SetGitIdentity(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, set, err)
 }
 
 func (h *Handler) getGitIdentity(w http.ResponseWriter, r *http.Request) {
-	id, err := h.svc.GitHubGitIdentity(r.Context(), actorID(r))
+	id, err := h.svc.GitHubGitIdentity(r.Context(), identity.ActorID(r.Context()))
 	httpx.Reply(w, http.StatusOK, id, err)
 }

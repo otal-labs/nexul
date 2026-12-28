@@ -436,7 +436,7 @@ func (a liveAudience) frame(topic string, payload any) liveCheck {
 		return anchorHiddenFrame(a, json.RawMessage(p))
 	}
 	if p, ok := payload.(toPeople); ok {
-		return func(ctx context.Context) bool { return slices.Contains(p.userIDs, actorID(ctx)) }
+		return func(ctx context.Context) bool { return slices.Contains(p.userIDs, identity.ActorID(ctx)) }
 	}
 	if p, ok := payload.(folderHidden); ok {
 		return folderHiddenFrame(a, json.RawMessage(p))
@@ -458,11 +458,6 @@ func (a liveAudience) frame(topic string, payload any) liveCheck {
 
 func decode(raw json.RawMessage, v any) bool {
 	return json.Unmarshal(raw, v) == nil
-}
-
-func actorID(ctx context.Context) string {
-	actor, _ := identity.ActorFromCtx(ctx)
-	return actor.ID
 }
 
 func never(context.Context) bool  { return false }
@@ -525,7 +520,7 @@ type projectPayload struct {
 func everyone(liveAudience, json.RawMessage) liveCheck { return always }
 
 var ownFrame = perPerson(func(ctx context.Context, _ liveAudience, p userPayload) bool {
-	return p.UserID != "" && p.UserID == actorID(ctx)
+	return p.UserID != "" && p.UserID == identity.ActorID(ctx)
 })
 
 // computerGrantFrame reaches a computer's owner and the person its rule names, and nobody else (ADR 0148).
@@ -533,7 +528,7 @@ var computerGrantFrame = perPerson(func(ctx context.Context, _ liveAudience, p s
 	OwnerID string `json:"owner_id"`
 	UserID  string `json:"user_id"`
 }) bool {
-	me := actorID(ctx)
+	me := identity.ActorID(ctx)
 	return me != "" && (p.OwnerID == me || p.UserID == me)
 })
 
@@ -551,7 +546,7 @@ var teamSessionsFrame = perPerson(func(ctx context.Context, a liveAudience, p pa
 var recipientFrame = perPerson(func(ctx context.Context, _ liveAudience, p struct {
 	UserIDs []string `json:"user_ids"`
 }) bool {
-	return slices.Contains(p.UserIDs, actorID(ctx))
+	return slices.Contains(p.UserIDs, identity.ActorID(ctx))
 })
 
 // manageAction is what writing the rules on each entity takes there.
@@ -567,24 +562,24 @@ var grantFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	ResourceID   string `json:"resource_id"`
 	RoleID       string `json:"role_id"`
 }) bool {
-	if p.UserID != "" && p.UserID == actorID(ctx) {
+	if p.UserID != "" && p.UserID == identity.ActorID(ctx) {
 		return true
 	}
-	if holds, err := a.access.HoldsRole(ctx, actorID(ctx), p.RoleID); holds && err == nil {
+	if holds, err := a.access.HoldsRole(ctx, identity.ActorID(ctx), p.RoleID); holds && err == nil {
 		return true
 	}
 	switch p.ResourceType {
 	case "project":
 		return a.access.RequireProject(ctx, p.ResourceID, permissions.ProjectsAccess) == nil
 	case "doc", "folder", "play", "stack":
-		manages, _, err := a.access.Decide(ctx, actorID(ctx), p.ResourceType, p.ResourceID, manageAction[p.ResourceType])
+		manages, _, err := a.access.Decide(ctx, identity.ActorID(ctx), p.ResourceType, p.ResourceID, manageAction[p.ResourceType])
 		return err == nil && manages
 	case "channel":
-		return a.access.ManagesRules(ctx, actorID(ctx), p.ResourceType, p.ResourceID)
+		return a.access.ManagesRules(ctx, identity.ActorID(ctx), p.ResourceType, p.ResourceID)
 	case "workspace":
 		return a.access.Require(ctx, p.ResourceID, permissions.Member) == nil
 	case "instance_area":
-		owner, err := a.access.OwnsInstance(ctx, actorID(ctx))
+		owner, err := a.access.OwnsInstance(ctx, identity.ActorID(ctx))
 		return err == nil && owner
 	case "machine":
 		return a.access.RequireMachine(ctx, p.ResourceID, permissions.MachinesWrite) == nil
@@ -594,7 +589,7 @@ var grantFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 
 // instanceOwnerFrame reaches the instance Owners alone.
 var instanceOwnerFrame = perPerson(func(ctx context.Context, a liveAudience, _ struct{}) bool {
-	owner, err := a.access.OwnsInstance(ctx, actorID(ctx))
+	owner, err := a.access.OwnsInstance(ctx, identity.ActorID(ctx))
 	return err == nil && owner
 })
 
@@ -602,7 +597,7 @@ var memberFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	UserID      string `json:"user_id"`
 	WorkspaceID string `json:"workspace_id"`
 }) bool {
-	return p.UserID == actorID(ctx) || a.access.Require(ctx, p.WorkspaceID, permissions.Member) == nil
+	return p.UserID == identity.ActorID(ctx) || a.access.Require(ctx, p.WorkspaceID, permissions.Member) == nil
 })
 
 // invitationFrame reaches whoever the invitation list shows it to: those who manage members in every workspace it grants.
@@ -634,7 +629,7 @@ var welcomeFrame = perPerson(func(ctx context.Context, a liveAudience, p userPay
 	if p.UserID == "" {
 		return false
 	}
-	if p.UserID == actorID(ctx) || a.access.RequireAnywhere(ctx, permissions.AccountsRead) == nil {
+	if p.UserID == identity.ActorID(ctx) || a.access.RequireAnywhere(ctx, permissions.AccountsRead) == nil {
 		return true
 	}
 	workspaceIDs, err := a.access.WorkspacesOf(ctx, p.UserID)
@@ -669,7 +664,7 @@ var runnerFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 // enrollmentsFrame reaches whoever the list of waiting codes shows the code to: the person it is of, and for a machine
 // runner's code the instance Owner and who manages the machine it names.
 var enrollmentsFrame = perPerson(func(ctx context.Context, a liveAudience, p runner.EnrollmentsChangedEvent) bool {
-	if p.UserID != "" && p.UserID == actorID(ctx) {
+	if p.UserID != "" && p.UserID == identity.ActorID(ctx) {
 		return true
 	}
 	return p.ComputerID == "" && onMachineNamed(ctx, a, p.Machine, permissions.MachinesWrite)
@@ -682,7 +677,7 @@ var automationHostFrame = perPerson(func(ctx context.Context, a liveAudience, p 
 
 // onMachineNamed is the instance Owner for any name, known or not, and anyone else by the machine's rules.
 func onMachineNamed(ctx context.Context, a liveAudience, name string, action permissions.Action) bool {
-	owner, err := a.access.OwnsInstance(ctx, actorID(ctx))
+	owner, err := a.access.OwnsInstance(ctx, identity.ActorID(ctx))
 	if passes(ctx, err) && owner {
 		return true
 	}
@@ -779,7 +774,7 @@ var ticketViewFrame = perPerson(func(ctx context.Context, a liveAudience, p stru
 	OwnerID string `json:"owner_id"`
 	Shared  bool   `json:"shared"`
 }) bool {
-	if !p.Shared && (p.OwnerID == "" || p.OwnerID != actorID(ctx)) {
+	if !p.Shared && (p.OwnerID == "" || p.OwnerID != identity.ActorID(ctx)) {
 		return false
 	}
 	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.TicketsRead) == nil
@@ -941,7 +936,7 @@ var shareLinkFrame = perPerson(func(ctx context.Context, a liveAudience, p struc
 })
 
 func readsDoc(ctx context.Context, a liveAudience, id string) bool {
-	ok, err := a.access.Can(ctx, actorID(ctx), id, permissions.DocsRead)
+	ok, err := a.access.Can(ctx, identity.ActorID(ctx), id, permissions.DocsRead)
 	return err == nil && ok
 }
 
@@ -950,8 +945,8 @@ func readsDoc(ctx context.Context, a liveAudience, id string) bool {
 var docTrashedFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	ID string `json:"id"`
 }) bool {
-	ok, err := a.access.Can(ctx, actorID(ctx), p.ID, permissions.DocsDelete)
-	return (err == nil && ok) || a.access.ReadBeforeTrash(ctx, actorID(ctx), p.ID)
+	ok, err := a.access.Can(ctx, identity.ActorID(ctx), p.ID, permissions.DocsDelete)
+	return (err == nil && ok) || a.access.ReadBeforeTrash(ctx, identity.ActorID(ctx), p.ID)
 })
 
 var memoryFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
@@ -1075,7 +1070,9 @@ func membersChangedFrame(a liveAudience, raw json.RawMessage) liveCheck {
 		return never
 	}
 	reads := conversationFrame(a, raw)
-	return func(ctx context.Context) bool { return slices.Contains(p.RemovedUserIDs, actorID(ctx)) || reads(ctx) }
+	return func(ctx context.Context) bool {
+		return slices.Contains(p.RemovedUserIDs, identity.ActorID(ctx)) || reads(ctx)
+	}
 }
 
 // botwebhookFrame reaches whoever lists the bot's conversation's bots: botwebhook:read and a read of the conversation.
@@ -1103,7 +1100,7 @@ var playRunFrame = prepared(func(a liveAudience, p struct {
 }) liveCheck {
 	readsTarget := playRunTarget(a, p.TargetType, p.TargetID)
 	return func(ctx context.Context) bool {
-		actor := actorID(ctx)
+		actor := identity.ActorID(ctx)
 		started := actor != "" && actor == p.StarterID
 		if p.PlayID != "" && !started && !a.access.HasPermission(ctx, actor, p.WorkspaceID, permissions.PlaysRead, "play", p.PlayID) {
 			return false
@@ -1149,7 +1146,7 @@ var attemptsFrame = prepared(func(a liveAudience, p plays.AttemptsChangedEvent) 
 
 // caseFrame reaches whoever can see the play and reads the tickets of the case's project.
 var caseFrame = perPerson(func(ctx context.Context, a liveAudience, p plays.CaseChangedEvent) bool {
-	return a.access.HasPermission(ctx, actorID(ctx), p.WorkspaceID, permissions.PlaysRead, "play", p.PlayID) &&
+	return a.access.HasPermission(ctx, identity.ActorID(ctx), p.WorkspaceID, permissions.PlaysRead, "play", p.PlayID) &&
 		a.access.RequireProject(ctx, p.ProjectID, permissions.TicketsRead) == nil
 })
 
@@ -1185,7 +1182,7 @@ var playFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	if workspaceID == "" {
 		return false
 	}
-	return a.access.HasPermission(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, "play", id)
+	return a.access.HasPermission(ctx, identity.ActorID(ctx), workspaceID, permissions.PlaysRead, "play", id)
 })
 
 // autoPlayFrame reaches whoever reads the workspace's auto plays and can see the auto play's play; the workspace and
@@ -1202,7 +1199,7 @@ var autoPlayFrame = perPerson(func(ctx context.Context, a liveAudience, p struct
 	if workspaceID == "" || a.access.Require(ctx, workspaceID, permissions.AutoplaysRead) != nil {
 		return false
 	}
-	return playID == "" || a.access.HasPermission(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, "play", playID)
+	return playID == "" || a.access.HasPermission(ctx, identity.ActorID(ctx), workspaceID, permissions.PlaysRead, "play", playID)
 })
 
 // stackPayload is what decides who reads a stack.
@@ -1361,5 +1358,5 @@ var sweepFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 		WorkspaceID string `json:"workspace_id"`
 	} `json:"sweep"`
 }) bool {
-	return p.Sweep.WorkspaceID != "" && a.access.HasPermission(ctx, actorID(ctx), p.Sweep.WorkspaceID, permissions.PlaysRead, "play", p.Sweep.PlayID)
+	return p.Sweep.WorkspaceID != "" && a.access.HasPermission(ctx, identity.ActorID(ctx), p.Sweep.WorkspaceID, permissions.PlaysRead, "play", p.Sweep.PlayID)
 })
