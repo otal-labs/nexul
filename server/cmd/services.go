@@ -163,7 +163,6 @@ type coreServices struct {
 
 	gitRouter         gitProviderRouter
 	repoHooks         repoWebhooks
-	repositoryScanner repositoryScanner
 	repositorySvc     *repository.Service
 
 	integrationsSvc *integrations.Service
@@ -694,7 +693,6 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 
 		gitRouter:         gitRouter,
 		repoHooks:         repoHooks,
-		repositoryScanner: repoScanner,
 		repositorySvc:     repositorySvc,
 
 		integrationsSvc: integrationsSvc,

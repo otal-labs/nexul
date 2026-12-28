@@ -9,6 +9,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/attachments"
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/crashintake"
 	"github.com/otal-labs/nexul/internal/docs"
@@ -242,19 +243,11 @@ type agentUserReader struct {
 }
 
 func (a agentUserReader) Login(ctx context.Context, userID string) (string, error) {
-	u, err := a.users.GetUserByID(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	return u.Login, nil
+	return fieldOf(ctx, userID, a.users.GetUserByID, func(v *auth.User) string { return v.Login })
 }
 
 func (a agentUserReader) UserID(ctx context.Context, login string) (string, error) {
-	u, err := a.users.GetUserByLogin(ctx, login)
-	if err != nil {
-		return "", err
-	}
-	return u.ID, nil
+	return fieldOf(ctx, login, a.users.GetUserByLogin, func(v *auth.User) string { return v.ID })
 }
 
 // agentMemories adapts memories.Service to the agent pipeline's MemoriesReader seam (ADR 0017: agent never imports memories).

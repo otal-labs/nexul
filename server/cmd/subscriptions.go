@@ -157,18 +157,10 @@ func runningTargets(stack *deploy.Stack, containers []*deploy.Container, e deplo
 			continue
 		}
 		if reported {
-			t.Name, t.Networks = o.ContainerName, observedNetworkNames(o)
+			t.Name, t.Networks = o.ContainerName, networkNames(o.Networks)
 		}
 		t.Running, t.Placeholder = true, false
 		out = append(out, *t)
-	}
-	return out
-}
-
-func observedNetworkNames(o deploy.ObservedService) []string {
-	out := make([]string, 0, len(o.Networks))
-	for _, n := range o.Networks {
-		out = append(out, n.Name)
 	}
 	return out
 }

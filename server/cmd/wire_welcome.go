@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/auth"
@@ -22,17 +21,7 @@ func newWelcomeService(store *storage.Store, authSvc *auth.Service) *welcome.Ser
 		TickedSteps: store.Roles.WelcomeStepsOfPeople,
 		RoleSteps:   store.Roles.WelcomeStepsOfRoles,
 		RoleHolders: store.Roles.Holders,
-		WorkspaceMembers: func(ctx context.Context, workspaceID string) ([]string, error) {
-			members, err := store.WorkspaceMembers.ListByWorkspace(ctx, workspaceID)
-			if err != nil {
-				return nil, fmt.Errorf("list members of workspace %s: %w", workspaceID, err)
-			}
-			ids := make([]string, 0, len(members))
-			for _, m := range members {
-				ids = append(ids, m.UserID)
-			}
-			return ids, nil
-		},
+		WorkspaceMembers: workspaceMembersStore{members: store.WorkspaceMembers}.ListMemberUserIDs,
 		GitHub:       store.GitHubUserLinks.PeopleWithWorkingLink,
 		Computer:     store.Pairing.PeopleWithReadyComputer,
 		InAProject:   store.Access.PeopleInAProject,

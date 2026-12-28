@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -119,6 +120,14 @@ func fieldOf[T any](ctx context.Context, id string, get func(context.Context, st
 		return "", err
 	}
 	return field(v), nil
+}
+
+// found reads the error of a lookup by id: not found is a no, any other failure stays one.
+func found(err error) (bool, error) {
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func workspaceOfProject(p *workspace.Project) string { return p.WorkspaceID }

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -16,7 +15,6 @@ import (
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/memories"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -27,6 +25,7 @@ import (
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
+	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 // allowlistGate adapts auth's sign-in allowlist to tenancy's AllowlistGate seam (ADR 0017: tenancy never imports auth).
@@ -48,11 +47,7 @@ func (g userLookupGate) UserIDForLogin(ctx context.Context, login string) (strin
 }
 
 func (g userLookupGate) LoginForUserID(ctx context.Context, userID string) (string, error) {
-	u, err := g.svc.GetUserByID(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	return u.Login, nil
+	return fieldOf(ctx, userID, g.svc.GetUserByID, func(v *auth.User) string { return v.Login })
 }
 
 // accountGate adapts auth's registered accounts to tenancy's AccountGate seam (ADR 0017: tenancy never imports auth).
@@ -179,13 +174,7 @@ type workspaceGate struct {
 
 func (g workspaceGate) WorkspaceExists(ctx context.Context, id string) (bool, error) {
 	_, err := g.svc.Get(ctx, id)
-	if err != nil {
-		if errors.Is(err, apperrs.ErrNotFound) {
-			return false, nil
-		}
-		return false, err
-	}
-	return true, nil
+	return found(err)
 }
 
 // roleGate adapts roles' CreateOwnerRole to tenancy's consumer-side RoleGate seam (ADR 0017: tenancy never imports roles).
@@ -194,11 +183,7 @@ type roleGate struct {
 }
 
 func (g roleGate) CreateOwnerRole(ctx context.Context, workspaceID string) (string, error) {
-	r, err := g.svc.CreateOwnerRole(ctx, workspaceID)
-	if err != nil {
-		return "", err
-	}
-	return r.ID, nil
+	return fieldOf(ctx, workspaceID, g.svc.CreateOwnerRole, func(v *roles.Role) string { return v.ID })
 }
 
 // roleNameGate backs the account row's role badge via tenancy's RoleNameGate seam (ADR 0017).
@@ -246,11 +231,7 @@ type tenancyProjectGate struct {
 }
 
 func (g tenancyProjectGate) ProjectWorkspace(ctx context.Context, projectID string) (string, error) {
-	p, err := g.projects.Get(ctx, projectID)
-	if err != nil {
-		return "", err
-	}
-	return p.WorkspaceID, nil
+	return fieldOf(ctx, projectID, g.projects.Get, workspaceOfProject)
 }
 
 func (g tenancyProjectGate) ProjectPermissions(ctx context.Context, userID, projectID string) ([]string, bool) {
@@ -270,15 +251,7 @@ func (g tenancyProjectGate) ProjectActions(ctx context.Context, userID, workspac
 }
 
 func (g tenancyProjectGate) WorkspaceProjects(ctx context.Context, workspaceID string) ([]string, error) {
-	projects, err := g.projects.List(ctx, workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]string, 0, len(projects))
-	for _, p := range projects {
-		ids = append(ids, p.ID)
-	}
-	return ids, nil
+	return accessScopes{projects: g.projects}.ProjectIDs(ctx, workspaceID)
 }
 
 // memoriesProjectLookup reads a project's workspace from storage for memories' ProjectLookup seam (ADR 0017), so a
@@ -288,19 +261,11 @@ type memoriesProjectLookup struct {
 }
 
 func (g memoriesProjectLookup) WorkspaceForProject(ctx context.Context, projectID string) (string, error) {
-	p, err := g.projects.Get(ctx, projectID)
-	if err != nil {
-		return "", err
-	}
-	return p.WorkspaceID, nil
+	return fieldOf(ctx, projectID, g.projects.Get, workspaceOfProject)
 }
 
 func (g memoriesProjectLookup) ProjectName(ctx context.Context, projectID string) (string, error) {
-	p, err := g.projects.Get(ctx, projectID)
-	if err != nil {
-		return "", err
-	}
-	return p.Name, nil
+	return fieldOf(ctx, projectID, g.projects.Get, func(v *workspace.Project) string { return v.Name })
 }
 
 // memoriesDocLookup adapts storage to memories' DocLookup seam (ADR 0017); the caller's read is checked through access.
@@ -488,11 +453,7 @@ func (g ticketSourceDocs) RequireReadable(ctx context.Context, docID string) err
 }
 
 func (g ticketSourceDocs) ProjectOf(ctx context.Context, docID string) (string, error) {
-	d, err := g.svc.Get(ctx, docID)
-	if err != nil {
-		return "", err
-	}
-	return d.ProjectID, nil
+	return fieldOf(ctx, docID, g.svc.Get, func(v *docs.Doc) string { return v.ProjectID })
 }
 
 // membershipGate adapts tenancy's raw membership store to chat's membership seam (a DM's participants), ADR 0017.
@@ -502,25 +463,11 @@ type membershipGate struct {
 
 func (g membershipGate) IsMember(ctx context.Context, userID, workspaceID string) (bool, error) {
 	_, err := g.members.Member(ctx, workspaceID, userID)
-	if err != nil {
-		if errors.Is(err, apperrs.ErrNotFound) {
-			return false, nil
-		}
-		return false, err
-	}
-	return true, nil
+	return found(err)
 }
 
 func (g membershipGate) MemberIDs(ctx context.Context, workspaceID string) ([]string, error) {
-	members, err := g.members.ListByWorkspace(ctx, workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]string, len(members))
-	for i, m := range members {
-		ids[i] = m.UserID
-	}
-	return ids, nil
+	return workspaceMembersStore{members: g.members}.ListMemberUserIDs(ctx, workspaceID)
 }
 
 // chatThreadGate checks a ticket thread through its ticket's project and an interview thread through its project.

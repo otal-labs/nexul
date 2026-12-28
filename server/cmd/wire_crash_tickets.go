@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/deploy"
@@ -91,12 +90,9 @@ func createOwned(ctx context.Context, svc *tickets.Service, projectID, title, bo
 // Open treats a ticket in a done column, or in the legacy done or closed status, as finished, and one merged into another
 // as open while that one is: a campaign goes on naming the ticket it filed. One in another workspace than projectID's is not.
 func (d crashTicketDesk) Open(ctx context.Context, projectID, ticketID string) (bool, error) {
-	m, err := d.merges.GetMerge(ctx, ticketID)
-	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+	ticketID, err := tickets.Survivor(ctx, d.merges, ticketID)
+	if err != nil {
 		return false, err
-	}
-	if err == nil && m.State == tickets.MergeMerged {
-		return d.Open(ctx, projectID, m.IntoID)
 	}
 	t, err := d.tickets.Get(ctx, ticketID)
 	if errors.Is(err, apperrs.ErrNotFound) {
@@ -143,22 +139,10 @@ func ticketDone(ctx context.Context, statuses *storage.StatusesRepo, t *tickets.
 }
 
 func (d crashTicketDesk) Comment(ctx context.Context, ticketID, body string) error {
-	t, err := d.tickets.Get(ctx, ticketID)
+	thread, owner, err := issueThread{tickets: d.tickets, chat: d.chat, projects: d.projects, users: d.users}.thread(ctx, ticketID)
 	if err != nil {
 		return err
 	}
-	project, err := d.projects.Get(ctx, t.ProjectID)
-	if err != nil {
-		return err
-	}
-	owner, err := d.users.FirstWorkspaceOwner(ctx, project.WorkspaceID)
-	if err != nil {
-		return fmt.Errorf("find an owner of workspace %s to post for: %w", project.WorkspaceID, err)
-	}
-	thread, err := d.chat.GetOrCreateTicketThread(ctx, project.WorkspaceID, ticketID, owner)
-	if err != nil {
-		return err
-	}
-	_, err = d.chat.PostSystemMessage(ctx, thread.ID, owner, body)
+	_, err = d.chat.PostSystemMessage(ctx, thread, owner, body)
 	return err
 }

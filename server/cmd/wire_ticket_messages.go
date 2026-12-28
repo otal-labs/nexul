@@ -46,11 +46,7 @@ func (a ticketMessages) SourceMessage(ctx context.Context, messageID string) (ti
 }
 
 func (a ticketMessages) WorkspaceOf(ctx context.Context, projectID string) (string, error) {
-	p, err := a.projects.Get(ctx, projectID)
-	if err != nil {
-		return "", err
-	}
-	return p.WorkspaceID, nil
+	return fieldOf(ctx, projectID, a.projects.Get, workspaceOfProject)
 }
 
 // author mentions a person, so they hear of the ticket if they may read it; anyone else is named as their post showed.

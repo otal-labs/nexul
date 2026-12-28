@@ -113,16 +113,7 @@ func openManagers(cfg *runner.RunnerConfig, logger *slog.Logger) *secretref.Mana
 	if token == "" || cfg.Mode == runner.ModePersonal {
 		return nil
 	}
-	return secretref.NewManagers(logger, secretref.Setup{
-		Scheme: "op",
-		Open: func(ctx context.Context) (secretref.Resolver, error) {
-			res, err := onepassword.New(ctx, token, version.Version)
-			if err != nil {
-				return nil, err
-			}
-			return res, nil
-		},
-	})
+	return secretref.NewManagers(logger, onepassword.Setup(token, version.Version))
 }
 
 // newLogger is the stderr logger. A machine's runner also queues its records for the server to relay; a personal
