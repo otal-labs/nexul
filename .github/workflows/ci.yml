@@ -49,12 +49,14 @@ jobs:
           CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.merge_group.base_sha || inputs.base || github.event.before }}
           GH_TOKEN: ${{ github.token }}
           GO_MODULES: ${{ hashFiles('go.mod', 'go.sum') }}
+        # Named, it fails on a broken pipe: a failed listing would read as no jobs, and a skipped check counts as passed.
+        shell: bash
         run: |
           day=$(date +%F)
           echo "day=$day" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_EVENT_NAME" = push ] && GO_CACHE_KEY=$GO_MODULES-$day scripts/ci.sh passed; then
             echo repo=true >> "$GITHUB_OUTPUT"
-            echo "The pull request's own run passed on exactly this code, so only repo-check runs again." >> "$GITHUB_STEP_SUMMARY"
+            echo "A run before the merge passed on exactly this code, so only repo-check runs again." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           scripts/ci.sh jobs | sed 's/$/=true/' >> "$GITHUB_OUTPUT"

@@ -6,7 +6,7 @@
 #                             go_repeat runs the race-excluded and the touched tests, go_tests the tests (one share with
 #                             CI_GO_SHARD=1/4), and go_gate the coverage gate over every share's .ci/cover
 #   scripts/ci.sh jobs        print the jobs the changed paths need
-#   scripts/ci.sh passed      whether the pull request merged as $GITHUB_SHA passed on exactly this code (the workflow only)
+#   scripts/ci.sh passed      whether a run before the merge passed on exactly the code of $GITHUB_SHA (the workflow only)
 #   scripts/ci.sh coverage    the Go tests and the coverage gate (make coverage)
 #   scripts/ci.sh test        the Go tests without -race or coverage, as the merge gate runs them
 #   scripts/ci.sh stress      the Go and web tests the change adds or touches, many times each, as the flake gate runs them
