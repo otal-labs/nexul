@@ -43,14 +43,22 @@ func TestTicketsRepo_WhatWaitsOnAPerson_ReadsNoDoneTicketsRow(t *testing.T) {
 	}
 }
 
+// stageLookups counts the calls of counted_stage, which only the test below runs.
+var stageLookups atomic.Int64
+
+// Registered as the program starts: a name registers once in a process, and never beside an open database.
+func init() {
+	if err := sqlite.RegisterScalarFunction("counted_stage", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		stageLookups.Add(1)
+		return args[0], nil
+	}); err != nil {
+		panic(err)
+	}
+}
+
 // Every open tab reads a lane again when any ticket moves, so a ticket the person is not on costs no stage lookup.
 func TestTicketsRepo_ALane_LooksUpNoStageOfOtherPeoplesTickets(t *testing.T) {
 	t.Parallel()
-	var lookups atomic.Int64
-	require.NoError(t, sqlite.RegisterScalarFunction("counted_stage", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
-		lookups.Add(1)
-		return args[0], nil
-	}))
 	s, st := newCountedStore(t)
 	_, err := s.db.Exec(`
 INSERT INTO statuses (id, project_id, name, position, kind, created_at, updated_at) VALUES ('s-doing', 'project-general', 'Doing', 90, 'progress', 1, 1);
@@ -67,7 +75,7 @@ INSERT INTO tickets (id, title, status, developer, project_id, created_at, updat
 	require.Len(t, calls, 2, "the page and the counts")
 
 	read := func() int64 {
-		lookups.Store(0)
+		stageLookups.Store(0)
 		for _, c := range calls {
 			text := strings.ReplaceAll(c.Text, "SELECT st.kind FROM", "SELECT counted_stage(st.kind) FROM")
 			require.NotEqual(t, c.Text, text)
@@ -78,7 +86,7 @@ INSERT INTO tickets (id, title, status, developer, project_id, created_at, updat
 			require.NoError(t, rows.Err())
 			require.NoError(t, rows.Close())
 		}
-		return lookups.Load()
+		return stageLookups.Load()
 	}
 	alone := read()
 	require.Positive(t, alone, "her own ticket's stage is looked up")
