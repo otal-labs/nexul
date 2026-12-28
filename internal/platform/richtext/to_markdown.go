@@ -674,3 +674,6 @@ func escapeMarkdownText(s string) string {
 	}
 	return b.String()
 }
+
+// InlineMarkdown writes text nodes and line breaks as markdown, joining the equal neighbours other tools leave and the editor never does.
+func InlineMarkdown(nodes []Node) string { return renderInline(mergeAdjacentText(nodes)) }

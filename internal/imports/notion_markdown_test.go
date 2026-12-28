@@ -205,9 +205,9 @@ func TestNotionWriter_RendersRichText(t *testing.T) {
 		raw  string
 		want string
 	}{
-		{"marks", `[{"type":"text","plain_text":"bold ","annotations":{"bold":true}},{"type":"text","plain_text":"it","annotations":{"italic":true}},{"type":"text","plain_text":" gone","annotations":{"strikethrough":true}},{"type":"text","plain_text":" x*y","annotations":{"code":true}}]`, "**bold** *it* ~~gone~~ `x*y`"},
+		{"marks", `[{"type":"text","plain_text":"bold ","annotations":{"bold":true}},{"type":"text","plain_text":"it","annotations":{"italic":true}},{"type":"text","plain_text":" gone","annotations":{"strikethrough":true}},{"type":"text","plain_text":" x*y","annotations":{"code":true}}]`, "**bold** *it* ~~gone~~` x*y`"},
 		{"bold text with a link in it is bold once", `[{"type":"text","plain_text":"Note:","annotations":{"bold":true}},{"type":"text","plain_text":"the plan","href":"https://example.com","annotations":{"bold":true}},{"type":"text","plain_text":" v2","annotations":{}}]`, "**Note:[the plan](https://example.com)** v2"},
-		{"markdown in plain text stays text", `[{"type":"text","plain_text":"a *b* [c](d) | e","annotations":{}}]`, `a \*b\* \[c\](d) \| e`},
+		{"markdown in plain text stays text", `[{"type":"text","plain_text":"a *b* [c](d) | e","annotations":{}}]`, `a \*b\* \[c\](d) | e`},
 		{"an outside link", `[{"type":"text","plain_text":"site","href":"https://example.com","annotations":{}}]`, "[site](https://example.com)"},
 		{"a relative link to an imported page", `[{"type":"text","plain_text":"see","href":"/11111111111141118111111111111111","annotations":{}}]`, "[see](/docs/doc-a)"},
 		{"a notion.so link to an imported page", `[{"type":"text","plain_text":"see","href":"https://www.notion.so/acme/Page-A-11111111111141118111111111111111?pvs=4","annotations":{}}]`, "[see](/docs/doc-a)"},

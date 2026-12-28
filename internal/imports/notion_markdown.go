@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/otal-labs/nexul/internal/platform/richtext"
 )
 
 // notionBlock is one block of a page; Content is the payload under the key named by Type.
@@ -408,46 +410,46 @@ func fileLabel(c notionContent, u string) string {
 
 // text renders rich text with its marks; a link or mention of an imported page points at its doc.
 func (w *notionWriter) text(rts []notionRichText) string {
-	spans := make([]span, 0, len(rts))
+	var runs []richtext.Node
 	for _, rt := range rts {
-		spans = append(spans, w.span(rt))
+		runs = append(runs, w.runs(rt)...)
 	}
-	return strings.ReplaceAll(inlineMarkdown(spans), "\n", "\\\n")
+	return strings.ReplaceAll(richtext.InlineMarkdown(runs), "  \n", "\\\n")
 }
 
-func (w *notionWriter) span(rt notionRichText) span {
+func (w *notionWriter) runs(rt notionRichText) []richtext.Node {
 	if rt.Type == "equation" && rt.Equation != nil {
 		w.unsupported++
-		return span{text: rt.Equation.Expression, code: true}
+		return textRuns(rt.Equation.Expression, richtext.Mark{Type: "code"})
 	}
 	if rt.Type == "mention" && rt.Mention != nil && rt.Mention.Page != nil {
-		return span{text: rt.PlainText, marks: []string{w.pageMark(rt.Mention.Page.ID)}}
+		return textRuns(rt.PlainText, linkMark(w.pageHref(rt.Mention.Page.ID)))
 	}
-	a := rt.Annotations
-	out := span{text: rt.PlainText, code: a.Code}
-	for mark, on := range map[string]bool{"**": a.Bold, "*": a.Italic, "~~": a.Strikethrough} {
-		if on && !a.Code {
-			out.marks = append(out.marks, mark)
+	var marks []richtext.Mark
+	for _, m := range []struct {
+		kind string
+		on   bool
+	}{{"code", rt.Annotations.Code}, {"italic", rt.Annotations.Italic}, {"bold", rt.Annotations.Bold}, {"strike", rt.Annotations.Strikethrough}} {
+		if m.on && (m.kind == "code" || !rt.Annotations.Code) {
+			marks = append(marks, richtext.Mark{Type: m.kind})
 		}
 	}
-	slices.Sort(out.marks)
 	if rt.Href == "" {
-		return out
+		return textRuns(rt.PlainText, marks...)
 	}
-	mark := "](" + rt.Href + ")"
+	href := rt.Href
 	if id, ok := notionPageID(rt.Href); ok {
-		mark = w.pageMark(id)
+		href = w.pageHref(id)
 	}
-	out.marks = append(out.marks, mark)
-	return out
+	return textRuns(rt.PlainText, append(marks, linkMark(href))...)
 }
 
-// pageMark links to an imported page's doc, or else back to the page on Notion.
-func (w *notionWriter) pageMark(id string) string {
+// pageHref is an imported page's doc, or else the page on Notion.
+func (w *notionWriter) pageHref(id string) string {
 	if l, ok := w.link(id); ok {
-		return "](" + l.Href + ")"
+		return l.Href
 	}
-	return "](https://www.notion.so/" + strings.ReplaceAll(id, "-", "") + ")"
+	return "https://www.notion.so/" + strings.ReplaceAll(id, "-", "")
 }
 
 // notionIDPattern is a Notion id, with or without its dashes.
@@ -687,11 +689,11 @@ func escapeMarkdown(s string) string {
 // orderedStart is text that would read as an ordered list item, such as "1. ".
 var orderedStart = regexp.MustCompile(`^(\d+)([.)])(\s|$)`)
 
-// lineStart escapes a character that would make plain text a heading or a list at the start of any of its lines.
+// lineStart escapes a character that would make plain text a heading, a list, a quote or HTML at the start of any of its lines.
 func lineStart(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
-		if l != "" && strings.ContainsRune("#-+=", rune(l[0])) {
+		if l != "" && strings.ContainsRune("#-+=><", rune(l[0])) && !strings.HasPrefix(l, "<http") {
 			lines[i] = `\` + l
 			continue
 		}

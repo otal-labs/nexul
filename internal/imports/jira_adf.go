@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/otal-labs/nexul/internal/platform/richtext"
 )
 
 // adfNode is one node of an Atlassian Document Format tree, the rich text Jira Cloud keeps descriptions and comments in.
@@ -123,21 +125,18 @@ func adfTasks(n adfNode, depth int) string {
 	return strings.Join(lines, "\n")
 }
 
-// adfInline ends a line that breaks in two spaces, since a bare line end reads back as a space.
-func adfInline(nodes []adfNode) string {
-	return strings.ReplaceAll(inlineMarkdown(adfSpans(nodes)), "\n", "  \n")
-}
+func adfInline(nodes []adfNode) string { return richtext.InlineMarkdown(adfRuns(nodes)) }
 
-func adfSpans(nodes []adfNode) []span {
-	var out []span
+func adfRuns(nodes []adfNode) []richtext.Node {
+	var out []richtext.Node
 	for _, n := range nodes {
 		switch n.Type {
 		case "text":
-			out = append(out, adfMarked(n))
+			out = append(out, adfMarked(n)...)
 		case "hardBreak":
-			out = append(out, span{text: "\n"})
+			out = append(out, richtext.Node{Type: "hardBreak"})
 		case "mention":
-			out = append(out, span{text: strings.TrimPrefix(adfAttr(n, "text"), "@")})
+			out = append(out, textRuns(strings.TrimPrefix(adfAttr(n, "text"), "@"))...)
 		default:
 			out = append(out, adfPlain(n)...)
 		}
@@ -145,37 +144,52 @@ func adfSpans(nodes []adfNode) []span {
 	return out
 }
 
+var adfMarks = map[string]string{"strong": "bold", "em": "italic", "strike": "strike", "code": "code"}
+
 // adfMarked is a text node with its marks; a link keeps only a web or mail address, anything else is its text.
-func adfMarked(n adfNode) span {
-	out := span{text: n.Text}
+func adfMarked(n adfNode) []richtext.Node {
+	var marks []richtext.Mark
 	for _, m := range n.Marks {
-		mark := map[string]string{"strong": "**", "em": "*", "strike": "~~"}[m.Type]
-		if m.Type == "link" {
-			mark = adfLink(adfAttr(m, "href"))
+		if href := adfAttr(m, "href"); m.Type == "link" && adfOpens(href) {
+			marks = append(marks, linkMark(href))
 		}
-		out.code = out.code || m.Type == "code"
-		if mark != "" && !slices.Contains(out.marks, mark) {
-			out.marks = append(out.marks, mark)
+		if kind := adfMarks[m.Type]; kind != "" {
+			marks = append(marks, richtext.Mark{Type: kind})
 		}
+	}
+	return textRuns(n.Text, marks...)
+}
+
+func adfOpens(href string) bool {
+	u, err := url.Parse(href)
+	return err == nil && slices.Contains([]string{"https", "http", "mailto"}, u.Scheme)
+}
+
+// linkMark encodes what would end the address early in a comment, whose reader takes no angle brackets around one.
+func linkMark(href string) richtext.Mark {
+	href = strings.NewReplacer("(", "%28", ")", "%29", " ", "%20").Replace(href)
+	return richtext.Mark{Type: "link", Attrs: map[string]any{"href": href}}
+}
+
+// textRuns is another tool's text under marks, a line end in it as the break it was there.
+func textRuns(text string, marks ...richtext.Mark) []richtext.Node {
+	var out []richtext.Node
+	for i, line := range strings.Split(text, "\n") {
+		if i > 0 {
+			out = append(out, richtext.Node{Type: "hardBreak"})
+		}
+		out = append(out, richtext.Node{Type: "text", Text: line, Marks: marks})
 	}
 	return out
 }
 
-func adfLink(href string) string {
-	u, err := url.Parse(href)
-	if href == "" || err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "mailto") {
-		return ""
-	}
-	return "](" + strings.NewReplacer("(", "%28", ")", "%29", " ", "%20").Replace(href) + ")"
-}
-
 // adfPlain is a node's own text, from its attributes for a node such as an emoji, a status or a link card, else its
 // children's.
-func adfPlain(n adfNode) []span {
+func adfPlain(n adfNode) []richtext.Node {
 	if t := cmp.Or(adfAttr(n, "text"), n.Text, adfAttr(n, "url")); t != "" {
-		return []span{{text: t}}
+		return textRuns(t)
 	}
-	return adfSpans(n.Content)
+	return adfRuns(n.Content)
 }
 
 // adfText is the raw text under nodes, for a code block.

@@ -25,6 +25,8 @@ const INLINE = new RegExp(
     // A label holds no "[": the search for its "]" stops at the next "[", so a line of them reads once, not once per "[".
     "\\[([^[\\]\\n]+)\\]\\(([^)\\s]+)\\)",
     DISCORD_TIME_SOURCE,
+    // Discord's <address> asks for no preview; its brackets are never shown.
+    '<(https?:\\/\\/[^\\s<>"]+)>',
     '(https?:\\/\\/[^\\s<>"]+)',
     "\\*\\*(.+?)\\*\\*",
     "\\*([^*\\s](?:[^*\\n]*[^*\\s])?)\\*",
@@ -43,7 +45,8 @@ interface InlineContext {
 }
 
 const matchPart = (m: RegExpExecArray, ctx: InlineContext): InlinePart[] => {
-  const [raw, code, label, href, unix, style, url, bold, star, underscore] = m;
+  const [raw, code, label, href, unix, style, quiet, bare, bold, star, underscore] = m;
+  const url = quiet ?? bare;
   if (code !== undefined) return [{ kind: "code", text: code }];
   if (label !== undefined) {
     const safe = ctx.links ? httpUrl(href) : undefined;
