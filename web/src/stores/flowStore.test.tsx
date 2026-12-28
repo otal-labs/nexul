@@ -24,7 +24,7 @@ const node: ServiceNode = {
 
 const canvas: Canvas = {
   schema_version: 2,
-  nodes: [node],
+  nodes: [node, { ...node, id: "svc-db" }],
   edges: [
     { id: "edge-1", source: "svc-api", target: "svc-db", type: "relation", data: { kind: "depends_on" } },
   ],
@@ -32,7 +32,7 @@ const canvas: Canvas = {
 
 describe("useFlowStore", () => {
   beforeEach(() => {
-    useFlowStore.setState({ nodes: [], edges: [], viewport: null, selectedNodeId: null });
+    useFlowStore.setState(useFlowStore.getInitialState());
   });
 
  it("serializes nodes and edges back to the stored canvas shape", () => {
@@ -49,7 +49,7 @@ describe("useFlowStore", () => {
     expect(useFlowStore.getState().toCanvas()).not.toHaveProperty("viewport");
     useFlowStore.getState().setViewport({ x: 10, y: -20, zoom: 0.75 });
     expect(useFlowStore.getState().toCanvas().viewport).toEqual({ x: 10, y: -20, zoom: 0.75 });
-    useFlowStore.getState().setCanvas({ ...canvas, viewport: { x: 1, y: 2, zoom: 1 } }, "ws-1");
+    useFlowStore.getState().setCanvas({ ...canvas, viewport: { x: 1, y: 2, zoom: 1 } }, "ws-2");
     expect(useFlowStore.getState().viewport).toEqual({ x: 1, y: 2, zoom: 1 });
   });
 

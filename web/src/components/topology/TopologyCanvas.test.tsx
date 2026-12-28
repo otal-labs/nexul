@@ -131,6 +131,10 @@ describe("TopologyCanvas", () => {
     expect(mocks.put).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Add external node" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Arrange in lanes" })).not.toBeInTheDocument();
+
+    const moved = { ...canvas, nodes: canvas.nodes.map((n) => ({ ...n, position: { x: 700, y: 7 } })) } as Canvas;
+    act(() => useFlowStore.getState().takeAnswer(moved, "ws-1"));
+    expect(useFlowStore.getState().nodes.map((n) => n.position)).toEqual([{ x: 700, y: 7 }, { x: 700, y: 7 }]);
   });
 
   it("locks the External node button for a viewer whose role shows locked actions", async () => {
@@ -208,6 +212,12 @@ describe("TopologyCanvas", () => {
       const flow = await renderCanvas();
       act(() => flow.optionsStore.getState().onConnect?.({ source: "svc-api", target: "ext-1", sourceHandle: null, targetHandle: null }));
       expect((await savedNow())?.edges.map((e) => [e.source, e.target])).toContainEqual(["svc-api", "ext-1"]);
+    });
+
+    it("can be a relation only between two stored cards, since the server refuses the whole canvas for any other", async () => {
+      const flow = await renderCanvas();
+      const valid = (source: string, target: string) => flow.optionsStore.getState().isValidConnection?.({ source, target, sourceHandle: null, targetHandle: null });
+      expect([valid("svc-api", "ext-1"), valid("svc-api", "svc-api"), valid("host-exp-1", "svc-api")]).toEqual([true, false, false]);
     });
 
     it("is saved when it takes a drawn node away", async () => {
