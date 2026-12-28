@@ -97,6 +97,12 @@ func (r *DocsRepo) GetByID(ctx context.Context, id string) (*docs.Doc, error) {
 	return toDoc(row), nil
 }
 
+// Locked is whether the doc refuses edits, read without its text.
+func (r *DocsRepo) Locked(ctx context.Context, id string) (bool, error) {
+	locked, err := r.q.IsDocLocked(ctx, id)
+	return locked != 0, notFoundIfNoRows(err)
+}
+
 // ScopesOf returns the project and workspace of each known doc in ids, in one read; a doc in no project has neither.
 func (r *DocsRepo) ScopesOf(ctx context.Context, ids []string) (map[string]access.DocScope, error) {
 	out := make(map[string]access.DocScope, len(ids))
