@@ -213,3 +213,10 @@ app ships on push or on a schedule.
 
 Merges to `master` are squash-only — a pull request lands as one commit,
 whatever its branch history looked like.
+
+They go through GitHub's merge queue. Merging a pull request whose checks are
+green puts it in the queue, which runs CI again with the change on top of
+`master` and of whatever is ahead of it, and merges it when that passes. So a
+branch that is only behind `master` needs no update; one with a conflict
+does. If the queue's run fails, the pull request leaves the queue and stays
+open: fix it and merge again. Its title and body become the commit message.
