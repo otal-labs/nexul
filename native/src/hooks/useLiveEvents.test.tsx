@@ -9,8 +9,10 @@ import { AppState, type AppStateStatus } from "react-native";
 
 import { api } from "@/api/client";
 import { getMeKey } from "@/hooks/AuthHooks";
+import { getAutomationKey, getAutomationsKey } from "@/hooks/AutomationHooks";
 import { getDueTicketsKey, getMeetingKey, getMeetingsKey } from "@/hooks/CalendarHooks";
 import { getChatConversationsKey, getChatMessagesKey, getChatUnreadKey } from "@/hooks/ChatHooks";
+import { getComputersKey } from "@/hooks/ComputerHooks";
 import { getDeployKey, getDeployLogKey } from "@/hooks/DeployHooks";
 import { getDocChangeRequestsKey } from "@/hooks/DocChangeHooks";
 import { getDocClarificationKey, getDocKey, getDocsKey } from "@/hooks/DocHooks";
@@ -18,6 +20,9 @@ import { getDocTrashKey } from "@/hooks/DocTrashHooks";
 import { getMemoryProposalsKey } from "@/hooks/MemoryProposalHooks";
 import { getNotificationsKey, getUnreadCountKey } from "@/hooks/NotificationHooks";
 import { getWorkspacePeopleKey } from "@/hooks/PeopleHooks";
+import { getReleaseKey, getReleasesKey, getTicketReleaseKey } from "@/hooks/ReleaseHooks";
+import { getProjectReposKey } from "@/hooks/SecretScanHooks";
+import { getSessionsKey } from "@/hooks/SessionHooks";
 import { getStackKey, getStacksKey, getStackServicesKey } from "@/hooks/StackHooks";
 import { getProjectStatusesKey } from "@/hooks/StatusHooks";
 import { getTicketKey, getTicketsByProjectKey } from "@/hooks/TicketHooks";
@@ -58,6 +63,22 @@ describe("dispatch", () => {
       jest.advanceTimersByTime(burstQuietMs);
 
       expect(reads().sort()).toEqual([getNotificationsKey, getUnreadCountKey]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("moving twenty tickets to another category reads the board once, and only that project's", () => {
+    jest.useFakeTimers();
+    try {
+      const client = new QueryClient();
+      const invalidate = jest.spyOn(client, "invalidateQueries").mockResolvedValue();
+      const boards = () => invalidate.mock.calls.map(([filter]) => filter?.queryKey).filter((key) => key?.[0] === getTicketsByProjectKey);
+      for (let i = 0; i < 20; i++) dispatch(client)({ topic: "ticket.category_changed", type: "event", payload: { ticket_id: `t-${i}`, category_id: "c-2", project_id: "p-1" } });
+
+      jest.advanceTimersByTime(burstQuietMs);
+
+      expect(boards()).toEqual([[getTicketsByProjectKey, "p-1"]]);
     } finally {
       jest.useRealTimers();
     }
@@ -298,6 +319,40 @@ describe("dispatch", () => {
 
     expect(client.getQueryState([getStacksKey, "ws-1"])?.isInvalidated).toBe(true);
     expect(client.getQueryState([getStackKey, "s-1"])?.isInvalidated).toBe(true);
+  });
+
+  // Changes made on the web while the phone's screen is open: each frame names what changed, and only that is read again.
+  test.each([
+    ["service.created", { stack: { id: "s-2" } }, [[getStacksKey, "ws-1"]], []],
+    ["service.updated", { stack: { id: "s-1" } }, [[getStacksKey, "ws-1"]], []],
+    ["service.deleted", { id: "s-1" }, [[getStacksKey, "ws-1"]], []],
+    [
+      "release.deleted",
+      { release: { id: "r-1", project_id: "p-1" } },
+      [[getReleasesKey, "p-1"], [getReleaseKey, "r-1"], [getTicketReleaseKey, "t-1"]],
+      [[getReleasesKey, "p-2"], [getReleaseKey, "r-2"], [getTicketReleaseKey, "t-2"]],
+    ],
+    [
+      "ticket.category_changed",
+      { ticket_id: "t-1", category_id: "c-2", project_id: "p-1" },
+      [[getTicketKey, "t-1", ""]],
+      [[getTicketKey, "t-2", ""]],
+    ],
+    ["automation.changed", { workspace_id: "ws-1", automation_id: "a-1" }, [[getAutomationsKey, "ws-1"], [getAutomationKey, "a-1"]], [[getAutomationsKey, "ws-2"], [getAutomationKey, "a-2"]]],
+    ["project.updated", { project_id: "p-1", repositories: true }, [[getProjectReposKey, "p-1"]], [[getProjectReposKey, "p-2"]]],
+    ["project.updated", { project_id: "p-1", name: "Renamed" }, [], [[getProjectReposKey, "p-1"]]],
+    ["computer.removed", { computer_id: "c-1", user_id: "u-1" }, [[getComputersKey]], []],
+    ["session.created", { session_id: "se-2" }, [[getSessionsKey]], []],
+    ["session.revoked", { session_id: "se-1" }, [[getSessionsKey]], []],
+  ])("%s refetches what %j changed and nothing else", (topic, payload, changed, untouched) => {
+    const client = new QueryClient();
+    // A cached entry is what it is keyed by, but for a ticket's release: t-1 is in r-1, t-2 in r-2.
+    for (const key of [...changed, ...untouched]) client.setQueryData(key, { id: String(key[1]).replace(/^t-/, key[0] === getTicketReleaseKey ? "r-" : "t-") });
+
+    dispatch(client)({ topic, type: "event", payload });
+
+    expect(changed.filter((key) => !client.getQueryState(key)?.isInvalidated)).toEqual([]);
+    expect(untouched.filter((key) => client.getQueryState(key)?.isInvalidated)).toEqual([]);
   });
 
   test("ticket.project_changed refetches the board the ticket left and the one it joined, and no other project's", () => {
