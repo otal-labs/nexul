@@ -147,12 +147,15 @@ func TestService_RouteTunnelHostname(t *testing.T) {
 			repo, dnsp := newFakeRepo(), newFakeProvider()
 			dnsp.records["z1"] = left.records
 			require.NoError(t, repo.SaveTunnel(t.Context(), Tunnel{ID: "t1", Name: "tunnel-1", ZoneID: "z1", RecordID: left.recordID}))
-			got, err := newTunnelServiceOver(repo, dnsp).RouteTunnelHostname(t.Context(), RouteTunnelInput{
+			tunnels := newFakeTunnelProvider()
+			got, err := newTunnelServiceWith(repo, dnsp, tunnels, nil, "https://deploy.example.com").RouteTunnelHostname(t.Context(), RouteTunnelInput{
 				TunnelID: "t1", Hostname: "App.example.com.", ZoneID: "z1", Zone: "example.com", Service: "http://web:80",
 			})
 			require.NoError(t, err)
 			assert.Equal(t, left.want, got.RecordID)
 			assert.Len(t, dnsp.records["z1"], 1)
+			require.Len(t, tunnels.routeCalls, 1)
+			assert.Equal(t, "app.example.com", tunnels.routeCalls[0].Hostname, "a rule for the name as typed matches no request")
 		})
 	}
 

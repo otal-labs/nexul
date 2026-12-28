@@ -223,7 +223,7 @@ func (s *Service) reserveTunnelHostname(ctx context.Context, p TunnelProvider, i
 		return err
 	}
 	t, err = s.changeTunnel(ctx, in.TunnelID, func(t *Tunnel) {
-		t.Hostname, t.Service = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), ".")), in.Service
+		t.Hostname, t.Service = in.Hostname, in.Service
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("save tunnel route %s: %w", in.TunnelID, err)
@@ -310,6 +310,7 @@ func (s *Service) RouteTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	if err := s.require(ctx, permissions.DNSWrite); err != nil {
 		return nil, err
 	}
+	in.Hostname = cleanHostname(in.Hostname)
 	if strings.TrimSpace(in.Service) == "" {
 		in.Service = s.origin
 	}
