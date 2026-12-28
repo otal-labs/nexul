@@ -248,7 +248,7 @@ func (s *Service) FailAsk(ctx context.Context, messageID, reason string) error {
 	if reason == "" {
 		reason = "its turn ended without a reply"
 	}
-	if _, err := s.postMessage(ctx, m.ConversationID, m.Ask.TargetID, fmt.Sprintf(askFailedNote, reason), AuthorSystem); err != nil {
+	if _, err := s.PostSystemMessage(ctx, m.ConversationID, m.Ask.TargetID, fmt.Sprintf(askFailedNote, reason)); err != nil {
 		return fmt.Errorf("say why ask %s failed: %w", messageID, err)
 	}
 	return nil

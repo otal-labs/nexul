@@ -200,7 +200,7 @@ func (s *Service) mintPAT(ctx context.Context, seed PersonalAccessToken) (string
 	}
 	raw := newToken(patPrefix)
 	pat := &seed
-	pat.ID, pat.Prefix, pat.CreatedAt, pat.TokenHash = newUserID(), raw[len(raw)-6:], s.cfg.Now(), crypto.Digest(raw)
+	pat.ID, pat.Prefix, pat.CreatedAt, pat.TokenHash = ids.New(), raw[len(raw)-6:], s.cfg.Now(), crypto.Digest(raw)
 	if err := s.cfg.PATs.Create(ctx, pat, tokenEvent(TopicTokenMinted, *pat)); err != nil {
 		return "", nil, fmt.Errorf("create pat: %w", err)
 	}
@@ -370,7 +370,7 @@ func tokenEvent(topic string, p PersonalAccessToken) eventbus.OutboxEvent {
 	}}
 }
 
-// AuthenticatePAT is used instead of Verify when the token carries the dep_ prefix.
+// AuthenticatePAT signs in a token that carries the dep_ prefix, in place of a session.
 func (s *Service) AuthenticatePAT(ctx context.Context, raw string) (*User, error) {
 	user, _, _, err := s.authenticatePAT(ctx, raw)
 	return user, err

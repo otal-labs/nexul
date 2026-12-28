@@ -76,14 +76,7 @@ func (h *Handler) spaOrigin(r *http.Request) string {
 	if h.svc.cfg.SPAOrigin != "" {
 		return h.svc.cfg.SPAOrigin
 	}
-	if base := h.svc.InstanceURL(r.Context()); base != "" {
-		return strings.TrimSuffix(base, "/")
-	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	return scheme + "://" + r.Host
+	return h.svc.apiOrigin(r)
 }
 
 // ProtectedRoutes returns the authenticated auth endpoints, mounted behind RequireAuth at /api/auth.
@@ -148,7 +141,7 @@ func (h *Handler) ProtectedRoutes() http.Handler {
 // startOAuth mints a CSRF state, stores it in a cookie, and redirects to the authorize endpoint.
 func (h *Handler) startOAuth(provider Provider) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		configured, err := h.providerConfigured(r, provider)
+		configured, err := h.svc.ProviderConfigured(r.Context(), provider)
 		if err != nil {
 			httpx.WriteError(w, err)
 			return
@@ -160,11 +153,7 @@ func (h *Handler) startOAuth(provider Provider) http.HandlerFunc {
 			})
 			return
 		}
-		state, err := h.svc.NewState()
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
+		state := h.svc.NewState()
 		url, err := h.svc.AuthorizeURLFor(r.Context(), provider, state)
 		if err != nil {
 			httpx.WriteError(w, err)
@@ -277,11 +266,6 @@ func (h *Handler) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, details)
 }
 
-func (h *Handler) providerConfigured(r *http.Request, provider Provider) (bool, error) {
-	return h.svc.ProviderConfigured(r.Context(), provider)
-}
-
-// callbackGET verifies the CSRF cookie, exchanges the code, and redirects to the SPA with a session token in the URL.
 // stateless answers a callback this instance never started. GitHub sends one after an App installation when
 // "Request user authorization during installation" is on (docs/guide/github-app); its code is not a sign-in this
 // instance asked for, so it is never exchanged, and the browser goes back into the app instead of to an error.
@@ -293,6 +277,7 @@ func (h *Handler) stateless(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, h.spaOrigin(r)+"/login", http.StatusFound)
 }
 
+// callbackGET verifies the CSRF cookie, exchanges the code, and redirects to the SPA with a session token in the URL.
 func (h *Handler) callbackGET(provider Provider) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
@@ -530,7 +515,7 @@ func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"instance_url":     st.InstanceURL,
 		"settings_version": st.SettingsVersion,
-		"oauth_callback":   oauthCallbackFor(st.InstanceURL),
+		"oauth_callback":   callbackFor(st.InstanceURL, ProviderGitHub),
 		// Set only while the GitHub App's secret is lost: the App whose secret an Owner enters again.
 		"github_oauth_lost_client_id": lostGitHubClientID(st),
 		// Google/Discord sign-in are optional (ADR 0040): the client ID is public, only the secret's presence is reported.
@@ -891,7 +876,6 @@ func (h *Handler) unlinkIdentity(w http.ResponseWriter, r *http.Request) {
 	httpx.NoContent(w, h.svc.UnlinkIdentity(r.Context(), currentUserID(r), Provider(r.PathValue("provider"))))
 }
 
-// issueConnectCode needs a signed-in device, so no agent holding a personal access token can sign a phone in.
 // mintSocketTicket trades the credential this request authenticated with for a ticket one socket opens with, so the
 // credential never sits in a socket's address.
 func (h *Handler) mintSocketTicket(w http.ResponseWriter, r *http.Request) {
@@ -909,20 +893,17 @@ func (h *Handler) mintSocketTicket(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"ticket": ticket})
 }
 
+// issueConnectCode needs a signed-in device, so no agent holding a personal access token can sign a phone in.
 func (h *Handler) issueConnectCode(w http.ResponseWriter, r *http.Request) {
 	if _, err := requireSession(r); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	code, err := h.svc.IssueConnectCode(r.Context(), currentUserID(r), h.apiOrigin(r))
+	code, err := h.svc.IssueConnectCode(r.Context(), currentUserID(r), h.svc.apiOrigin(r))
 	httpx.Reply(w, http.StatusOK, code, err)
 }
 
 // apiOrigin is the address a phone dials: the instance URL, else the host this request reached; never the SPA origin.
-func (h *Handler) apiOrigin(r *http.Request) string {
-	return h.svc.apiOrigin(r)
-}
-
 func (s *Service) apiOrigin(r *http.Request) string {
 	if base := s.InstanceURL(r.Context()); base != "" {
 		return strings.TrimSuffix(base, "/")
@@ -978,9 +959,4 @@ func currentUserID(r *http.Request) string {
 		return u.ID
 	}
 	return ""
-}
-
-// oauthCallbackFor derives the OAuth callback URL from the instance URL; GitHub needs an exact match to its callback.
-func oauthCallbackFor(instanceURL string) string {
-	return strings.TrimSuffix(instanceURL, "/") + "/auth/callback"
 }

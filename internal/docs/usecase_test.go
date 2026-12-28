@@ -1009,7 +1009,7 @@ func TestImportMarkdown(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo)
 
-	d, err := s.ImportMarkdown(testCtx(), "project-1", "", "Imported", "# From markdown")
+	d, err := s.CreateInFolder(testCtx(), "project-1", "", "Imported", "# From markdown")
 	require.NoError(t, err)
 	require.True(t, richtext.IsStructured(d.Body))
 	assert.Equal(t, 1, d.Version)

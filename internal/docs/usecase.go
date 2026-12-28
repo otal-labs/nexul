@@ -951,11 +951,6 @@ func (s *Service) ExportMarkdown(ctx context.Context, id string) (string, error)
 	return md, nil
 }
 
-// ImportMarkdown creates a doc from a markdown body, converted to the canonical structured representation.
-func (s *Service) ImportMarkdown(ctx context.Context, projectID, folderID, title, body string) (*Doc, error) {
-	return s.CreateInFolder(ctx, projectID, folderID, title, body)
-}
-
 // Search runs an FTS5 query over doc titles and bodies; archived and inaccessible docs are excluded entirely, never disclosed (ADR 0028).
 func (s *Service) Search(ctx context.Context, query string, limit int) ([]SearchResult, error) {
 	query = strings.TrimSpace(query)

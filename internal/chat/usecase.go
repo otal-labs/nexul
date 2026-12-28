@@ -345,7 +345,7 @@ func (s *Service) createChannelKind(ctx context.Context, c *Conversation, member
 	if !c.Private {
 		return s.createConversation(ctx, c, []string{c.CreatedBy})
 	}
-	members := dedupeParticipants(c.CreatedBy, memberIDs)
+	members := cleanIDs(append([]string{c.CreatedBy}, memberIDs...))
 	if err := s.requireMembers(ctx, c.WorkspaceID, members); err != nil {
 		return nil, err
 	}
