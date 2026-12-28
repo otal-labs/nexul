@@ -72,10 +72,13 @@ export const isOlderCopy = (incoming: Pick<Card, "revision" | "updated_at">, hel
   return Date.parse(incoming.updated_at) < Date.parse(held.updated_at);
 };
 
-// Making room changes a card's position and not its revision, so a save's answer can bring the place from before it. Only
-// a move's own frame changes the place inside a cell, so a copy that stays in its cell keeps the one shown.
+// Making room changes a card's position and not its revision, so a save's answer can bring the place from before it. The
+// next write of a ticket that leaves it in its cell gave it no other place, unless it was a move, whose own frame says so;
+// a copy further ahead may have left the cell and come back, which puts it at the end.
 export const keepPlace = <T extends Card>(incoming: T, held: Card): T =>
-  incoming.revision !== undefined && held.revision !== undefined && sameCell(incoming, held) ? { ...incoming, position: held.position } : incoming;
+  incoming.revision !== undefined && held.revision !== undefined && incoming.revision <= held.revision + 1 && sameCell(incoming, held)
+    ? { ...incoming, position: held.position }
+    : incoming;
 
 // A copy shown in a column or category the server hasn't answered yet has no place there, so no move is followed on it.
 export const withShownFields = <T extends Card>(ticket: T, fields: Partial<T>): T => {

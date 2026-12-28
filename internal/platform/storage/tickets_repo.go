@@ -23,6 +23,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/searchindex"
 	"github.com/otal-labs/nexul/internal/tickets"
+	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 var _ tickets.Repo = (*TicketsRepo)(nil)
@@ -1165,36 +1166,41 @@ func (r *TicketsRepo) UpdateDoc(ctx context.Context, id, docID string, changes [
 	})
 }
 
-// moveTicketCategory runs in an existing transaction; used by SetTicketCategory to write the shared row.
-func moveTicketCategory(ctx context.Context, tx *sql.Tx, ticketID, categoryID string) (moved bool, err error) {
+// moveTicketCategory runs in an existing transaction; used by SetTicketCategory to write the shared row. No place means the ticket was
+// in that category already.
+func moveTicketCategory(ctx context.Context, tx *sql.Tx, ticketID, categoryID string) (*workspace.TicketPlace, error) {
 	q := sqlcgen.New(tx)
 	row, err := q.GetTicketStatusAndCategory(ctx, ticketID)
 	if err != nil {
-		return false, notFoundIfNoRows(err)
+		return nil, notFoundIfNoRows(err)
 	}
 	// A move to the current category is a no-op, mirroring tickets.Service.transition's same-status guard.
 	if row.CategoryID.String == categoryID {
-		return false, nil
+		return nil, nil //nolint:nilnil // the ticket did not move
 	}
 	if err := laneInProject(ctx, q, categoryID, row.ProjectID.String); err != nil {
-		return false, err
+		return nil, err
 	}
 	pos, err := nextTicketPosition(ctx, tx, row.Status, categoryID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	now := time.Now()
 	if _, err := q.MoveTicketCategory(ctx, sqlcgen.MoveTicketCategoryParams{
 		CategoryID: sql.NullString{String: categoryID, Valid: categoryID != ""}, Position: int64(pos), UpdatedAt: now.Unix(), ID: ticketID,
 	}); err != nil {
-		return false, classifyWriteErr(err)
+		return nil, classifyWriteErr(err)
 	}
 	// The category move belongs to workspace, which cannot import tickets, so its change is written here, in its transaction.
 	change := tickets.Change{
 		ID: ids.New(), Field: tickets.FieldCategory, From: categoryName(ctx, q, row.CategoryID.String), To: categoryName(ctx, q, categoryID),
 		Actor: tickets.ActorOf(ctx), CreatedAt: now,
 	}
-	return true, writeTicketChanges(ctx, q, ticketID, []tickets.Change{change})
+	if err := writeTicketChanges(ctx, q, ticketID, []tickets.Change{change}); err != nil {
+		return nil, err
+	}
+	// The row keeps seconds, so the place carries what a fresh read shows.
+	return &workspace.TicketPlace{Position: pos, Revision: int(row.Revision) + 1, UpdatedAt: now.UTC().Truncate(time.Second)}, nil
 }
 
 // categoryName shows a category by its name; none shows as empty, and an id that no longer names one as itself.

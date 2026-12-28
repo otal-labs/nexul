@@ -16137,12 +16137,27 @@
       "project_id": {
         "type": "string",
         "description": "The ticket's project."
+      },
+      "position": {
+        "type": "integer",
+        "description": "The ticket's place in its column and category after the move: the end."
+      },
+      "revision": {
+        "type": "integer",
+        "description": "The ticket's revision after the move."
+      },
+      "updated_at": {
+        "type": "string",
+        "format": "date-time"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "required": [
       "ticket_id",
-      "category_id"
+      "category_id",
+      "position",
+      "revision",
+      "updated_at"
     ]
   },
   "ticket.claim_expired": {

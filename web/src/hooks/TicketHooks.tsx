@@ -25,6 +25,7 @@ import {
   ticketPlaced,
   ticketsReordered,
   ticketStagesMoved,
+  type CategoryMove,
   type TicketEdit,
 } from "@/hooks/TicketCache";
 import { getTestTargetKey } from "@/hooks/TicketTestHooks";
@@ -327,7 +328,7 @@ export const ticketFollower: LiveFollower = {
   ...followEach(["ticket.status_changed", "ticket.finished"], ({ ticket }: TicketPayload, { client }) => ticketChanged(client, ticket, undefined, true)),
   "ticket.project_changed": ({ ticket_id, project_id, previous_project_id }: { ticket_id: string; project_id: string; previous_project_id: string }, { client }) =>
     ticketProjectMoved(client, ticket_id, project_id, previous_project_id),
-  "ticket.category_changed": ({ ticket_id, category_id }: { ticket_id: string; category_id: string }, { client, again }) => ticketCategoryMoved(client, ticket_id, category_id, again),
+  "ticket.category_changed": (move: CategoryMove, { client, again }) => ticketCategoryMoved(client, move, again),
   // A drag that can't be followed in place, or whose frame is followed again, reads the board once when the frames stop.
   "ticket.position_changed": (move: TicketMove, { client, again }) => {
     if (again || !ticketPlaced(client, move)) afterDrag(move.project_id, () => void ticketsReordered(client, move.project_id));

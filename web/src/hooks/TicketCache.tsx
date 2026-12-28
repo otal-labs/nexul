@@ -207,20 +207,30 @@ export const ticketEdited = async (client: QueryClient, id: string, edit: (befor
   };
 };
 
-// A category move appends the ticket to its column in the new category, as the server does; a ticket whose project
-// list is not cached refetches the views holding it instead, and so does a frame followed again: appending twice counts
-// the ticket's own later moves.
-export const ticketCategoryMoved = (client: QueryClient, id: string, categoryId: string, again: boolean): Promise<void> => {
-  if (again) return ticketChanged(client, id);
-  const ticket = cachedTicket(client, id);
-  const siblings = ticket && client.getQueryData<Ticket[]>([getTicketsByProjectKey, ticket.project_id]);
-  if (!ticket || !siblings) return ticketChanged(client, id);
-  if (ticket.category_id === categoryId) return settle([]);
-  const cell = siblings.filter((t) => t.id !== id && t.status === ticket.status && t.category_id === categoryId);
-  const position = cell.length > 0 ? Math.max(...cell.map((t) => t.position)) + 1 : 0;
-  // The frame names no revision, and the move is one write.
-  const revision = ticket.revision === undefined ? undefined : ticket.revision + 1;
-  return ticketChanged(client, { ...ticket, category_id: categoryId, position, revision });
+// What ticket.category_changed carries; a server older than the place leaves its three fields out.
+export interface CategoryMove extends Partial<Pick<Ticket, "position" | "revision" | "updated_at">> {
+  ticket_id: string;
+  category_id: string;
+}
+
+// A category move puts the ticket where the server did, in each view by that view's own copy: one from right before the
+// move takes it, one that has it already stays, and one that missed a change before it is read.
+export const ticketCategoryMoved = (client: QueryClient, move: CategoryMove, again: boolean): Promise<void> => {
+  const { ticket_id: id, category_id, position, revision, updated_at } = move;
+  if (again || position === undefined || revision === undefined || updated_at === undefined) return ticketChanged(client, id);
+  const pageKey = [getTicketKey, id];
+  const lists = cachedLists(client).map(({ key, list }) => ({ key, held: list?.find((t) => t.id === id) }));
+  const views = [{ key: pageKey, held: client.getQueryData<Ticket>(pageKey) }, ...lists];
+  return settle(
+    views.flatMap(({ key, held }) => {
+      const at = held?.revision ?? -1;
+      if (!held || at >= revision) return [];
+      if (at !== revision - 1) return [refetch(client, key)];
+      const moved = { ...held, category_id, position, revision, updated_at };
+      client.setQueryData<Ticket | Ticket[]>(key, (old) => (Array.isArray(old) ? old.map((t) => (t.id === id ? moved : t)) : moved));
+      return rowViewsChanged(client, moved);
+    }),
+  );
 };
 
 // A move changes the key the ticket shows under and the boards that hold it, so the project it left, the one it joined,

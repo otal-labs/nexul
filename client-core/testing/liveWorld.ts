@@ -70,6 +70,9 @@ export const orderSteps: readonly Step[] = ["raise", "sink", "lane", "move", "re
 
 export const TICKET = "t-0";
 
+// Two columns, so a card also comes back to one it left.
+const otherColumn = ({ status }: Row) => (status === "todo" ? "doing" : "todo");
+
 const cellWithout = (rows: Row[], { id, status, category_id }: Row) =>
   rows.filter((r) => r.id !== id && r.status === status && r.category_id === category_id).sort((a, b) => a.position - b.position);
 
@@ -139,7 +142,9 @@ export const playLivePlan = async (
   const others = (held: Row) => cellWithout(rows, held);
   // A card that changes column or lane goes to the end there.
   const atEnd = (ticket: Row) => Math.max(-1, ...others(ticket).map((r) => r.position)) + 1;
-  const toStatus = (held: Row, status: string) => write(held, { status, position: atEnd({ ...held, status }) }, "ticket.status_changed");
+  // A move to the column it is in changes nothing.
+  const toStatus = (held: Row, status: string) =>
+    held.status === status ? held : write(held, { status, position: atEnd({ ...held, status }) }, "ticket.status_changed");
 
   const place = (held: Row, next: Neighbours) => {
     const dropped = dropCard(rows, held, next, time());
@@ -163,9 +168,10 @@ export const playLivePlan = async (
   const deliver = ([topic, payload]: (typeof frames)[number]) => screens.follow(topic, structuredClone(payload));
   const ownMove = (refused: boolean) => async () => {
     // Nobody moves a ticket that is not on their screen yet.
-    if (!screens.shown().ticket) return;
+    const shown = screens.shown().ticket;
+    if (!shown) return;
     refusing = refused;
-    await screens.move(TICKET, `mine-${++made}`);
+    await screens.move(TICKET, otherColumn(shown));
     // The request leaves once the hook has shown the change; what the server decides is settled there and then.
     await tick(1);
     refusing = false;
@@ -178,17 +184,16 @@ export const playLivePlan = async (
       rows = [...rows, ticket];
       publish("ticket.created", { ticket });
     },
-    move: () => toStatus(first(), `s-${++made}`),
-    moveLast: () => toStatus(rows.at(-1) as Row, `s-${++made}`),
+    move: () => toStatus(first(), otherColumn(first())),
+    moveLast: () => toStatus(rows.at(-1) as Row, otherColumn(rows.at(-1) as Row)),
     retitle: () => write(first(), { title: `Login ${++made}` }, "ticket.updated"),
     raise: () => place(rows.at(-1) as Row, { before_id: others(rows.at(-1) as Row)[0]?.id }),
     sink: () => place(first(), { after_id: others(first()).at(-1)?.id }),
-    // The frame names the new lane and neither the place nor the revision.
     lane: () => {
       const held = rows.at(-1) as Row;
       const category_id = held.category_id ? "" : "lane-1";
-      save(held, { category_id, position: atEnd({ ...held, category_id }) });
-      publish("ticket.category_changed", { ticket_id: held.id, category_id, project_id: "p-1" });
+      const { position, revision, updated_at } = save(held, { category_id, position: atEnd({ ...held, category_id }) });
+      publish("ticket.category_changed", { ticket_id: held.id, category_id, project_id: "p-1", position, revision, updated_at });
     },
     // The last ticket moves to another project, whose board is not on screen.
     leave: () => {

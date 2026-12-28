@@ -200,3 +200,11 @@ test("a save's answer from before a drag leaves the ticket where the drag put it
   dispatch(client)({ topic: "ticket.updated", type: "event", payload: { ticket: { ...held, title: "Renamed", position: 3, revision: 2 } } });
   expect(client.getQueryData([getTicketsByProjectKey, "p-1"])).toMatchObject([{ title: "Renamed", position: 4 }]);
 });
+
+test("a ticket that left its column and came back stands where it came back to", () => {
+  const client = new QueryClient();
+  const held = { id: "t-1", project_id: "p-1", title: "Fix", status: "todo", position: 0, revision: 1, updated_at: "2026-10-01T10:00:00Z" };
+  client.setQueryData([getTicketsByProjectKey, "p-1"], [held]);
+  dispatch(client)({ topic: "ticket.updated", type: "event", payload: { ticket: { ...held, position: 3, revision: 4 } } });
+  expect(client.getQueryData([getTicketsByProjectKey, "p-1"])).toMatchObject([{ position: 3 }]);
+});

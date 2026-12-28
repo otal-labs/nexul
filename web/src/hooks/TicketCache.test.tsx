@@ -105,6 +105,13 @@ describe("the ticket cache", () => {
     expect(client.getQueryData(["getTicket", ticket.id])).toMatchObject({ title: "Renamed", position: 4 });
   });
 
+  it("puts a ticket that left its column and came back where it came back to", async () => {
+    const client = new QueryClient();
+    client.setQueryData(["getTicketsByProject", "p-1"], [{ ...ticket, position: 0, revision: 1 }]);
+    await ticketChanged(client, { ...ticket, position: 3, revision: 3 });
+    expect(client.getQueryData(["getTicketsByProject", "p-1"])).toMatchObject([{ position: 3 }]);
+  });
+
   it("drops a deleted ticket from every list and sends its open page to not found", async () => {
     const client = seeded();
     await ticketRemoved(client, ticket.id);

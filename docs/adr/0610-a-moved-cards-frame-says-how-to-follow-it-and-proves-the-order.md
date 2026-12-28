@@ -18,12 +18,16 @@ the same. Anything else is read again, as before.
   two cards that move by the same amount can cancel out. It is 32-bit FNV-1a, a few lines in Go and in TypeScript; it
   guards against missed changes, not against a forger, who would have to be the server.
 - **A place is shown from frames of moves, never from a save.** Making room changes a card's position and not its
-  revision, so the answer to an edit can carry the place from before a drag. A copy of a ticket that stays in its column
-  and category keeps the place already shown.
+  revision, so the answer to an edit can carry the place from before a drag. The next copy of a ticket that stays in its
+  column and category keeps the place already shown. A copy more than one revision ahead is taken as it is: the ticket may
+  have left and come back.
+- **A client never makes up a revision.** `ticket.category_changed` carries the `position`, `revision` and `updated_at`
+  the write stored. Each view takes them only on a copy from right before the move, and is read when it missed more. A
+  revision the client counted itself could run ahead of the server's, and every later change would look old.
 - **Both ways of old and new work.** `order` is optional: an app that doesn't know it reads as it did, and an app that
   gets a frame without it reads too.
 - **It tells nobody anything new.** The frame goes to who may read the project's tickets, and holds positions and a hash,
   no id or title of another card. An automation or a webhook that gets the event gets the same.
 
-A drag into another lane is followed as two frames, the move there and the place. The tab that did it reads the board
+A drag into another lane is followed as two frames, the move there and the place; the phone reads the first. The tab that did it reads the board
 once, because the category endpoints answer with no ticket.
