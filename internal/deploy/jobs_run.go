@@ -301,7 +301,7 @@ type jobSink struct {
 	//nolint:containedctx // the run outlives the pass that started it, and its end arrives on the runner's connection
 	ctx context.Context
 	// mask hides the stack's env values, as its logs do.
-	mask *strings.Replacer
+	mask *containerlog.Mask
 
 	mu    sync.Mutex
 	lines []string
@@ -311,7 +311,7 @@ func (j *jobSink) Output(lines []containerlog.Line) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	for _, l := range lines {
-		j.lines = append(j.lines, l.Line)
+		j.lines = append(j.lines, j.mask.Line(l.Line))
 	}
 	if over := len(j.lines) - jobOutputLines; over > 0 {
 		j.lines = j.lines[over:]

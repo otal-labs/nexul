@@ -163,8 +163,7 @@ func TestReleases_ListsIntoADocOnlyWhatEveryReaderOfTheDocMayOpen(t *testing.T) 
 		doc, err := f.svc.docsSvc.Get(as(user), docID)
 		require.NoError(t, err)
 		require.Equal(t, pGeneral, doc.ProjectID)
-		notes, err := richtext.ToMarkdown(doc.Body)
-		require.NoError(t, err)
+		notes := richtext.ToMarkdown(doc.Body)
 		return notes
 	}
 

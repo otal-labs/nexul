@@ -206,22 +206,6 @@ func (q *Queries) PageReleases(ctx context.Context, arg PageReleasesParams) ([]R
 	return items, nil
 }
 
-const releaseProjectsShareWorkspace = `-- name: ReleaseProjectsShareWorkspace :one
-SELECT COUNT(DISTINCT workspace_id) = 1 FROM projects WHERE id IN (?1, ?2)
-`
-
-type ReleaseProjectsShareWorkspaceParams struct {
-	A string
-	B string
-}
-
-func (q *Queries) ReleaseProjectsShareWorkspace(ctx context.Context, arg ReleaseProjectsShareWorkspaceParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, releaseProjectsShareWorkspace, arg.A, arg.B)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const searchReleasesInWorkspace = `-- name: SearchReleasesInWorkspace :many
 SELECT r.id, r.project_id, r.name, r.released_on, r.state, r.notes_doc_id, r.archived, r.created_by, r.created_at, r.updated_at FROM releases r JOIN projects p ON p.id = r.project_id
 WHERE p.workspace_id = ?1 AND r.archived = 0 AND instr(lower(r.name), ?2) > 0

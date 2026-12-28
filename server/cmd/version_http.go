@@ -76,11 +76,7 @@ func instanceUpgradeGetHandler(runnerSvc *runner.Service) http.HandlerFunc {
 			runnerSvc.RefreshReleases()
 		}
 		status, err := runnerSvc.UpgradeStatus(r.Context())
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, status)
+		httpx.Reply(w, http.StatusOK, status, err)
 	}
 }
 

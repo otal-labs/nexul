@@ -30,7 +30,7 @@ func (r *MemoriesRepo) InsertProposal(ctx context.Context, p *memories.Proposal,
 		if err != nil {
 			return fmt.Errorf("insert memory proposal %s: %w", p.ID, classifyWriteErr(err))
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -63,7 +63,7 @@ func (r *MemoriesRepo) AcceptProposal(ctx context.Context, id string, m *memorie
 		if err := insertMemory(ctx, q, m, ""); err != nil {
 			return err
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -72,7 +72,7 @@ func (r *MemoriesRepo) DismissProposal(ctx context.Context, id, decidedBy string
 		if err := decideProposal(ctx, r.q.WithTx(tx), id, memories.ProposalDismissed, "", decidedBy, decidedAt); err != nil {
 			return err
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

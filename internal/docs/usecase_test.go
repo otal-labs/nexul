@@ -966,8 +966,7 @@ func TestCreate_NormalizesBodyToCanonicalRichText(t *testing.T) {
 		d, err := s.Create(testCtx(), "project-1", "Spec", "# Title\n\nBody **bold**")
 		require.NoError(t, err)
 		require.True(t, richtext.IsStructured(d.Body), "stored body must be canonical rich text")
-		md, err := richtext.JSONToMarkdown(d.Body)
-		require.NoError(t, err)
+		md := richtext.ToMarkdown(d.Body)
 		assert.Equal(t, "# Title\n\nBody **bold**", md)
 	})
 	t.Run("structured body passes through", func(t *testing.T) {

@@ -104,21 +104,13 @@ func (h *Handler) listProjectPeople(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	roleIDs, err := h.svc.ListProjectRoles(r.Context(), identity.UserID(r.Context()), r.PathValue("projectID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ProjectPeople{People: people, RoleIDs: roleIDs})
+	httpx.Reply(w, http.StatusOK, ProjectPeople{People: people, RoleIDs: roleIDs}, err)
 }
 
 // listPeople answers any member of the workspace, since seeing who you work with needs no permission.
 func (h *Handler) listPeople(w http.ResponseWriter, r *http.Request) {
 	people, err := h.svc.ListPeople(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, People{People: people})
+	httpx.Reply(w, http.StatusOK, People{People: people}, err)
 }
 
 // avatar sets nosniff so an uploaded picture can never be re-interpreted as HTML on this origin.

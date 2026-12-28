@@ -500,25 +500,17 @@ func sourceResults(ctx context.Context, s *Service, projectID string) ([]sourceR
 }
 
 func toMemoryResult(m *Memory) (memoryResult, error) {
-	md, err := richtext.ToMarkdown(m.Body)
-	if err != nil {
-		return memoryResult{}, fmt.Errorf("render memory %s: %w", m.ID, err)
-	}
 	return memoryResult{
 		ID: m.ID, WorkspaceID: m.WorkspaceID, ProjectID: m.ProjectID, Kind: m.Kind, Title: m.Title, WhenToUse: m.WhenToUse,
-		Body: md, AlwaysIncluded: m.AlwaysIncluded, Footer: m.Footer, Version: m.Version, UpdatedBy: m.UpdatedBy, UpdatedAt: m.UpdatedAt, LastReadAt: m.LastReadAt,
+		Body: richtext.ToMarkdown(m.Body), AlwaysIncluded: m.AlwaysIncluded, Footer: m.Footer, Version: m.Version, UpdatedBy: m.UpdatedBy, UpdatedAt: m.UpdatedAt, LastReadAt: m.LastReadAt,
 		State: m.State, UnpublishedChanges: m.UnpublishedChanges, PublishedVersion: m.PublishedVersion,
 	}, nil
 }
 
 // withVersion shows an older version's content in place of the current one.
 func withVersion(out memoryResult, v *MemoryVersion) (memoryResult, error) {
-	md, err := richtext.ToMarkdown(v.Body)
-	if err != nil {
-		return memoryResult{}, fmt.Errorf("render memory %s version %d: %w", out.ID, v.Version, err)
-	}
 	out.CurrentVersion = out.Version
-	out.Version, out.Title, out.WhenToUse, out.Body, out.AlwaysIncluded = v.Version, v.Title, v.WhenToUse, md, v.AlwaysIncluded
+	out.Version, out.Title, out.WhenToUse, out.Body, out.AlwaysIncluded = v.Version, v.Title, v.WhenToUse, richtext.ToMarkdown(v.Body), v.AlwaysIncluded
 	out.UpdatedBy, out.UpdatedAt = v.AuthorID, v.CreatedAt
 	return out, nil
 }

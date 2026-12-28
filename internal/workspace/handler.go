@@ -249,11 +249,7 @@ func (h *Handler) shipped(w http.ResponseWriter, r *http.Request) {
 // access lists the Restricted members holding access to the project, for project settings' People with access.
 func (h *Handler) access(w http.ResponseWriter, r *http.Request) {
 	entries, err := h.svc.ProjectAccess(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"access": entries})
+	httpx.Reply(w, http.StatusOK, map[string]any{"access": entries}, err)
 }
 
 func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
@@ -290,11 +286,7 @@ func (h *Handler) moveTicket(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) listCategories(w http.ResponseWriter, r *http.Request) {
 	if projectID := r.URL.Query().Get("project_id"); projectID != "" {
 		cats, err := h.svc.ListCategoriesByProject(r.Context(), projectID)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, cats)
+		httpx.Reply(w, http.StatusOK, cats, err)
 		return
 	}
 	cats, err := h.svc.ListCategories(r.Context())

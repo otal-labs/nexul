@@ -11,7 +11,6 @@ import (
 
 	"github.com/otal-labs/nexul/internal/botwebhook"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
@@ -54,7 +53,7 @@ func (r *BotwebhooksRepo) Get(ctx context.Context, id string) (*botwebhook.Bot, 
 }
 
 func (r *BotwebhooksRepo) List(ctx context.Context, conversationID string, deleted bool) ([]*botwebhook.Bot, error) {
-	rows, err := r.q.ListBotwebhooks(ctx, sqlcgen.ListBotwebhooksParams{ConversationID: conversationID, Deleted: sql.NullInt64{Int64: int64(boolInt(deleted)), Valid: true}})
+	rows, err := r.q.ListBotwebhooks(ctx, sqlcgen.ListBotwebhooksParams{ConversationID: conversationID, Deleted: sql.NullInt64{Int64: boolToInt(deleted), Valid: true}})
 	if err != nil {
 		return nil, fmt.Errorf("list bots of conversation %s: %w", conversationID, err)
 	}
@@ -90,11 +89,8 @@ func (r *BotwebhooksRepo) Update(ctx context.Context, b *botwebhook.Bot, evts ..
 			Name: b.Name, Avatar: b.Avatar, Token: token, UpdatedAt: b.UpdatedAt.Unix(), DeletedAt: deletedAt, DeletedBy: b.DeletedBy,
 			MailToken: b.MailToken, MailSenders: strings.Join(b.Senders, "\n"), ID: b.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update bot %s: %w", b.ID, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update bot %s: %w", b.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "update bot %s", b.ID); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})

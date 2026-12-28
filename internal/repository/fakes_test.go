@@ -103,10 +103,6 @@ func (f *fakeStore) AssignedAccountsIn(ctx context.Context, workspaceIDs []strin
 	return liveIDs(rows), nil
 }
 
-func (f *fakeStore) AssignedAccounts(context.Context) ([]int64, error) {
-	return liveIDs(f.rows), nil
-}
-
 func liveIDs(rows []Assignment) []int64 {
 	var out []int64
 	for _, r := range rows {

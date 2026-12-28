@@ -273,3 +273,9 @@ func TestHandler_RunInContainer(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, ShellStatusRefused, refused.Status)
 }
+
+func TestRunInContainer_AValueTheLinesCutGoesThroughIsHidden(t *testing.T) {
+	_, out, _ := runInWeb(t, "web", fmt.Sprintf(`printf '%%%ds' x | tr ' ' x; echo s3cr3t-value`, logLineMaxBytes-4), 30)
+	got := out.output()
+	assert.Equal(t, "xxx•…", strings.TrimSpace(got[max(len(got)-len("xxx•…\n"), 0):]))
+}

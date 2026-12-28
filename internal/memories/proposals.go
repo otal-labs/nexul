@@ -139,9 +139,6 @@ func (s *Service) Propose(ctx context.Context, in ProposalInput, via string) (*P
 	if ticket.ProjectID != in.ProjectID {
 		return nil, fmt.Errorf("%w: ticket %s is in another project; a proposal comes from a ticket of the memory's own project", apperrs.ErrInvalid, ticket.Key)
 	}
-	if _, err := richtext.Normalize(in.Body); err != nil {
-		return nil, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
-	}
 	now := s.now().UTC()
 	p := &Proposal{
 		ID: ids.New(), WorkspaceID: workspaceID, ProjectID: in.ProjectID, TicketID: ticket.ID, TicketKey: ticket.Key,
@@ -253,14 +250,10 @@ func (s *Service) AcceptProposal(own identity.OwnDevice, id string, edit Proposa
 	if err := checkVisible(title, whenToUse, lesson); err != nil {
 		return nil, err
 	}
-	body, err := richtext.Normalize(lesson)
-	if err != nil {
-		return nil, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
-	}
 	now := s.now().UTC()
 	m := &Memory{
 		ID: ids.New(), WorkspaceID: p.WorkspaceID, ProjectID: p.ProjectID, Title: title,
-		WhenToUse: capWhenToUse(whenToUse), Body: body, Version: 1,
+		WhenToUse: capWhenToUse(whenToUse), Body: richtext.Normalize(lesson), Version: 1,
 		CreatedBy: actor.ID, CreatedAt: now, UpdatedBy: actor.ID, UpdatedAt: now,
 	}
 	m.Publish, m.MayPublish = s.publishes(ctx, p.ProjectID, "", via)

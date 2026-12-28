@@ -57,14 +57,8 @@ func TestMarkdownRoundTrip_NestedListsSettleAfterOneSave(t *testing.T) {
 
 func mustSave(t rapid.TB, md string) string {
 	t.Helper()
-	stored, err := Normalize(md)
-	if err != nil {
-		t.Fatal(err)
-	}
-	back, err := ToMarkdown(stored)
-	if err != nil {
-		t.Fatal(err)
-	}
+	stored := Normalize(md)
+	back := ToMarkdown(stored)
 	return back
 }
 
@@ -99,15 +93,9 @@ func paragraphReadsBack(text string) string {
 		"numbered":    {Type: "orderedList", Content: []Node{{Type: "listItem", Content: []Node{paragraph}}}},
 		"nested item": {Type: "bulletList", Content: []Node{{Type: "listItem", Content: []Node{{Type: "paragraph", Content: []Node{{Type: "text", Text: "outer"}}}, {Type: "bulletList", Content: []Node{{Type: "listItem", Content: []Node{paragraph}}}}}}}},
 	} {
-		want, _ := MarshalJSON(&Doc{Type: "doc", Content: []Node{doc}}) //nolint:errcheck // a doc of one paragraph always marshals
-		md, err := ToMarkdown(want)
-		if err != nil {
-			return fmt.Sprintf("%s holding %q: %v", name, text, err)
-		}
-		got, err := Normalize(md)
-		if err != nil {
-			return fmt.Sprintf("%s holding %q wrote %q: %v", name, text, md, err)
-		}
+		want := MarshalJSON(&Doc{Type: "doc", Content: []Node{doc}})
+		md := ToMarkdown(want)
+		got := Normalize(md)
 		if got != want {
 			return fmt.Sprintf("%s holding %q wrote %q, which reads back as %s, want %s", name, text, md, got, want)
 		}
@@ -131,19 +119,13 @@ func TestMarkdownToDoc_WritesOnlyWhatTheEditorOpens(t *testing.T) {
 	line := rapid.SampledFrom([]string{"", "text", "```", "```go", "~~~", "    code", "# h", "#", "> q", ">", "- a", "-", "- ```", "- # h", "- > q", "- - a", "- ---", "1. a", "1. ```", "- [ ] a", "- [ ]", "- ![x](/y)", "![x](/y)", "  more", "  ```", "|a|b|", "|-|-|", "||", "---", "``", "[](/z)", "**"})
 	rapid.Check(t, func(t *rapid.T) {
 		md := strings.Join(rapid.SliceOfN(line, 1, 8).Draw(t, "lines"), "\n")
-		doc, err := MarkdownToDoc(md)
-		if err != nil {
-			t.Fatal(err)
-		}
+		doc := MarkdownToDoc(md)
 		if refused := editorRefuses(Node{Type: "doc", Content: doc.Content}); refused != "" {
 			t.Fatalf("%q reads as %s", md, refused)
 		}
 	})
 	for _, md := range []string{"before\n\n```\n```\n\nafter", "- ```\n  make\n  ```", "1. # h", "- ![x](/y)", ">"} {
-		doc, err := MarkdownToDoc(md)
-		if err != nil {
-			t.Fatal(err)
-		}
+		doc := MarkdownToDoc(md)
 		if refused := editorRefuses(Node{Type: "doc", Content: doc.Content}); refused != "" {
 			t.Errorf("%q reads as %s", md, refused)
 		}
@@ -250,18 +232,9 @@ func genListOf(t *rapid.T, n Node, depth int) Node {
 // inside a code block ended it, and a line after a break turned into a list or made the line above it a heading.
 func TestBlocks_ReadBackAsWritten(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
-		want, err := MarshalJSON(&Doc{Type: "doc", Content: genBlocks(t, 2, 1)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		md, err := ToMarkdown(want)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := Normalize(md)
-		if err != nil {
-			t.Fatal(err)
-		}
+		want := MarshalJSON(&Doc{Type: "doc", Content: genBlocks(t, 2, 1)})
+		md := ToMarkdown(want)
+		got := Normalize(md)
 		if got != want {
 			t.Fatalf("%s\nwrote %q\nread  %s", want, md, got)
 		}
@@ -330,18 +303,9 @@ func TestMarks_ReadBackOnTheSameCharacters(t *testing.T) {
 			content = append(content, n)
 		}
 		content = mergeAdjacentText(append(content, Node{Type: "text", Text: "end"}))
-		body, err := MarshalJSON(&Doc{Type: "doc", Content: []Node{{Type: "paragraph", Content: content}}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		md, err := ToMarkdown(body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		doc, err := MarkdownToDoc(md)
-		if err != nil {
-			t.Fatal(err)
-		}
+		body := MarshalJSON(&Doc{Type: "doc", Content: []Node{{Type: "paragraph", Content: content}}})
+		md := ToMarkdown(body)
+		doc := MarkdownToDoc(md)
 		if got, want := markedText(doc.Content[0].Content), markedText(content); got != want || len(doc.Content) != 1 {
 			t.Fatalf("wrote %q\nread %s\nwant %s", md, got, want)
 		}

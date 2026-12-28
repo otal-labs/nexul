@@ -3,6 +3,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -136,11 +137,11 @@ func walkFolder(dir string, visit func(name, path string) error) error {
 // oldDatabase writes a database two migrations behind this binary, holding one marked row.
 func oldDatabase(t *testing.T, mark string) string {
 	t.Helper()
-	paths, err := migrationSnapshots()
+	snapshots, err := migrationSnapshots()
 	require.NoError(t, err)
 	path := filepath.Join(t.TempDir(), "data", "nexul.db")
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
-	require.NoError(t, copyFile(paths[len(paths)-3], path))
+	require.NoError(t, os.WriteFile(path, bytes.Join(snapshots[len(snapshots)-3], nil), 0o600))
 	db, err := OpenDB(path)
 	require.NoError(t, err)
 	_, err = db.Exec(`CREATE TABLE marks (v TEXT); INSERT INTO marks VALUES (?);

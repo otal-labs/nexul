@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/harness"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
 	"github.com/otal-labs/nexul/internal/platform/paging"
@@ -86,7 +85,7 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 			return fmt.Errorf("insert trail %s: %w", t.ID, classifyWriteErr(err))
 		}
 		t.InstructionsVersion = optionalIntPtr(version)
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -179,13 +178,10 @@ func (r *PlayTrailsRepo) UpdateTrail(ctx context.Context, t *plays.Trail, evts .
 			EndedAt: trailEnd(t), LastError: t.LastError, ReplyMessageID: t.ReplyMessageID, Activity: activity,
 			Question: question, TeammatesSteer: boolToInt(t.TeammatesSteer), Usage: usage, ID: t.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update trail %s: %w", t.ID, classifyWriteErr(err))
+		if err := affectedOne(n, classifyWriteErr(err), "update trail %s", t.ID); err != nil {
+			return err
 		}
-		if n == 0 {
-			return fmt.Errorf("update trail %s: %w", t.ID, apperrs.ErrNotFound)
-		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -392,7 +388,7 @@ func (r *PlayTrailsRepo) MarkQuestionReminded(ctx context.Context, trailID strin
 			return nil
 		}
 		marked = true
-		return enqueuePlaysOutbox(ctx, tx, []eventbus.OutboxEvent{evt})
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
 	})
 	return marked, err
 }

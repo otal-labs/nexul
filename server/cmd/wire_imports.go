@@ -117,9 +117,7 @@ func (d importDesk) EditBody(ctx context.Context, ticketID string, edit func(bod
 // editedText is what edit makes of a stored body, and whether that is anything else.
 func editedText(stored string, edit func(body string) string) (body string, changed bool, err error) {
 	if richtext.IsStructured(stored) {
-		if stored, err = richtext.ToMarkdown(stored); err != nil {
-			return "", false, err
-		}
+		stored = richtext.ToMarkdown(stored)
 	}
 	body = edit(stored)
 	return body, body != stored, nil

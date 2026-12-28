@@ -32,10 +32,6 @@ type recordingPublisher struct {
 	failOnPublish bool
 }
 
-func (r *recordingPublisher) Publish(ctx context.Context, topic string, payload any) error {
-	return r.publish("", topic, payload)
-}
-
 func (r *recordingPublisher) PublishWithID(ctx context.Context, id, topic string, payload any) error {
 	return r.publish(id, topic, payload)
 }

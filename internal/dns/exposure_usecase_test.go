@@ -337,21 +337,6 @@ func TestService_ExposuresForService(t *testing.T) {
 	assert.Empty(t, none)
 }
 
-func TestService_ExposuresForContainer(t *testing.T) {
-	s, _, _, _, g := newExposureFixture(t)
-	_, err := s.CreateExposure(context.Background(), CreateExposureInput{GatewayID: g.ID, Hostname: "app.example.com", ServiceID: "c-app", Port: 8080, ZoneID: "z1", Zone: "example.com"})
-	require.NoError(t, err)
-
-	summaries, err := s.ExposuresForContainer(context.Background(), "c-app")
-	require.NoError(t, err)
-	require.Len(t, summaries, 1)
-	assert.Equal(t, 8080, summaries[0].Port)
-
-	none, err := s.ExposuresForContainer(context.Background(), "c-ghost")
-	require.NoError(t, err)
-	assert.Empty(t, none)
-}
-
 func TestService_DeleteExposure_Tunnel(t *testing.T) {
 	s, repo, tunnel, _, g := newExposureFixture(t)
 	e, err := s.CreateExposure(context.Background(), CreateExposureInput{GatewayID: g.ID, Hostname: "app.example.com", ServiceID: "c-app", Port: 8080, ZoneID: "z1", Zone: "example.com"})

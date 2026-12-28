@@ -244,6 +244,27 @@ func TestShellExecutor_Logs_MasksTheContainersOwnEnvWhenAsked(t *testing.T) {
 		assert.NotContains(t, lines[0].Line, secret)
 	})
 
+	t.Run("a value the line's cut goes through is hidden, wherever the pipe's writes split it", func(t *testing.T) {
+		start := strings.Repeat("x", logLineMaxBytes-7)
+		var ran []string
+		rec := &frameRecorder{}
+		NewShellExecutor(fakeInspect(env, nil, &ran), ExecutorConfig{Streams: func(_ context.Context, stdout, _ io.Writer, _ string, _ ...string) error {
+			for _, part := range []string{"2026-10-16T10:00:00Z " + start + secret[:9], secret[9:] + " and the rest", " of it\n"} {
+				_, err := io.WriteString(stdout, part)
+				require.NoError(t, err)
+			}
+			return nil
+		}}, testLogger()).Logs(t.Context(), Frame{ID: "l1", Container: "web", Mask: true}, rec.send)
+
+		var got []string
+		for _, fr := range rec.all() {
+			for _, l := range fr.Lines {
+				got = append(got, l.Line)
+			}
+		}
+		assert.Equal(t, []string{headString(start+"•••• and the rest of it", logLineMaxBytes)}, got)
+	})
+
 	t.Run("without the flag nothing is inspected or hidden", func(t *testing.T) {
 		var ran []string
 		docker := &fakeDocker{stdout: output, killed: make(chan struct{})}

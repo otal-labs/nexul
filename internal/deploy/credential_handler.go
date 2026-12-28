@@ -26,9 +26,5 @@ func (h *Handler) saveCredential(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) dropCredential(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DropCredential(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DropCredential(r.Context(), r.PathValue("id")))
 }

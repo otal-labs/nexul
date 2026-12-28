@@ -460,8 +460,13 @@ func (s *State) serve(w http.ResponseWriter, r *http.Request) {
 	c := &stateConn{ws: ws, ready: make(chan struct{}, 1), gone: make(chan struct{})}
 	s.mu.Lock()
 	s.conns = append(s.conns, c)
+	away := s.away || s.down
 	s.mu.Unlock()
 	defer s.forget(c)
+	// Away and Down cut what they find here, so one that was on its way as they came cuts itself.
+	if away {
+		return
+	}
 	go c.pump(context.WithoutCancel(r.Context()))
 	for {
 		var env struct {

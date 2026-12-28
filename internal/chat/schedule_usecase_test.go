@@ -14,6 +14,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/wake"
@@ -192,6 +193,45 @@ func TestService_ScheduleMessage_Refusals(t *testing.T) {
 			_, err := s.ScheduleMessage(ctx, "c-1", tt.author, tt.in)
 			require.ErrorIs(t, err, tt.want)
 			assert.Empty(t, repo.scheduled)
+		})
+	}
+}
+
+// The loop posts a scheduled message as its person alone, so an @Agent turn it started would run on their full token, whatever
+// the caller who scheduled it was held to (ADR 0228, ADR 0236, ADR 0242, ADR 0249, ADR 0298).
+func TestService_ScheduledAgentMention_ACallerHeldToLess_CannotSetItOff(t *testing.T) {
+	person := identity.Actor{ID: "u-1"}
+	later, body := fixedNow.Add(2*time.Hour), "@Agent deploy stack s1"
+	for name, tt := range map[string]struct {
+		actor identity.Actor
+		held  []string
+	}{
+		"a run held to a toolset":     {actor: identity.Actor{ID: "u-1", Toolset: "tickets_docs"}},
+		"an automation":               {actor: identity.Actor{ID: "u-1", Automation: &identity.AutomationRef{ID: "a-1", WorkspaceID: "w-1"}}},
+		"a token held to scopes":      {actor: identity.Actor{ID: "u-1", Scopes: []string{"channels:post"}}},
+		"a token held to projects":    {actor: identity.Actor{ID: "u-1", Projects: []string{"p-1"}}},
+		"a token that asks for tools": {actor: person, held: []string{"stack_deploy"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := newFakeRepo()
+			s := newTestService(repo)
+			repo.conversations["c-1"] = &Conversation{ID: "c-1", WorkspaceID: "w-1", Kind: KindChannel, Name: "eng"}
+			own := identity.WithActor(t.Context(), person)
+			theirs, err := s.ScheduleMessage(own, "c-1", "u-1", ScheduleInput{Body: body, SendAt: fixedNow.Add(time.Hour)})
+			require.NoError(t, err)
+			plain, err := s.ScheduleMessage(own, "c-1", "u-1", ScheduleInput{Body: "standup", SendAt: fixedNow.Add(time.Hour)})
+			require.NoError(t, err)
+			ctx := eventbus.WithHeldTo(identity.WithActor(t.Context(), tt.actor), tt.held)
+
+			_, err = s.ScheduleMessage(ctx, "c-1", "u-1", ScheduleInput{Body: body, SendAt: later})
+			require.ErrorIs(t, err, apperrs.ErrInvalid, "schedules one")
+			_, err = s.UpdateScheduledMessage(ctx, plain.ID, "u-1", ScheduleChange{Body: &body})
+			require.ErrorIs(t, err, apperrs.ErrInvalid, "writes it into one")
+			_, err = s.UpdateScheduledMessage(ctx, theirs.ID, "u-1", ScheduleChange{SendAt: &later})
+			require.ErrorIs(t, err, apperrs.ErrInvalid, "moves their person's")
+			_, err = s.SendScheduledMessageNow(ctx, theirs.ID, "u-1", time.Time{})
+			require.ErrorIs(t, err, apperrs.ErrInvalid, "sends their person's early")
+			assert.Empty(t, repo.eventsFor(TopicMessageCreated))
 		})
 	}
 }

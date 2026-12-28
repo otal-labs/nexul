@@ -229,11 +229,7 @@ func docResource(s *docs.Service) resource {
 			if err != nil {
 				return "", err
 			}
-			md, err := richtext.ToMarkdown(d.Body)
-			if err != nil {
-				return "", fmt.Errorf("render doc %s: %w", id, err)
-			}
-			return "# " + d.Title + "\n\n" + md, nil
+			return "# " + d.Title + "\n\n" + richtext.ToMarkdown(d.Body), nil
 		},
 	}
 }
@@ -247,10 +243,7 @@ func ticketResource(s *tickets.Service) resource {
 			if err != nil {
 				return "", err
 			}
-			md, err := richtext.ToMarkdown(t.Body)
-			if err != nil {
-				return "", fmt.Errorf("render ticket %s: %w", id, err)
-			}
+			md := richtext.ToMarkdown(t.Body)
 			stranger, err := s.StrangerWrote(ctx, t.ID)
 			if err != nil {
 				return "", err

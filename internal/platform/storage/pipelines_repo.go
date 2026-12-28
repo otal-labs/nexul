@@ -65,7 +65,7 @@ func (r *PipelinesRepo) SavePipeline(ctx context.Context, p *plays.Pipeline, evt
 			return fmt.Errorf("save pipeline %s: %w", p.ID, classifyWriteErr(err))
 		}
 		p.Rev = int(rev)
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -75,7 +75,7 @@ func (r *PipelinesRepo) DeletePipeline(ctx context.Context, id string, evts ...e
 		if err := affectedOne(n, err, "delete pipeline %s", id); err != nil {
 			return err
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -103,7 +103,7 @@ func (r *PipelinesRepo) StartPipelineRun(ctx context.Context, run *plays.Pipelin
 		if n == 0 {
 			return plays.ErrPipelineChanged
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -147,7 +147,7 @@ func (r *PipelinesRepo) SavePipelineRun(ctx context.Context, run *plays.Pipeline
 		if err := savePipelineRun(ctx, r.q.WithTx(tx), run); err != nil {
 			return err
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	if err == nil {
 		run.Rev++
@@ -206,7 +206,7 @@ func (r *PipelinesRepo) EnqueuePipelineStep(ctx context.Context, run *plays.Pipe
 			return err
 		}
 		queued = true
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	if err == nil && queued {
 		run.Rev++

@@ -42,6 +42,7 @@ func loadImage() ([]byte, error) {
 func Build(path string) error {
 	source := path + ".source"
 	defer func() { _ = os.Remove(source) }() //nolint:errcheck // a test helper: a leftover source copy is the system's to clear
+	testutil.Unsynced(source)
 	db, err := storage.OpenDB(source)
 	if err != nil {
 		return err
@@ -73,6 +74,7 @@ func Copy(t testing.TB, path string) {
 	b, err := image()
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, b, 0o600))
+	testutil.Unsynced(path)
 	t.Cleanup(func() { requireInvariants(t, path) })
 }
 

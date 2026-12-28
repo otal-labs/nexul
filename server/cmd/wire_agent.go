@@ -174,10 +174,6 @@ func (a agentTicketReader) Get(ctx context.Context, id string) (agent.Ticket, er
 	if err != nil {
 		return agent.Ticket{}, err
 	}
-	body, err := richtext.ToMarkdown(t.Body)
-	if err != nil {
-		return agent.Ticket{}, err
-	}
 	prefix := ""
 	if p, err := a.projects.Get(ctx, t.ProjectID); err == nil {
 		prefix = p.Prefix
@@ -191,7 +187,7 @@ func (a agentTicketReader) Get(ctx context.Context, id string) (agent.Ticket, er
 		return agent.Ticket{}, err
 	}
 	reported := t.Reporter == tickets.Reporter{Kind: tickets.ActorKindAutomation, AutomationName: crashintake.Reporter}
-	return agent.Ticket{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.ShownTitle(), Body: body, Done: done, Mailed: stranger,
+	return agent.Ticket{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.ShownTitle(), Body: richtext.ToMarkdown(t.Body), Done: done, Mailed: stranger,
 		Posted: stranger && t.Reporter.Kind != tickets.ReporterKindEmail && t.Reporter.Kind != tickets.ReporterKindPublic &&
 			t.Reporter.Kind != tickets.ReporterKindForm,
 		Requested: stranger && t.Reporter.Kind == tickets.ReporterKindPublic,

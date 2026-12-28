@@ -2,10 +2,8 @@ package deadletter
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // Handler adapts the failed events to the HTTP/JSON gateway (ADR 0019).
@@ -28,10 +26,7 @@ func (h *Handler) Routes() http.Handler {
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // a bad number reads as the first page, as Clamped does with any other
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // a bad number reads as the default page size, as Clamped does with any other
-	items, total, err := h.svc.List(r.Context(), paging.Window{Offset: offset, Limit: limit}.Clamped())
+	items, total, err := h.svc.List(r.Context(), httpx.Window(r).Clamped())
 	httpx.Reply(w, http.StatusOK, map[string]any{"items": items, "total": total}, err)
 }
 

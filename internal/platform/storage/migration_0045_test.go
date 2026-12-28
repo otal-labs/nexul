@@ -3,7 +3,6 @@ package storage
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/chat"
@@ -21,10 +20,6 @@ INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at,
 
 	err = s.Chat.CreateConversation(t.Context(), newTestConversation("c-new", chat.KindChannel, "General", "", "u1"), []string{"u1"})
 	require.ErrorIs(t, err, apperrs.ErrConflict, "a differently cased name is the same channel")
-
-	got, err := s.Chat.GetChannelByName(t.Context(), "workspace-default", "GENERAL")
-	require.NoError(t, err)
-	assert.Equal(t, "c-old", got.ID, "lookup by name ignores case")
 
 	require.NoError(t, s.Chat.CreateConversation(t.Context(), newTestConversation("c-voice", chat.KindVoiceChannel, "General", "", "u1"), []string{"u1"}))
 }

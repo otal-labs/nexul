@@ -84,11 +84,7 @@ func (h *Handler) Routes() http.Handler {
 
 func (h *Handler) listComputers(w http.ResponseWriter, r *http.Request) {
 	cs, err := h.svc.ListComputers(r.Context(), actorID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"computers": cs})
+	httpx.Reply(w, http.StatusOK, map[string]any{"computers": cs}, err)
 }
 
 func (h *Handler) listLiveSessions(w http.ResponseWriter, r *http.Request) {
@@ -134,11 +130,7 @@ func (h *Handler) listProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	canClone, err := h.svc.CanClone(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"projects": projects, "can_clone": canClone})
+	httpx.Reply(w, http.StatusOK, map[string]any{"projects": projects, "can_clone": canClone}, err)
 }
 
 // addProjectRequest names a repository to clone or, without one, the folder of an empty project.
@@ -159,20 +151,12 @@ func (h *Handler) addProject(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listProviders(w http.ResponseWriter, r *http.Request) {
 	providers, err := h.svc.ListProviders(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"providers": providers})
+	httpx.Reply(w, http.StatusOK, map[string]any{"providers": providers}, err)
 }
 
 func (h *Handler) listContainers(w http.ResponseWriter, r *http.Request) {
 	containers, err := h.svc.ListContainers(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"containers": containers})
+	httpx.Reply(w, http.StatusOK, map[string]any{"containers": containers}, err)
 }
 
 func (h *Handler) containerLogs(w http.ResponseWriter, r *http.Request) {
@@ -372,28 +356,18 @@ func (h *Handler) reorderComputers(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.ReorderComputers(r.Context(), actorID(r), req.ComputerIDs); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string][]string{"computer_ids": req.ComputerIDs})
+	err := h.svc.ReorderComputers(r.Context(), actorID(r), req.ComputerIDs)
+	httpx.Reply(w, http.StatusOK, map[string][]string{"computer_ids": req.ComputerIDs}, err)
 }
 
 func (h *Handler) deleteComputer(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteComputer(r.Context(), actorID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	err := h.svc.DeleteComputer(r.Context(), actorID(r), r.PathValue("id"))
+	httpx.Reply(w, http.StatusOK, map[string]string{"status": "deleted"}, err)
 }
 
 func (h *Handler) getMCPToken(w http.ResponseWriter, r *http.Request) {
 	token, err := h.svc.GetMCPToken(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"mcp_token": token})
+	httpx.Reply(w, http.StatusOK, map[string]any{"mcp_token": token}, err)
 }
 
 // mintMCPToken is the one response that carries the raw token; nothing lists it again.
@@ -407,11 +381,8 @@ func (h *Handler) mintMCPToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) revokeMCPToken(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RevokeMCPToken(r.Context(), actorID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "revoked"})
+	err := h.svc.RevokeMCPToken(r.Context(), actorID(r), r.PathValue("id"))
+	httpx.Reply(w, http.StatusOK, map[string]string{"status": "revoked"}, err)
 }
 
 // resolve answers whether the caller can run a play right now, without starting a turn or leaking the bearer token.
@@ -455,11 +426,7 @@ func (h *Handler) projectPlacement(w http.ResponseWriter, r *http.Request) {
 		asks = append(asks, PlacementAsk{Needs: strings.FieldsFunc(raw, func(c rune) bool { return c == ',' }), Provider: at(q["provider"], i), Model: at(q["model"], i)})
 	}
 	answers, err := h.svc.PlacementAnswers(r.Context(), actorID(r), r.PathValue("id"), asks)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"answers": answers})
+	httpx.Reply(w, http.StatusOK, map[string]any{"answers": answers}, err)
 }
 
 func (h *Handler) getDefaults(w http.ResponseWriter, r *http.Request) {
@@ -491,11 +458,7 @@ func (h *Handler) setDefaults(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listProjectLinks(w http.ResponseWriter, r *http.Request) {
 	links, err := h.svc.ListProjectLinks(r.Context(), actorID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"links": links})
+	httpx.Reply(w, http.StatusOK, map[string]any{"links": links}, err)
 }
 
 func (h *Handler) getProjectLink(w http.ResponseWriter, r *http.Request) {
@@ -527,11 +490,8 @@ func (h *Handler) setProjectLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) clearProjectLink(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.ClearProjectLink(r.Context(), actorID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "cleared"})
+	err := h.svc.ClearProjectLink(r.Context(), actorID(r), r.PathValue("id"))
+	httpx.Reply(w, http.StatusOK, map[string]string{"status": "cleared"}, err)
 }
 
 // actorID reads the identity injected by the composition root's middleware; pairing never imports auth (ADR 0017).

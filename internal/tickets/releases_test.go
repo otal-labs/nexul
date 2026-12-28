@@ -22,13 +22,11 @@ type fakeReleases struct {
 	tickets  *fakeRepo
 	releases map[string]*Release
 	events   []eventbus.OutboxEvent
-	// otherWorkspace holds the projects that sit outside the workspace every other project shares.
-	otherWorkspace map[string]bool
 }
 
 func newFakeReleases(repo *fakeRepo) *fakeReleases {
 	repo.inRelease = map[string]string{}
-	return &fakeReleases{tickets: repo, releases: map[string]*Release{}, otherWorkspace: map[string]bool{}}
+	return &fakeReleases{tickets: repo, releases: map[string]*Release{}}
 }
 
 func (f *fakeReleases) CreateRelease(_ context.Context, r *Release, evts ...eventbus.OutboxEvent) error {
@@ -98,10 +96,6 @@ func (f *fakeReleases) DeleteRelease(_ context.Context, id string, evts ...event
 	delete(f.releases, id)
 	f.events = append(f.events, evts...)
 	return nil
-}
-
-func (f *fakeReleases) ShareWorkspace(_ context.Context, a, b string) (bool, error) {
-	return f.otherWorkspace[a] == f.otherWorkspace[b], nil
 }
 
 // fakeNotes records the listed docs; closed names the ticket projects some reader of the doc may not open.
@@ -265,7 +259,7 @@ func TestSetRelease_RefusesWhatCannotJoinAndMovesBetweenReleases(t *testing.T) {
 	require.NoError(t, err)
 	elsewhere, err := s.CreateRelease(ctx, "p-far", "1.0", "")
 	require.NoError(t, err)
-	releases.otherWorkspace["p-far"] = true
+	repo.workspaces = map[string][2]string{"p-far": {"workspace-other", "other"}}
 	shelved, err := s.CreateRelease(ctx, "p-1", "2.3", "")
 	require.NoError(t, err)
 	_, err = s.UpdateRelease(ctx, shelved.ID, ReleasePatch{Archived: ptrTo(true)})

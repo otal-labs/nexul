@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/connectors"
+	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/livekit"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -27,8 +28,8 @@ import (
 func TestIntegration_LosingAThreadsReadEndsTheirPartInItsHuddle(t *testing.T) {
 	parallel(t)
 	for name, tt := range map[string]struct {
-		doc  bool
-		lose func(t *testing.T, f *permFixture)
+		doc         bool
+		start, lose func(t *testing.T, f *permFixture)
 	}{
 		"their role leaves the ticket's project": {lose: func(t *testing.T, f *permFixture) {
 			grid, err := f.svc.accessSvc.Grid(as(uOwner), uOwner, "workspace-default")
@@ -65,6 +66,13 @@ func TestIntegration_LosingAThreadsReadEndsTheirPartInItsHuddle(t *testing.T) {
 			_, err = f.svc.docsSvc.MoveToFolder(as(uOwner), f.doc, folder.ID)
 			require.NoError(t, err)
 		}},
+		"the doc's folder moves into one denied to them": {doc: true, start: inFolderNamed("Drafts", false), lose: func(t *testing.T, f *permFixture) {
+			_, err := f.svc.docsSvc.MoveFolder(as(uOwner), folderNamed(t, f, "Drafts"), folderNamed(t, f, "Board only"))
+			require.NoError(t, err)
+		}},
+		"the doc's folder is deleted and leaves it in one denied to them": {doc: true, start: inFolderNamed("Drafts", true), lose: func(t *testing.T, f *permFixture) {
+			require.NoError(t, f.svc.docsSvc.DeleteFolder(as(uOwner), folderNamed(t, f, "Drafts")))
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			parallel(t)
@@ -77,6 +85,9 @@ func TestIntegration_LosingAThreadsReadEndsTheirPartInItsHuddle(t *testing.T) {
 				thread, err = f.svc.chatSvc.GetOrCreateDocThread(as(uOwner), "workspace-default", f.doc, uOwner)
 			}
 			require.NoError(t, err)
+			if tt.start != nil {
+				tt.start(t, &f)
+			}
 			for _, user := range []string{uOwner, uReader} {
 				_, err := f.svc.voiceSvc.Join(onDevice(user), thread.ID, user)
 				require.NoError(t, err, user)
@@ -88,6 +99,37 @@ func TestIntegration_LosingAThreadsReadEndsTheirPartInItsHuddle(t *testing.T) {
 			assert.True(t, f.svc.voiceSvc.InCall(thread.ID), "the Owner still reads it and stays")
 		})
 	}
+}
+
+// inFolderNamed puts the fixture's doc in a new folder the reader reads, beside "Board only", which is denied to them, or
+// inside it.
+func inFolderNamed(name string, inside bool) func(t *testing.T, f *permFixture) {
+	return func(t *testing.T, f *permFixture) {
+		t.Helper()
+		denied, err := f.svc.docsSvc.CreateFolder(as(uOwner), "project-general", "", "Board only")
+		require.NoError(t, err)
+		require.NoError(t, f.store.Access.Set(t.Context(), "folder", denied.ID, uReader, nil, grant("docs:read", "docs:thread")))
+		parentID := ""
+		if inside {
+			parentID = denied.ID
+		}
+		folder, err := f.svc.docsSvc.CreateFolder(as(uOwner), "project-general", parentID, name)
+		require.NoError(t, err)
+		if inside {
+			require.NoError(t, f.store.Access.Set(t.Context(), "folder", folder.ID, uReader, grant("docs:read", "docs:thread"), nil))
+		}
+		_, err = f.svc.docsSvc.MoveToFolder(as(uOwner), f.doc, folder.ID)
+		require.NoError(t, err)
+	}
+}
+
+func folderNamed(t *testing.T, f *permFixture, name string) string {
+	t.Helper()
+	folders, err := f.store.Docs.ListFolders(t.Context(), "project-general")
+	require.NoError(t, err)
+	i := slices.IndexFunc(folders, func(folder *docs.Folder) bool { return folder.Name == name })
+	require.GreaterOrEqual(t, i, 0)
+	return folders[i].ID
 }
 
 // TestIntegration_ACallNobodyCanOpenAnyMoreEnds: an archived workspace and a trashed doc open to nobody, the Owner included,

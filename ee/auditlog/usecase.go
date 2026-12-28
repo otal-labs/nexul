@@ -277,14 +277,8 @@ func (s *Service) checkSecret(ctx context.Context, stored string) error {
 	if err := secretref.Check("stream secret", stored); err != nil {
 		return err
 	}
-	kind, ref := secretref.Parse(stored)
-	if s.cfg.Secrets == nil || kind != secretref.Reference {
-		return nil
-	}
-	if _, err := s.cfg.Secrets.Read(ctx, stored); err != nil {
-		return fmt.Errorf("%w: stream secret: %s", apperrs.ErrInvalid, secretref.Reason(secretref.ManagerName(ref.Scheme), err))
-	}
-	return nil
+	_, err := secretref.ReadForSave(ctx, s.cfg.Secrets, "stream secret", stored)
+	return err
 }
 
 // Remove deletes the settings: the log goes back to 45 days, so the next purge deletes the older rows, and the stream

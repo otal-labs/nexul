@@ -2,11 +2,9 @@ package tickets
 
 import (
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 type createReleaseRequest struct {
@@ -54,20 +52,10 @@ func (h *Handler) ReleaseRoutes() http.Handler {
 	return mux
 }
 
-func window(r *http.Request) paging.Window {
-	offset, _ := strconv.Atoi(r.URL.Query().Get("offset")) //nolint:errcheck // not a number reads as the first page
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))   //nolint:errcheck // not a number reads as the default size
-	return paging.Window{Offset: offset, Limit: limit}
-}
-
 func (h *Handler) listReleases(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	rs, total, err := h.svc.ListReleases(r.Context(), q.Get("project_id"), q.Get("archived") == "true", window(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, releasePage{Items: rs, Total: total})
+	rs, total, err := h.svc.ListReleases(r.Context(), q.Get("project_id"), q.Get("archived") == "true", httpx.Window(r))
+	httpx.Reply(w, http.StatusOK, releasePage{Items: rs, Total: total}, err)
 }
 
 func (h *Handler) createRelease(w http.ResponseWriter, r *http.Request) {
@@ -100,7 +88,7 @@ func (h *Handler) deleteRelease(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) releaseTickets(w http.ResponseWriter, r *http.Request) {
-	entries, total, err := h.svc.ReleaseTickets(r.Context(), r.PathValue("id"), window(r))
+	entries, total, err := h.svc.ReleaseTickets(r.Context(), r.PathValue("id"), httpx.Window(r))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

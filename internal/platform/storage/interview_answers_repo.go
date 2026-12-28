@@ -37,13 +37,13 @@ func (r *MemoriesRepo) UpsertAnswer(ctx context.Context, a *memories.InterviewAn
 	err = r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		row, err = r.q.WithTx(tx).UpsertInterviewAnswer(ctx, sqlcgen.UpsertInterviewAnswerParams{
 			ID: a.ID, WorkspaceID: a.WorkspaceID, ProjectID: a.ProjectID, Round: int64(a.Round), Question: a.Question,
-			Selected: string(selected), FreeText: a.Text, Skipped: int64(boolInt(a.Skipped)),
+			Selected: string(selected), FreeText: a.Text, Skipped: boolToInt(a.Skipped),
 			AnsweredBy: a.AnsweredBy, AnsweredAt: a.AnsweredAt.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("save interview answer: %w", classifyWriteErr(err))
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	if err != nil {
 		return nil, err
@@ -59,14 +59,14 @@ func (r *MemoriesRepo) UpdateAnswer(ctx context.Context, a *memories.InterviewAn
 	var row sqlcgen.InterviewAnswer
 	err = r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		row, err = r.q.WithTx(tx).UpdateInterviewAnswer(ctx, sqlcgen.UpdateInterviewAnswerParams{
-			Selected: string(selected), FreeText: a.Text, Skipped: int64(boolInt(a.Skipped)),
+			Selected: string(selected), FreeText: a.Text, Skipped: boolToInt(a.Skipped),
 			AnsweredBy: a.AnsweredBy, AnsweredAt: a.AnsweredAt.Unix(),
 			ProjectID: a.ProjectID, Round: int64(a.Round), Question: a.Question,
 		})
 		if err != nil {
 			return fmt.Errorf("update interview answer: %w", notFoundIfNoRows(err))
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	if err != nil {
 		return nil, err
@@ -80,7 +80,7 @@ func (r *MemoriesRepo) DeleteAnswer(ctx context.Context, projectID string, round
 		if err := affectedOne(n, err, "delete interview answer"); err != nil {
 			return err
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -109,8 +109,8 @@ func (r *MemoriesRepo) InsertRound(ctx context.Context, answers []*memories.Inte
 		}
 		params = append(params, sqlcgen.InsertInterviewAnswerParams{
 			ID: a.ID, WorkspaceID: a.WorkspaceID, ProjectID: a.ProjectID, Round: int64(a.Round), Question: a.Question,
-			Options: nullString(string(options)), MultiSelect: int64(boolInt(a.MultiSelect)), Why: nullString(a.Why),
-			Selected: string(selected), FreeText: a.Text, Skipped: int64(boolInt(a.Skipped)),
+			Options: nullString(string(options)), MultiSelect: boolToInt(a.MultiSelect), Why: nullString(a.Why),
+			Selected: string(selected), FreeText: a.Text, Skipped: boolToInt(a.Skipped),
 			AnsweredBy: a.AnsweredBy, AnsweredAt: a.AnsweredAt.Unix(),
 		})
 	}
@@ -121,7 +121,7 @@ func (r *MemoriesRepo) InsertRound(ctx context.Context, answers []*memories.Inte
 				return fmt.Errorf("insert follow-up %q: %w", p.Question, classifyWriteErr(err))
 			}
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

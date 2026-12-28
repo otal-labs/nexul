@@ -28,7 +28,7 @@ func (r *RunnersRepo) Create(ctx context.Context, rn *runner.Runner) error {
 			Name:        rn.Name,
 			Version:     rn.Version,
 			LastSeen:    rn.LastSeen.Unix(),
-			Connected:   int64(boolInt(rn.Connected)),
+			Connected:   boolToInt(rn.Connected),
 			CreatedAt:   rn.CreatedAt.Unix(),
 			MachineID:   rn.MachineID,
 			OwnerUserID: rn.OwnerUserID,
@@ -141,7 +141,7 @@ func (r *RunnersRepo) SetManagers(ctx context.Context, id string, managers []run
 func (r *RunnersRepo) update(ctx context.Context, id string, lastSeen int64, connected bool) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).UpdateRunnerHeartbeat(ctx, sqlcgen.UpdateRunnerHeartbeatParams{
-			LastSeen: lastSeen, Connected: int64(boolInt(connected)), ID: id,
+			LastSeen: lastSeen, Connected: boolToInt(connected), ID: id,
 		})
 		return affectedOne(n, err, "update runner %s", id)
 	})
@@ -242,7 +242,7 @@ func (r *RunnersRepo) Enroll(ctx context.Context, codeHash string, rn *runner.Ru
 		}
 		err = q.CreateRunner(ctx, sqlcgen.CreateRunnerParams{
 			ID: rn.ID, Name: rn.Name, Version: rn.Version, LastSeen: rn.LastSeen.Unix(),
-			Connected: int64(boolInt(rn.Connected)), CreatedAt: rn.CreatedAt.Unix(), MachineID: rn.MachineID,
+			Connected: boolToInt(rn.Connected), CreatedAt: rn.CreatedAt.Unix(), MachineID: rn.MachineID,
 			OwnerUserID: rn.OwnerUserID, ComputerID: rn.ComputerID, EnrolledBy: rn.EnrolledBy,
 		})
 		if err != nil {
@@ -308,13 +308,6 @@ func (r *RunnersRepo) Remove(ctx context.Context, id string, at time.Time) error
 		n, err := q.DeleteRunner(ctx, id)
 		return affectedOne(n, err, "delete runner %s", id)
 	})
-}
-
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 func toRunner(row sqlcgen.Runner) *runner.Runner {

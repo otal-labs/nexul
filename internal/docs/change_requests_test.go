@@ -126,8 +126,7 @@ func reviewFixture(t *testing.T, access fakeAccess) (*fakeRepo, *Service, *Doc, 
 
 func bodyText(t *testing.T, repo *fakeRepo, id string) string {
 	t.Helper()
-	md, err := richtext.ToMarkdown(repo.docs[id].Body)
-	require.NoError(t, err)
+	md := richtext.ToMarkdown(repo.docs[id].Body)
 	return md
 }
 
@@ -330,6 +329,19 @@ func TestChangeRequestRoutes_ATokenProposesAndOnlyASessionDecides(t *testing.T) 
 	assert.Equal(t, "Restart the worker first.", bodyText(t, repo, d.ID))
 	assert.Equal(t, http.StatusConflict, call(session, http.MethodPost, base+"/"+c.ID+"/decline", "").Code, "a decided request takes no second decision")
 	assert.Equal(t, http.StatusNotFound, call(session, http.MethodPost, base+"/nope/decline", "").Code)
+}
+
+// Every open doc asks for its change requests, so the doc's text comes along only when there is one to compare it with.
+func TestChangeRequestsOf_CarriesTheTextOnlyBesideARequest(t *testing.T) {
+	_, s, d, c := reviewFixture(t, fakeAccess{can: true})
+	one, err := s.ChangeRequestsOf(sessionCtx(), d.ID)
+	require.NoError(t, err)
+	assert.NotEmpty(t, one.Current)
+
+	require.NoError(t, s.DeclineChange(identitytest.OwnDevice(sessionCtx()), d.ID, c.ID))
+	none, err := s.ChangeRequestsOf(sessionCtx(), d.ID)
+	require.NoError(t, err)
+	assert.Equal(t, &ChangeRequests{CanDecide: true, Items: []*ChangeRequest{}}, none)
 }
 
 func TestChangeRequests_AStoreFailure_SurfacesAndSavesNothing(t *testing.T) {

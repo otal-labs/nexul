@@ -33,9 +33,9 @@ export type VoiceCallStore = {
   leave: () => Promise<void>;
   clearLeftAlone: (conversationId: string) => void;
   retry: () => void;
-  toggleMic: () => void;
-  toggleCamera: () => void;
-  toggleScreenShare: () => void;
+  toggleMic: () => Promise<void>;
+  toggleCamera: () => Promise<void>;
+  toggleScreenShare: () => Promise<void>;
   toggleStageCollapsed: () => void;
 };
 
@@ -53,6 +53,20 @@ const stopAloneTimer = () => {
 const disconnectRoom = async (room: Room | null, conversationId: string | null) => {
   void room?.disconnect();
   if (conversationId) await requires("none", api.post(`/api/voice/${conversationId}/leave`)).catch(() => undefined);
+};
+
+const sending = ({ localParticipant }: Room) => ({
+  micEnabled: localParticipant.isMicrophoneEnabled,
+  cameraEnabled: localParticipant.isCameraEnabled,
+  screenShareEnabled: localParticipant.isScreenShareEnabled,
+});
+
+// A refused device or a cancelled picker rejects, so the buttons read what the room sends instead of what was asked.
+const toggle = async (change: (me: Room["localParticipant"]) => Promise<unknown>) => {
+  const { room } = useVoiceCallStore.getState();
+  if (!room) return;
+  await change(room.localParticipant).catch(() => undefined);
+  if (useVoiceCallStore.getState().room === room) useVoiceCallStore.setState(sending(room));
 };
 
 export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
@@ -103,8 +117,9 @@ export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
       room.on(livekit.RoomEvent.ParticipantDisconnected, watchAlone);
       room.on(livekit.RoomEvent.Disconnected, (reason) => {
         if (seq !== joinSeq) return; // an intentional leave/rejoin already handled state
-        // A connect that fails also fires this; its catch below shows the error instead.
-        if (get().status !== "connected") return;
+        // A connect that fails also fires this, before the room is held; its catch below shows the error instead.
+        if (get().room !== room) return;
+        joinSeq++;
         stopAloneTimer();
         set({ activeConversationId: null, status: "idle", connectedAt: null, room: null });
         // The server takes out of a call whoever can no longer open its conversation.
@@ -116,6 +131,14 @@ export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
           toast.error("Disconnected from the voice call");
         }
       });
+      // The browser ends a share from its own bar, an unplugged microphone is muted for you, and a reconnect publishes every track again.
+      const readSending = () => {
+        if (get().room === room) set(sending(room));
+      };
+      room.on(livekit.RoomEvent.LocalTrackPublished, readSending);
+      room.on(livekit.RoomEvent.LocalTrackUnpublished, readSending);
+      room.on(livekit.RoomEvent.TrackMuted, readSending);
+      room.on(livekit.RoomEvent.TrackUnmuted, readSending);
       await room.connect(data.ws_url, data.token);
       if (seq !== joinSeq) {
         room.disconnect();
@@ -128,9 +151,7 @@ export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
       set({
         status: "connected",
         connectedAt: Date.now(),
-        micEnabled: room.localParticipant.isMicrophoneEnabled,
-        cameraEnabled: room.localParticipant.isCameraEnabled,
-        screenShareEnabled: room.localParticipant.isScreenShareEnabled,
+        ...sending(room),
       });
       watchAlone();
     } catch (err) {
@@ -167,29 +188,9 @@ export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
     if (activeConversationId) void get().join(activeConversationId, activeChannelName);
   },
 
-  toggleMic: () => {
-    const { room } = get();
-    if (!room) return;
-    const next = !room.localParticipant.isMicrophoneEnabled;
-    void room.localParticipant.setMicrophoneEnabled(next);
-    set({ micEnabled: next });
-  },
-
-  toggleCamera: () => {
-    const { room } = get();
-    if (!room) return;
-    const next = !room.localParticipant.isCameraEnabled;
-    void room.localParticipant.setCameraEnabled(next);
-    set({ cameraEnabled: next });
-  },
-
-  toggleScreenShare: () => {
-    const { room } = get();
-    if (!room) return;
-    const next = !room.localParticipant.isScreenShareEnabled;
-    void room.localParticipant.setScreenShareEnabled(next);
-    set({ screenShareEnabled: next });
-  },
+  toggleMic: () => toggle((me) => me.setMicrophoneEnabled(!me.isMicrophoneEnabled)),
+  toggleCamera: () => toggle((me) => me.setCameraEnabled(!me.isCameraEnabled)),
+  toggleScreenShare: () => toggle((me) => me.setScreenShareEnabled(!me.isScreenShareEnabled)),
 
   toggleStageCollapsed: () => set((s) => ({ stageCollapsed: !s.stageCollapsed })),
 }));

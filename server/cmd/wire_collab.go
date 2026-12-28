@@ -2,13 +2,11 @@ package main
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/collab"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/docs/richtext"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
@@ -57,11 +55,7 @@ func (n collabNoteRooms) Can(ctx context.Context, userID, messageID string, acti
 
 // CommitCollab ignores the title: a note's file is markdown only, converted from the editor's tree.
 func (n collabNoteRooms) CommitCollab(ctx context.Context, messageID, _, body string) (bool, error) {
-	markdown, err := richtext.ToMarkdown(body)
-	if err != nil {
-		return false, fmt.Errorf("%w: note %s body is not valid document content", apperrs.ErrInvalid, messageID)
-	}
-	return false, n.chat.CommitNote(ctx, messageID, markdown)
+	return false, n.chat.CommitNote(ctx, messageID, richtext.ToMarkdown(body))
 }
 
 // CommitLeftover names nobody: a note's file does not say who wrote it.

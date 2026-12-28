@@ -17,10 +17,8 @@ func TestMarkdown_ManyTagsOrMentions_TakeTimeInStepWithTheirNumber(t *testing.T)
 	start := time.Now()
 	body, err := json.Marshal(Node{Type: "doc", Content: []Node{{Type: "paragraph", Content: []Node{{Type: "text", Text: strings.Repeat("<a ", 100_000)}}}}})
 	require.NoError(t, err)
-	_, err = ToMarkdown(string(body))
-	require.NoError(t, err)
-	_, err = Normalize(strings.Repeat("<u>x ", 20_000))
-	require.NoError(t, err)
+	_ = ToMarkdown(string(body))
+	_ = Normalize(strings.Repeat("<u>x ", 20_000))
 	var people strings.Builder
 	for i := range 250_000 {
 		fmt.Fprintf(&people, "[@a](/people/%d) ", i)
@@ -52,11 +50,9 @@ func TestConvert_ASmallBody_BecomesNoLargeOne(t *testing.T) {
 	for name, body := range bodies {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			stored, err := Normalize(body)
-			require.NoError(t, err)
+			stored := Normalize(body)
 			assert.Less(t, len(stored), 1_500_000, "the stored body")
-			md, err := ToMarkdown(stored)
-			require.NoError(t, err)
+			md := ToMarkdown(stored)
 			assert.Less(t, len(md), 1_500_000, "its markdown")
 		})
 	}
@@ -64,8 +60,7 @@ func TestConvert_ASmallBody_BecomesNoLargeOne(t *testing.T) {
 
 func TestNormalize_ListsAndQuotesNestedThousandsDeep_KeepTheirTextAndReadBack(t *testing.T) {
 	t.Parallel()
-	stored, err := Normalize(strings.Repeat("> ", 6000) + "**kept**\n\n" + strings.Repeat("- ", 6000) + "too")
-	require.NoError(t, err)
+	stored := Normalize(strings.Repeat("> ", 6000) + "**kept**\n\n" + strings.Repeat("- ", 6000) + "too")
 	doc, err := UnmarshalJSON(stored)
 	require.NoError(t, err, "a body nested deeper than JSON is read showed as its own source")
 	assert.Equal(t, "kept too", strings.Join(strings.Fields(PlainText(stored)), " "))
@@ -78,8 +73,7 @@ func TestNormalize_ListsAndQuotesNestedThousandsDeep_KeepTheirTextAndReadBack(t 
 
 func TestMarkdownToDoc_ATableWithShortRows_IsStillATable(t *testing.T) {
 	t.Parallel()
-	doc, err := MarkdownToDoc("a | b | c\n--- | --- | ---\n" + strings.Repeat("x\n", 2000))
-	require.NoError(t, err)
+	doc := MarkdownToDoc("a | b | c\n--- | --- | ---\n" + strings.Repeat("x\n", 2000))
 	require.Equal(t, "table", doc.Content[0].Type)
 	assert.Len(t, doc.Content[0].Content, 2001)
 }

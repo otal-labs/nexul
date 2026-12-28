@@ -131,14 +131,7 @@ func (r *StackJobsRepo) DueJobs(ctx context.Context, now time.Time) ([]*deploy.S
 
 func (r *StackJobsRepo) NextJobDue(ctx context.Context, now time.Time) (time.Time, bool, error) {
 	v, err := r.q.NextStackJobDue(ctx, nullUnixPtr(&now))
-	if err != nil {
-		return time.Time{}, false, fmt.Errorf("next due job: %w", err)
-	}
-	n, ok, err := optionalInt(v)
-	if err != nil || !ok {
-		return time.Time{}, false, err
-	}
-	return time.Unix(n, 0).UTC(), true, nil
+	return nextAt(v, err, "next due job")
 }
 
 func (r *StackJobsRepo) FinishRun(ctx context.Context, run *deploy.JobRun, keepOutputs int, evts ...eventbus.OutboxEvent) error {
