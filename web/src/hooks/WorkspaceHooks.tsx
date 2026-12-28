@@ -14,12 +14,12 @@ import type { Live, LiveFollower } from "@/lib/live";
 
 export const getWorkspacesKey = "getWorkspaces";
 
-export const useFetchWorkspaces = (enabled = true) =>
-  useQuery({
-    queryKey: [getWorkspacesKey],
-    queryFn: async () => (await api.get<Workspace[]>("/api/workspaces")).data,
-    enabled,
-  });
+export const workspacesQuery = queryOptions({
+  queryKey: [getWorkspacesKey],
+  queryFn: async () => (await api.get<Workspace[]>("/api/workspaces")).data,
+});
+
+export const useFetchWorkspaces = (enabled = true) => useQuery({ ...workspacesQuery, enabled });
 
 // The selected workspace is where every chip on screen belongs, since the app only shows one workspace at a time.
 export const useSelectedWorkspace = (): Workspace | undefined => {
