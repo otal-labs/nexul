@@ -2,11 +2,9 @@ package secretscan
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // Handler adapts the scan to the HTTP/JSON gateway (ADR 0019).
@@ -53,15 +51,9 @@ func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) findings(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
-	win := paging.Window{Offset: offset, Limit: limit}.Clamped()
+	win := httpx.Window(r).Clamped()
 	items, total, err := h.svc.Findings(r.Context(), r.PathValue("id"), q.Get("owner"), q.Get("repo"), q.Get("dismissed") == "true", win)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, mcptool.PageOf(items, total, win))
+	httpx.Reply(w, http.StatusOK, mcptool.PageOf(items, total, win), err)
 }
 
 type dismissRequest struct {

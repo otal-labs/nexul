@@ -3,11 +3,9 @@ package deploy
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 var errAcceptOnOwnDevice = fmt.Errorf("%w: accept a vulnerability from your browser, not with a token", apperrs.ErrForbidden)
@@ -22,9 +20,7 @@ func (h *Handler) ScanSwitchRoutes() http.Handler {
 
 func (h *Handler) getScan(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-	out, err := h.svc.Scan(r.Context(), r.PathValue("id"), q.Get("accepted") == "true", paging.Window{Limit: limit, Offset: offset})
+	out, err := h.svc.Scan(r.Context(), r.PathValue("id"), q.Get("accepted") == "true", httpx.Window(r))
 	httpx.Reply(w, http.StatusOK, out, err)
 }
 

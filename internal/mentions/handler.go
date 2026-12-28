@@ -41,11 +41,7 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	chips, err := h.svc.Resolve(r.Context(), req.WorkspaceID, req.Refs)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"chips": chips})
+	httpx.Reply(w, http.StatusOK, map[string]any{"chips": chips}, err)
 }
 
 // search returns the autocomplete entries for the @ picker.
@@ -53,11 +49,7 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) //nolint:errcheck // not a number reads as the default size
 	results, err := h.svc.Search(r.Context(), q, r.URL.Query().Get("workspace_id"), limit)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"results": results})
+	httpx.Reply(w, http.StatusOK, map[string]any{"results": results}, err)
 }
 
 // find answers the workspace search box with every kind's hits in one response. meaning=later answers with the words at

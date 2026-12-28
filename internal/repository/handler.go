@@ -53,29 +53,17 @@ func (h *Handler) scan(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	repos, err := h.svc.ListRepos(r.Context(), q.Get("workspace_id"), q.Get("host"), q.Get("q"), q.Get("refresh") == "1")
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"repositories": repos})
+	httpx.Reply(w, http.StatusOK, map[string]any{"repositories": repos}, err)
 }
 
 func (h *Handler) installations(w http.ResponseWriter, r *http.Request) {
 	installs, err := h.svc.ListInstallations(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"installations": installs})
+	httpx.Reply(w, http.StatusOK, map[string]any{"installations": installs}, err)
 }
 
 func (h *Handler) installURL(w http.ResponseWriter, r *http.Request) {
 	u, err := h.svc.InstallURL(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"url": u})
+	httpx.Reply(w, http.StatusOK, map[string]string{"url": u}, err)
 }
 
 // assign keeps answering for clients built before ADR 0147, and links nothing: attaching a repository does.

@@ -61,11 +61,8 @@ func (h *Handler) Routes() http.Handler {
 }
 
 func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.VerifyCredentials(r.Context()); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	err := h.svc.VerifyCredentials(r.Context())
+	httpx.Reply(w, http.StatusOK, map[string]string{"status": "ok"}, err)
 }
 
 func (h *Handler) listZones(w http.ResponseWriter, r *http.Request) {
@@ -99,19 +96,13 @@ func (h *Handler) updateRecord(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) deleteRecord(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteRecord(r.Context(), r.PathValue("zoneID"), r.PathValue("recordID")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	err := h.svc.DeleteRecord(r.Context(), r.PathValue("zoneID"), r.PathValue("recordID"))
+	httpx.Reply(w, http.StatusOK, map[string]string{"status": "deleted"}, err)
 }
 
 func (h *Handler) checkPropagation(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.CheckRecordPropagation(r.Context(), r.PathValue("zoneID"), r.PathValue("recordID")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "propagated"})
+	err := h.svc.CheckRecordPropagation(r.Context(), r.PathValue("zoneID"), r.PathValue("recordID"))
+	httpx.Reply(w, http.StatusOK, map[string]string{"status": "propagated"}, err)
 }
 
 type instanceRecordRequest struct {
@@ -191,11 +182,7 @@ func (h *Handler) tunnelStatus(w http.ResponseWriter, r *http.Request) {
 // verifyTunnelRoute runs one ticker check (?check=ingress|record|reachable): 200 with what it found, or its error.
 func (h *Handler) verifyTunnelRoute(w http.ResponseWriter, r *http.Request) {
 	detail, err := h.svc.VerifyTunnelRoute(r.Context(), r.PathValue("tunnelID"), r.URL.Query().Get("check"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"detail": detail})
+	httpx.Reply(w, http.StatusOK, map[string]string{"detail": detail}, err)
 }
 
 func (h *Handler) routeTunnelHostname(w http.ResponseWriter, r *http.Request) {
@@ -251,11 +238,7 @@ func (h *Handler) provisionInstanceProxy(w http.ResponseWriter, r *http.Request)
 
 func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 	addrs, err := h.svc.ResolveHost(r.Context(), r.URL.Query().Get("host"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string][]string{"addresses": addrs})
+	httpx.Reply(w, http.StatusOK, map[string][]string{"addresses": addrs}, err)
 }
 
 func (h *Handler) deleteTunnel(w http.ResponseWriter, r *http.Request) {
@@ -285,11 +268,8 @@ func (h *Handler) getGateway(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) deleteGateway(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteGateway(r.Context(), r.PathValue("gatewayID")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	err := h.svc.DeleteGateway(r.Context(), r.PathValue("gatewayID"))
+	httpx.Reply(w, http.StatusOK, map[string]string{"status": "deleted"}, err)
 }
 
 func (h *Handler) createExposure(w http.ResponseWriter, r *http.Request) {

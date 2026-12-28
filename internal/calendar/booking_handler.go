@@ -147,10 +147,6 @@ func (h *Handler) manage(do func(ctx context.Context, id string, req manageReque
 			return
 		}
 		v, err := do(ctx, r.PathValue("id"), req)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, v)
+		httpx.Reply(w, http.StatusOK, v, err)
 	}
 }

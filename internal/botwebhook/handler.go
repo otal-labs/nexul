@@ -75,11 +75,8 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
-	if _, err := h.svc.Delete(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	_, err := h.svc.Delete(r.Context(), r.PathValue("id"))
+	httpx.NoContent(w, err)
 }
 
 // avatar sets nosniff so an uploaded picture can never be re-interpreted as HTML on this origin.

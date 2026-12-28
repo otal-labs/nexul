@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -14,7 +13,6 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/logging"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
 
@@ -444,11 +442,7 @@ func (h *Handler) callbackPOST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, err := h.svc.Login(WithDevice(r.Context(), DeviceFromRequest(r)), req.Code)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"token": token})
+	httpx.Reply(w, http.StatusOK, map[string]string{"token": token}, err)
 }
 
 // me returns the current user and the onboarding wizard (if any) that applies.
@@ -635,11 +629,7 @@ func (h *Handler) mintPAT(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listPATs(w http.ResponseWriter, r *http.Request) {
 	tokens, err := h.svc.ListPATs(r.Context(), currentUserID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"tokens": tokens, "askable_tools": h.svc.AskableTools(), "always_asked": AlwaysAsked()})
+	httpx.Reply(w, http.StatusOK, map[string]any{"tokens": tokens, "askable_tools": h.svc.AskableTools(), "always_asked": AlwaysAsked()}, err)
 }
 
 // updatePAT changes a token's ask-first tools and projects; an omitted field keeps its value.
@@ -683,14 +673,8 @@ type approvalsPage struct {
 // listApprovals pages the caller's approvals newest first; waiting=true keeps the ones still waiting for an answer.
 func (h *Handler) listApprovals(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
-	items, total, err := h.svc.ListApprovals(r.Context(), currentUserID(r), q.Get("token_id"), q.Get("waiting") == "true", paging.Window{Offset: offset, Limit: limit})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, approvalsPage{Items: items, Total: total})
+	items, total, err := h.svc.ListApprovals(r.Context(), currentUserID(r), q.Get("token_id"), q.Get("waiting") == "true", httpx.Window(r))
+	httpx.Reply(w, http.StatusOK, approvalsPage{Items: items, Total: total}, err)
 }
 
 func (h *Handler) getApproval(w http.ResponseWriter, r *http.Request) {
@@ -714,11 +698,7 @@ func (h *Handler) denyWaiting(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n, err := h.svc.DenyWaitingApprovals(own, r.PathValue("id"), req.Reason)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]int{"denied": n})
+	httpx.Reply(w, http.StatusOK, map[string]int{"denied": n}, err)
 }
 
 func (h *Handler) decideApproval(approve bool) http.HandlerFunc {
@@ -737,11 +717,7 @@ func (h *Handler) decideApproval(approve bool) http.HandlerFunc {
 			return
 		}
 		a, err := h.svc.DecideApproval(own, r.PathValue("id"), approve, req.Reason)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, a)
+		httpx.Reply(w, http.StatusOK, a, err)
 	}
 }
 
@@ -751,11 +727,7 @@ func (h *Handler) revokePAT(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tokens, err := h.svc.ListPATs(r.Context(), currentUserID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"tokens": tokens})
+	httpx.Reply(w, http.StatusOK, map[string]any{"tokens": tokens}, err)
 }
 
 // requireSession is the gate on the session routes: a personal access token has no device to list or sign out.
@@ -774,11 +746,7 @@ func (h *Handler) listSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sessions, err := h.svc.ListSessions(r.Context(), currentUserID(r), ses.ID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"sessions": sessions})
+	httpx.Reply(w, http.StatusOK, map[string]any{"sessions": sessions}, err)
 }
 
 func (h *Handler) signOutSession(w http.ResponseWriter, r *http.Request) {
@@ -832,11 +800,7 @@ func (h *Handler) listIdentities(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	identities, err := h.svc.ListIdentities(r.Context(), currentUserID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"identities": identities})
+	httpx.Reply(w, http.StatusOK, map[string]any{"identities": identities}, err)
 }
 
 type identityLinkRequest struct {
@@ -947,11 +911,7 @@ func (h *Handler) exchangeConnectCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, err := h.svc.ExchangeConnectCode(r.Context(), httpx.ClientAddr(r), req.Code, req.Device)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"token": token, "server_version": version.Version})
+	httpx.Reply(w, http.StatusOK, map[string]string{"token": token, "server_version": version.Version}, err)
 }
 
 // redeemOwnerLink is public: whoever is locked out has no session. It is a POST the page's button sends, so a mail or chat

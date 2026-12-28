@@ -10,7 +10,6 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // Handler adapts tickets use-cases to HTTP/JSON, since the browser never talks to MCP directly.
@@ -93,20 +92,6 @@ type updatePositionRequest struct {
 
 type labelRequest struct {
 	Label string `json:"label"`
-}
-
-type linkPRRequest struct {
-	Owner  string `json:"owner"`
-	Repo   string `json:"repo"`
-	Number int    `json:"number"`
-	Title  string `json:"title"`
-	SHA    string `json:"sha"`
-}
-
-type linkBranchRequest struct {
-	Owner  string `json:"owner"`
-	Repo   string `json:"repo"`
-	Branch string `json:"branch"`
 }
 
 // ticketLinks is the ticket page's development-section payload.
@@ -342,8 +327,6 @@ type ticketRowsPage struct {
 // rows, and how many they keep in all: the home's lists, which read a few rows where the board reads the whole project.
 func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
 	f := TicketFilter{ProjectID: q.Get("project_id"), WaitingOn: q.Get("waiting_on"), ViewID: q.Get("view_id"), ParentID: q.Get("parent_id"), ReleaseID: q.Get("release_id"),
 		Ready: q.Get("ready") == "true", SimilarTo: q.Get("similar_to")}
 	if ids := q.Get("ids"); ids != "" {
@@ -359,7 +342,7 @@ func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	ts, total, err := h.svc.PageTickets(r.Context(), f, paging.Window{Offset: offset, Limit: limit})
+	ts, total, err := h.svc.PageTickets(r.Context(), f, httpx.Window(r))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -386,10 +369,8 @@ type lanePage struct {
 // lane serves one page of a lane for waiting_on (me when absent) in a project or workspace, with every lane's count.
 func (h *Handler) lane(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
-	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
 	f := TicketFilter{ProjectID: q.Get("project_id"), WorkspaceID: q.Get("workspace_id"), WaitingOn: q.Get("waiting_on"), Lane: Lane(q.Get("lane"))}
-	page, err := h.svc.PageLane(r.Context(), f, paging.Window{Offset: offset, Limit: limit})
+	page, err := h.svc.PageLane(r.Context(), f, httpx.Window(r))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -501,11 +482,7 @@ func (h *Handler) setPerson(role Role) http.HandlerFunc {
 			return
 		}
 		t, err := h.svc.SetPerson(r.Context(), r.PathValue("id"), role, req.Login)
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, t)
+		httpx.Reply(w, http.StatusOK, t, err)
 	}
 }
 
@@ -531,11 +508,7 @@ func (h *Handler) claim(w http.ResponseWriter, r *http.Request) {
 		req.Minutes = DefaultClaimMinutes
 	}
 	t, claimID, err := h.svc.Claim(r.Context(), r.PathValue("id"), req.Minutes, req.ClaimID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, claimResponse{Ticket: t, ClaimID: claimID})
+	httpx.Reply(w, http.StatusOK, claimResponse{Ticket: t, ClaimID: claimID}, err)
 }
 
 // releaseClaim frees the ticket from its claim, whoever holds it.
@@ -564,11 +537,7 @@ type dueList struct {
 func (h *Handler) due(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	ts, err := h.svc.DueBetween(r.Context(), q.Get("workspace_id"), q.Get("from"), q.Get("to"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, dueList{Items: jsonList(ts)})
+	httpx.Reply(w, http.StatusOK, dueList{Items: jsonList(ts)}, err)
 }
 
 func (h *Handler) listLabels(w http.ResponseWriter, r *http.Request) {
@@ -647,33 +616,24 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listLinks(w http.ResponseWriter, r *http.Request) {
 	prs, branches, err := h.svc.ListLinks(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ticketLinks{PRs: prs, Branches: branches})
+	httpx.Reply(w, http.StatusOK, ticketLinks{PRs: prs, Branches: branches}, err)
 }
 
 func (h *Handler) linkPR(w http.ResponseWriter, r *http.Request) {
-	var req linkPRRequest
+	var req PRRef
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.LinkPR(r.Context(), r.PathValue("id"), PRRef(req)); err != nil {
+	if err := h.svc.LinkPR(r.Context(), r.PathValue("id"), req); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	prs, branches, err := h.svc.ListLinks(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ticketLinks{PRs: prs, Branches: branches})
+	h.listLinks(w, r)
 }
 
 func (h *Handler) linkBranch(w http.ResponseWriter, r *http.Request) {
-	var req linkBranchRequest
+	var req BranchLink
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -682,12 +642,7 @@ func (h *Handler) linkBranch(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	prs, branches, err := h.svc.ListLinks(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ticketLinks{PRs: prs, Branches: branches})
+	h.listLinks(w, r)
 }
 
 func (h *Handler) unlinkPR(w http.ResponseWriter, r *http.Request) {
@@ -697,7 +652,7 @@ func (h *Handler) unlinkPR(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	h.writeLinks(w, r)
+	h.listLinks(w, r)
 }
 
 func (h *Handler) unlinkBranch(w http.ResponseWriter, r *http.Request) {
@@ -706,14 +661,5 @@ func (h *Handler) unlinkBranch(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	h.writeLinks(w, r)
-}
-
-func (h *Handler) writeLinks(w http.ResponseWriter, r *http.Request) {
-	prs, branches, err := h.svc.ListLinks(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ticketLinks{PRs: prs, Branches: branches})
+	h.listLinks(w, r)
 }
