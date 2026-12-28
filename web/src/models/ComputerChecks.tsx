@@ -51,10 +51,10 @@ const toneRank: Record<SettingsStatusTone, number> = { destructive: 0, warning: 
 export const worstFirst = <T extends { tone: SettingsStatusTone }>(lanes: T[]): T[] => [...lanes].sort((a, b) => toneRank[a.tone] - toneRank[b.tone]);
 
 // A computer's runner in a word: online, back any moment after a drop, or offline.
-// One mapping for every surface: online `success`, offline grey, offline for a week or more `warning`.
+// One mapping for every surface: online `success`, back any moment or offline grey, offline for a week or more `warning`.
 export const runnerPresence = (runner: ComputerRunner | undefined): Lane => {
   if (runner?.connected) return { tone: "success", text: "Online" };
-  if (runner?.reconnecting) return { tone: "warning", text: "Reconnecting" };
+  if (runner?.reconnecting) return { tone: "muted", text: "Reconnecting" };
   if (runner && staleSince(runner.last_seen)) return { tone: "warning", text: "Offline", hollow: true };
   return { tone: "muted", text: "Offline", hollow: true };
 };
