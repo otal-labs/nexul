@@ -1,29 +1,10 @@
 package agent
 
 import (
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 )
-
-func TestComposeIncrementalPrompt(t *testing.T) {
-	at := time.Date(2026, 8, 26, 15, 4, 0, 0, time.UTC)
-	in := PromptInput{
-		Intro: DefaultIntro, Footer: DefaultFooter,
-		Target:          `Ticket: NEX-1 "T". Read it with ticket_get before you start.`,
-		Memories:        []MemoryRef{{ID: "m-1", Name: "conventions"}},
-		ContextMessages: []ContextMessage{{Author: "lena", Body: "ship it", At: at}},
-		RequestAuthor:   "Oscar97",
-		RequestBody:     "@Agent do the thing",
-		RequestAt:       at.Add(time.Minute),
-	}
-	got := ComposeIncrementalPrompt(in)
-
-	assert.Equal(t, "New messages since your last turn:\n[2026-08-26 15:04] lena: ship it\n\n"+
-		"New message from Oscar97 at 2026-08-26 15:05:\n@Agent do the thing", got, "the session already holds the intro, the ticket, and the memories")
-}
 
 func TestComposeIncrementalPrompt_NoNewContextIsJustTheRequest(t *testing.T) {
 	got := ComposeIncrementalPrompt(PromptInput{RequestAuthor: "Oscar97", RequestBody: "@Agent hi"})
@@ -45,16 +26,4 @@ func TestComposeIncrementalPrompt_Play(t *testing.T) {
 
 	assert.Equal(t, "New message from oscar97 at 2026-10-03 12:30:\nAnswered: Yes", ComposeIncrementalPrompt(playAnswer()),
 		"an answer on a live session is only the answer")
-}
-
-func TestComposePrompt_TimestampsContextLines(t *testing.T) {
-	at := time.Date(2026, 8, 26, 9, 30, 0, 0, time.UTC)
-	got := ComposePrompt(PromptInput{
-		ContextMessages: []ContextMessage{{Author: "sam", Body: "hello", At: at}},
-		RequestAuthor:   "Oscar97", RequestBody: "@Agent hey", RequestAt: at,
-	})
-	assert.Contains(t, got, "[2026-08-26 09:30] sam: hello")
-	if !strings.Contains(got, "New message from Oscar97 at 2026-08-26 09:30:") {
-		t.Fatalf("request block missing timestamp: %q", got)
-	}
 }

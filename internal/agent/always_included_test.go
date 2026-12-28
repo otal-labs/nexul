@@ -116,13 +116,6 @@ func TestRunTurn_MailedTicket_FencesItsTitleAndSaysAStrangerWroteIt(t *testing.T
 	assert.Empty(t, got.Attachments, "no image is fetched from a link the stranger typed")
 }
 
-// TestMailedTicket_ABotsPostSaysSoNotAnEmail: a ticket filed from a chat message no person wrote is fenced the same way,
-// but its note names where the text came from.
-func TestMailedTicket_ABotsPostSaysSoNotAnEmail(t *testing.T) {
-	assert.Contains(t, mailedTicket(Ticket{Key: "SRC-9", Title: "Disk filling", Mailed: true, Posted: true}),
-		"SRC-9 was filed from a chat message no person wrote")
-}
-
 // promptTemplates is the Templates seam: a body per key, or one error for every read.
 type promptTemplates struct {
 	bodies map[string]string
@@ -166,16 +159,14 @@ func TestRunTurn_PromptTemplates_FrameTheFullPrompt(t *testing.T) {
 	}
 }
 
-// TestMailedTicket_AFormsReportSaysSoNotAnEmail: a report through a public intake form is fenced the same way, its note
-// naming the form.
-func TestMailedTicket_AFormsReportSaysSoNotAnEmail(t *testing.T) {
-	assert.Contains(t, mailedTicket(Ticket{Key: "SRC-9", Title: "Pay does nothing", Mailed: true, Submitted: true}),
-		"SRC-9 was filed from a public intake form by an unverified sender")
-}
-
-// TestMailedTicket_AnAppsErrorSaysSoNotAnEmail: a ticket error tracking opened is fenced the same way, its note naming
-// where the text came from.
-func TestMailedTicket_AnAppsErrorSaysSoNotAnEmail(t *testing.T) {
-	assert.Contains(t, mailedTicket(Ticket{Key: "SRC-9", Title: "Error: TypeError", Mailed: true, Reported: true}),
-		"SRC-9 was filed from an error event sent to a stack's error tracking address")
+// A ticket whose text a stranger wrote says where it came from, which is an email only when it was one.
+func TestMailedTicket_NamesWhereTheTextCameFrom(t *testing.T) {
+	for want, ticket := range map[string]Ticket{
+		"SRC-9 was filed from a chat message no person wrote":                          {Posted: true},
+		"SRC-9 was filed from a public intake form by an unverified sender":            {Submitted: true},
+		"SRC-9 was filed from an error event sent to a stack's error tracking address": {Reported: true},
+	} {
+		ticket.Key, ticket.Title, ticket.Mailed = "SRC-9", "Disk filling", true
+		assert.Contains(t, mailedTicket(ticket), want)
+	}
 }

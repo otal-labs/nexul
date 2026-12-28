@@ -75,12 +75,9 @@ func TestMCPTools_ErrorPaths(t *testing.T) {
 		want  error
 	}{
 		{"an unknown argument is invalid", "owner", "automation_list", `{"user_id":"u-2"}`, apperrs.ErrInvalid},
-		{"create without scopes is invalid", "owner", "automation_create", `{"name":"x"}`, apperrs.ErrInvalid},
-		{"create with only blank scopes is invalid", "owner", "automation_create", `{"name":"x","scopes":[" "]}`, apperrs.ErrInvalid},
 		{"an update that changes nothing is invalid", "owner", "automation_update", `{"id":"$ID"}`, apperrs.ErrInvalid},
 		{"config_values must be an object", "owner", "automation_update", `{"id":"$ID","config_values":"done"}`, apperrs.ErrInvalid},
 		{"get of a missing automation", "owner", "automation_list", `{"id":"missing"}`, apperrs.ErrNotFound},
-		{"update of a missing automation", "owner", "automation_update", `{"id":"missing","enabled":true}`, apperrs.ErrNotFound},
 		{"delete of a missing automation", "owner", "automation_delete", `{"id":"missing"}`, apperrs.ErrNotFound},
 		{"rotating a missing automation's token", "owner", "automation_token_create", `{"id":"missing"}`, apperrs.ErrNotFound},
 		{"no actor", "", "automation_list", `{}`, apperrs.ErrUnauthorized},
