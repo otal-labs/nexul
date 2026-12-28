@@ -61,7 +61,7 @@ describe("uploadAttachment", () => {
   });
 });
 
-describe("useUploadAttachment / useDeleteAttachment", () => {
+describe("useUploadAttachment", () => {
   it("uploads via the mutation", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: attachment });
     const { result } = renderHook(() => useUploadAttachment(), { wrapper });

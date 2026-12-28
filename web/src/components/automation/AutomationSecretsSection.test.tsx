@@ -27,6 +27,16 @@ describe("AutomationSecretsSection", () => {
     mocks.del.mockReset();
   });
 
+  it("lists a secret's name and never its value, even when the answer carries one", async () => {
+    mocks.get.mockResolvedValue({
+      data: [{ name: "SLACK_WEBHOOK_URL", value: "made-up-secret", created_at: "2026-08-01T00:00:00Z", updated_at: "2026-08-02T00:00:00Z" }],
+    });
+    renderSection();
+
+    expect(await screen.findByText("SLACK_WEBHOOK_URL")).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain("made-up-secret");
+  });
+
   it("says which secret can't be read, since it keeps every automation waiting", async () => {
     const at = { created_at: "2026-08-01T00:00:00Z", updated_at: "2026-08-02T00:00:00Z" };
     mocks.get.mockResolvedValue({ data: [{ name: "API_KEY", ...at }, { name: "OLD_KEY", ...at, lost: true }] });

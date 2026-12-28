@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +9,7 @@ import type { ListedPlay } from "@/models/Play";
 import type { Trail } from "@/models/Trail";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import { renderWithClient } from "@/test/renderWithClient";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 import { makeTrail } from "@/test/makeTrail";
 
 vi.mock("@/api/client", () => ({
@@ -81,12 +81,24 @@ const mockApi = ({
     return { data: [] };
   });
 
-const renderMenu = () =>
+const renderMenu = (client = testClient()) =>
   renderWithClient(
     <MemoryRouter>
       <PlaysMenu workspaceId="ws-1" projectId="p-1" docId="doc-1" />
     </MemoryRouter>,
+    client,
   );
+
+// A hidden menu looks the same as one still loading, so wait until every answer is in and drawn.
+const renderAnsweredMenu = async () => {
+  const client = testClient();
+  renderMenu(client);
+  await waitFor(() => {
+    expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/applicable", expect.anything());
+    expect(client.isFetching()).toBe(0);
+  });
+  await act(async () => {});
+};
 
 beforeEach(() => {
   vi.mocked(api.get).mockReset();
@@ -121,15 +133,13 @@ describe("PlaysMenu", () => {
 
   it("is hidden when the viewer can run no applicable play", async () => {
     mockApi({ plays: [{ ...docPlay, can_run: false }] });
-    renderMenu();
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/applicable", expect.anything()));
+    await renderAnsweredMenu();
     expect(screen.queryByRole("button", { name: /Plays/ })).not.toBeInTheDocument();
   });
 
   it("is hidden without docs:thread", async () => {
     mockApi({ permissions: ["plays:run"] });
-    renderMenu();
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/me"));
+    await renderAnsweredMenu();
     expect(screen.queryByRole("button", { name: /Plays/ })).not.toBeInTheDocument();
   });
 

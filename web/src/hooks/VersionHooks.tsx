@@ -25,9 +25,6 @@ export const useServerVersion = (enabled = true) =>
     enabled,
   });
 
-export const shouldPromptReload = (initial: string | null, current: string): boolean =>
-  initial !== null && initial !== current;
-
 // Called on every live-events reconnect: refetches /api/version and, the first time it differs from
 // the version this tab started with, raises the update banner instead of leaving stale code running against
 // an upgraded server. staleTime 0 because the server may have restarted since the cached read.
@@ -38,7 +35,7 @@ export const notifyIfServerUpdated = async (queryClient: QueryClient) => {
     staleTime: 0,
   });
   if (firstVersion === null) firstVersion = data.version;
-  if (reloadPromptShown || !shouldPromptReload(firstVersion, data.version)) return;
+  if (reloadPromptShown || firstVersion === data.version) return;
   reloadPromptShown = true;
   useServerUpdateStore.getState().setPending(data.version);
 };

@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { pollServerStart, shouldPromptReload, useServerVersion } from "@/hooks/VersionHooks";
+import { pollServerStart, useServerVersion } from "@/hooks/VersionHooks";
 import { useServerUpdateStore } from "@/stores/serverUpdateStore";
 import { renderWithClient } from "@/test/renderWithClient";
 
@@ -32,12 +32,6 @@ describe("useServerVersion", () => {
   });
 });
 
-describe("shouldPromptReload", () => {
-  it("is false when the version has not changed", () => {
-    expect(shouldPromptReload("v0.2.0", "v0.2.0")).toBe(false);
-  });
-});
-
 describe("notifyIfServerUpdated", () => {
   const upgraded = { ...version, version: "v0.2.0-beta-331", update_available: false };
 
@@ -63,6 +57,15 @@ describe("notifyIfServerUpdated", () => {
 
     expect(client.getQueryData([getServerVersionKey])).toEqual(upgraded);
     expect(useServerUpdateStore.getState().pendingVersion).toBe("v0.2.0-beta-331");
+  });
+
+  it("flags nothing while the server still runs the version the tab started with", async () => {
+    const { notifyIfServerUpdated } = await import("@/hooks/VersionHooks");
+    const { useServerUpdateStore } = await import("@/stores/serverUpdateStore");
+    mocks.get.mockResolvedValue({ data: version });
+    await notifyIfServerUpdated(new QueryClient());
+    await notifyIfServerUpdated(new QueryClient());
+    expect(useServerUpdateStore.getState().pendingVersion).toBeNull();
   });
 });
 

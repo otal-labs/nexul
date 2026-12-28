@@ -35,7 +35,7 @@ it("starts an authorized registration and posts the server's public manifest to 
   submit.mockRestore();
 });
 
-it("removes the registration code from the URL and finishes setup", async () => {
+it("removes the registration code from the URL and finishes setup without exposing the returned credentials", async () => {
   vi.stubGlobal("location", { ...window.location, hash: "#github_manifest=1&code=conversion-code&state=signed-state", assign: mocks.assign });
   const replace = vi.spyOn(window.history, "replaceState");
   mocks.post.mockResolvedValue({ data: undefined });
@@ -44,6 +44,7 @@ it("removes the registration code from the URL and finishes setup", async () => 
   await userEvent.setup().click(screen.getByRole("button", { name: "Finish setup" }));
   expect(mocks.post).toHaveBeenCalledWith("/api/setup/github-app/callback", { code: "conversion-code", state: "signed-state" });
   await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith("/auth/github"));
+  expect(screen.queryByLabelText("Private key")).not.toBeInTheDocument();
   replace.mockRestore();
 });
 
