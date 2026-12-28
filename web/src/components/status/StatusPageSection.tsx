@@ -18,13 +18,13 @@ import { StatusIncidentList } from "@/components/status/StatusIncidentList";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { useFetchServices } from "@/hooks/ServiceHooks";
+import { useFetchStacks } from "@/hooks/StackHooks";
 import { useFetchStatusPage, useSaveStatusPage } from "@/hooks/StatusPageHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useFlash } from "@/hooks/useFlash";
 import { useRecordForm } from "@/hooks/useRecordForm";
 import { trackSave } from "@/lib/trackSave";
-import type { ServiceDef } from "@/models/Service";
+import type { Stack } from "@/models/Stack";
 import { StatusPageFormSchema, statusPageInput, statusPageServices, statusPageValues, type StatusPageFormData } from "@/models/StatusPage";
 
 const checked = zodResolver(StatusPageFormSchema);
@@ -39,7 +39,7 @@ interface StatusPageSectionProps {
 
 export const StatusPageSection = ({ projectId }: StatusPageSectionProps) => {
   const view = useFetchStatusPage(projectId);
-  const services = useFetchServices(projectId);
+  const services = useFetchStacks(projectId);
   const error = view.error ?? services.error;
   return (
     <>
@@ -62,7 +62,7 @@ export const StatusPageSection = ({ projectId }: StatusPageSectionProps) => {
 interface StatusPageBodyProps {
   projectId: string;
   view: StatusPageView;
-  services: ServiceDef[];
+  services: Stack[];
 }
 
 // What strangers read is only what is typed here: a listed service shows under its display name, never its own.

@@ -5,9 +5,7 @@ import type { DegradedEpisode, ErrorRateEpisode, ServiceOutage } from "@nexul/cl
 
 import { OverridesTextSchema } from "@/models/EnvFile";
 
-// A stack owns one or more observed Container records. This is the canonical model for /api/stacks;
-// models/Service.tsx keeps the older ServiceDef shape alive for the project-page "add service" flow until that
-// flow moves onto the wizard.
+// A stack owns one or more observed Container records. This is the model for /api/stacks.
 
 export const DeployKind = {
   Build: "build",

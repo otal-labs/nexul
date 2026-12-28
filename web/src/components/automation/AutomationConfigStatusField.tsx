@@ -1,6 +1,6 @@
-import { Controller, type Control } from "react-hook-form";
+import type { Control } from "react-hook-form";
 
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AutomationConfigSelect } from "@/components/automation/AutomationConfigSelect";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import type { AutomationConfigField } from "@/models/Automation";
 
@@ -9,28 +9,16 @@ interface AutomationConfigStatusFieldProps {
   field: AutomationConfigField;
 }
 
-// Dropdown of the target project's status columns; statuses are project-scoped, so field.project_id picks which.
+// The target project's status columns; statuses are project-scoped, so field.project_id picks which.
 export const AutomationConfigStatusField = ({ control, field }: AutomationConfigStatusFieldProps) => {
-  const { data: statuses } = useFetchProjectStatuses(field.project_id);
-
+  const { data: statuses = [] } = useFetchProjectStatuses(field.project_id);
   return (
-    <Controller
+    <AutomationConfigSelect
       control={control}
       name={field.key}
-      render={({ field: rhf }) => (
-        <Select value={rhf.value} onValueChange={rhf.onChange} disabled={!field.project_id || rhf.disabled === true}>
-          <SelectTrigger id={field.key}>
-            <SelectValue placeholder={field.project_id ? "Select a status" : "Its code names no project to list statuses from"} />
-          </SelectTrigger>
-          <SelectContent>
-            {(statuses ?? []).map((status) => (
-              <SelectItem key={status.id} value={status.id}>
-                {status.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
+      options={statuses.map((s) => ({ value: s.id, label: s.name }))}
+      placeholder={field.project_id ? "Select a status" : "Its code names no project to list statuses from"}
+      disabled={!field.project_id}
     />
   );
 };
