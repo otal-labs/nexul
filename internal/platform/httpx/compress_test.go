@@ -2,9 +2,11 @@ package httpx
 
 import (
 	"bufio"
+	"bytes"
 	"compress/gzip"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -161,19 +163,21 @@ func TestCompress_AnAnswerCutByAPanicReadsAsCut(t *testing.T) {
 // Each answer being packed holds memory until its client has read it, so one past the bound goes out plain and none waits.
 func TestCompress_PacksABoundedNumberAtOnceAndMakesNoneWait(t *testing.T) {
 	t.Parallel()
-	const over = 8
+	const bound, over = 4, 8
 	var writing sync.WaitGroup
-	writing.Add(compressAtOnce + over)
-	srv, c := served(t, func(w http.ResponseWriter, _ *http.Request) {
+	writing.Add(bound + over)
+	srv := httptest.NewServer(compressWithin(make(chan struct{}, bound), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, bigJSON) //nolint:errcheck // the client checks what arrived
 		writing.Done()
 		writing.Wait()
-	})
+	})))
+	t.Cleanup(srv.Close)
+	c := &http.Client{Transport: &http.Transport{DisableCompression: true}}
 	round := func() (packed int) {
 		var mu sync.Mutex
 		var asked sync.WaitGroup
-		for range compressAtOnce + over {
+		for range bound + over {
 			asked.Go(func() {
 				res := ask(t, c, http.MethodGet, srv.URL, "gzip")
 				body := io.Reader(res.Body)
@@ -195,7 +199,73 @@ func TestCompress_PacksABoundedNumberAtOnceAndMakesNoneWait(t *testing.T) {
 		asked.Wait()
 		return packed
 	}
-	assert.Equal(t, compressAtOnce, round())
-	writing.Add(compressAtOnce + over)
-	assert.Equal(t, compressAtOnce, round(), "an answer that ended gives its place back")
+	assert.Equal(t, bound, round())
+	writing.Add(bound + over)
+	assert.Equal(t, bound, round(), "an answer that ended gives its place back")
+}
+
+// Not parallel: it takes every place there is, which the other tests need.
+func TestCompress_EveryHandlerSharesOneBound(t *testing.T) {
+	for range compressAtOnce {
+		compressSlots <- struct{}{}
+	}
+	defer func() {
+		for range compressAtOnce {
+			<-compressSlots
+		}
+	}()
+	for _, name := range []string{"one handler", "another"} {
+		srv, c := served(t, answer("application/json", 200, bigJSON))
+		assert.Empty(t, ask(t, c, http.MethodGet, srv.URL, "gzip").Header.Get("Content-Encoding"), name)
+	}
+}
+
+// A proxy asks for gzip whatever its own client takes, and no-transform would forbid it to unpack the answer for one that
+// takes none. The MCP library sets it on every answer.
+func TestCompress_APackedAnswerMayBeUnpackedOnItsWay(t *testing.T) {
+	t.Parallel()
+	const sent = "no-cache, no-transform"
+	for _, tt := range []struct{ name, kind, body, want string }{
+		{"packed", "application/json", bigJSON, "no-cache"},
+		{"too short to pack", "application/json", `{"ok":true}`, sent},
+		{"an event stream", "text/event-stream", bigJSON, sent},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			srv, c := served(t, answer(tt.kind, 200, tt.body, "Cache-Control", sent))
+			assert.Equal(t, tt.want, ask(t, c, http.MethodGet, srv.URL, "gzip").Header.Get("Cache-Control"))
+		})
+	}
+}
+
+// net/http reports a handler that sends a second status, which a wrapper that drops it would hide.
+func TestCompress_ASecondStatusIsStillReported(t *testing.T) {
+	t.Parallel()
+	for name, h := range map[string]http.HandlerFunc{
+		"after the body": func(w http.ResponseWriter, r *http.Request) {
+			answer("application/json", 200, bigJSON)(w, r)
+			w.WriteHeader(http.StatusTeapot)
+		},
+		"before the body": func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusAccepted)
+			w.WriteHeader(http.StatusTeapot)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var reported bytes.Buffer
+			srv := httptest.NewUnstartedServer(Compress(h))
+			srv.Config.ErrorLog = log.New(&reported, "", 0)
+			srv.Start()
+			res, err := http.Get(srv.URL)
+			require.NoError(t, err)
+			_, err = io.Copy(io.Discard, res.Body)
+			require.NoError(t, err)
+			require.NoError(t, res.Body.Close())
+			// Waits for the handler to return, so everything it had reported is there.
+			srv.Close()
+			assert.NotEqual(t, http.StatusTeapot, res.StatusCode)
+			assert.Contains(t, reported.String(), "superfluous")
+		})
+	}
 }

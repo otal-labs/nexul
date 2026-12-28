@@ -45,6 +45,7 @@ func TestRouter_PacksTheAnswersOfTheAPIAndOfMCP(t *testing.T) {
 			plain, packed := send("identity"), send("gzip")
 			assert.Empty(t, plain.Header().Get("Content-Encoding"))
 			require.Equal(t, "gzip", packed.Header().Get("Content-Encoding"))
+			assert.NotContains(t, packed.Header().Get("Cache-Control"), "no-transform", "a proxy may unpack it for a client that takes no gzip")
 			assert.Less(t, packed.Body.Len()*2, plain.Body.Len(), "under half the size")
 			zr, err := gzip.NewReader(packed.Body)
 			require.NoError(t, err)
