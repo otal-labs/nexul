@@ -229,16 +229,38 @@ func TestInstallComputer_Failures(t *testing.T) {
 }
 
 // The code is spent by then, and the instance refuses a new one for a computer that has a runner.
-func TestInstallComputer_ThatFailsOnceItsCodeIsSpent_TellsTheInstanceSoItCanBeAddedAgain(t *testing.T) {
+func TestInstallComputer_ThatFailsOnceItsCodeIsSpent_CanBeAddedAgain(t *testing.T) {
+	for name, tt := range map[string]struct {
+		setUp func(t *testing.T, th *testHost)
+		fails string
+	}{
+		"enable":        {setUp: func(t *testing.T, th *testHost) { th.sudoFromAlice(t) }, fails: "systemctl enable nexul-computer"},
+		"restart":       {setUp: func(t *testing.T, th *testHost) { th.sudoFromAlice(t) }, fails: "systemctl restart nexul-computer"},
+		"enable, a Mac": {setUp: func(t *testing.T, th *testHost) { th.onAMac(t) }, fails: "launchctl enable system/io.nexul.nexul-computer"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			th := newTestHost(t)
+			tt.setUp(t, th)
+			th.exec.answers[tt.fails] = fakeAnswer{err: errors.New("exit status 1")}
+
+			require.Error(t, th.installComputer(t))
+
+			assert.Len(t, th.instance.calls("/api/runners/self/remove"), 1)
+			assert.NoFileExists(t, th.computerService())
+			delete(th.exec.answers, tt.fails)
+			require.NoError(t, th.installComputer(t))
+			assert.Len(t, th.instance.calls("/api/runners/enroll"), 2)
+		})
+	}
+}
+
+func TestInstallComputer_ThatFailsAndCannotTellTheInstance_SaysWhatIsLeftToDo(t *testing.T) {
 	th := newTestHost(t)
 	th.sudoFromAlice(t)
 	th.exec.answers["systemctl enable nexul-computer"] = fakeAnswer{err: errors.New("exit status 1")}
+	th.instance.status = map[string]int{"/api/runners/self/remove": 500}
 
-	require.Error(t, th.installComputer(t))
-
-	require.Len(t, th.instance.calls("/api/runners/enroll"), 1)
-	assert.Len(t, th.instance.calls("/api/runners/self/remove"), 1)
-	assert.NoDirExists(t, filepath.Join(th.Home, ".local", "share", "nexul", "computer"))
+	require.ErrorContains(t, th.installComputer(t), "remove this computer there before you add it again")
 }
 
 func TestInstallComputer_ConnectsTheRunnerBeforeInstallingT3Code(t *testing.T) {

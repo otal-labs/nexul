@@ -452,15 +452,20 @@ func (h *Host) removeUnit(ctx context.Context, u Unit) (string, error) {
 // tellInstance asks the instance to drop the host, best-effort: a host whose instance is gone must still come off
 // this machine.
 func (h *Host) tellInstance(ctx context.Context, u Unit) string {
-	credential, err := os.ReadFile(u.Env["NEXUL_CREDENTIAL_FILE"])
-	if err != nil {
-		return "; the instance was not told (no credential)"
-	}
-	told, err := h.dropHost(ctx, u.Kind, u.Env["NEXUL_SERVER_URL"], strings.TrimSpace(string(credential)))
+	told, err := h.dropUnit(ctx, u)
 	if err != nil {
 		return "; the instance was not told (" + err.Error() + ")"
 	}
 	return "; the instance " + told
+}
+
+// dropUnit is dropHost for the host u runs, by the credential it keeps.
+func (h *Host) dropUnit(ctx context.Context, u Unit) (string, error) {
+	credential, err := os.ReadFile(u.Env["NEXUL_CREDENTIAL_FILE"])
+	if err != nil {
+		return "", errors.New("no credential")
+	}
+	return h.dropHost(ctx, u.Kind, u.Env["NEXUL_SERVER_URL"], strings.TrimSpace(string(credential)))
 }
 
 // dropHost asks the instance to drop the host that holds credential, and says what it did. The credential goes to server

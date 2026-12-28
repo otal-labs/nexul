@@ -50,23 +50,49 @@ func (h *Host) loadInstall() (*installed, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("%s has no NEXUL_DIR", h.Paths.Config)
 	}
-	env, err := readEnvFile(filepath.Join(dir, ".env"))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	env, err := h.settingsIn(dir)
+	if err != nil {
 		return nil, err
 	}
 	return &installed{Dir: dir, Env: env}, nil
 }
 
-// installAt is the install in dir: prev when it lives there, else whatever .env the directory already holds.
-func installAt(dir string, prev *installed) (*installed, error) {
+// settingsIn is the .env of the install in dir, or what its services hold of it when the file is gone: OpenObserve goes on
+// with the password it first started with, whatever a new file says. Nil when there is neither.
+func (h *Host) settingsIn(dir string) (map[string]string, error) {
+	env, err := readEnvFile(filepath.Join(dir, ".env"))
+	if !errors.Is(err, os.ErrNotExist) {
+		return env, err
+	}
+	server, err := h.loadUnit(unitName(kindServer, ""))
+	if err != nil || server == nil || server.Env["NEXUL_DB_PATH"] != filepath.Join(dir, "data", "nexul.db") {
+		return nil, err
+	}
+	env = map[string]string{
+		"NEXUL_PORT":          afterColon(server.Env["NEXUL_HTTP_ADDR"]),
+		"NEXUL_LOGS_EMAIL":    server.Env["NEXUL_LOGS_EMAIL"],
+		"NEXUL_LOGS_PASSWORD": server.Env["NEXUL_LOGS_PASSWORD"],
+		"NEXUL_LOGS_TOKEN":    server.Env["NEXUL_OTLP_TOKEN"],
+		"NEXUL_LOGS_PORT":     afterColon(server.Env["NEXUL_LOGS_URL"]),
+		opTokenEnv:            server.Env[opTokenEnv],
+	}
+	logs, err := h.loadUnit(unitName(kindLogs, ""))
+	if logs != nil {
+		env["NEXUL_LOGS_GRPC_PORT"] = logs.Env["ZO_GRPC_PORT"]
+	}
+	maps.DeleteFunc(env, func(_, v string) bool { return v == "" })
+	return env, err
+}
+
+func afterColon(address string) string { return address[strings.LastIndex(address, ":")+1:] }
+
+// installAt is the install in dir: prev when it lives there, else whatever settings the directory already has.
+func (h *Host) installAt(dir string, prev *installed) (*installed, error) {
 	if prev != nil && prev.Dir == dir {
 		return prev, nil
 	}
-	env, err := readEnvFile(filepath.Join(dir, ".env"))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
+	env, err := h.settingsIn(dir)
+	if err != nil || env == nil {
 		return nil, err
 	}
 	return &installed{Dir: dir, Env: env}, nil
@@ -85,7 +111,7 @@ func (h *Host) writeSettings(ctx context.Context, o Options, prev *installed, ta
 		}
 	}
 	env := map[string]string{}
-	if prev != nil && prev.Dir == o.Dir && prev.Env != nil { // nil when the folder's .env was deleted by hand
+	if prev != nil && prev.Dir == o.Dir && prev.Env != nil { // nil when the folder was deleted by hand
 		env = prev.Env
 	}
 	env["NEXUL_VERSION"] = strings.TrimPrefix(tag, "v")
