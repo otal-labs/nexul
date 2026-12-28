@@ -16,9 +16,9 @@ import {
 import type { Attachment } from "@/models/Attachment";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
-vi.mock("@/api/client", () => ({
+vi.mock("@/api/client", async (original) => ({
+  ...(await original<typeof import("@/api/client")>()),
   api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
-  errorMessage: vi.fn(() => "error"),
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -115,9 +115,9 @@ describe("downloadAttachment", () => {
 
 describe("a download that fails", () => {
   it("says why instead of doing nothing", async () => {
-    vi.mocked(api.get).mockRejectedValue(new Error("gone"));
+    vi.mocked(api.get).mockRejectedValue({ response: { status: 404, data: { message: "attachment is gone", code: "NOT_FOUND" } } });
     await downloadAttachment(attachment);
-    expect(toast.error).toHaveBeenCalledWith("error");
+    expect(toast.error).toHaveBeenCalledWith("attachment is gone");
   });
 });
 

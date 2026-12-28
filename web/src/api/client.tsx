@@ -62,6 +62,22 @@ const leaveAccount = () => {
   }
 };
 
+const readRefusal = async (body: unknown): Promise<unknown> => {
+  const text = body instanceof Blob ? await body.text() : body;
+  try {
+    return typeof text === "string" ? JSON.parse(text) : text;
+  } catch {
+    return text;
+  }
+};
+
+// A call that asks for bytes or text gets its refusal as bytes or text too, so it is read first and every reader below has the reason.
+api.interceptors.response.use(undefined, async (error: AxiosError) => {
+  const asked = error.config?.responseType;
+  if (error.response && (asked === "blob" || asked === "text")) error.response.data = await readRefusal(error.response.data);
+  return Promise.reject(error);
+});
+
 api.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ApiErrorBody & { starting?: ServerStart }>) => {
