@@ -13,6 +13,8 @@ const REMOTE = Symbol("collab-remote");
 const COMMIT_INTERVAL_MS = 5000;
 // How long a refused commit waits to go out again when nothing in the text changes: it holds the whole text.
 const REFUSED_RETRY_MS = 60_000;
+// How long a connection has to last to count as a good one.
+const STEADY_MS = 10_000;
 
 // Applies a replay and says whether anything in it adds to what is saved: its first row, the last commit or the seed. A blank
 // text sends no seed, so there every row is typing.
@@ -70,6 +72,7 @@ export class RelayCollabProvider {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private commitTimer: ReturnType<typeof setInterval> | null = null;
   private attempt = 0;
+  private openedAt = 0;
   // Counts the tries to connect, so an address that resolves after a reopen opens no second socket.
   private turn = 0;
   private destroyed = false;
@@ -253,6 +256,7 @@ export class RelayCollabProvider {
 
   private handleOpen() {
     this.connected = true;
+    this.openedAt = Date.now();
     this.live = !this.inited;
     this.options.onStatus?.("connected");
     this.send({ type: "hello", client_id: this.doc.clientID });
@@ -269,6 +273,10 @@ export class RelayCollabProvider {
     this.connected = false;
     this.live = false;
     this.options.onStatus?.("disconnected");
+    // Only a connection that lasted starts the waits over: a server that lets a tab in and hangs up on it again, as while its
+    // store fails, was joined twice a second with the whole text each time.
+    if (this.openedAt > 0 && Date.now() - this.openedAt >= STEADY_MS) this.attempt = 0;
+    this.openedAt = 0;
     const delay = reconnectDelay(this.attempt);
     this.attempt += 1;
     this.timer = setTimeout(() => {
@@ -362,7 +370,6 @@ export class RelayCollabProvider {
     if (server && this.inited && !this.continues(init, server.doc)) return;
     this.inited = true;
     this.live = true;
-    this.attempt = 0;
     this._lastSeq = init.seq;
     this.savedName = init.saved;
     this.blank = init.unseeded;
