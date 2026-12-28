@@ -18,8 +18,9 @@ type Repo interface {
 	TurnOnOnly(ctx context.Context, s Settings, keepUsers []string, evts ...eventbus.OutboxEvent) error
 	// Delete removes the settings and every grant.
 	Delete(ctx context.Context, evts ...eventbus.OutboxEvent) error
-	// SaveGrant stores the person's refresh token, replacing an earlier one, as last confirmed at at.
-	SaveGrant(ctx context.Context, userID, refreshToken string, at time.Time) error
+	// SaveGrant stores the refresh token from's provider gave the person, replacing an earlier one, as last confirmed at at. It
+	// stores nothing once another provider or client is saved, whose tokens are the only ones to keep.
+	SaveGrant(ctx context.Context, from Settings, userID, refreshToken string, at time.Time) error
 	// StaleGrants returns up to limit grants last confirmed before before, oldest first; a grant whose token cannot be
 	// read comes back with an empty RefreshToken.
 	StaleGrants(ctx context.Context, before time.Time, limit int) ([]StoredGrant, error)

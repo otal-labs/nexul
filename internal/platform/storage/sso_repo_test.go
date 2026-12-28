@@ -251,9 +251,9 @@ func TestSSORepo_Grants_AreSealedAtRestAndRoundTrip(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()
 	seedSSOSessions(t, s)
-	require.NoError(t, s.SSO.SaveGrant(ctx, "alice", "rt-secret-1", time.Unix(100, 0)))
-	require.NoError(t, s.SSO.SaveGrant(ctx, "alice", "rt-secret-2", time.Unix(200, 0)))
-	require.NoError(t, s.SSO.SaveGrant(ctx, "bob", "rt-bob", time.Unix(300, 0)))
+	require.NoError(t, s.SSO.SaveGrant(ctx, sso.Settings{}, "alice", "rt-secret-1", time.Unix(100, 0)))
+	require.NoError(t, s.SSO.SaveGrant(ctx, sso.Settings{}, "alice", "rt-secret-2", time.Unix(200, 0)))
+	require.NoError(t, s.SSO.SaveGrant(ctx, sso.Settings{}, "bob", "rt-bob", time.Unix(300, 0)))
 
 	var raw string
 	require.NoError(t, s.db.QueryRowContext(ctx, `SELECT CAST(refresh_token AS TEXT) FROM sso_grants WHERE user_id = 'alice'`).Scan(&raw))
@@ -273,7 +273,7 @@ func TestSSORepo_ConfirmGrant_BumpsTheCheckAndRotatesOnlyWhenAskedTo(t *testing.
 	s := newTestStore(t)
 	ctx := t.Context()
 	seedSSOSessions(t, s)
-	require.NoError(t, s.SSO.SaveGrant(ctx, "alice", "rt-1", time.Unix(100, 0)))
+	require.NoError(t, s.SSO.SaveGrant(ctx, sso.Settings{}, "alice", "rt-1", time.Unix(100, 0)))
 
 	require.NoError(t, s.SSO.ConfirmGrant(ctx, "alice", "", time.Unix(200, 0)))
 	got, err := s.SSO.StaleGrants(ctx, time.Unix(300, 0), 50)
@@ -294,8 +294,8 @@ func TestSSORepo_RefuseGrant_EndsOnlyThatUsersSSOSessionsAndDeletesTheGrant(t *t
 	s := newTestStore(t)
 	ctx := t.Context()
 	seedSSOSessions(t, s)
-	require.NoError(t, s.SSO.SaveGrant(ctx, "alice", "rt-alice", time.Unix(100, 0)))
-	require.NoError(t, s.SSO.SaveGrant(ctx, "bob", "rt-bob", time.Unix(100, 0)))
+	require.NoError(t, s.SSO.SaveGrant(ctx, sso.Settings{}, "alice", "rt-alice", time.Unix(100, 0)))
+	require.NoError(t, s.SSO.SaveGrant(ctx, sso.Settings{}, "bob", "rt-bob", time.Unix(100, 0)))
 
 	ended, err := s.SSO.RefuseGrant(ctx, "alice")
 
@@ -331,7 +331,7 @@ func TestSSORepo_RefuseGrant_ForAUserWithNoSSOSessions_StillDeletesTheGrant(t *t
 	ctx := t.Context()
 	seedSSOSessions(t, s)
 	require.NoError(t, s.Sessions.DeleteOtherSessions(ctx, "bob", "none"))
-	require.NoError(t, s.SSO.SaveGrant(ctx, "bob", "rt-bob", time.Unix(100, 0)))
+	require.NoError(t, s.SSO.SaveGrant(ctx, sso.Settings{}, "bob", "rt-bob", time.Unix(100, 0)))
 	require.NoError(t, s.ConnectCodes.ReplaceConnectCode(ctx, "bob", "code-bob", "", true, time.Unix(100, 0), time.Unix(220, 0)))
 
 	ended, err := s.SSO.RefuseGrant(ctx, "bob")
@@ -350,8 +350,8 @@ func TestSSORepo_Delete_DropsEveryGrantWithTheSettings(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()
 	seedSSOSessions(t, s)
-	require.NoError(t, s.SSO.SaveGrant(ctx, "alice", "rt-alice", time.Unix(100, 0)))
-	require.NoError(t, s.SSO.SaveGrant(ctx, "bob", "rt-bob", time.Unix(100, 0)))
+	require.NoError(t, s.SSO.SaveGrant(ctx, sso.Settings{}, "alice", "rt-alice", time.Unix(100, 0)))
+	require.NoError(t, s.SSO.SaveGrant(ctx, sso.Settings{}, "bob", "rt-bob", time.Unix(100, 0)))
 
 	require.NoError(t, s.SSO.Delete(ctx))
 
@@ -382,7 +382,7 @@ func TestSSORepo_Set_KeepsGrantsOnlyForTheProviderAndClientThatGaveThem(t *testi
 			seedSSOSessions(t, s)
 			ownerPasskey(t, s, "owner")
 			require.NoError(t, s.SSO.Set(ctx, st))
-			require.NoError(t, s.SSO.SaveGrant(ctx, "alice", "rt-alice", time.Unix(100, 0)))
+			require.NoError(t, s.SSO.SaveGrant(ctx, st, "alice", "rt-alice", time.Unix(100, 0)))
 			next := st
 			tt.change(&next)
 
@@ -400,8 +400,8 @@ func TestSSORepo_StaleGrants_ACorruptedTokenComesBackEmptyAndDropGrantDeletesIt(
 	s := newTestStore(t)
 	ctx := t.Context()
 	seedSSOSessions(t, s)
-	require.NoError(t, s.SSO.SaveGrant(ctx, "alice", "rt-alice", time.Unix(100, 0)))
-	require.NoError(t, s.SSO.SaveGrant(ctx, "bob", "rt-bob", time.Unix(200, 0)))
+	require.NoError(t, s.SSO.SaveGrant(ctx, sso.Settings{}, "alice", "rt-alice", time.Unix(100, 0)))
+	require.NoError(t, s.SSO.SaveGrant(ctx, sso.Settings{}, "bob", "rt-bob", time.Unix(200, 0)))
 	_, err := s.db.ExecContext(ctx, `UPDATE sso_grants SET refresh_token = CAST('not-sealed' AS BLOB) WHERE user_id = 'alice'`)
 	require.NoError(t, err)
 
@@ -427,7 +427,7 @@ func TestSSORepo_MoveSignIn_JoinsTheDuplicateOntoTheExistingAccount(t *testing.T
 	require.NoError(t, err)
 	id := sso.Identity{Provider: sso.ProtocolOIDC, Key: "https://login.example.com#sub-1", Email: "alice@example.com"}
 	require.NoError(t, s.SSO.Create(ctx, "u-dup", id, "role-member", time.Unix(500, 0)))
-	require.NoError(t, s.SSO.SaveGrant(ctx, "u-dup", "refresh-1", time.Unix(500, 0)))
+	require.NoError(t, s.SSO.SaveGrant(ctx, sso.Settings{}, "u-dup", "refresh-1", time.Unix(500, 0)))
 	now := time.Now().UTC()
 	for _, ses := range []auth.Session{{ID: "dup-sso", UserID: "u-dup", SSO: true}, {ID: "alice-github", UserID: "u-alice"}} {
 		ses.TokenHash, ses.CreatedAt, ses.LastActiveAt, ses.ExpiresAt, ses.Client = ses.ID, now, now, now.Add(time.Hour), auth.ClientBrowser
@@ -505,4 +505,39 @@ func outboxTopics(t *testing.T, s *Store) []string {
 		topics = append(topics, e.Topic)
 	}
 	return topics
+}
+
+// A sign-in that began on one provider ends after another was saved. Its token must not stay, or the next recheck sends it to
+// the new provider; nor may it replace the one the same person got there meanwhile.
+func TestSSORepo_SaveGrant_KeepsOnlyTheSavedProvidersToken(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	seedSSOSessions(t, s)
+	before := sso.Settings{IssuerURL: "https://id.example.com", ClientID: "acme", ClientSecret: "s-1", DisplayName: "Acme", JoinRoleID: "role-1", UpdatedAt: time.Unix(100, 0)}
+	moved, renamed := before, before
+	moved.IssuerURL = "https://login.example.com"
+	renamed.ClientID = "acme-2"
+	kept := func() []sso.StoredGrant {
+		got, err := s.SSO.StaleGrants(ctx, time.Unix(1000, 0), 50)
+		require.NoError(t, err)
+		return got
+	}
+	for name, after := range map[string]sso.Settings{"another provider": moved, "another client": renamed} {
+		require.NoError(t, s.SSO.Set(ctx, before))
+		require.NoError(t, s.SSO.SaveGrant(ctx, before, "alice", "rt-before", time.Unix(200, 0)))
+		assert.Len(t, kept(), 1, name)
+
+		require.NoError(t, s.SSO.Set(ctx, after))
+		require.NoError(t, s.SSO.SaveGrant(ctx, before, "alice", "rt-late", time.Unix(300, 0)))
+		assert.Empty(t, kept(), name)
+
+		require.NoError(t, s.SSO.SaveGrant(ctx, after, "alice", "rt-after", time.Unix(400, 0)))
+		require.NoError(t, s.SSO.SaveGrant(ctx, before, "alice", "rt-late", time.Unix(500, 0)))
+		assert.Equal(t, []sso.StoredGrant{{UserID: "alice", RefreshToken: "rt-after"}}, kept(), name)
+	}
+
+	require.NoError(t, s.SSO.Delete(ctx))
+	require.NoError(t, s.SSO.SaveGrant(ctx, before, "alice", "rt-late", time.Unix(600, 0)))
+	assert.Empty(t, kept(), "single sign-on was removed meanwhile")
 }
