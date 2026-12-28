@@ -85,7 +85,7 @@ func TestHandleEvents_WhoIsToldWhat(t *testing.T) {
 			payload: map[string]any{"ticket": map[string]any{"id": "t-1", "title": "Crash", "project_id": "p-1"}, "actor_id": "alice", "mentioned_user_ids": []string{"alice", "bob"}}},
 		"an edit that mentions nobody": {handle: HandleTicketUpdated, payload: map[string]any{"ticket": map[string]any{"id": "t-1"}, "actor_id": "alice"}, want: map[string]string{}},
 
-		"a gate": {handle: HandlePipelineWaiting, topic: "pipeline.gate_waiting", kind: KindPipelineGate, want: map[string]string{"bob": "Release waits for your approval at QA: Crash"},
+		"a gate": {handle: HandlePipelineWaiting, topic: "pipeline.gate_waiting", kind: KindPipelineGate, want: map[string]string{"bob": "Release waits for approval at QA: Crash"},
 			payload: map[string]any{"ticket_id": "t-1", "project_id": "p-1", "workspace_id": "ws-1", "name": "Release", "step_name": "QA", "ticket": "Crash", "user_ids": []string{"bob"}}},
 		"a gate that sent it back": {handle: HandlePipelineWaiting, topic: string(KindPipelineSentBack), kind: KindPipelineSentBack,
 			want:    map[string]string{"bob": "carol sent Release back at QA; start it again when you agree: Crash"},

@@ -58,6 +58,8 @@ func TestMintOwnRunPAT_MayDoWhatTheComputersTokenMay(t *testing.T) {
 	}))
 	assert.Equal(t, []string{"stack_deploy", "ticket_delete"}, run().AskTools)
 	assert.Equal(t, []string{"p-2"}, run().ProjectIDs)
+	require.NoError(t, s.holdRun(ctx, *run(), []string{"doc_delete"}, nil))
+	assert.Equal(t, []string{"p-2"}, run().ProjectIDs, "asking before one more tool leaves the run its projects")
 
 	require.NoError(t, s.RevokePAT(ctx, u, computer.ID))
 	_, err = s.AuthenticatePAT(ctx, raw)
@@ -89,6 +91,28 @@ func TestMintOwnRunPAT_AComputerCutOffMeanwhileLeavesTheRunNone(t *testing.T) {
 	live, err := s.LiveRunPATs(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, live)
+}
+
+func TestMintOwnRunPAT_AComputerHeldTighterMeanwhileLeavesTheRunNone(t *testing.T) {
+	for name, tighten := range map[string]func(pats *fakePATStore, id, u string) error{
+		"to ask before a tool": func(pats *fakePATStore, id, u string) error {
+			return pats.SetAskTools(t.Context(), id, u, []string{"stack_deploy"})
+		},
+		"to a project": func(pats *fakePATStore, id, u string) error {
+			return pats.SetProjects(t.Context(), id, u, []string{"p-1"})
+		},
+	} {
+		s, users, pats := newPATHarness()
+		u := seedPATUser(t, users)
+		_, computer, err := s.MintComputerPAT(t.Context(), u, "c1", "Laptop")
+		require.NoError(t, err)
+		s.cfg.PATs = &cutOffStore{PATStore: pats, cut: func() { require.NoError(t, tighten(pats, computer.ID, u)) }}
+		_, _, err = s.MintOwnRunPAT(t.Context(), u, "Run on Laptop", "c1", time.Now().Add(time.Hour))
+		require.ErrorIs(t, err, apperrs.ErrConflict, name)
+		live, err := s.LiveRunPATs(t.Context())
+		require.NoError(t, err)
+		assert.Empty(t, live, name)
+	}
 }
 
 // TestRequireMCPAuth_AComputersTokenIsRefusedOnARunsThread: the agent keeps the headers it connected with, so a person's message
