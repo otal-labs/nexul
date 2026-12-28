@@ -56,8 +56,9 @@ const bothMerged = {
 
 const afterDrag = createAfterBurst(burstQuietMs);
 const readAfterDrag = {
-  patch: (client: QueryClient, p: { project_id: string }) =>
-    afterDrag(p.project_id, () => void client.invalidateQueries({ queryKey: [getTicketsByProjectKey, p.project_id] })),
+  // A frame that names no project is read as every board's.
+  patch: (client: QueryClient, p: { project_id?: string }) =>
+    afterDrag(p.project_id ?? "", () => void client.invalidateQueries({ queryKey: [getTicketsByProjectKey, ...(p.project_id ? [p.project_id] : [])] })),
 };
 
 const intoLists = { patch: (client: QueryClient, p: { ticket?: unknown }) => takeIntoLists(client, p.ticket as Partial<Ticket> | undefined) };
