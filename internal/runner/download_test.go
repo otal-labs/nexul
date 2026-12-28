@@ -138,6 +138,7 @@ func TestService_Download(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, asset.Body.Close())
 		assert.Equal(t, "deadbeef", asset.Sha256)
+		assert.Equal(t, int64(len("binary-bytes")), asset.Size)
 		assert.Equal(t, []string{"/repos/" + testReleaseRepo + "/releases/tags/v0.2.0"}, lookups())
 	})
 

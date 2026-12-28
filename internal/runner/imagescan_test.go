@@ -329,3 +329,20 @@ func TestShellExecutor_ScanImages_SaysWhatItDidNotRead(t *testing.T) {
 		}
 	})
 }
+
+// TestShellExecutor_ScanImages_KeepsWhyItFailed: ending the watch on the disk is no reason of its own.
+func TestShellExecutor_ScanImages_KeepsWhyItFailed(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	d := &scanDockerHost{volumes: []string{"nexul-scan-list-1799999000"}}
+	e := scanExecutor(t, d, now)
+	quick := e.pipe
+	e.pipe = func(ctx context.Context, in io.Reader, out io.Writer, name string, args ...string) error {
+		if args[0] == "start" {
+			return errors.New("unreadable layer")
+		}
+		return quick(ctx, in, out, name, args...)
+	}
+	r, err := e.ScanImages(t.Context(), []string{"web"})
+	require.NoError(t, err)
+	assert.Equal(t, "the scanner failed: unreadable layer", r.Images[0].Error)
+}
