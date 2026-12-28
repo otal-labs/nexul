@@ -66,8 +66,7 @@ func TestForOutside_ACodeBlockShowingAFence_LeavesNoLoginBehindIt(t *testing.T) 
 	person := Node{Type: "paragraph", Content: []Node{{Type: "text", Text: "@sam@example.com", Marks: []Mark{{Type: "link", Attrs: map[string]any{"href": "/people/u-sam"}}}}}}
 	body, err := json.Marshal(Doc{Type: "doc", Content: []Node{code, person}})
 	require.NoError(t, err)
-	md, err := ToMarkdown(string(body))
-	require.NoError(t, err)
+	md := ToMarkdown(string(body))
 	require.Contains(t, md, "@sam@example.com")
 	assert.NotContains(t, ForOutside(md, "https://nexul.example.com", people, false), "sam@example.com")
 }
