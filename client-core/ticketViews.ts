@@ -57,6 +57,16 @@ const matchesCategory = (ticket: ViewTicket, categoryId: string | null, currentC
   return (ticket.category_id ?? "") === categoryId;
 };
 
+type Known = { id: string }[] | undefined;
+
+// What a view filters by that was deleted since, so that no ticket can match it; undefined for nothing, or until the lists are here.
+export const deletedFilter = (filter: TicketViewFilter, has: { categories: Known; types: Known; columns: Known }): "category" | "type" | "column" | undefined => {
+  const gone = (known: Known, ids: string[]) => !!known && ids.length > 0 && !known.some((item) => ids.includes(item.id));
+  if (filter.category_id !== "current" && gone(has.categories, filter.category_id ? [filter.category_id] : [])) return "category";
+  if (gone(has.types, filter.type_id ? [filter.type_id] : [])) return "type";
+  return gone(has.columns, filter.status_ids) ? "column" : undefined;
+};
+
 // Matches the title, or the number typed bare or as the full key ("12", "WEB-12").
 const matchesSearch = (ticket: ViewTicket, query: string) =>
   query === "" || ticket.title.toLowerCase().includes(query) || query.replace(/^[a-z][a-z0-9]*-/, "") === String(ticket.number);

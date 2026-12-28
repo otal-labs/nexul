@@ -7,7 +7,7 @@ import { ScrollView } from "react-native-gesture-handler";
 
 import { namesAccount, ticketDeveloper, ticketTester } from "@nexul/client-core/ticketPeople";
 import { boardCycle, currentCycleIds as runningCycleIds } from "@nexul/client-core/cycles";
-import { viewMatcher } from "@nexul/client-core/ticketViews";
+import { deletedFilter, viewMatcher } from "@nexul/client-core/ticketViews";
 
 import { BoardDragContext, useBoardDragState, useLifted } from "@/components/board/boardDrag";
 import { BoardCycleLine } from "@/components/board/BoardCycleLine";
@@ -25,6 +25,8 @@ import { HandOff, useLoaderShown } from "@/components/HandOff";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ProjectRevokedState } from "@/components/project/ProjectRevokedState";
 import { FieldScreen } from "@/components/FieldScreen";
+import { Button } from "@/components/ui/button";
+import { Text } from "@/components/ui/text";
 import { useActionState } from "@/hooks/useActionState";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchProjectCategories } from "@/hooks/CategoryHooks";
@@ -87,6 +89,8 @@ export const BoardScreen = () => {
   const { data: labelColors } = useBoardLabelColors(boardId);
   const folds = useBoardStore((s) => (project ? s.folds[project.id] : undefined));
   const setFolded = useBoardStore((s) => s.setFolded);
+  const openView = useBoardStore((s) => s.openView);
+  const deleted = view && deletedFilter(view.filter, { categories, types: ticketTypes, columns: statuses });
   const { data: subProgress } = useFetchSubProgress(!!board);
   const { data: proven } = useFetchProvenTickets(board ? boardId : undefined);
   const { data: agents } = useFetchTicketAgents(board ? boardId : undefined);
@@ -156,6 +160,18 @@ export const BoardScreen = () => {
                       )}
                       <ViewButton name={view?.name} onPress={() => router.push("/board/view-picker")} />
                     </View>
+                    {deleted && (
+                      <EmptyState
+                        size="compact"
+                        title={`Deleted ${deleted}`}
+                        message={`This view shows only tickets of a ${deleted} that no longer exists. Change the view on the web.`}
+                        action={
+                          <Button variant="outline" onPress={() => openView(project.id, null)}>
+                            <Text>Show all tickets</Text>
+                          </Button>
+                        }
+                      />
+                    )}
                   </HandOff>
                 )}
               </>

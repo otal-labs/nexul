@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import type { Meeting } from "@nexul/client-core/calendar";
 
+import { LockedActionButton } from "@/components/action/LockedActionButton";
 import { Fact } from "@/components/Fact";
 import { Button } from "@/components/ui/button";
 import { useFetchConversations } from "@/hooks/ChatHooks";
@@ -17,16 +18,24 @@ export const MeetingWhereFact = ({ meeting }: { meeting: Meeting }) => {
   const { data: conversations } = useFetchConversations(meeting.workspace_id);
   const channel = conversations?.find((c) => c.id === meeting.voice_channel_id);
   const name = channel?.name ?? "Voice channel";
+  const gone = conversations !== undefined && !channel;
   return (
     <>
       {meeting.voice_channel_id && (
         <Fact label="Where">
-          <Button asChild variant="outline" size="sm">
-            <Link to={wsPath(`/chat/${meeting.voice_channel_id}`)} onClick={() => void joinCall(meeting.voice_channel_id, channel ? channelMention(channel) : name)}>
-              <Volume2Icon aria-hidden />
+          {gone && (
+            <LockedActionButton variant="outline" size="sm" reason="This voice channel was deleted, or your role no longer sees it.">
               Join {name}
-            </Link>
-          </Button>
+            </LockedActionButton>
+          )}
+          {!gone && (
+            <Button asChild variant="outline" size="sm">
+              <Link to={wsPath(`/chat/${meeting.voice_channel_id}`)} onClick={() => void joinCall(meeting.voice_channel_id, channel ? channelMention(channel) : name)}>
+                <Volume2Icon aria-hidden />
+                Join {name}
+              </Link>
+            </Button>
+          )}
         </Fact>
       )}
       {meeting.link && (
