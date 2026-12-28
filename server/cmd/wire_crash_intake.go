@@ -109,7 +109,7 @@ func (d crashIntakeDesk) Reopen(ctx context.Context, ticketID, by, comment strin
 // Find searches the project for the fingerprint and keeps the tickets whose body has the exact line, since a search
 // also matches notes and prefixes.
 func (d crashIntakeDesk) Find(ctx context.Context, projectID, fingerprint string) ([]crashintake.Match, error) {
-	found, _, err := d.tickets.PageTickets(ctx, tickets.TicketFilter{ProjectID: projectID, Query: fingerprint}, paging.Window{Limit: paging.MaxLimit})
+	found, _, err := d.tickets.PageTickets(ctx, tickets.TicketFilter{ProjectID: projectID, Query: fingerprint, WithBody: true}, paging.Window{Limit: paging.MaxLimit})
 	if err != nil {
 		return nil, err
 	}

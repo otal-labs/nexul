@@ -806,7 +806,7 @@ func (s *Service) List(ctx context.Context) ([]*Ticket, error) {
 
 // PageTickets returns one window of the tickets f keeps that the caller may read, oldest first or by relevance with a
 // query, and how many there are; the read is filtered in SQL, so the total counts only what the pages hold (ADR 0140).
-// A project filter needs tickets:read there.
+// A project filter needs tickets:read there. Bodies come back empty unless f asks for them.
 func (s *Service) PageTickets(ctx context.Context, f TicketFilter, w paging.Window) ([]*Ticket, int, error) {
 	f, scope, err := s.asked(ctx, f)
 	if err != nil {
@@ -846,7 +846,7 @@ func (s *Service) SearchTickets(ctx context.Context, f TicketFilter, w paging.Wi
 	}
 	return meaning.After(ts, words, closeTo, w, func(ids []string) ([]*Ticket, error) {
 		// Read under the same access as the page, in the order of ids.
-		found, _, err := s.page(ctx, TicketFilter{IDs: ids}, scope, paging.Window{Limit: len(ids)})
+		found, _, err := s.page(ctx, TicketFilter{IDs: ids, WithBody: f.WithBody}, scope, paging.Window{Limit: len(ids)})
 		slices.SortFunc(found, func(a, b *Ticket) int { return cmp.Compare(slices.Index(ids, a.ID), slices.Index(ids, b.ID)) })
 		return found, err
 	})
