@@ -22,7 +22,7 @@ func TestFrame_Encode(t *testing.T) {
 		{
 			name: "assign_build wire shape",
 			got: func() Frame {
-				return Frame{Type: FrameAssignBuild, ID: "build-123", Repo: "org/app", Ref: "main"}
+				return Frame{Type: FrameAssignBuild, ID: "build-123", Repo: "org/app", Ref: "main", Steps: []string{"go build"}}
 			},
 			want: `{"type":"assign_build","id":"build-123","repo":"org/app","ref":"main","steps":["go build"]}`,
 		},

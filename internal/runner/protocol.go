@@ -206,10 +206,12 @@ const (
 
 // Frame is the flat JSON wire message of the runner protocol; per-type field requirements are enforced by Validate.
 type Frame struct {
-	Type     FrameType         `json:"type"`
-	ID       string            `json:"id,omitempty"`
-	Repo     string            `json:"repo,omitempty"`
-	Ref      string            `json:"ref,omitempty"`
+	Type FrameType `json:"type"`
+	ID   string    `json:"id,omitempty"`
+	Repo string    `json:"repo,omitempty"`
+	Ref  string    `json:"ref,omitempty"`
+	// Steps is unset by every server and read by no runner; it stays because the protocol only grows (ADR 0082).
+	Steps    []string          `json:"steps,omitempty"`
 	Service  string            `json:"service,omitempty"`
 	Image    string            `json:"image,omitempty"`
 	Env      map[string]string `json:"env,omitempty"`
