@@ -66,7 +66,7 @@ var noticeProject = func() string {
 func (q *pageQuery) aboutReadable(reach permissions.InboxReach) {
 	const in = " IN (SELECT value FROM json_each(?))"
 	memories := idsJSON(reach.Memories)
-	docs, docArgs := readClause(&reach.Docs)
+	docs, docArgs := readClause("d", &reach.Docs)
 	stacks, stackArgs := projectStackClause(reach.Stacks)
 	args := slices.Concat([]any{idsJSON(reach.WorkspaceIDs), idsJSON(reach.Tickets)}, docArgs, stackArgs, []any{memories, memories, idsJSON(reach.ProjectIDs)})
 	q.where("(n.workspace_id = '' OR n.workspace_id"+in+") AND CASE n.subject_type"+

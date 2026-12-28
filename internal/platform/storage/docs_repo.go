@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/access"
@@ -514,13 +515,23 @@ func (q *pageQuery) docsOf(f docs.DocFilter) {
 
 // docsIn keeps what scope lets the caller see listed.
 func (q *pageQuery) docsIn(scope docs.DocScope) {
-	if !scope.All {
-		q.where("d.project_id IN (SELECT value FROM json_each(?))", idsJSON(scope.ProjectIDs))
-	}
-	if scope.Read != nil {
-		cond, args := readClause(scope.Read)
+	if cond, args := docScopeClause("d", scope); cond != "" {
 		q.where(cond, args...)
 	}
+}
+
+// docScopeClause keeps the docs of the table named alias that scope does; empty when it keeps all of them.
+func docScopeClause(alias string, scope docs.DocScope) (string, []any) {
+	var conds []string
+	var args []any
+	if !scope.All {
+		conds, args = append(conds, alias+".project_id IN (SELECT value FROM json_each(?))"), append(args, idsJSON(scope.ProjectIDs))
+	}
+	if scope.Read != nil {
+		cond, readArgs := readClause(alias, scope.Read)
+		conds, args = append(conds, cond), append(args, readArgs...)
+	}
+	return strings.Join(conds, " AND "), args
 }
 
 // trashClause keeps the docs in the trash, or the live ones.
@@ -532,16 +543,16 @@ func trashClause(trash bool) string {
 }
 
 // readClause keeps what read reaches with only the clauses its turns need, so an unturned read uses the project index.
-func readClause(read *permissions.DocReach) (string, []any) {
-	cond, args := "d.project_id IN (SELECT value FROM json_each(?))", []any{idsJSON(read.ProjectIDs)}
+func readClause(alias string, read *permissions.DocReach) (string, []any) {
+	cond, args := alias+".project_id IN (SELECT value FROM json_each(?))", []any{idsJSON(read.ProjectIDs)}
 	if len(read.AllowedFolders)+len(read.DeniedFolders) > 0 {
-		cond = `((` + cond + ` AND d.folder_id NOT IN (SELECT value FROM json_each(?))) OR d.folder_id IN (SELECT value FROM json_each(?)))`
+		cond = `((` + cond + ` AND ` + alias + `.folder_id NOT IN (SELECT value FROM json_each(?))) OR ` + alias + `.folder_id IN (SELECT value FROM json_each(?)))`
 		args = append(args, idsJSON(read.DeniedFolders), idsJSON(read.AllowedFolders))
 	}
 	if len(read.Allowed)+len(read.Denied) == 0 {
 		return cond, args
 	}
-	return `((` + cond + ` AND d.id NOT IN (SELECT value FROM json_each(?))) OR d.id IN (SELECT value FROM json_each(?)))`,
+	return `((` + cond + ` AND ` + alias + `.id NOT IN (SELECT value FROM json_each(?))) OR ` + alias + `.id IN (SELECT value FROM json_each(?)))`,
 		append(args, idsJSON(read.Denied), idsJSON(read.Allowed))
 }
 
