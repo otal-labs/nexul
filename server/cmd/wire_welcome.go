@@ -18,16 +18,16 @@ import (
 // people (the TestStatements_ guard holds it there).
 func newWelcomeService(store *storage.Store, authSvc *auth.Service) *welcome.Service {
 	return welcome.NewService(store.Welcome, welcome.Seams{
-		TickedSteps: store.Roles.WelcomeStepsOfPeople,
-		RoleSteps:   store.Roles.WelcomeStepsOfRoles,
-		RoleHolders: store.Roles.Holders,
+		TickedSteps:      store.Roles.WelcomeStepsOfPeople,
+		RoleSteps:        store.Roles.WelcomeStepsOfRoles,
+		RoleHolders:      store.Roles.Holders,
 		WorkspaceMembers: workspaceMembersStore{members: store.WorkspaceMembers}.ListMemberUserIDs,
-		GitHub:       store.GitHubUserLinks.PeopleWithWorkingLink,
-		Computer:     store.Pairing.PeopleWithReadyComputer,
-		InAProject:   store.Access.PeopleInAProject,
-		DeployServer: store.Runners.PeopleWithConnectedDeployRunner,
-		FirstRunDone: store.Users.PeopleWithFirstRunDone,
-		MarkFirstRun: authSvc.CompleteFirstLogin,
+		GitHub:           store.GitHubUserLinks.PeopleWithWorkingLink,
+		Computer:         store.Pairing.PeopleWithReadyComputer,
+		InAProject:       store.Access.PeopleInAProject,
+		DeployServer:     store.Runners.PeopleWithConnectedDeployRunner,
+		FirstRunDone:     store.Users.PeopleWithFirstRunDone,
+		MarkFirstRun:     authSvc.CompleteFirstLogin,
 	})
 }
 
