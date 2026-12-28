@@ -68,8 +68,10 @@ type MachineRepo interface {
 	Update(ctx context.Context, id string, p MachinePatch, evts ...eventbus.OutboxEvent) error
 	// SetShell sets the machine's switch for commands from Nexul, or ErrNotFound.
 	SetShell(ctx context.Context, id string, enabled bool, evts ...eventbus.OutboxEvent) error
-	// Touch refreshes last_seen and records the reported hostname hint; called at connect and on every heartbeat.
+	// Touch refreshes last_seen and records the reported hostname hint; called at connect and with each heartbeat stored.
 	Touch(ctx context.Context, id, reportedHostname string, at time.Time) error
+	// SeenAt sets last_seen to at unless it is later already, as when another runner on the machine is still there.
+	SeenAt(ctx context.Context, id string, at time.Time) error
 	// Dependents names the stacks and gateways that target the machine called name.
 	Dependents(ctx context.Context, name string) (MachineDependents, error)
 	// Delete removes the machine with its rules, its runners and their credentials (revoked at at) and the codes still
