@@ -127,10 +127,13 @@ func (q *Queries) ListMirrorDocs(ctx context.Context, projectID sql.NullString) 
 }
 
 const recordDocsGitMirrorTry = `-- name: RecordDocsGitMirrorTry :exec
-UPDATE docs_git_mirrors SET tried_hash = ?, last_error = ?, pushed_at = ?, pushed_docs = ?, pushed_sha = ? WHERE project_id = ?
+UPDATE docs_git_mirrors SET tried_hash = CASE WHEN tried_hash = ?1 THEN ?2 ELSE tried_hash END,
+    last_error = ?3, pushed_at = ?4, pushed_docs = ?5, pushed_sha = ?6
+WHERE project_id = ?7
 `
 
 type RecordDocsGitMirrorTryParams struct {
+	Began      string
 	TriedHash  string
 	LastError  string
 	PushedAt   int64
@@ -139,8 +142,10 @@ type RecordDocsGitMirrorTryParams struct {
 	ProjectID  string
 }
 
+// began is the hash the pass read: a push asked for since keeps its mark, and is made next.
 func (q *Queries) RecordDocsGitMirrorTry(ctx context.Context, arg RecordDocsGitMirrorTryParams) error {
 	_, err := q.db.ExecContext(ctx, recordDocsGitMirrorTry,
+		arg.Began,
 		arg.TriedHash,
 		arg.LastError,
 		arg.PushedAt,
@@ -152,11 +157,17 @@ func (q *Queries) RecordDocsGitMirrorTry(ctx context.Context, arg RecordDocsGitM
 }
 
 const requestDocsGitMirrorPush = `-- name: RequestDocsGitMirrorPush :exec
-UPDATE docs_git_mirrors SET tried_hash = '' WHERE project_id = ?
+UPDATE docs_git_mirrors SET tried_hash = ?1 WHERE project_id = ?2
 `
 
-func (q *Queries) RequestDocsGitMirrorPush(ctx context.Context, projectID string) error {
-	_, err := q.db.ExecContext(ctx, requestDocsGitMirrorPush, projectID)
+type RequestDocsGitMirrorPushParams struct {
+	Asked     string
+	ProjectID string
+}
+
+// asked is no file set's hash and of this request alone, so the next pass pushes and one under way can tell it apart.
+func (q *Queries) RequestDocsGitMirrorPush(ctx context.Context, arg RequestDocsGitMirrorPushParams) error {
+	_, err := q.db.ExecContext(ctx, requestDocsGitMirrorPush, arg.Asked, arg.ProjectID)
 	return err
 }
 

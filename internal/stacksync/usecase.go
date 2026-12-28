@@ -227,7 +227,7 @@ func (s *Service) Apply(ctx context.Context, projectID, digest string) (Applied,
 	if out.Error != "" {
 		action = "failed"
 	}
-	return out, s.d.Repo.Compared(ctx, sy, s.d.Now().UTC(), left, "", changed(ctx, projectID, action, left, len(out.Done)))
+	return out, s.d.Repo.Applied(ctx, sy, s.d.Now().UTC(), left, changed(ctx, projectID, action, left, len(out.Done)))
 }
 
 func (s *Service) applyOne(ctx context.Context, projectID string, c Change) error {
