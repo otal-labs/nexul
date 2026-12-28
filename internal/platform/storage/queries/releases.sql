@@ -33,7 +33,7 @@ DELETE FROM release_tickets WHERE ticket_id = ?;
 
 -- name: SearchReleasesInWorkspace :many
 SELECT r.* FROM releases r JOIN projects p ON p.id = r.project_id
-WHERE p.workspace_id = sqlc.arg(workspace_id) AND r.archived = 0 AND instr(lower(r.name), sqlc.arg(needle)) > 0
+WHERE p.workspace_id = sqlc.arg(workspace_id) AND r.archived = 0 AND instr(folded(r.name), sqlc.arg(needle)) > 0
 ORDER BY r.updated_at DESC, r.id DESC
 LIMIT sqlc.arg(row_limit);
 

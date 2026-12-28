@@ -107,6 +107,10 @@ func (w *world) Compared(_ context.Context, s Sync, _ time.Time, differences int
 	return nil
 }
 
+func (w *world) Applied(ctx context.Context, s Sync, at time.Time, differences int, ev eventbus.OutboxEvent) error {
+	return w.Compared(ctx, s, at, differences, "", ev)
+}
+
 func (w *world) Stop(_ context.Context, s Sync, why string, ev eventbus.OutboxEvent) error {
 	w.stopped = append(w.stopped, s.ProjectID+": "+why)
 	w.note(ev)

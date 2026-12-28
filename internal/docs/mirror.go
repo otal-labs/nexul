@@ -58,8 +58,9 @@ type MirrorStore interface {
 	EnabledMirrors(ctx context.Context) ([]*Mirror, error)
 	SaveMirror(ctx context.Context, m *Mirror, evts ...eventbus.OutboxEvent) error
 	RequestMirrorPush(ctx context.Context, projectID string, evts ...eventbus.OutboxEvent) error
-	// RecordMirrorTry stores a try's outcome with its events in one transaction.
-	RecordMirrorTry(ctx context.Context, m *Mirror, evts ...eventbus.OutboxEvent) error
+	// RecordMirrorTry stores a try's outcome with its events in one transaction; a push asked for since the row held began
+	// is still made.
+	RecordMirrorTry(ctx context.Context, m *Mirror, began string, evts ...eventbus.OutboxEvent) error
 	DeleteMirror(ctx context.Context, projectID string, evts ...eventbus.OutboxEvent) error
 	// MirrorDocs is the project's live, unarchived docs with their bodies.
 	MirrorDocs(ctx context.Context, projectID string) ([]*Doc, error)
@@ -272,12 +273,13 @@ func (s *Service) recordTry(ctx context.Context, m *Mirror, hash string, n int, 
 			ProjectID: m.ProjectID, Repository: m.Repository, Path: m.Path, Error: msg, UpdatedBy: m.UpdatedBy,
 		}
 	}
+	began := m.TriedHash
 	m.TriedHash, m.Error = hash, msg
 	if err == nil {
 		at := s.now().UTC()
 		m.PushedAt, m.PushedDocs = &at, n
 	}
-	if werr := s.mirrors.RecordMirrorTry(ctx, m, evt); werr != nil {
+	if werr := s.mirrors.RecordMirrorTry(ctx, m, began, evt); werr != nil {
 		slog.Default().Error("record docs mirror try", "project_id", m.ProjectID, "error", werr)
 	}
 }

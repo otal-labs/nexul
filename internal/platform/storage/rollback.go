@@ -131,16 +131,16 @@ func snapshotSince(dir string, since time.Time, applied int) (string, error) {
 	oldest, held, takenAt := "", applied, time.Time{}
 	for _, name := range names {
 		path := filepath.Join(dir, name)
-		info, err := os.Stat(path)
-		if err != nil || stampOf(name).Before(since.Truncate(time.Second)) {
+		taken := stampOf(name)
+		if _, err := os.Stat(path); err != nil || taken.Before(since.Truncate(time.Second)) {
 			continue
 		}
 		n, err := countApplied(path)
 		if err != nil {
 			return "", err
 		}
-		if n < held || (oldest != "" && n == held && info.ModTime().After(takenAt)) {
-			oldest, held, takenAt = path, n, info.ModTime()
+		if n < held || (oldest != "" && n == held && taken.After(takenAt)) {
+			oldest, held, takenAt = path, n, taken
 		}
 	}
 	return oldest, nil
