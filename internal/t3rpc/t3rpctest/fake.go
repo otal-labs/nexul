@@ -405,10 +405,6 @@ func (f *Server) handleServer(env clientEnv) {
 func (f *Server) handleSettings(env clientEnv) {
 	var in map[string]any
 	f.decode(env, "updateSettings", &in)
-	select {
-	case f.SettingsUpdates <- in:
-	default:
-	}
 	operation := ""
 	f.mu.Lock()
 	if m, ok := in["providerInstanceMutation"].(map[string]any); ok {
@@ -426,6 +422,11 @@ func (f *Server) handleSettings(env clientEnv) {
 	}
 	instances := maps.Clone(f.Instances)
 	f.mu.Unlock()
+	// Only now: a test that acts on it must find the update made.
+	select {
+	case f.SettingsUpdates <- in:
+	default:
+	}
 	if f.Unanswered[operation] {
 		return
 	}
