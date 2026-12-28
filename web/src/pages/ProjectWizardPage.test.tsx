@@ -695,5 +695,6 @@ describe("ProjectWizardPage", () => {
     expect(railWord("Attach repository")).toBeInTheDocument();
     expect(rungs().map((item) => item.textContent)).toEqual(["Repository, 01 · Now", "Attach, 02", "Branches, 03", "Finish, 04"]);
     expect(rung("Repository")).toHaveAttribute("data-state", "current");
+    await vi.waitFor(() => expect(useProjectWizardStore.getState()).toMatchObject({ projectId: "p-1", projectName: "Backend", attachStackId: "stack-1" }));
   });
 });

@@ -169,3 +169,11 @@ export interface NetworkGroup {
   // The machine every member runs on, shown once in the box header.
   machine?: string | undefined;
 }
+
+export const externalNodeSchema = z.object({
+  name: z.string().trim().min(1, "Name is required"),
+  label: z.enum(ExternalLabel),
+  url: z.string().trim(),
+});
+
+export type ExternalNodeFormData = z.infer<typeof externalNodeSchema>;

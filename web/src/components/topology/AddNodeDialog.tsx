@@ -2,11 +2,11 @@ import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
-import { ExternalNodeFields, externalNodeSchema, type ExternalNodeFormData } from "@/components/topology/ExternalNodeFields";
+import { ExternalNodeFields } from "@/components/topology/ExternalNodeFields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAddTopologyNode } from "@/hooks/TopologyHooks";
-import { ExternalLabel, NodeType } from "@/models/Topology";
+import { ExternalLabel, externalNodeSchema, NodeType, type ExternalNodeFormData } from "@/models/Topology";
 
 // crypto.randomUUID is secure-context-only (unavailable on plain http hosts), so fall back for those.
 const newNodeID = () =>

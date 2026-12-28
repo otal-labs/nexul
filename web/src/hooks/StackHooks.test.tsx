@@ -79,6 +79,13 @@ describe("the stack follower", () => {
     expect(keys.map((key) => isStale(client, key))).toEqual(stale);
   });
 
+  it("refetches the project's list a moved stack left too, which the frame doesn't name", async () => {
+    const lists: [string[], unknown][] = [[["getStacks", "all"], [{ id: "s-1" }]], [["getStacks", "proj-1"], [{ id: "s-1" }]], [["getStacks", "proj-2"], []], [["getStacks", "proj-3"], [{ id: "s-3" }]]];
+    const client = seeded(lists);
+    await followFrame(stackFollower, "service.updated", { stack: { id: "s-1", project_id: "proj-2" } }, client);
+    expect(lists.map(([key]) => isStale(client, key))).toEqual([true, true, true, false]);
+  });
+
   it("leaves the catalog alone for a log batch, and for a deploy of a stack it doesn't list", async () => {
     const client = catalog();
     await followFrame(stackFollower, "deploy.updated", { id: "d-1", status: "building", stack_id: "s-1" }, client);

@@ -2,15 +2,17 @@ import { zodResolver } from "@hookform/resolvers/zod";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { FormInput } from "@/components/FormInput";
-import { ExternalNodeFields, externalNodeSchema, type ExternalNodeFormData } from "@/components/topology/ExternalNodeFields";
+import { ExternalNodeFields } from "@/components/topology/ExternalNodeFields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useRemoveTopologyNode, useSaveTopology } from "@/hooks/TopologyHooks";
 import { useRecordForm } from "@/hooks/useRecordForm";
 import {
   ExternalLabel,
+  externalNodeSchema,
   NodeType,
   type ExternalNode,
+  type ExternalNodeFormData,
   type NetworkNode,
   type TopologyNode,
 } from "@/models/Topology";
