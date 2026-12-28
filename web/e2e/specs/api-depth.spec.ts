@@ -109,7 +109,7 @@ describe("api depth (HTTP gateway)", () => {
       expect(cleared.body?.category_id).toBe("");
     } finally {
       await api(`/api/tickets/${ticket.body!.id}`, { method: "DELETE" });
-      await api(`/api/categories/${category.body!.id}`, { method: "DELETE" });
+      expect((await api(`/api/categories/${category.body!.id}`, { method: "DELETE" })).status).toBe(204);
     }
   });
 

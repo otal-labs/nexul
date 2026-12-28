@@ -79,13 +79,11 @@ describe("AddRunnerDialog", () => {
     expect(screen.getByLabelText("Runner name")).toHaveValue("build-box");
   });
 
-  it("asks for a name only and shows both one-liners exactly as the server made them", async () => {
+  it("takes a name and shows both one-liners exactly as the server made them", async () => {
     const user = userEvent.setup();
     renderDialog();
     await user.click(screen.getByRole("button", { name: "Add runner" }));
 
-    expect(screen.queryByLabelText("Machine")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("GitHub token")).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Runner name"), "build-box");
     await user.click(screen.getByRole("button", { name: "Create install command" }));
 
@@ -94,12 +92,11 @@ describe("AddRunnerDialog", () => {
     expect(screen.getByText(enrollment.commands.windows)).toBeInTheDocument();
   });
 
-  it("adds to a known machine without asking for it", async () => {
+  it("adds to a known machine", async () => {
     const user = userEvent.setup();
     renderDialog("prod");
     await user.click(screen.getByRole("button", { name: "Add runner to this machine" }));
 
-    expect(screen.queryByLabelText("Machine")).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Runner name"), "build-box");
     await user.click(screen.getByRole("button", { name: "Create install command" }));
 

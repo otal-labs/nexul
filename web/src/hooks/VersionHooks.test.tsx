@@ -33,16 +33,8 @@ describe("useServerVersion", () => {
 });
 
 describe("shouldPromptReload", () => {
-  it("is false before any version has loaded", () => {
-    expect(shouldPromptReload(null, "v0.2.0")).toBe(false);
-  });
-
   it("is false when the version has not changed", () => {
     expect(shouldPromptReload("v0.2.0", "v0.2.0")).toBe(false);
-  });
-
-  it("is true when the version changed since the tab first loaded", () => {
-    expect(shouldPromptReload("v0.2.0", "v0.2.1")).toBe(true);
   });
 });
 

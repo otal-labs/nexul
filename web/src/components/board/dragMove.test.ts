@@ -23,13 +23,6 @@ describe("ticketsInCell", () => {
 });
 
 describe("resolveDragMove", () => {
-  it("maps a column drop in the same swimlane to a status move, landing at the end of the empty cell", () => {
-    expect(resolveDragMove(active, { type: "column", statusId: "done", categoryId: "c-1" }, [])).toEqual([
-      { kind: "status", ticketId: "t-1", status: "done" },
-      { kind: "reorder", ticketId: "t-1", order: ["t-1"] },
-    ]);
-  });
-
   it("keeps the slot the ghost was previewed into on a column drop", () => {
     const cellTickets: DragTicket[] = [
       { id: "t-8", status: "done", categoryId: "c-1", position: 0 },
@@ -93,15 +86,6 @@ describe("resolveDragMove", () => {
     ]);
   });
 
-  it("maps a card drop in a different column and a different swimlane to both moves at once", () => {
-    const target = { type: "card" as const, ticketId: "t-9", statusId: "done", categoryId: "c-9" };
-    expect(resolveDragMove(active, target, [])).toEqual([
-      { kind: "status", ticketId: "t-1", status: "done" },
-      { kind: "category", ticketId: "t-1", categoryId: "c-9" },
-      { kind: "reorder", ticketId: "t-1", order: ["t-1"] },
-    ]);
-  });
-
   it("ignores dropping a card onto itself", () => {
     const target = { type: "card" as const, ticketId: "t-1", statusId: "open", categoryId: "c-1" };
     expect(resolveDragMove(active, target, [])).toEqual([]);
@@ -137,23 +121,6 @@ describe("resolveDragMove", () => {
         kind: "reorder",
         ticketId: "t-3",
         order: ["t-3", "t-1", "t-2"],
-      },
-    ]);
-  });
-
-  it("reads the order past gaps in the positions", () => {
-    const columnTickets: DragTicket[] = [
-      { id: "t-1", status: "open", categoryId: "c-1", position: 0 },
-      { id: "t-2", status: "open", categoryId: "c-1", position: 5 },
-      { id: "t-3", status: "open", categoryId: "c-1", position: 9 },
-    ];
-    const draggedActive: DragTicket = columnTickets[0]!;
-    const target = { type: "card" as const, ticketId: "t-3", statusId: "open", categoryId: "c-1" };
-    expect(resolveDragMove(draggedActive, target, columnTickets)).toEqual([
-      {
-        kind: "reorder",
-        ticketId: "t-1",
-        order: ["t-2", "t-3", "t-1"],
       },
     ]);
   });

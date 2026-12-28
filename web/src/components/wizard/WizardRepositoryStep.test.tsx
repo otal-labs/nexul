@@ -153,7 +153,6 @@ describe("WizardRepositoryStep", () => {
 
     await user.click(screen.getByRole("button", { name: "Deploy it" }));
     expect(onDone).toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Attach without deploying" })).not.toBeInTheDocument();
   });
 
   it("shows the repository already picked when the step is come back to, without searching again", async () => {

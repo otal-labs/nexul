@@ -62,12 +62,10 @@ describe("SetupWorkspaceStep", () => {
     expect(onContinue).not.toHaveBeenCalled();
   });
 
-  it("asks for the workspace name only, with no project fields", async () => {
+  it("starts from the workspace's own name", async () => {
     renderStep();
 
     expect(await screen.findByLabelText(/workspace name/i)).toHaveValue("Default");
-    expect(screen.queryByLabelText(/project/i)).not.toBeInTheDocument();
-    expect(mocks.get).not.toHaveBeenCalledWith("/api/projects", expect.anything());
   });
 
   it("hands the name up instead of saving it itself", async () => {

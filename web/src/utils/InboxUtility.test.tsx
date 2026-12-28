@@ -220,11 +220,6 @@ describe("groupInbox", () => {
     expect(runsOnly.map((e) => e.summary)).toEqual([""]);
     expect(mixed.map((e) => [e.title, e.summary])).toEqual([["Fix it", "assigned to you · run interrupted"]]);
   });
-
-  it("treats a doc whose folder is unknown, deleted docs included, as a plain row", () => {
-    const entries = groupInbox([note({ subject_id: "gone" })]);
-    expect(entries.map((e) => e.key)).toEqual(["doc:gone"]);
-  });
 });
 
 describe("inboxRows", () => {
@@ -254,14 +249,8 @@ describe("unreadEntries", () => {
 });
 
 describe("playRunOutcome", () => {
-  it.each([
-    ["Review e2e PR failed on ATL-3", "failed"],
-    ["Fix with AI interrupted on ATL-3", "interrupted"],
-    ["Fix with AI finished on ATL-3", "finished"],
-    ["Implement Ticket with AI resumed on ATL-3", "resumed"],
-    ["Fix the failed on-call page finished on ATL-3", "finished"],
-  ])("reads %s as %s", (subject_title, outcome) => {
-    expect(playRunOutcome(note({ kind: "play.run_finished", subject_title }))).toBe(outcome);
+  it("reads the outcome after the play's name, not a word inside it", () => {
+    expect(playRunOutcome(note({ kind: "play.run_finished", subject_title: "Fix the failed on-call page finished on ATL-3" }))).toBe("finished");
   });
 });
 

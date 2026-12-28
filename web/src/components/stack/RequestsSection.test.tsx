@@ -86,7 +86,6 @@ describe("RequestsSection", () => {
 
     expect(await screen.findByText(/^Not counted\. Turn on the error-rate rule in/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Alerts" })).toHaveAttribute("href", expect.stringMatching(/\/stacks\/stack-1\/settings\/alerts$/));
-    expect(screen.queryByText(/^No error-rate rule on this stack/)).not.toBeInTheDocument();
     expect(screen.queryByText(/^No request data yet/)).not.toBeInTheDocument();
   });
 

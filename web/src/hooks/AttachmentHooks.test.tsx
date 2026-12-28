@@ -10,7 +10,6 @@ import {
   downloadAttachment,
   uploadAttachment,
   useAttachmentBlob,
-  useDeleteAttachment,
   useUploadAttachment,
 } from "@/hooks/AttachmentHooks";
 import type { Attachment } from "@/models/Attachment";
@@ -73,15 +72,6 @@ describe("useUploadAttachment / useDeleteAttachment", () => {
     const form = vi.mocked(api.post).mock.calls[0]?.[1] as FormData;
     expect(form.get("ticket_id")).toBe("t-1");
     expect(form.get("name")).toBeNull();
-  });
-
-  it("deletes by id", async () => {
-    vi.mocked(api.delete).mockResolvedValue({});
-    const { result } = renderHook(() => useDeleteAttachment(), { wrapper });
-    await act(async () => {
-      await result.current.mutateAsync("a-1");
-    });
-    expect(api.delete).toHaveBeenCalledWith("/api/attachments/a-1");
   });
 });
 

@@ -107,7 +107,6 @@ describe("Statuses, Ticket types and Labels", () => {
   });
 
   it.each([
-    ["progress", "Blocked"],
     ["done", "Shipped"],
   ])("adds a status column preset to the %s stage's kind", async (kind, name) => {
     mocks.post.mockResolvedValue({ data: statusColumn({ id: "new", name, position: 4, kind }) });

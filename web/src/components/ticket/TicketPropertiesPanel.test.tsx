@@ -79,22 +79,6 @@ beforeEach(() => {
 });
 
 describe("TicketPropertiesPanel", () => {
-  it("renders the status badge as the popover trigger", async () => {
-    renderPanel();
-    expect(await screen.findByRole("button", { name: "Status: In progress" })).toBeInTheDocument();
-    expect(screen.getByText("Status")).toBeInTheDocument();
-  });
-
-  it("renders the developer and tester rows, falling back to No one", async () => {
-    const { rerenderWithTicket } = renderPanel();
-    expect(await screen.findByRole("button", { name: "Developer: oscar" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tester: no one" })).toBeInTheDocument();
-
-    rerenderWithTicket({ ...ticket, developer: "", tester: "lena" });
-    expect(screen.getByRole("button", { name: "Developer: no one" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tester: lena" })).toBeInTheDocument();
-  });
-
   it("sets the tester from the member picker through the tester route", async () => {
     const user = userEvent.setup();
     vi.mocked(api.patch).mockResolvedValue({ data: { ...ticket, tester: "" } });

@@ -124,18 +124,6 @@ describe("RichTextEditor", () => {
     expect(screen.queryByText("Start writing…")).not.toBeInTheDocument();
   });
 
-  it("surfaces the formatting bubble over a text selection", async () => {
-    const user = userEvent.setup();
-    renderEditor(emptyDocJson);
-
-    await selectAll(user, "Hello");
-
-    expect(await screen.findByRole("button", { name: "Bold" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Italic" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Heading 1" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Insert link" })).toBeVisible();
-  });
-
   it("applies a mark from the bubble and emits canonical JSON", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

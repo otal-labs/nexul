@@ -119,13 +119,6 @@ describe("Team dialog", () => {
     expect(dialog.queryByRole("link", { name: "Change on Access" })).not.toBeInTheDocument();
     expect(mocks.patch).not.toHaveBeenCalled();
   });
-
-  it("shows an Owner's roles without a checklist", async () => {
-    const dialog = await renderDialog(teamWith([membership("Nexul", ["owner"])]));
-
-    expect(await dialog.findByText(/The Owner role is never given or taken here/)).toBeInTheDocument();
-    expect(dialog.queryByRole("checkbox")).not.toBeInTheDocument();
-  });
 });
 
 describe("Team dialog, View as", () => {

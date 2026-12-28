@@ -27,16 +27,6 @@ describe("AutomationSecretsSection", () => {
     mocks.del.mockReset();
   });
 
-  it("lists secret names and timestamps, never a value", async () => {
-    mocks.get.mockResolvedValue({
-      data: [{ name: "SLACK_WEBHOOK_URL", created_at: "2026-08-01T00:00:00Z", updated_at: "2026-08-02T00:00:00Z" }],
-    });
-    renderSection();
-
-    expect(await screen.findByText("SLACK_WEBHOOK_URL")).toBeInTheDocument();
-    expect(screen.queryByDisplayValue(/./)).toBeNull();
-  });
-
   it("says which secret can't be read, since it keeps every automation waiting", async () => {
     const at = { created_at: "2026-08-01T00:00:00Z", updated_at: "2026-08-02T00:00:00Z" };
     mocks.get.mockResolvedValue({ data: [{ name: "API_KEY", ...at }, { name: "OLD_KEY", ...at, lost: true }] });

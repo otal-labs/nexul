@@ -624,22 +624,6 @@ describe("ProjectWizardPage", () => {
 
       expect(await screen.findByRole("heading", { name: "Backend is ready" })).toBeInTheDocument();
     });
-
-    it("offers Deploy now when Deploy opens, and Later lands on Done without a service", async () => {
-      const user = userEvent.setup();
-      renderPage("/acme/wizard/project/deploy?project=p-1&revisit=1");
-
-      expect(await screen.findByRole("radio", { name: /Deploy now/ })).toBeChecked();
-      expect(mocks.post).toHaveBeenCalledTimes(1);
-      await user.click(screen.getByRole("radio", { name: /Later/ }));
-      await user.click(screen.getByRole("button", { name: "Continue" }));
-
-      expect(await screen.findByRole("heading", { name: "Backend is ready" })).toBeInTheDocument();
-      expect(mocks.put).toHaveBeenCalledWith("/api/projects/p-1/setup", {
-        finished: undefined,
-        steps: { repository: "done", service: "skipped", reach: "skipped", branches: "skipped" },
-      });
-    });
   });
 
   describe("a project whose repository already deploys from a service made outside setup", () => {

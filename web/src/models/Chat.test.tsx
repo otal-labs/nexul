@@ -83,6 +83,10 @@ describe("findMentionTrigger", () => {
     expect(findMentionTrigger("hey @Age")).toEqual({ start: 4, query: "Age" });
   });
 
+  it("does not trigger on a word with no @", () => {
+    expect(findMentionTrigger("hello")).toBeUndefined();
+  });
+
   it("does not trigger mid-word (no preceding whitespace)", () => {
     expect(findMentionTrigger("foo@bar")).toBeUndefined();
   });
@@ -93,10 +97,6 @@ describe("findMentionTrigger", () => {
 
   it("returns no query text right after typing '@'", () => {
     expect(findMentionTrigger("@")).toEqual({ start: 0, query: "" });
-  });
-
-  it("returns undefined with no '@' at all", () => {
-    expect(findMentionTrigger("hello there")).toBeUndefined();
   });
 });
 

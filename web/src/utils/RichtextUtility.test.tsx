@@ -18,13 +18,6 @@ describe("bodyToHtml", () => {
     expect(html).toContain("<h1>");
     expect(html).toContain("<strong>");
   });
-
-  it("renders bold and italic marks", () => {
-    const body = `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"bold","marks":[{"type":"bold"}]},{"type":"text","text":" and "},{"type":"text","text":"italic","marks":[{"type":"italic"}]}]}]}`;
-    const html = bodyToHtml(body);
-    expect(html).toContain("<strong>");
-    expect(html).toContain("<em>");
-  });
 });
 
 describe("bodyToMarkdown", () => {

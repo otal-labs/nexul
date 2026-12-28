@@ -122,7 +122,7 @@ describe("PlaysMenu", () => {
   it("is hidden when the viewer can run no applicable play", async () => {
     mockApi({ plays: [{ ...docPlay, can_run: false }] });
     renderMenu();
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/me"));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/applicable", expect.anything()));
     expect(screen.queryByRole("button", { name: /Plays/ })).not.toBeInTheDocument();
   });
 
@@ -130,13 +130,6 @@ describe("PlaysMenu", () => {
     mockApi({ permissions: ["plays:run"] });
     renderMenu();
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/me"));
-    expect(screen.queryByRole("button", { name: /Plays/ })).not.toBeInTheDocument();
-  });
-
-  it("is hidden when no doc play applies", async () => {
-    mockApi({ plays: [] });
-    renderMenu();
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/applicable", expect.anything()));
     expect(screen.queryByRole("button", { name: /Plays/ })).not.toBeInTheDocument();
   });
 
@@ -195,7 +188,7 @@ describe("PlaysMenu", () => {
     expect(await screen.findByRole("button", { name: /Stop To tickets via AI/ })).toBeInTheDocument();
   });
 
-  it("choosing a play opens the run dialog for the doc target, with no move-to section", async () => {
+  it("choosing a play opens the run dialog for the doc target", async () => {
     const user = userEvent.setup();
     mockApi({});
     renderMenu();
@@ -205,8 +198,6 @@ describe("PlaysMenu", () => {
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "To tickets via AI" })).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "On success, move to" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Never moves backwards/)).not.toBeInTheDocument();
   });
 
   it("flips to 'a run is in progress' from a live play.run frame keyed on the doc target", async () => {

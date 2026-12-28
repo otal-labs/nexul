@@ -66,46 +66,12 @@ describe("ConnectorAppConfigSection", () => {
 
   it("submits the entered values to the github app-config endpoint", async () => {
     mocks.put.mockResolvedValue({
-      data: { configured: true, client_id: "Iv1.abc123", base_url: "", app_slug: "nexul-test-app" },
+      data: { configured: true, client_id: "Iv1.abc123", base_url: "https://ghe.example.com", app_slug: "nexul-test-app" },
     });
     const user = userEvent.setup();
     await renderUnregistered();
 
     expect(screen.getByLabelText(/client secret/i)).toHaveAttribute("type", "password");
-    await user.type(screen.getByLabelText(/client id/i), "Iv1.abc123");
-    await user.type(screen.getByLabelText(/client secret/i), "super-secret-value");
-    await user.type(screen.getByLabelText(/app slug/i), "nexul-test-app");
-    await user.click(screen.getByRole("button", { name: /^save$/i }));
-
-    expect(mocks.put).toHaveBeenCalledWith("/api/connectors/github/app-config", {
-      client_id: "Iv1.abc123",
-      client_secret: "super-secret-value",
-      base_url: "",
-      app_slug: "nexul-test-app",
-    });
-  });
-
-  it("does not submit when client id or client secret is empty", async () => {
-    const user = userEvent.setup();
-    await renderUnregistered();
-
-    await user.click(screen.getByRole("button", { name: /^save$/i }));
-
-    expect(mocks.put).not.toHaveBeenCalled();
-  });
-
-  it("submits the optional base url when provided", async () => {
-    mocks.put.mockResolvedValue({
-      data: {
-        configured: true,
-        client_id: "Iv1.abc123",
-        base_url: "https://ghe.example.com",
-        app_slug: "nexul-test-app",
-      },
-    });
-    const user = userEvent.setup();
-    await renderUnregistered();
-
     await user.type(screen.getByLabelText(/client id/i), "Iv1.abc123");
     await user.type(screen.getByLabelText(/client secret/i), "super-secret-value");
     await user.type(screen.getByLabelText(/base url/i), "https://ghe.example.com");
@@ -118,6 +84,15 @@ describe("ConnectorAppConfigSection", () => {
       base_url: "https://ghe.example.com",
       app_slug: "nexul-test-app",
     });
+  });
+
+  it("does not submit when client id or client secret is empty", async () => {
+    const user = userEvent.setup();
+    await renderUnregistered();
+
+    await user.click(screen.getByRole("button", { name: /^save$/i }));
+
+    expect(mocks.put).not.toHaveBeenCalled();
   });
 
   it("surfaces a backend error inline", async () => {

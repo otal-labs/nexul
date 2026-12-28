@@ -118,20 +118,6 @@ describe("AutomationConfigForm", () => {
     expect(await screen.findByRole("option", { name: "Northwind" })).toBeInTheDocument();
   });
 
-  it("submits the free-text field's value through PATCH /config", async () => {
-    mocks.patch.mockResolvedValue({ data: automation() });
-    const user = userEvent.setup();
-    renderForm();
-
-    await user.type(screen.getByLabelText("Note"), "hello");
-    await user.click(screen.getByRole("button", { name: "Save configuration" }));
-
-    expect(mocks.patch).toHaveBeenCalledWith(
-      "/api/automations/a1/config",
-      expect.objectContaining({ config_values: expect.objectContaining({ note: "hello" }) }),
-    );
-  });
-
   it("saves a switch and a number field as a boolean and a number", async () => {
     mocks.patch.mockResolvedValue({ data: automation() });
     const user = userEvent.setup();

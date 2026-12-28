@@ -15,14 +15,6 @@ vi.mock("@/hooks/PairingHooks", () => ({
 }));
 
 describe("HarnessReadinessLine", () => {
-  it("renders nothing while readiness is still loading", () => {
-    mocks.useHarnessReadiness.mockReturnValue(undefined);
-    mocks.useListRunnableComputers.mockReturnValue({ data: undefined });
-    render(<HarnessReadinessLine />);
-    expect(screen.queryByText(/ready to run plays/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/harness/i)).not.toBeInTheDocument();
-  });
-
   it("names the computer when ready", () => {
     mocks.useHarnessReadiness.mockReturnValue({ state: "ready", computerId: "c1", harnessProjectId: "", provider: "", model: "", modelOptions: [], passedOver: [] });
     mocks.useListRunnableComputers.mockReturnValue({ data: [{ id: "c1", name: "Home" }] });

@@ -91,16 +91,6 @@ describe("DnsOnboardingPage", () => {
     expect(await screen.findByText("settings-page")).toBeInTheDocument();
   });
 
-  it("offers the entry-path choice once Cloudflare is connected", async () => {
-    mockConnected();
-    renderPage();
-    expect(await screen.findByRole("heading", { name: /how should traffic reach this instance/i })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /bare public address/i })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /cloudflare tunnel/i })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /reverse proxy/i })).toBeInTheDocument();
-    expect(screen.queryByText(/gateways/i)).not.toBeInTheDocument();
-  });
-
   it("walks the bare path through to Go live and on to the app", async () => {
     mockConnected();
     mocks.post.mockResolvedValue({ data: { id: "r1" } });

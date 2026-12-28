@@ -95,17 +95,6 @@ describe("DocToc", () => {
     expect(second).not.toHaveAttribute("aria-current");
   });
 
-  it("marks the last heading above the reading line as the pane scrolls", async () => {
-    bodyView("<h1>Storage</h1><h2>Backup</h2>");
-    render(<DocToc headings={headings} />);
-    placeHeadings({ Storage: -400, Backup: 100 });
-
-    scrollPane();
-
-    await waitFor(() => expect(screen.getByRole("link", { name: "Backup" })).toHaveAttribute("aria-current", "true"));
-    expect(screen.getByRole("link", { name: "Storage" })).not.toHaveAttribute("aria-current");
-  });
-
   it("follows headings the editor renders after the outline mounts, as a session sync replaces them", async () => {
     render(<DocToc headings={headings} />);
     bodyView("<h1>Storage</h1><h2>Backup</h2>");
@@ -117,7 +106,7 @@ describe("DocToc", () => {
   });
 
   // The editor redraws any node whose DOM is written to, which reloads an HTML page's frame mid-scroll.
-  it("never writes to the body's headings while following the scroll", async () => {
+  it("marks the last heading above the reading line as the pane scrolls, and never writes to the body's headings", async () => {
     bodyView("<h1>Storage</h1><h2>Backup</h2>");
     render(<DocToc headings={headings} />);
     placeHeadings({ Storage: -400, Backup: 100 });
@@ -128,6 +117,7 @@ describe("DocToc", () => {
     scrollPane();
 
     await waitFor(() => expect(screen.getByRole("link", { name: "Backup" })).toHaveAttribute("aria-current", "true"));
+    expect(screen.getByRole("link", { name: "Storage" })).not.toHaveAttribute("aria-current");
     expect([...writes, ...observer.takeRecords()]).toEqual([]);
   });
 

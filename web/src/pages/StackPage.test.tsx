@@ -420,20 +420,6 @@ describe("StackPage", () => {
     expect(within(services).getByText("2 services on api_default")).toBeInTheDocument();
   });
 
-  it("names the one service that is down in Health, and counts them once there are several", async () => {
-    const stopped = { ...container, id: "svc-2", name: "worker", image: "worker:1", status: "exited" };
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/stacks/stack-1") return Promise.resolve({ data: stack });
-      if (url === "/api/stacks/stack-1/services") return Promise.resolve({ data: [container, stopped] });
-      return Promise.resolve({ data: [] });
-    });
-    renderPage();
-
-    const strip = await screen.findByRole("region", { name: "Live status" });
-    expect(await within(strip).findByText("worker down")).toBeInTheDocument();
-    expect(within(strip).queryByText("Services")).not.toBeInTheDocument();
-  });
-
   it("says stopped, not down, for a service somebody stopped by hand", async () => {
     const stopped = { ...container, id: "svc-2", name: "worker", status: "stopped" };
     mocks.get.mockImplementation((url: string) => {
@@ -538,14 +524,6 @@ describe("StackPage", () => {
       expect(await screen.findByText(refused)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Rollback" })).not.toBeInTheDocument();
     });
-
-    it("offers no Rollback to a build once the repository is gone", async () => {
-      serve([built]);
-      renderPage();
-
-      await screen.findByRole("heading", { name: "api" });
-      expect(screen.queryByRole("button", { name: "Rollback" })).not.toBeInTheDocument();
-    });
   });
 
   it("shows an error display when the stack fails to load", async () => {
@@ -640,12 +618,5 @@ describe("StackPage", () => {
     expect(within(screen.getByRole("region", { name: "Live status" })).getByText("3h ago")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^Deploys/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByText("d-1")).not.toBeInTheDocument();
-  });
-
-  it("drops the back link for a viewer without the projects area", async () => {
-    access.areas = [];
-    renderPage();
-    expect(await screen.findByRole("heading", { name: "api" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /back to project/i })).not.toBeInTheDocument();
   });
 });

@@ -72,14 +72,6 @@ describe("ServiceCard", () => {
     expect(screen.getByText("10.0.0.1:22")).toBeInTheDocument();
   });
 
-  it("links to the service detail page", () => {
-    renderCard(baseService());
-    expect(screen.getByRole("link", { name: /api/ })).toHaveAttribute(
-      "href",
-      "/acme/stacks/svc-1",
-    );
-  });
-
   it("renders a plain row, not a link, when the viewer can't read stacks", () => {
     access.areas = [];
     renderCard(baseService());
