@@ -24,7 +24,7 @@ type object = map[string]any
 // virtual clock. A run works on until the test ends it; what happens to a connection never touches it, as in T3.
 type State struct {
 	srv      *http.Server
-	listener *memoryListener
+	listener *memListener
 
 	mu      sync.Mutex
 	threads map[string]*stateThread
@@ -61,7 +61,7 @@ type Run struct{ ID, ThreadID, MessageID, Text, Status string }
 
 // NewState starts a server; call Close before the test, or its bubble, ends.
 func NewState() *State {
-	s := &State{threads: map[string]*stateThread{}, seq: 1, listener: &memoryListener{conns: make(chan net.Conn), closed: make(chan struct{})}}
+	s := &State{threads: map[string]*stateThread{}, seq: 1, listener: &memListener{conns: make(chan net.Conn), closed: make(chan struct{})}}
 	s.srv = &http.Server{Handler: http.HandlerFunc(s.serve), ReadHeaderTimeout: time.Minute}
 	go func() { _ = s.srv.Serve(s.listener) }() //nolint:errcheck // it ends with Close
 	return s
@@ -78,7 +78,7 @@ var plain = map[string]string{
 
 // Client reaches the server until cut is closed, as one Nexul process does.
 func (s *State) Client(cut <-chan struct{}) *http.Client {
-	return &http.Client{Transport: &stateTransport{s: s, cut: cut, ws: &http.Transport{DisableKeepAlives: true, DialContext: s.dial}}}
+	return &http.Client{Transport: &stateTransport{s: s, cut: cut, ws: &http.Transport{DisableKeepAlives: true, DialContext: s.listener.dial}}}
 }
 
 // stateTransport answers the plain requests itself: a connection for each would cost a story more than all it tells.
@@ -106,18 +106,6 @@ func (t *stateTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 	}
 	return t.ws.RoundTrip(req)
-}
-
-func (s *State) dial(ctx context.Context, _, _ string) (net.Conn, error) {
-	near, far := net.Pipe()
-	select {
-	case s.listener.conns <- far:
-		return near, nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-s.listener.closed:
-		return nil, net.ErrClosed
-	}
 }
 
 // Close ends the server and every connection to it.
@@ -568,25 +556,3 @@ func (s *State) dispatch(c *stateConn, id, threadID string, in object, answer fu
 	}
 	answer(done)
 }
-
-type memoryListener struct {
-	conns  chan net.Conn
-	closed chan struct{}
-	once   sync.Once
-}
-
-func (l *memoryListener) Accept() (net.Conn, error) {
-	select {
-	case c := <-l.conns:
-		return c, nil
-	case <-l.closed:
-		return nil, net.ErrClosed
-	}
-}
-
-func (l *memoryListener) Close() error {
-	l.once.Do(func() { close(l.closed) })
-	return nil
-}
-
-func (l *memoryListener) Addr() net.Addr { return &net.TCPAddr{} }
