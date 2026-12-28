@@ -142,17 +142,25 @@ func (s *Service) postUserMessage(ctx context.Context, conversationID, authorID,
 		return nil, err
 	}
 	m.DiffLine = line
-	// A run held to a toolset never starts an @Agent turn, which would run on its person's full token (ADR 0228); nor does an
-	// automation, whose turns would pass the caps on automatic runs (ADR 0242), nor a token held to scopes (ADR 0298).
-	if actor, _ := identity.ActorFromCtx(ctx); turn.None || mcptool.Toolset(actor.Toolset).Narrowed() || actor.Automation != nil || actor.Scopes != nil {
-		m.Mentions = slices.DeleteFunc(m.Mentions, func(x Mention) bool { return x.Kind == MentionAgent })
+	if turn.None || startsNoTurn(ctx) {
+		m.Mentions = slices.DeleteFunc(m.Mentions, isAgentMention)
 	}
 	// A token held to projects starts no agent: the turn would run on a computer holding its own unscoped token (ADR 0249).
-	if heldToProjects(ctx) && slices.ContainsFunc(m.Mentions, func(x Mention) bool { return x.Kind == MentionAgent }) {
+	if heldToProjects(ctx) && slices.ContainsFunc(m.Mentions, isAgentMention) {
 		return nil, fmt.Errorf("%w: a token held to projects cannot start an @Agent turn; post it without @Agent", apperrs.ErrInvalid)
 	}
 	return s.post(ctx, m, authorID, turn)
 }
+
+// startsNoTurn is a caller whose @Agent mention starts no turn: a run held to a toolset, whose turn would run on its person's
+// full token (ADR 0228), an automation, whose turns would pass the caps on automatic runs (ADR 0242), and a token held to
+// scopes (ADR 0298).
+func startsNoTurn(ctx context.Context) bool {
+	actor, _ := identity.ActorFromCtx(ctx)
+	return mcptool.Toolset(actor.Toolset).Narrowed() || actor.Automation != nil || actor.Scopes != nil
+}
+
+func isAgentMention(m Mention) bool { return m.Kind == MentionAgent }
 
 // PostAgentMessage persists the Agent's final turn reply with the work it handed off; in-progress text only streams
 // live. The reply posts as the person who asked, so it takes what their own post would.
@@ -819,7 +827,7 @@ func (s *Service) PostComment(ctx context.Context, in Comment) (*Message, error)
 	}
 	m.Anchor, m.ReplyTo = anchor, replyTo
 	// A comment is review, not a request: it never starts an @Agent turn on its own.
-	m.Mentions = slices.DeleteFunc(m.Mentions, func(x Mention) bool { return x.Kind == MentionAgent })
+	m.Mentions = slices.DeleteFunc(m.Mentions, isAgentMention)
 	return s.post(ctx, m, m.AuthorID, AgentTurn{})
 }
 
