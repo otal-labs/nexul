@@ -113,6 +113,8 @@ func DB(t testing.TB) *sql.DB {
 	Copy(t, path)
 	db, err := storage.OpenDB(path)
 	require.NoError(t, err)
+	// Each connection parses the whole schema again, and the loops of a started server open every one the pool allows.
+	db.SetMaxOpenConns(3)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	return db
 }
