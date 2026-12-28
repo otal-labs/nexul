@@ -203,8 +203,8 @@ func answerValue(raw json.RawMessage, options []harness.QuestionOption) harness.
 	var one string
 	_ = json.Unmarshal(raw, &one) //nolint:errcheck // any other shape reads as no answer
 	for _, o := range options {
-		if one == o.Label {
-			return harness.AnswerValue{Selected: []string{one}}
+		if pick := cmp.Or(o.Value, o.Label); one == pick || one == o.Label {
+			return harness.AnswerValue{Selected: []string{pick}}
 		}
 	}
 	return harness.AnswerValue{Text: one}
