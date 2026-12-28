@@ -156,6 +156,44 @@ func (q *Queries) ListOutboxAfterCursor(ctx context.Context, arg ListOutboxAfter
 	return items, nil
 }
 
+const listOutboxHeadsFrom = `-- name: ListOutboxHeadsFrom :many
+SELECT id, topic, created_at FROM outbox WHERE rowid >= (SELECT c.rowid FROM outbox AS c WHERE c.id = ?1) ORDER BY rowid LIMIT ?2
+`
+
+type ListOutboxHeadsFromParams struct {
+	ID    string
+	Limit int64
+}
+
+type ListOutboxHeadsFromRow struct {
+	ID        string
+	Topic     string
+	CreatedAt int64
+}
+
+func (q *Queries) ListOutboxHeadsFrom(ctx context.Context, arg ListOutboxHeadsFromParams) ([]ListOutboxHeadsFromRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOutboxHeadsFrom, arg.ID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOutboxHeadsFromRow
+	for rows.Next() {
+		var i ListOutboxHeadsFromRow
+		if err := rows.Scan(&i.ID, &i.Topic, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const settledOutboxPositionAfter = `-- name: SettledOutboxPositionAfter :one
 SELECT id, created_at FROM outbox
 WHERE created_at <> (SELECT n.created_at FROM outbox AS n ORDER BY n.rowid DESC LIMIT 1)

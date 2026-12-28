@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/toolrules"
 )
 
@@ -492,7 +493,7 @@ func (h *RunHandler) running(w http.ResponseWriter, r *http.Request) {
 
 func (h *RunHandler) latestChoices(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	choices, err := h.runner.LatestChoices(r.Context(), actorID(r.Context()), q.Get("play_id"), q.Get("project_id"))
+	choices, err := h.runner.LatestChoices(r.Context(), identity.ActorID(r.Context()), q.Get("play_id"), q.Get("project_id"))
 	httpx.Reply(w, http.StatusOK, choices, err)
 }
 

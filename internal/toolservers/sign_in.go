@@ -154,7 +154,7 @@ func (s *Service) StartSignIn(own identity.OwnDevice, id, agreed string) (SignIn
 			delete(s.signIns, old)
 		}
 	}
-	s.signIns[state] = signInUnderWay{serverID: srv.ID, personID: actorID(ctx), pending: pending}
+	s.signIns[state] = signInUnderWay{serverID: srv.ID, personID: identity.ActorID(ctx), pending: pending}
 	return SignInStart{URL: page.String()}, nil
 }
 
@@ -170,7 +170,7 @@ func (s *Service) FinishSignIn(own identity.OwnDevice, back SignInBack) (*View, 
 		return nil, fmt.Errorf("%w: this sign-in is over or Nexul restarted since; start it again on the Plays page", apperrs.ErrConflict)
 	}
 	defer u.pending.Cancel()
-	if u.personID != actorID(ctx) {
+	if u.personID != identity.ActorID(ctx) {
 		return nil, fmt.Errorf("%w: someone else started this sign-in, so nothing was saved", apperrs.ErrForbidden)
 	}
 	srv, err := s.managed(ctx, u.serverID)

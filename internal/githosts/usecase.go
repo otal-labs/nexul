@@ -85,7 +85,7 @@ func (s *Service) Connect(own identity.OwnDevice, workspaceID string, in Input) 
 	now := s.now().UTC()
 	h := &Host{
 		ID: ids.New(), WorkspaceID: workspaceID, Key: key, Address: address, Token: strings.TrimSpace(in.Token),
-		CloneToken: strings.TrimSpace(in.CloneToken), CACert: strings.TrimSpace(in.CACert), ConnectedBy: actorID(ctx), CreatedAt: now, UpdatedAt: now,
+		CloneToken: strings.TrimSpace(in.CloneToken), CACert: strings.TrimSpace(in.CACert), ConnectedBy: identity.ActorID(ctx), CreatedAt: now, UpdatedAt: now,
 	}
 	if _, err := s.repo.GetByKey(ctx, workspaceID, key); !errors.Is(err, apperrs.ErrNotFound) {
 		if err != nil {
@@ -115,7 +115,7 @@ func (s *Service) Update(own identity.OwnDevice, id string, p Patch) (*Host, err
 	}
 	saved, err := s.repo.Update(ctx, id, func(now *Host) {
 		p.apply(now)
-		now.Kind, now.Identity, now.ConnectedBy, now.UpdatedAt = h.Kind, h.Identity, actorID(ctx), s.now().UTC()
+		now.Kind, now.Identity, now.ConnectedBy, now.UpdatedAt = h.Kind, h.Identity, identity.ActorID(ctx), s.now().UTC()
 	}, changed(h, false))
 	if err != nil {
 		return nil, err
@@ -205,9 +205,4 @@ func (s *Service) require(ctx context.Context, workspaceID string, action permis
 
 func changed(h *Host, removed bool) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicHostChanged, Payload: HostChangedEvent{ID: h.ID, WorkspaceID: h.WorkspaceID, Host: h.Key, Removed: removed}}
-}
-
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
 }

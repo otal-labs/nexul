@@ -218,7 +218,7 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 	now := s.now().UTC()
 	clone := &Doc{
 		ID: ids.New(), ProjectID: destinationProjectID, FolderID: folderID, Title: title, Body: richtext.RewriteAttachmentRefs(source.Body, idMap),
-		Version: 1, CreatedBy: actorID(ctx), CreatedAt: now, UpdatedAt: now,
+		Version: 1, CreatedBy: identity.ActorID(ctx), CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.persistNew(ctx, clone, nil); err != nil {
 		return nil, err
@@ -319,12 +319,6 @@ func viaOf(ctx context.Context) string {
 		return viaMCP
 	}
 	return ""
-}
-
-// actorID is the authenticated user behind ctx, or "" for a caller without one.
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
 }
 
 // Get returns a doc by id; a user without the read bit gets ErrNotFound, though a mention pill still shows its title.
@@ -671,7 +665,7 @@ func (s *Service) persistUpdate(ctx context.Context, d *Doc, mentioned []string,
 		return err
 	}
 	write := func(ctx context.Context) error {
-		return s.repo.Update(ctx, d, actorID(ctx), viaOf(ctx), updatedEvents(ctx, mentioned, extra...))
+		return s.repo.Update(ctx, d, identity.ActorID(ctx), viaOf(ctx), updatedEvents(ctx, mentioned, extra...))
 	}
 	if d.KeepBody || s.live == nil {
 		return write(ctx)
@@ -682,7 +676,7 @@ func (s *Service) persistUpdate(ctx context.Context, d *Doc, mentioned []string,
 // updatedEvents is a save's doc.updated, carrying the doc as stored, and what else it records.
 func updatedEvents(ctx context.Context, mentioned []string, extra ...eventbus.OutboxEvent) SavedEvents {
 	return func(saved Doc) []eventbus.OutboxEvent {
-		return append([]eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: saved, ActorID: actorID(ctx), MentionedUserIDs: mentioned}}}, extra...)
+		return append([]eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: saved, ActorID: identity.ActorID(ctx), MentionedUserIDs: mentioned}}}, extra...)
 	}
 }
 
@@ -731,7 +725,7 @@ func (s *Service) setArchived(ctx context.Context, id string, archived bool) (*D
 func (s *Service) storeArchived(ctx context.Context, current *Doc, archived bool) (*Doc, error) {
 	current.Archived = archived
 	current.UpdatedAt = s.now().UTC()
-	if err := s.repo.SetArchived(ctx, current.ID, archived, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: *current, ActorID: actorID(ctx)}}); err != nil {
+	if err := s.repo.SetArchived(ctx, current.ID, archived, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: *current, ActorID: identity.ActorID(ctx)}}); err != nil {
 		return nil, fmt.Errorf("archive doc %s: %w", current.ID, err)
 	}
 	return current, nil
@@ -781,7 +775,7 @@ func (s *Service) LockForPlay(ctx context.Context, id string) (bool, error) {
 
 func (s *Service) persistLocked(ctx context.Context, d *Doc, locked bool) error {
 	d.Locked = locked
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: *d, ActorID: actorID(ctx), LockChanged: true}}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: *d, ActorID: identity.ActorID(ctx), LockChanged: true}}
 	if err := s.repo.SetLocked(ctx, d.ID, locked, unlessTrashed(d, evt)...); err != nil {
 		return fmt.Errorf("lock doc %s: %w", d.ID, err)
 	}
@@ -832,8 +826,8 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	now := s.now().UTC()
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTrashed, Payload: TrashedEvent{ID: d.ID, ProjectID: d.ProjectID, ActorID: actorID(ctx), PurgeAt: now.Add(TrashRetention)}}
-	if err := s.repo.Trash(ctx, d.ID, actorID(ctx), now, evt); err != nil {
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTrashed, Payload: TrashedEvent{ID: d.ID, ProjectID: d.ProjectID, ActorID: identity.ActorID(ctx), PurgeAt: now.Add(TrashRetention)}}
+	if err := s.repo.Trash(ctx, d.ID, identity.ActorID(ctx), now, evt); err != nil {
 		return fmt.Errorf("delete doc %s: %w", id, err)
 	}
 	return nil
@@ -908,7 +902,7 @@ func (s *Service) RestoreFromTrash(ctx context.Context, id string) (*RestoredDoc
 		}
 	}
 	d.FolderID, d.DeletedAt, d.DeletedBy = folderID, nil, ""
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicRestored, Payload: RestoredEvent{Doc: *d, FolderGone: gone, ActorID: actorID(ctx)}}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicRestored, Payload: RestoredEvent{Doc: *d, FolderGone: gone, ActorID: identity.ActorID(ctx)}}
 	err = s.repo.RestoreFromTrash(ctx, d.ID, folderID, evt)
 	if errors.Is(err, apperrs.ErrInvalid) && !gone {
 		// Its folder was deleted since it was read, so this time round it is gone.
@@ -1077,7 +1071,7 @@ func (s *Service) commitLiveBody(ctx context.Context, current *Doc, title, body 
 	mentioned := richtext.AddedPersonMentions(current.Body, body)
 	current.Body = body
 	current.UpdatedAt = s.now().UTC()
-	if err := s.repo.CommitBody(ctx, current, actorID(ctx), updatedEvents(ctx, mentioned)); err != nil {
+	if err := s.repo.CommitBody(ctx, current, identity.ActorID(ctx), updatedEvents(ctx, mentioned)); err != nil {
 		return false, fmt.Errorf("commit doc %s: %w", current.ID, err)
 	}
 	return title != "", tooLong

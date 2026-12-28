@@ -21,14 +21,6 @@ func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-// ActorID resolves the acting user id, set by withIdentity or by RequireIntegration's install.CreatedBy.
-func ActorID(r *http.Request) string {
-	if a, ok := identity.ActorFromCtx(r.Context()); ok {
-		return a.ID
-	}
-	return ""
-}
-
 type installRequest struct {
 	Name       string   `json:"name"`
 	TrustTier  string   `json:"trust_tier"`
@@ -72,7 +64,7 @@ func (h *Handler) install(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	raw, secret, install, err := h.svc.Install(own, ActorID(r), req.Name, TrustTier(req.TrustTier), req.WebhookURL, toScopes(req.Scopes))
+	raw, secret, install, err := h.svc.Install(own, identity.ActorID(r.Context()), req.Name, TrustTier(req.TrustTier), req.WebhookURL, toScopes(req.Scopes))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -85,12 +77,12 @@ func (h *Handler) install(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	installs, err := h.svc.ListInstalls(r.Context(), ActorID(r))
+	installs, err := h.svc.ListInstalls(r.Context(), identity.ActorID(r.Context()))
 	httpx.Reply(w, http.StatusOK, map[string]any{"installs": installs}, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
-	install, err := h.svc.GetInstall(r.Context(), ActorID(r), r.PathValue("id"))
+	install, err := h.svc.GetInstall(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, install, err)
 }
 
@@ -107,12 +99,12 @@ func (h *Handler) setScopes(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	install, err := h.svc.SetScopes(own, ActorID(r), r.PathValue("id"), toScopes(req.Scopes))
+	install, err := h.svc.SetScopes(own, identity.ActorID(r.Context()), r.PathValue("id"), toScopes(req.Scopes))
 	httpx.Reply(w, http.StatusOK, install, err)
 }
 
 func (h *Handler) revoke(w http.ResponseWriter, r *http.Request) {
-	httpx.NoContent(w, h.svc.RevokeInstall(r.Context(), ActorID(r), r.PathValue("id")))
+	httpx.NoContent(w, h.svc.RevokeInstall(r.Context(), identity.ActorID(r.Context()), r.PathValue("id")))
 }
 
 func (h *Handler) subscribe(w http.ResponseWriter, r *http.Request) {
@@ -125,26 +117,26 @@ func (h *Handler) subscribe(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := h.svc.Subscribe(own, ActorID(r), r.PathValue("id"), req.Topic)
+	err := h.svc.Subscribe(own, identity.ActorID(r.Context()), r.PathValue("id"), req.Topic)
 	httpx.Reply(w, http.StatusCreated, map[string]string{"status": "subscribed"}, err)
 }
 
 func (h *Handler) listSubscriptions(w http.ResponseWriter, r *http.Request) {
-	subs, err := h.svc.ListSubscriptions(r.Context(), ActorID(r), r.PathValue("id"))
+	subs, err := h.svc.ListSubscriptions(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, map[string]any{"subscriptions": subs}, err)
 }
 
 func (h *Handler) unsubscribe(w http.ResponseWriter, r *http.Request) {
-	httpx.NoContent(w, h.svc.Unsubscribe(r.Context(), ActorID(r), r.PathValue("id"), r.PathValue("topic")))
+	httpx.NoContent(w, h.svc.Unsubscribe(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), r.PathValue("topic")))
 }
 
 func (h *Handler) listDeliveries(w http.ResponseWriter, r *http.Request) {
-	deliveries, err := h.svc.ListDeliveries(r.Context(), ActorID(r), r.PathValue("id"))
+	deliveries, err := h.svc.ListDeliveries(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, map[string]any{"deliveries": deliveries}, err)
 }
 
 func (h *Handler) retryDeliveries(w http.ResponseWriter, r *http.Request) {
-	n, err := h.svc.RetryFailed(r.Context(), ActorID(r), r.PathValue("id"))
+	n, err := h.svc.RetryFailed(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, map[string]int{"queued": n}, err)
 }
 
@@ -159,18 +151,18 @@ func (h *Handler) scopes(w http.ResponseWriter, _ *http.Request) {
 
 func (h *Handler) audit(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) //nolint:errcheck // not a number reads as the default size
-	entries, err := h.svc.ListAudit(r.Context(), ActorID(r), limit)
+	entries, err := h.svc.ListAudit(r.Context(), identity.ActorID(r.Context()), limit)
 	httpx.Reply(w, http.StatusOK, map[string]any{"audit": entries}, err)
 }
 
 func (h *Handler) verifyAudit(w http.ResponseWriter, r *http.Request) {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64) //nolint:errcheck // not a number reads as 0, the chain's start
-	rep, err := h.svc.VerifyAuditChain(r.Context(), ActorID(r), max(after, 0))
+	rep, err := h.svc.VerifyAuditChain(r.Context(), identity.ActorID(r.Context()), max(after, 0))
 	httpx.Reply(w, http.StatusOK, rep, err)
 }
 
 func (h *Handler) auditProof(w http.ResponseWriter, r *http.Request) {
-	write, err := h.svc.ExportAuditProof(r.Context(), ActorID(r))
+	write, err := h.svc.ExportAuditProof(r.Context(), identity.ActorID(r.Context()))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -199,7 +191,7 @@ func (d idleDeadline) Write(p []byte) (int, error) {
 
 func (h *Handler) computerActivity(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) //nolint:errcheck // not a number reads as the default size
-	rows, err := h.svc.ListComputerActivity(r.Context(), ActorID(r), limit)
+	rows, err := h.svc.ListComputerActivity(r.Context(), identity.ActorID(r.Context()), limit)
 	httpx.Reply(w, http.StatusOK, map[string]any{"activity": rows}, err)
 }
 

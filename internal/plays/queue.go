@@ -163,7 +163,7 @@ func (r *Runner) PageQueue(ctx context.Context, targetType TargetType, targetID 
 	}
 	onlyOf := ""
 	if !reads {
-		onlyOf = actorID(ctx)
+		onlyOf = identity.ActorID(ctx)
 	}
 	if !reads && onlyOf == "" {
 		return &QueuePage{Items: []*QueueItem{}, Breakers: []*Breaker{}}, nil
@@ -231,7 +231,7 @@ func (r *Runner) CancelQueued(ctx context.Context, id string) (*QueueItem, error
 	if err != nil {
 		return nil, err
 	}
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	if actor != it.PersonID && !r.perm.HasPermission(ctx, actor, it.WorkspaceID, permissions.AutoplaysWrite, "", "") {
 		return nil, fmt.Errorf("%w: only the person it runs on or an %s holder can cancel a queued run", apperrs.ErrForbidden, permissions.AutoplaysWrite)
 	}
@@ -274,7 +274,7 @@ func (r *Runner) queuedItem(ctx context.Context, id string) (*QueueItem, error) 
 // readsTarget is whether the caller reads what f is of, for a ticket; a doc or a stack asks no more than queueTarget did.
 func (r *Runner) readsTarget(ctx context.Context, workspaceID string, targetType TargetType, f Facts) (bool, error) {
 	return permissions.ToldOf(ctx, func(ctx context.Context) (bool, error) {
-		return targetType != TargetTicket || r.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.TicketsRead, resourceTypeProject, f.ProjectID), nil
+		return targetType != TargetTicket || r.perm.HasPermission(ctx, identity.ActorID(ctx), workspaceID, permissions.TicketsRead, resourceTypeProject, f.ProjectID), nil
 	})
 }
 
@@ -285,7 +285,7 @@ func (r *Runner) seenItems(ctx context.Context, workspaceID string, items []*Que
 		playIDs = append(playIDs, it.PlayID)
 	}
 	return permissions.ToldOf(ctx, func(ctx context.Context) ([]*QueueItem, error) {
-		sees := r.perm.PlaysWith(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
+		sees := r.perm.PlaysWith(ctx, identity.ActorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
 		readsTicket := r.ticketReader(ctx, ownersOf(items, queueOwner))
 		return ownersOnly(ctx, slices.DeleteFunc(slices.Clone(items), func(it *QueueItem) bool { return !sees[it.PlayID] || !readsTicket(queueOwner(it)) })), nil
 	})
@@ -324,7 +324,7 @@ func (r *Runner) queueTarget(ctx context.Context, targetType TargetType, targetI
 	if err != nil {
 		return Facts{}, "", fmt.Errorf("resolve workspace for project %s: %w", f.ProjectID, err)
 	}
-	if err := allowed(ctx, r.perm, actorID(ctx), workspaceID, permissions.Member, resourceTypeProject, f.ProjectID, fmt.Errorf("get %s %s: %w", targetType, targetID, apperrs.ErrNotFound)); err != nil {
+	if err := allowed(ctx, r.perm, identity.ActorID(ctx), workspaceID, permissions.Member, resourceTypeProject, f.ProjectID, fmt.Errorf("get %s %s: %w", targetType, targetID, apperrs.ErrNotFound)); err != nil {
 		return Facts{}, "", err
 	}
 	if err := r.requireThread(ctx, workspaceID, targetType, targetID); err != nil {
@@ -340,7 +340,7 @@ func (r *Runner) ticketTarget(ctx context.Context, ticketID string) (Facts, stri
 	if err != nil {
 		return Facts{}, "", err
 	}
-	if err := allowed(ctx, r.perm, actorID(ctx), workspaceID, permissions.TicketsRead, resourceTypeProject, f.ProjectID, fmt.Errorf("get %s %s: %w", TargetTicket, strings.TrimSpace(ticketID), apperrs.ErrNotFound)); err != nil {
+	if err := allowed(ctx, r.perm, identity.ActorID(ctx), workspaceID, permissions.TicketsRead, resourceTypeProject, f.ProjectID, fmt.Errorf("get %s %s: %w", TargetTicket, strings.TrimSpace(ticketID), apperrs.ErrNotFound)); err != nil {
 		return Facts{}, "", err
 	}
 	return f, workspaceID, nil

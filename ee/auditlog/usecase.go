@@ -209,7 +209,7 @@ func (s *Service) Update(own identity.OwnDevice, p Patch) (Saved, error) {
 	if err != nil {
 		return Saved{}, err
 	}
-	next.UpdatedBy, next.UpdatedAt = actorID(ctx), s.cfg.Now()
+	next.UpdatedBy, next.UpdatedAt = identity.ActorID(ctx), s.cfg.Now()
 	evt := s.changed(SettingsChangedEvent{
 		RetentionDays: next.Days(), StreamURL: next.StreamURL, StreamEnabled: next.StreamEnabled, ChangedBy: next.UpdatedBy,
 	}, next.UpdatedAt)
@@ -296,7 +296,7 @@ func (s *Service) Remove(ctx context.Context) (View, error) {
 	if cur == (Settings{}) {
 		return s.view(ctx, Settings{})
 	}
-	evt := s.changed(SettingsChangedEvent{RetentionDays: MinDays, Removed: true, ChangedBy: actorID(ctx)}, s.cfg.Now())
+	evt := s.changed(SettingsChangedEvent{RetentionDays: MinDays, Removed: true, ChangedBy: identity.ActorID(ctx)}, s.cfg.Now())
 	if err := s.cfg.Repo.Delete(ctx, evt); err != nil {
 		return View{}, err
 	}
@@ -320,9 +320,4 @@ func trim(p *string) string {
 		return ""
 	}
 	return strings.TrimSpace(*p)
-}
-
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
 }

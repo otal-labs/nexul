@@ -87,11 +87,6 @@ func NewService(cfg Config) *Service {
 	}
 }
 
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
-}
-
 // Create adds a meeting the caller organises; it takes calendar:write in the workspace.
 func (s *Service) Create(ctx context.Context, workspaceID string, d Details) (*Meeting, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
@@ -101,7 +96,7 @@ func (s *Service) Create(ctx context.Context, workspaceID string, d Details) (*M
 	if err := s.gate.Require(ctx, workspaceID, permissions.CalendarWrite); err != nil {
 		return nil, err
 	}
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	if actor == "" {
 		return nil, fmt.Errorf("%w: a meeting needs a person to organise it", apperrs.ErrUnauthorized)
 	}
@@ -135,7 +130,7 @@ func (s *Service) Get(ctx context.Context, id string) (*Meeting, error) {
 	if err := s.gate.Require(ctx, m.WorkspaceID, permissions.Member); err != nil {
 		return nil, err
 	}
-	if !m.Sees(actorID(ctx)) || identity.InView(ctx) {
+	if !m.Sees(identity.ActorID(ctx)) || identity.InView(ctx) {
 		return nil, fmt.Errorf("get meeting %s: %w", id, apperrs.ErrNotFound)
 	}
 	return m, nil
@@ -152,7 +147,7 @@ func (s *Service) Calendar(ctx context.Context, workspaceID string, from, to tim
 	if identity.InView(ctx) {
 		return nil, nil, nil
 	}
-	ms, err := s.repo.ListVisible(ctx, workspaceID, actorID(ctx), RangeFilter{From: from, To: to})
+	ms, err := s.repo.ListVisible(ctx, workspaceID, identity.ActorID(ctx), RangeFilter{From: from, To: to})
 	if err != nil {
 		return nil, nil, fmt.Errorf("list meetings of workspace %s: %w", workspaceID, err)
 	}
@@ -184,7 +179,7 @@ func (s *Service) Page(ctx context.Context, workspaceID string, f RangeFilter, w
 	if identity.InView(ctx) {
 		return []*Meeting{}, 0, nil
 	}
-	ms, total, err := s.repo.PageVisible(ctx, workspaceID, actorID(ctx), f, w.Clamped())
+	ms, total, err := s.repo.PageVisible(ctx, workspaceID, identity.ActorID(ctx), f, w.Clamped())
 	if err != nil {
 		return nil, 0, fmt.Errorf("list meetings of workspace %s: %w", workspaceID, err)
 	}
@@ -271,7 +266,7 @@ var errNotItsDate = fmt.Errorf("%w: this meeting doesn't take place then; reload
 
 // requireChange lets the organiser change their meeting with calendar:write, and anyone holding calendar:delete.
 func (s *Service) requireChange(ctx context.Context, m *Meeting) error {
-	if m.OrganiserID == actorID(ctx) {
+	if m.OrganiserID == identity.ActorID(ctx) {
 		err := s.gate.Require(ctx, m.WorkspaceID, permissions.CalendarWrite)
 		if err == nil || !permissions.Refused(err) {
 			return err
@@ -347,7 +342,7 @@ func (s *Service) store(ctx context.Context, m *Meeting, replacements []*Meeting
 // changeSeen is repo.Change for a person, who may have been taken off the meeting since they read it.
 func (s *Service) changeSeen(ctx context.Context, id string, change MeetingChange) error {
 	return s.repo.Change(ctx, id, func(m *Meeting, replacements []*Meeting) (Changed, error) {
-		if !m.Sees(actorID(ctx)) {
+		if !m.Sees(identity.ActorID(ctx)) {
 			return Changed{}, fmt.Errorf("change meeting %s: %w", id, apperrs.ErrNotFound)
 		}
 		return change(m, replacements)
@@ -407,7 +402,7 @@ func (s *Service) changeOne(ctx context.Context, m *Meeting, slot time.Time, rep
 			topic = TopicMeetingCancelled
 		}
 		return one, Changed{Meetings: []*Meeting{m, one}, Events: []eventbus.OutboxEvent{outboxEvent(topic, MeetingEvent{
-			Meeting: refOf(one), ActorID: actorID(ctx), UserIDs: union(m.Audience(), one.Audience()),
+			Meeting: refOf(one), ActorID: identity.ActorID(ctx), UserIDs: union(m.Audience(), one.Audience()),
 			InvitedIDs: newlyInvited(before, one), UninvitedIDs: newlyInvited(one, before), Moved: moveOf(before, one, now, nil),
 		})}}, nil
 	})
@@ -460,7 +455,7 @@ func (s *Service) changeFollowing(ctx context.Context, m *Meeting, slot time.Tim
 			topic = TopicMeetingRestored
 		}
 		out.Events = append([]eventbus.OutboxEvent{changeEvent(ctx, before, m, now, kept), outboxEvent(topic, MeetingEvent{
-			Meeting: refOf(rest), ActorID: actorID(ctx), UserIDs: union(m.Audience(), rest.Audience()),
+			Meeting: refOf(rest), ActorID: identity.ActorID(ctx), UserIDs: union(m.Audience(), rest.Audience()),
 			InvitedIDs: newlyInvited(restBefore, rest), UninvitedIDs: newlyInvited(rest, restBefore), Moved: moveOf(restBefore, rest, now, moved),
 		})}, out.Events...)
 		return rest, out, nil
@@ -481,7 +476,7 @@ func (s *Service) Reply(ctx context.Context, id string, reply Reply) (*Meeting, 
 	if err != nil {
 		return nil, err
 	}
-	actor, now := actorID(ctx), s.now().UTC()
+	actor, now := identity.ActorID(ctx), s.now().UTC()
 	err = s.changeSeen(ctx, m.ID, func(stored *Meeting, replacements []*Meeting) (Changed, error) {
 		m = stored
 		if !m.Invited(actor) {
@@ -614,9 +609,9 @@ func cancelAlong(ctx context.Context, before, after, r *Meeting, now time.Time) 
 	told := union(before.Audience(), after.Audience())
 	alone := slices.DeleteFunc(r.Audience(), func(id string) bool { return slices.Contains(told, id) })
 	shared := slices.DeleteFunc(r.Audience(), func(id string) bool { return slices.Contains(alone, id) })
-	events := []eventbus.OutboxEvent{outboxEvent(TopicMeetingUpdated, MeetingEvent{Meeting: refOf(r), ActorID: actorID(ctx), UserIDs: shared})}
+	events := []eventbus.OutboxEvent{outboxEvent(TopicMeetingUpdated, MeetingEvent{Meeting: refOf(r), ActorID: identity.ActorID(ctx), UserIDs: shared})}
 	if len(alone) > 0 {
-		events = append(events, outboxEvent(topic, MeetingEvent{Meeting: refOf(r), ActorID: actorID(ctx), UserIDs: alone}))
+		events = append(events, outboxEvent(topic, MeetingEvent{Meeting: refOf(r), ActorID: identity.ActorID(ctx), UserIDs: alone}))
 	}
 	return events
 }
@@ -632,7 +627,7 @@ func changeEvent(ctx context.Context, before, after *Meeting, now time.Time, rep
 		topic = TopicMeetingRestored
 	}
 	return outboxEvent(topic, MeetingEvent{
-		Meeting: refOf(after), ActorID: actorID(ctx), UserIDs: union(before.Audience(), after.Audience()),
+		Meeting: refOf(after), ActorID: identity.ActorID(ctx), UserIDs: union(before.Audience(), after.Audience()),
 		InvitedIDs: newlyInvited(before, after), UninvitedIDs: newlyInvited(after, before), Moved: moveOf(before, after, now, replaced),
 		SameCall: topic == TopicMeetingUpdated && before.Repeats == after.Repeats && before.Link == after.Link &&
 			before.StartsAt.Equal(after.StartsAt) && before.EndsAt.Equal(after.EndsAt),

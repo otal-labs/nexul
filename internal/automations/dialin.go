@@ -45,12 +45,18 @@ type DialinConfig struct {
 	Audience EventAudience
 	// Logger for lifecycle and failure logs; defaults to slog.Default().
 	Logger *slog.Logger
-	// PollInterval is the safety-net read of an idle connection, which retries a failed read; a commit to a table the
-	// pass reads wakes it at once, so an idle connection costs a pass every few minutes. Defaults to 5m.
+	// PollInterval is the safety-net read of an idle connection, and what moves the cursor of one whose topics stay quiet
+	// along the log. Defaults to 5m.
 	PollInterval time.Duration
-	// Wake returns a channel that closes at the next commit, which is when an event lands in the log. Optional; nil
-	// leaves only the fallback poll.
+	// RetryInterval is how long a pass that could not be read or stored waits before it is made again, twice as long each
+	// time up to PollInterval; defaults to 1s.
+	RetryInterval time.Duration
+	// Wake returns a channel that closes at the next commit that changes who runs, what they follow or what is replayed
+	// to them; every connection reads the log for it. Optional; nil leaves only the fallback poll.
 	Wake func() <-chan struct{}
+	// Appended returns a channel that closes at the next commit that adds an event to the log; only the connections
+	// following its topic read the log for it. Optional; nil leaves new events to Wake and the fallback poll.
+	Appended func() <-chan struct{}
 	// BatchSize bounds one poll's catch-up read; defaults to 50.
 	BatchSize int
 	// PingInterval is how often a connection is sent a ping; defaults to the protocol's PingInterval.
@@ -75,6 +81,8 @@ type DialinHandler struct {
 	log *slog.Logger
 	svc *Service
 	cfg DialinConfig
+
+	tail *logTail
 
 	mu    sync.Mutex
 	conns map[string]*automationConn
@@ -102,8 +110,14 @@ func NewDialinHandler(svc *Service, cfg DialinConfig) *DialinHandler {
 	if cfg.PollInterval <= 0 {
 		cfg.PollInterval = 5 * time.Minute
 	}
+	if cfg.RetryInterval <= 0 {
+		cfg.RetryInterval = time.Second
+	}
 	if cfg.Wake == nil {
 		cfg.Wake = func() <-chan struct{} { return nil }
+	}
+	if cfg.Appended == nil {
+		cfg.Appended = func() <-chan struct{} { return nil }
 	}
 	if cfg.BatchSize <= 0 {
 		cfg.BatchSize = 50
@@ -132,7 +146,7 @@ func NewDialinHandler(svc *Service, cfg DialinConfig) *DialinHandler {
 	if cfg.Secrets == nil {
 		cfg.Secrets = NoopSecretsProvider{}
 	}
-	return &DialinHandler{log: cfg.Logger, svc: svc, cfg: cfg, conns: make(map[string]*automationConn), held: make(map[string][]heldEvent), byHand: make(map[string]liveRun)}
+	return &DialinHandler{log: cfg.Logger, svc: svc, cfg: cfg, tail: newLogTail(cfg.EventLog, cfg.Appended), conns: make(map[string]*automationConn), held: make(map[string][]heldEvent), byHand: make(map[string]liveRun)}
 }
 
 // automationConn is one live dial-in connection: at most one run in flight, so delivery is strictly sequential.
@@ -234,7 +248,8 @@ func (h *DialinHandler) letGo(automationID string) {
 	}
 }
 
-// CloseAll drops every live connection, e.g. on server shutdown.
+// CloseAll drops every live connection as the server shuts down, and stores how far each had read: the server that starts
+// next may ship code that follows a new topic.
 func (h *DialinHandler) CloseAll(reason string) {
 	h.mu.Lock()
 	conns := make([]*automationConn, 0, len(h.conns))
@@ -245,6 +260,11 @@ func (h *DialinHandler) CloseAll(reason string) {
 	for _, c := range conns {
 		h.log.Info("automation connection force-closed", "automation_id", c.id, "reason", reason)
 		_ = c.ws.CloseNow() //nolint:errcheck // force-closing: the read loop sees the close and ends the connection
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for id, at := range h.tail.read() {
+		h.storePlace(ctx, id, at)
 	}
 }
 
@@ -280,11 +300,12 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID, token stri
 		_ = old.ws.CloseNow() //nolint:errcheck // the replaced connection's read loop sees the close and ends it
 		replaced = old.gone
 	}
+	// Listed until the ones it replaced are done too: the next connection waits for the one it finds here.
 	defer func() {
 		<-replaced
+		h.removeConn(c)
 		close(c.gone)
 	}()
-	defer h.removeConn(c)
 
 	// A token revoked or replaced since it was checked found no connection to drop.
 	if _, err := h.svc.AuthenticateDialin(ctx, token); err != nil {
@@ -307,6 +328,7 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID, token stri
 		_ = ws.Close(websocket.StatusPolicyViolation, "expected announce frame") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 		return
 	}
+	h.keepPlace(ctx, c)
 	automation, err := h.svc.SyncFromCode(ctx, automationID, frame.Name, frame.Description, frame.Subscriptions, frame.ConfigSchema, frame.RunInputs)
 	if err != nil {
 		h.log.Warn("automation sync from code failed", "automation_id", automationID, "error", err)
@@ -560,76 +582,144 @@ func (h *DialinHandler) settleRun(ctx context.Context, run *Run, cursor Cursor) 
 	}
 }
 
+// passEnd is how a pass over the log ended.
+type passEnd int
+
+const (
+	// passDone read all there was.
+	passDone passEnd = iota
+	// passFull went through a whole batch, so more may wait.
+	passFull
+	// passFailed stopped at something that could not be read or stored, and nothing else will bring it back.
+	passFailed
+	// passClosed found the connection closing.
+	passClosed
+)
+
 // deliverLoop delivers matching events one at a time, waiting for each run's report before the next. It reads at
-// start, again at once after a full batch, after every commit Wake announces, and on each fallback tick.
+// start, again at once after a full batch, by itself after a pass that failed, and whenever waitForWork says so.
 func (h *DialinHandler) deliverLoop(ctx context.Context, c *automationConn) {
+	h.tail.join(ctx, c)
+	defer h.tail.leave(c)
 	ticker := time.NewTicker(h.cfg.PollInterval)
 	defer ticker.Stop()
+	again := retry{first: h.cfg.RetryInterval, last: h.cfg.PollInterval}
 	for {
-		committed := h.cfg.Wake()
-		full, open := h.deliverPending(ctx, c)
-		if !open {
+		// Taken before the pass, so whatever is committed during it wakes the wait after it.
+		changed, appended := h.cfg.Wake(), h.cfg.Appended()
+		end := h.deliverPending(ctx, c)
+		if end == passClosed {
 			return
 		}
-		if full {
+		if end == passFailed {
+			h.tail.failed(c)
+			again.wait()
+		}
+		if end != passFailed {
+			again.over()
+		}
+		if end == passFull {
 			continue
 		}
-		select {
-		case <-ctx.Done():
+		if !h.waitForWork(ctx, c, changed, appended, ticker.C, &again) {
 			return
-		case <-ticker.C:
-		case <-committed:
-		case job := <-c.byHand:
-			if !h.startByHand(ctx, c, job) {
-				return
-			}
 		}
 	}
 }
 
-// deliverPending delivers what the log holds past the cursor. full means it went through a whole batch, so more may
-// wait; open false means the connection is closing.
-func (h *DialinHandler) deliverPending(ctx context.Context, c *automationConn) (full, open bool) {
+// retry times a failed pass being made again by itself. Only its own firing doubles the wait: an event also has the pass
+// made again, and a busy log would otherwise have the last event of an outage wait for minutes after it.
+type retry struct {
+	first, last, next time.Duration
+	at                <-chan time.Time
+}
+
+// wait sets the timer, unless one runs already.
+func (r *retry) wait() {
+	if r.at != nil {
+		return
+	}
+	r.next = max(r.next, r.first)
+	r.at = time.After(r.next)
+}
+
+func (r *retry) fired() { r.at, r.next = nil, min(2*r.next, r.last) }
+
+func (r *retry) over() { r.at, r.next = nil, 0 }
+
+// waitForWork blocks until the log is to be read again: an event on a topic the automation follows was added, changed
+// closed, it is time for the fallback or a retry, or a run by hand was started and ended. False means the connection is
+// closing.
+func (h *DialinHandler) waitForWork(ctx context.Context, c *automationConn, changed, appended <-chan struct{}, poll <-chan time.Time, again *retry) bool {
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-poll:
+			return true
+		case <-again.at:
+			again.fired()
+			return true
+		case <-changed:
+			return true
+		case job := <-c.byHand:
+			return h.startByHand(ctx, c, job)
+		case <-appended:
+		}
+		appended = h.cfg.Appended()
+		if h.tail.due(ctx, c) {
+			return true
+		}
+	}
+}
+
+// deliverPending delivers what the log holds past the cursor.
+func (h *DialinHandler) deliverPending(ctx context.Context, c *automationConn) passEnd {
+	h.tail.passing(c)
 	automation, err := h.cfg.Repo.Get(ctx, c.id)
 	if err != nil {
 		h.log.Warn("automation lookup failed during delivery", "automation_id", c.id, "error", err)
-		return false, true
+		return passFailed
 	}
+	h.tail.listens(c, automation.Subscriptions)
 	if !automation.Runs() {
-		return false, true
+		return passDone
 	}
 	cursor, _, err := h.cfg.Cursors.Get(ctx, c.id)
 	if err != nil {
 		h.log.Warn("load automation cursor failed", "automation_id", c.id, "error", err)
-		return false, true
+		return passFailed
 	}
 	// Read before the log: a match committed after this point is past the settled position.
 	settled, hasSettled, err := h.cfg.EventLog.Settled(ctx, cursor)
 	if err != nil {
 		h.log.Warn("read settled log position failed", "automation_id", c.id, "error", err)
-		return false, true
+		return passFailed
 	}
 	replays, err := h.cfg.EventLog.Replays(ctx, c.id, h.cfg.BatchSize)
 	if err != nil {
 		h.log.Warn("read replayed events failed", "automation_id", c.id, "error", err)
-		return false, true
+		return passFailed
 	}
-	if done, open := h.deliverBatch(ctx, c, automation, replays); !done {
-		return false, open
+	if end := h.deliverBatch(ctx, c, automation, replays); end != passDone {
+		return end
 	}
 	events, err := h.cfg.EventLog.After(ctx, automation.Subscriptions, cursor, h.cfg.BatchSize)
 	if err != nil {
 		h.log.Warn("read event log failed", "automation_id", c.id, "error", err)
-		return false, true
+		return passFailed
 	}
 	if len(events) == 0 && hasSettled {
-		if err := h.cfg.Cursors.Set(ctx, c.id, settled); err != nil {
+		if err := h.cfg.Cursors.Move(ctx, c.id, settled); err != nil {
 			h.log.Warn("persist automation cursor failed", "automation_id", c.id, "error", err)
 		}
-		return false, true
+		return passDone
 	}
-	done, open := h.deliverBatch(ctx, c, automation, events)
-	return done && (len(events) == h.cfg.BatchSize || len(replays) == h.cfg.BatchSize), open
+	end := h.deliverBatch(ctx, c, automation, events)
+	if end == passDone && (len(events) == h.cfg.BatchSize || len(replays) == h.cfg.BatchSize) {
+		return passFull
+	}
+	return end
 }
 
 // hears is hears, asked again up to readTries of an event that can't be read. Any other failure, a database that is away
@@ -686,35 +776,35 @@ func (h *DialinHandler) skip(ctx context.Context, a *Automation, ev LogEvent, ca
 	return nil
 }
 
-// deliverBatch delivers events in order, skipping those the automation doesn't hear past the cursor. done means every event was
-// delivered or skipped; open false means the connection is closing.
-func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, a *Automation, events []LogEvent) (done, open bool) {
+// deliverBatch delivers events in order, skipping those the automation doesn't hear past the cursor.
+// passDone means every event was delivered or skipped.
+func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, a *Automation, events []LogEvent) passEnd {
 	for _, ev := range events {
 		// Someone waits on a run by hand, so it goes before the events still to come.
 		if !h.takeByHand(ctx, c) {
-			return false, false
+			return passClosed
 		}
 		// Re-read per event: a disable or archive mid-batch must hold even if the host never stops its worker.
 		now, runs := h.running(ctx, c.id)
 		if !runs {
-			return false, true
+			return passFailed
 		}
 		hears, err := h.hears(ctx, a, &ev)
 		if errors.Is(err, ErrUnreadable) || errors.Is(err, errReplayUnheard) {
 			if err := h.skip(ctx, a, ev, err); err != nil {
 				h.log.Warn("skip an event failed", "automation_id", c.id, "topic", ev.Topic, "event_id", ev.ID, "error", err)
-				return false, true
+				return passFailed
 			}
 			continue
 		}
 		if err != nil {
 			h.log.Error("an automation waits at an event the server cannot tell it may hear", "automation_id", c.id, "topic", ev.Topic, "event_id", ev.ID, "error", err)
-			return false, true
+			return passFailed
 		}
 		if !hears {
 			if err := h.cfg.Cursors.Set(ctx, c.id, Cursor{CreatedAt: ev.CreatedAt, ID: ev.ID}); err != nil {
 				h.log.Warn("persist automation cursor failed", "automation_id", c.id, "error", err)
-				return false, true
+				return passFailed
 			}
 			continue
 		}
@@ -722,18 +812,18 @@ func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, a *
 		steps, err := h.doneSteps(ctx, c.id, ev.ID)
 		if err != nil {
 			h.log.Warn("load automation steps failed", "automation_id", c.id, "event_id", ev.ID, "error", err)
-			return false, true
+			return passFailed
 		}
 		// A secret replaced after a leak, or a changed setting, holds from the next event and not from the next reconnect.
 		if err := h.sayHello(ctx, c, now); err != nil {
 			h.log.Warn("automation hello send failed", "automation_id", c.id, "error", err)
-			return false, false
+			return passClosed
 		}
 		if !h.deliverOne(ctx, c, ev, steps) {
-			return false, false
+			return passClosed
 		}
 	}
-	return true, true
+	return passDone
 }
 
 // hears reports whether a hears ev, and leaves in ev the payload it hears: one that happened in its workspace or is
@@ -805,13 +895,28 @@ func (h *DialinHandler) ensureCursor(ctx context.Context, automationID string) e
 	return h.SkipBacklog(ctx, automationID)
 }
 
+// keepPlace stores how far the connection before c had read, as c's code may follow something new: it hears of a new topic
+// from then on, not from where a quiet cursor was left (ADR 0046).
+func (h *DialinHandler) keepPlace(ctx context.Context, c *automationConn) {
+	h.storePlace(ctx, c.id, h.tail.follow(c))
+}
+
+func (h *DialinHandler) storePlace(ctx context.Context, automationID string, at Cursor) {
+	if at.ID == "" {
+		return
+	}
+	if err := h.cfg.Cursors.Move(ctx, automationID, at); err != nil {
+		h.log.Warn("persist automation cursor failed", "automation_id", automationID, "error", err)
+	}
+}
+
 // SkipBacklog moves the automation's cursor to the newest event, so nothing published before now is delivered.
 func (h *DialinHandler) SkipBacklog(ctx context.Context, automationID string) error {
 	latest, _, err := h.cfg.EventLog.Latest(ctx)
 	if err != nil {
 		return err
 	}
-	return h.cfg.Cursors.Set(ctx, automationID, latest)
+	return h.cfg.Cursors.Move(ctx, automationID, latest)
 }
 
 // deliverOne sends one event, blocking until its run resolves; false means the connection is closing.

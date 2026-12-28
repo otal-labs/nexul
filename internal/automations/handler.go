@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 // Handler adapts the automations use-cases to the HTTP gateway (ADR 0019); versions is nil until wired via WithVersions.
@@ -82,17 +83,17 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	a, token, err := h.svc.Create(r.Context(), actorID(r), req.WorkspaceID, req.Name, req.Scopes)
+	a, token, err := h.svc.Create(r.Context(), identity.ActorID(r.Context()), req.WorkspaceID, req.Name, req.Scopes)
 	httpx.Reply(w, http.StatusCreated, tokenResponse{Automation: a, Token: token}, err)
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	list, err := h.svc.List(r.Context(), actorID(r), r.URL.Query().Get("workspace_id"))
+	list, err := h.svc.List(r.Context(), identity.ActorID(r.Context()), r.URL.Query().Get("workspace_id"))
 	httpx.Reply(w, http.StatusOK, list, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
-	a, err := h.svc.Get(r.Context(), actorID(r), r.PathValue("id"))
+	a, err := h.svc.Get(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, a, err)
 }
 
@@ -106,7 +107,7 @@ func (h *Handler) updateConfig(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	a, err := h.svc.UpdateConfigValues(r.Context(), actorID(r), r.PathValue("id"), req.ConfigValues)
+	a, err := h.svc.UpdateConfigValues(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), req.ConfigValues)
 	httpx.Reply(w, http.StatusOK, a, err)
 }
 
@@ -120,7 +121,7 @@ func (h *Handler) setEnabled(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	a, err := h.svc.SetEnabled(r.Context(), actorID(r), r.PathValue("id"), req.Enabled)
+	a, err := h.svc.SetEnabled(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), req.Enabled)
 	httpx.Reply(w, http.StatusOK, a, err)
 }
 
@@ -139,21 +140,21 @@ func (h *Handler) setHost(w http.ResponseWriter, r *http.Request) {
 	if req.HostID != nil {
 		hostID = *req.HostID
 	}
-	a, err := h.svc.SetHost(r.Context(), actorID(r), r.PathValue("id"), hostID)
+	a, err := h.svc.SetHost(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), hostID)
 	httpx.Reply(w, http.StatusOK, a, err)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
-	httpx.NoContent(w, h.svc.Delete(r.Context(), actorID(r), r.PathValue("id")))
+	httpx.NoContent(w, h.svc.Delete(r.Context(), identity.ActorID(r.Context()), r.PathValue("id")))
 }
 
 func (h *Handler) mintToken(w http.ResponseWriter, r *http.Request) {
-	a, token, err := h.svc.MintToken(r.Context(), actorID(r), r.PathValue("id"))
+	a, token, err := h.svc.MintToken(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusCreated, tokenResponse{Automation: a, Token: token}, err)
 }
 
 func (h *Handler) revokeToken(w http.ResponseWriter, r *http.Request) {
-	a, err := h.svc.RevokeToken(r.Context(), actorID(r), r.PathValue("id"))
+	a, err := h.svc.RevokeToken(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, a, err)
 }
 
@@ -163,7 +164,7 @@ func (h *Handler) dryRun(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	out, err := h.dryRuns.Run(r.Context(), actorID(r), r.PathValue("id"), req)
+	out, err := h.dryRuns.Run(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), req)
 	httpx.Reply(w, http.StatusOK, out, err)
 }
 
@@ -177,13 +178,11 @@ func (h *Handler) run(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	run, err := h.byHand.Run(r.Context(), actorID(r), r.PathValue("id"), req.Inputs)
+	run, err := h.byHand.Run(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), req.Inputs)
 	httpx.Reply(w, http.StatusOK, run, err)
 }
 
 func (h *Handler) dryRunEvents(w http.ResponseWriter, r *http.Request) {
-	out, err := h.dryRuns.ListEvents(r.Context(), actorID(r), r.PathValue("id"), r.URL.Query().Get("version_id"))
+	out, err := h.dryRuns.ListEvents(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), r.URL.Query().Get("version_id"))
 	httpx.Reply(w, http.StatusOK, out, err)
 }
-
-func actorID(r *http.Request) string { return actorIDFromCtx(r.Context()) }

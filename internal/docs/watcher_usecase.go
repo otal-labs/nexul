@@ -44,7 +44,7 @@ func (s *Service) watchersOf(ctx context.Context, docID string) (*Watchers, erro
 	if err != nil {
 		return nil, fmt.Errorf("list watchers of doc %s: %w", docID, err)
 	}
-	caller := actorID(ctx)
+	caller := identity.ActorID(ctx)
 	return &Watchers{
 		Watchers: ws,
 		Watching: slices.ContainsFunc(ws, func(w *Watcher) bool { return w.UserID == caller }),

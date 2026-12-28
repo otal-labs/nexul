@@ -70,7 +70,7 @@ func accessGrantListTool(s *Service) mcptool.Tool {
 			if in.UserID != "" {
 				return explain(ctx, s, in)
 			}
-			rules, err := s.ListRules(ctx, actorIDFromCtx(ctx), in.ResourceType, in.ResourceID)
+			rules, err := s.ListRules(ctx, identity.ActorID(ctx), in.ResourceType, in.ResourceID)
 			if err != nil {
 				return nil, err
 			}
@@ -98,7 +98,7 @@ func toGrantResult(g *Overwrite, accounts map[string]*User) grantResult {
 }
 
 func explain(ctx context.Context, s *Service, in accessGrantListIn) (any, error) {
-	out, err := s.Explain(ctx, actorIDFromCtx(ctx), in.ResourceType, in.ResourceID, in.UserID)
+	out, err := s.Explain(ctx, identity.ActorID(ctx), in.ResourceType, in.ResourceID, in.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -136,12 +136,5 @@ func setGrants(ctx context.Context, s *Service, in accessGrantUpdateIn) (Changes
 	if err != nil {
 		return Changes{}, err
 	}
-	return s.ApplyRules(ctx, actorIDFromCtx(ctx), in.ResourceType, in.ResourceIDs, Targets{UserIDs: in.UserIDs, RoleIDs: in.RoleIDs}, actions, state)
-}
-
-func actorIDFromCtx(ctx context.Context) string {
-	if a, ok := identity.ActorFromCtx(ctx); ok {
-		return a.ID
-	}
-	return ""
+	return s.ApplyRules(ctx, identity.ActorID(ctx), in.ResourceType, in.ResourceIDs, Targets{UserIDs: in.UserIDs, RoleIDs: in.RoleIDs}, actions, state)
 }

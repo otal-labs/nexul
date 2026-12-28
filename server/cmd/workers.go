@@ -149,6 +149,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		Scope:    automationScope{lookup: store.EventWorkspaces},
 		Audience: automationAudienceOf(svc, store),
 		Wake:     store.CommitsTo(storage.DialinWrites...).Next,
+		Appended: store.CommitsTo(storage.EventLogWrites...).Next,
 		Logger:   logger,
 	})
 	svc.automationsSvc.SetConnectionRegistry(automationsDialin)

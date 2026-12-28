@@ -52,7 +52,7 @@ func (s *Service) SaveCallNotes(ctx context.Context, id string, slot, base *time
 		return nil, err
 	}
 	now := s.now().UTC().Truncate(time.Second)
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	var target *Meeting
 	err = s.changeSeen(ctx, m.ID, func(m *Meeting, replacements []*Meeting) (out Changed, err error) {
 		if target, out.Meetings, err = notesTarget(ctx, m, replacements, slot, now, 0); err != nil {
@@ -102,7 +102,7 @@ func notesTarget(ctx context.Context, m *Meeting, replacements []*Meeting, slot 
 		if r.ReplacesAt == nil || !r.ReplacesAt.Equal(at) {
 			continue
 		}
-		if !r.Sees(actorID(ctx)) {
+		if !r.Sees(identity.ActorID(ctx)) {
 			return nil, nil, fmt.Errorf("occurrence %s of meeting %s: %w", at.Format(time.RFC3339), m.ID, apperrs.ErrNotFound)
 		}
 		return r, nil, nil
@@ -246,7 +246,7 @@ func (s *Service) Find(ctx context.Context, workspaceID string, words []string) 
 	for i, w := range words {
 		lower[i] = strings.ToLower(w)
 	}
-	ms, err := s.repo.FindVisible(ctx, workspaceID, actorID(ctx), lower, maxFound)
+	ms, err := s.repo.FindVisible(ctx, workspaceID, identity.ActorID(ctx), lower, maxFound)
 	if err != nil {
 		return nil, fmt.Errorf("find meetings in workspace %s: %w", workspaceID, err)
 	}

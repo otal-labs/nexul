@@ -213,7 +213,7 @@ func (r *Runner) casePlay(ctx context.Context, playID string, action permissions
 	if err != nil {
 		return nil, err
 	}
-	if err := allowed(ctx, r.perm, actorID(ctx), play.WorkspaceID, action, resourceTypePlay, play.ID, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, action, play.Label)); err != nil {
+	if err := allowed(ctx, r.perm, identity.ActorID(ctx), play.WorkspaceID, action, resourceTypePlay, play.ID, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, action, play.Label)); err != nil {
 		return nil, err
 	}
 	return play, nil
@@ -229,7 +229,7 @@ func (r *Runner) caseOf(ctx context.Context, caseID string, action permissions.A
 		return nil, nil, err
 	}
 	play, err := r.seenPlay(ctx, c.PlayID)
-	if err != nil || !r.perm.HasPermission(ctx, actorID(ctx), play.WorkspaceID, permissions.TicketsRead, resourceTypeProject, c.ProjectID) {
+	if err != nil || !r.perm.HasPermission(ctx, identity.ActorID(ctx), play.WorkspaceID, permissions.TicketsRead, resourceTypeProject, c.ProjectID) {
 		return nil, nil, fmt.Errorf("get case %s: %w", c.ID, cmp.Or(err, apperrs.ErrNotFound))
 	}
 	play, err = r.casePlay(ctx, c.PlayID, action)
@@ -405,7 +405,7 @@ func (r *Runner) SaveCase(own identity.OwnDevice, trailID string, in CaseInput) 
 	c := &Case{
 		ID: ids.New(), PlayID: play.ID, ProjectID: t.ProjectID, TicketID: trail.TargetID, TrailID: trail.ID, TicketKey: t.Key, Title: redact.Tokens(t.Title),
 		Body: redact.Tokens(t.Body), Stranger: facts.Stranger, CustomInstructions: redact.Tokens(trail.CustomInstructions), ToldByID: trail.StarterID, Inputs: trail.Inputs,
-		Check: in.Check, BaseCommit: in.BaseCommit, CreatedBy: actorID(ctx), CreatedAt: r.now().UTC(), Runs: []CaseRun{},
+		Check: in.Check, BaseCommit: in.BaseCommit, CreatedBy: identity.ActorID(ctx), CreatedAt: r.now().UTC(), Runs: []CaseRun{},
 	}
 	if err := r.cases.SaveCase(ctx, c, r.now().Add(-archivedCasesKept), caseChanged(play, c)); err != nil {
 		return nil, err

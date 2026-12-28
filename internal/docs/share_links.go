@@ -104,7 +104,7 @@ func (s *Service) CreateShareLink(own identity.OwnDevice, docID string, days int
 	token := crypto.RandomToken(32)
 	redact.Learn(token)
 	hash := sha256.Sum256([]byte(token))
-	l := &ShareLink{ID: ids.New(), DocID: d.ID, CreatedBy: actorID(ctx), CreatedAt: now, ExpiresAt: now.AddDate(0, 0, days)}
+	l := &ShareLink{ID: ids.New(), DocID: d.ID, CreatedBy: identity.ActorID(ctx), CreatedAt: now, ExpiresAt: now.AddDate(0, 0, days)}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicShareLinkCreated, Payload: ShareLinkEvent{Link: *l, ProjectID: d.ProjectID, ActorID: l.CreatedBy}}
 	if err := s.publishing.Links.CreateShareLink(ctx, l, hash[:], evt); err != nil {
 		return nil, fmt.Errorf("create share link of doc %s: %w", d.ID, err)
@@ -144,7 +144,7 @@ func (s *Service) RevokeShareLink(ctx context.Context, docID, linkID string) err
 	if err := s.requireDocPublish(ctx, d); err != nil {
 		return err
 	}
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicShareLinkRevoked, Payload: ShareLinkRevokedEvent{Link: ShareLinkRef{ID: linkID, DocID: d.ID}, ProjectID: d.ProjectID, ActorID: actorID(ctx)}}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicShareLinkRevoked, Payload: ShareLinkRevokedEvent{Link: ShareLinkRef{ID: linkID, DocID: d.ID}, ProjectID: d.ProjectID, ActorID: identity.ActorID(ctx)}}
 	found, err := s.publishing.Links.DeleteShareLink(ctx, d.ID, linkID, evt)
 	if err != nil {
 		return fmt.Errorf("revoke share link %s: %w", linkID, err)
@@ -190,7 +190,7 @@ func (s *Service) canPublishDoc(ctx context.Context, d *Doc) bool {
 	if d.DeletedAt == nil {
 		return s.can(ctx, d.ID, permissions.DocsPublish)
 	}
-	return s.access != nil && s.access.CanBeforeTrash(ctx, actorID(ctx), d.ID, permissions.DocsPublish)
+	return s.access != nil && s.access.CanBeforeTrash(ctx, identity.ActorID(ctx), d.ID, permissions.DocsPublish)
 }
 
 // publisher is a call a person stands behind whose credential may publish: a scoped token needs the docs:publish scope

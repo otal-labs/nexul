@@ -133,7 +133,7 @@ func (s *Service) Delete(ctx context.Context, kind, key string) error {
 	if err := s.requireWrite(ctx); err != nil {
 		return err
 	}
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Kind: k.Name, Key: d.Key, AuthorID: actorID(ctx), UpdatedAt: s.now().UTC(), Deleted: true}}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Kind: k.Name, Key: d.Key, AuthorID: identity.ActorID(ctx), UpdatedAt: s.now().UTC(), Deleted: true}}
 	if err := s.repo.Delete(ctx, k.Name, d.Key, evt); err != nil {
 		return fmt.Errorf("delete instance template %s %s: %w", k.Name, d.Key, err)
 	}
@@ -228,7 +228,7 @@ func (s *Service) write(ctx context.Context, k *Kind, key string, at Location, b
 			return "", err
 		}
 	}
-	rec := &Record{Kind: k.Name, Key: d.Key, Body: body, UpdatedBy: actorID(ctx), UpdatedAt: s.now().UTC()}
+	rec := &Record{Kind: k.Name, Key: d.Key, Body: body, UpdatedBy: identity.ActorID(ctx), UpdatedAt: s.now().UTC()}
 	if err := s.repo.Save(ctx, rec, s.event(rec.Kind, rec.Key, rec.UpdatedBy, rec.UpdatedAt, false)); err != nil {
 		return "", fmt.Errorf("save instance template %s %s: %w", k.Name, d.Key, err)
 	}
@@ -246,7 +246,7 @@ func (s *Service) resetInstance(ctx context.Context, k *Kind, key string) error 
 	if err := s.requireWrite(ctx); err != nil {
 		return err
 	}
-	evt := s.event(k.Name, d.Key, actorID(ctx), s.now().UTC(), true)
+	evt := s.event(k.Name, d.Key, identity.ActorID(ctx), s.now().UTC(), true)
 	if err := s.repo.Delete(ctx, k.Name, d.Key, evt); err != nil {
 		return fmt.Errorf("reset instance template %s %s: %w", k.Name, d.Key, err)
 	}
@@ -396,9 +396,4 @@ func checkLocation(k *Kind, at Location) error {
 		return fmt.Errorf("%w: a project location needs project_id", apperrs.ErrInvalid)
 	}
 	return nil
-}
-
-func actorID(ctx context.Context) string {
-	actor, _ := identity.ActorFromCtx(ctx)
-	return actor.ID
 }

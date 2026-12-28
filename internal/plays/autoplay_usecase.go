@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/labels"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -53,7 +54,7 @@ func (s *Service) AutoPlaysByPlay(ctx context.Context, workspaceID string, playI
 	if err := s.require(ctx, workspaceID, permissions.AutoplaysRead); err != nil {
 		return nil, err
 	}
-	sees, err := playsWith(ctx, s.perm, actorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
+	sees, err := playsWith(ctx, s.perm, identity.ActorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +88,7 @@ func (s *Service) CreateAutoPlay(ctx context.Context, workspaceID, playID string
 		return nil, err
 	}
 	now := s.now().UTC()
-	a := &AutoPlay{ID: ids.New(), PlayID: p.ID, WorkspaceID: p.WorkspaceID, CreatedBy: actorID(ctx), CreatedAt: now, UpdatedAt: now}
+	a := &AutoPlay{ID: ids.New(), PlayID: p.ID, WorkspaceID: p.WorkspaceID, CreatedBy: identity.ActorID(ctx), CreatedAt: now, UpdatedAt: now}
 	a.apply(in)
 	a.normalize(p.Type)
 	pinPerson(ctx, a, true)
@@ -183,7 +184,7 @@ func pinPerson(ctx context.Context, a *AutoPlay, picked bool) {
 	if a.RunOn != RunOnPerson || !picked {
 		return
 	}
-	a.RunAs = actorID(ctx)
+	a.RunAs = identity.ActorID(ctx)
 }
 
 func (a *AutoPlay) apply(in AutoPlayInput) {

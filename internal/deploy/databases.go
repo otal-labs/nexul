@@ -308,7 +308,7 @@ func (s *Service) BackUpDatabase(ctx context.Context, stackID string) (*Dump, er
 		return nil, err
 	}
 	job := &databaseJob{s: s, stack: stack, engine: engine, machine: machine}
-	dump, err := job.record(ctx, fresh, DumpManual, actorID(ctx), nil)
+	dump, err := job.record(ctx, fresh, DumpManual, identity.ActorID(ctx), nil)
 	if err != nil {
 		s.databases.release(stack.ID)
 		return nil, err

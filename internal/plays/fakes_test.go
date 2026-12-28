@@ -9,6 +9,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -336,7 +337,7 @@ func (f *fakePerm) PlaysWith(ctx context.Context, userID, workspaceID string, ac
 func (f *fakePerm) CallerProjects(ctx context.Context, _ permissions.Action) ([]string, bool, error) {
 	open := []string{}
 	for _, p := range f.projects {
-		if !f.denied[actorID(ctx)][resourceTypeProject+":"+p] {
+		if !f.denied[identity.ActorID(ctx)][resourceTypeProject+":"+p] {
 			open = append(open, p)
 		}
 	}

@@ -291,9 +291,9 @@ func (s *Service) AcceptChange(own identity.OwnDevice, docID, id string) (*Doc, 
 		return nil, fmt.Errorf("%w: this change request is stale, the doc changed under it: %w; decline it and ask for a new one", apperrs.ErrConflict, err)
 	}
 	c.State = ChangeAccepted
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChangeAccepted, Payload: changeEvent(d, c, actorID(ctx))}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChangeAccepted, Payload: changeEvent(d, c, identity.ActorID(ctx))}
 	accepting := &ChangeAcceptance{
-		RequestID: c.ID, AtVersion: d.Version, DecidedBy: actorID(ctx), DecidedAt: s.now().UTC(), ProposedBy: c.ProposedBy, ProposedVia: c.ProposedVia,
+		RequestID: c.ID, AtVersion: d.Version, DecidedBy: identity.ActorID(ctx), DecidedAt: s.now().UTC(), ProposedBy: c.ProposedBy, ProposedVia: c.ProposedVia,
 	}
 	return s.update(ctx, d.ID, nil, &body, saveOpts{accepting: accepting, events: []eventbus.OutboxEvent{evt}})
 }
@@ -306,8 +306,8 @@ func (s *Service) DeclineChange(own identity.OwnDevice, docID, id string) error 
 		return err
 	}
 	c.State = ChangeDeclined
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChangeDeclined, Payload: changeEvent(d, c, actorID(ctx))}
-	if err := s.repo.DeclineChangeRequest(ctx, c.ID, actorID(ctx), s.now().UTC(), evt); err != nil {
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChangeDeclined, Payload: changeEvent(d, c, identity.ActorID(ctx))}
+	if err := s.repo.DeclineChangeRequest(ctx, c.ID, identity.ActorID(ctx), s.now().UTC(), evt); err != nil {
 		return fmt.Errorf("decline change request %s: %w", c.ID, err)
 	}
 	return nil

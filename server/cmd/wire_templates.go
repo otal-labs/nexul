@@ -8,6 +8,7 @@ import (
 	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/memories"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/roles"
@@ -95,19 +96,19 @@ func (l interviewLayer) Reset(ctx context.Context, at templates.Location, _, _ s
 type chipLayer struct{ svc *tenancy.Service }
 
 func (l chipLayer) Read(ctx context.Context, at templates.Location, _ string) (string, bool, error) {
-	return l.svc.MentionChipTemplate(ctx, actorID(ctx), at.WorkspaceID)
+	return l.svc.MentionChipTemplate(ctx, identity.ActorID(ctx), at.WorkspaceID)
 }
 
 func (l chipLayer) Write(ctx context.Context, at templates.Location, _, body string) error {
 	if err := checkChipTemplate(body); err != nil {
 		return err
 	}
-	_, err := l.svc.SetMentionChipTemplate(ctx, actorID(ctx), at.WorkspaceID, body)
+	_, err := l.svc.SetMentionChipTemplate(ctx, identity.ActorID(ctx), at.WorkspaceID, body)
 	return err
 }
 
 func (l chipLayer) Reset(ctx context.Context, at templates.Location, _, _ string) error {
-	_, err := l.svc.SetMentionChipTemplate(ctx, actorID(ctx), at.WorkspaceID, "")
+	_, err := l.svc.SetMentionChipTemplate(ctx, identity.ActorID(ctx), at.WorkspaceID, "")
 	return err
 }
 

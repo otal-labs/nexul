@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
@@ -254,12 +255,12 @@ func (h *RunsHandler) list(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, fmt.Errorf("outcome %q: only %q filters runs: %w", outcome, runsOutcomeFailed, apperrs.ErrInvalid))
 		return
 	}
-	runs, err := h.svc.ListByAutomation(r.Context(), actorID(r), r.PathValue("id"), outcome == runsOutcomeFailed, limit)
+	runs, err := h.svc.ListByAutomation(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), outcome == runsOutcomeFailed, limit)
 	httpx.Reply(w, http.StatusOK, runs, err)
 }
 
 func (h *RunsHandler) get(w http.ResponseWriter, r *http.Request) {
-	run, err := h.svc.Get(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("runID"))
+	run, err := h.svc.Get(r.Context(), identity.ActorID(r.Context()), r.PathValue("id"), r.PathValue("runID"))
 	httpx.Reply(w, http.StatusOK, run, err)
 }
 

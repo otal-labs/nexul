@@ -196,7 +196,7 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]Listed, error
 	if err != nil {
 		return nil, fmt.Errorf("list plays for workspace %s: %w", workspaceID, err)
 	}
-	out, err := s.listed(ctx, actorID(ctx), workspaceID, list)
+	out, err := s.listed(ctx, identity.ActorID(ctx), workspaceID, list)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +290,7 @@ func (s *Service) Create(ctx context.Context, workspaceID string, in CreateInput
 		WritesMemories:     in.WritesMemories,
 		Inputs:             in.Inputs,
 		Model:              in.Model,
-		CreatedBy:          actorID(ctx),
+		CreatedBy:          identity.ActorID(ctx),
 		CreatedAt:          now,
 		UpdatedAt:          now,
 	}
@@ -397,7 +397,7 @@ func (s *Service) RenameImpact(ctx context.Context, workspaceID, id, label strin
 		return RenameImpact{}, fmt.Errorf("find automations calling play %s: %w", id, err)
 	}
 	impact := RenameImpact{Count: len(names)}
-	if s.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.AutomationsRead, "", "") {
+	if s.perm.HasPermission(ctx, identity.ActorID(ctx), workspaceID, permissions.AutomationsRead, "", "") {
 		impact.Automations = names
 	}
 	return impact, nil
@@ -599,7 +599,7 @@ func (s *Service) BuiltinPlay(ctx context.Context, workspaceID, key string) (*Pl
 	if err != nil {
 		return nil, err
 	}
-	if err := allowed(ctx, s.perm, actorID(ctx), p.WorkspaceID, permissions.PlaysRead, resourceTypePlay, p.ID, fmt.Errorf("%w: workspace %s has no built-in play %q", apperrs.ErrNotFound, workspaceID, key)); err != nil {
+	if err := allowed(ctx, s.perm, identity.ActorID(ctx), p.WorkspaceID, permissions.PlaysRead, resourceTypePlay, p.ID, fmt.Errorf("%w: workspace %s has no built-in play %q", apperrs.ErrNotFound, workspaceID, key)); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -704,19 +704,19 @@ func playsWith(ctx context.Context, perm PermissionGate, userID, workspaceID str
 
 // requireSees answers p as not found to a caller without plays:read on it, its rules included.
 func (s *Service) requireSees(ctx context.Context, p *Play) error {
-	return allowed(ctx, s.perm, actorID(ctx), p.WorkspaceID, permissions.PlaysRead, resourceTypePlay, p.ID, fmt.Errorf("get play %s: %w", p.ID, apperrs.ErrNotFound))
+	return allowed(ctx, s.perm, identity.ActorID(ctx), p.WorkspaceID, permissions.PlaysRead, resourceTypePlay, p.ID, fmt.Errorf("get play %s: %w", p.ID, apperrs.ErrNotFound))
 }
 
 // requireOn refuses a caller who can see p but doesn't hold action on it.
 func (s *Service) requireOn(ctx context.Context, p *Play, action permissions.Action) error {
-	return allowed(ctx, s.perm, actorID(ctx), p.WorkspaceID, action, resourceTypePlay, p.ID, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, action, p.Label))
+	return allowed(ctx, s.perm, identity.ActorID(ctx), p.WorkspaceID, action, resourceTypePlay, p.ID, fmt.Errorf("%w: %s required on play %q", apperrs.ErrForbidden, action, p.Label))
 }
 
 // unseenExclusions are the play's excluded projects its editor cannot open: they never saw them, so saving keeps them.
 func (s *Service) unseenExclusions(ctx context.Context, p *Play) []string {
 	var out []string
 	for _, projectID := range p.ExcludedProjectIDs {
-		if !s.perm.HasPermission(ctx, actorID(ctx), p.WorkspaceID, permissions.Member, resourceTypeProject, projectID) {
+		if !s.perm.HasPermission(ctx, identity.ActorID(ctx), p.WorkspaceID, permissions.Member, resourceTypeProject, projectID) {
 			out = append(out, projectID)
 		}
 	}
@@ -724,18 +724,11 @@ func (s *Service) unseenExclusions(ctx context.Context, p *Play) []string {
 }
 
 func (s *Service) require(ctx context.Context, workspaceID string, action permissions.Action) error {
-	return allowed(ctx, s.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action))
+	return allowed(ctx, s.perm, identity.ActorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action))
 }
 
 func (s *Service) event(topic string, payload any) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: payload}
-}
-
-func actorID(ctx context.Context) string {
-	if a, ok := identity.ActorFromCtx(ctx); ok {
-		return a.ID
-	}
-	return ""
 }
 
 // normalizeIDs trims, drops empties, dedupes, and sorts so equal sets always compare equal.

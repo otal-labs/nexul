@@ -54,7 +54,7 @@ func (r *Runner) Steer(ctx context.Context, trailID, message string, via Via) (*
 	if err != nil {
 		return nil, err
 	}
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	if actor != trail.StarterID && !inBrowser(ctx, via) {
 		return nil, fmt.Errorf("%w: steering another person's run takes your own signed-in web or phone session; a token, MCP or an agent's sign-in can't", apperrs.ErrForbidden)
 	}
@@ -242,7 +242,7 @@ func (r *Runner) SetTeammatesSteer(ctx context.Context, trailID string, on bool,
 	if err := r.requireSteer(ctx, trail, "turn teammate steering off"); err != nil {
 		return nil, err
 	}
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	if on && (actor != trail.StarterID || !inBrowser(ctx, via) || refuseAgentCaller(ctx, "") != nil) {
 		return nil, fmt.Errorf("%w: only the run's starter, in their own signed-in web or phone session, can let teammates steer it", apperrs.ErrForbidden)
 	}

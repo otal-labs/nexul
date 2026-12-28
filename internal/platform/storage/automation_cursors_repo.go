@@ -31,19 +31,34 @@ func (r *AutomationCursorsRepo) Get(ctx context.Context, automationID string) (a
 	return automations.Cursor{CreatedAt: timeOrZero(row.LastCreatedAt), ID: row.LastEventID}, true, nil
 }
 
+// Set moves the automation past the event cursor stands on, and ends its replay when it was one.
 func (r *AutomationCursorsRepo) Set(ctx context.Context, automationID string, cursor automations.Cursor) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		return passEvent(ctx, r.q.WithTx(tx), automationID, cursor)
 	})
 }
 
-// passEvent moves the automation past the event cursor stands on, and ends its replay when it was one.
-func passEvent(ctx context.Context, q *sqlcgen.Queries, automationID string, cursor automations.Cursor) error {
+// Move moves the cursor alone.
+func (r *AutomationCursorsRepo) Move(ctx context.Context, automationID string, cursor automations.Cursor) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		return moveCursor(ctx, r.q.WithTx(tx), automationID, cursor)
+	})
+}
+
+func moveCursor(ctx context.Context, q *sqlcgen.Queries, automationID string, cursor automations.Cursor) error {
 	err := q.SetAutomationCursor(ctx, sqlcgen.SetAutomationCursorParams{
 		AutomationID: automationID, LastCreatedAt: secondsOrZero(cursor.CreatedAt), LastEventID: cursor.ID, UpdatedAt: time.Now().Unix(),
 	})
 	if err != nil {
 		return fmt.Errorf("set automation cursor %s: %w", automationID, err)
+	}
+	return nil
+}
+
+// passEvent moves the automation past the event cursor stands on, and ends its replay when it was one.
+func passEvent(ctx context.Context, q *sqlcgen.Queries, automationID string, cursor automations.Cursor) error {
+	if err := moveCursor(ctx, q, automationID, cursor); err != nil {
+		return err
 	}
 	if err := q.DeleteAutomationReplay(ctx, sqlcgen.DeleteAutomationReplayParams{AutomationID: automationID, EventID: cursor.ID}); err != nil {
 		return fmt.Errorf("end the replay of event %s: %w", cursor.ID, err)

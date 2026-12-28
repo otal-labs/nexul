@@ -84,7 +84,7 @@ func (s *Service) PublishFolder(ctx context.Context, folderID string, indexable 
 	}
 	p := f.Public
 	if p == nil {
-		p = &Publication{FolderID: f.ID, Site: crypto.RandomToken(16), PublishedBy: actorID(ctx), PublishedAt: s.now().UTC()}
+		p = &Publication{FolderID: f.ID, Site: crypto.RandomToken(16), PublishedBy: identity.ActorID(ctx), PublishedAt: s.now().UTC()}
 	}
 	p.Indexable = indexable
 	p.URL = s.siteURL(ctx, p.Site)
@@ -116,7 +116,7 @@ func (s *Service) UnpublishFolder(ctx context.Context, folderID string) (*Folder
 
 func (s *Service) folderChanged(ctx context.Context, from, to *Folder) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicFolderUpdated, Payload: FolderUpdatedEvent{
-		Folder: *to, PreviousName: from.Name, PreviousParentID: from.ParentID, ActorID: actorID(ctx),
+		Folder: *to, PreviousName: from.Name, PreviousParentID: from.ParentID, ActorID: identity.ActorID(ctx),
 	}}
 }
 
@@ -213,11 +213,11 @@ func (s *Service) folderDocs(ctx context.Context, projectID string, action permi
 	if s.access == nil {
 		return func(string) error { return permissions.Ungated(ctx) }, nil
 	}
-	reads, err := s.access.DocsWith(ctx, actorID(ctx), projectID, permissions.DocsRead)
+	reads, err := s.access.DocsWith(ctx, identity.ActorID(ctx), projectID, permissions.DocsRead)
 	if err != nil {
 		return nil, fmt.Errorf("%s in project %s: %w", permissions.DocsRead, projectID, err)
 	}
-	reach, err := s.access.DocsWith(ctx, actorID(ctx), projectID, action)
+	reach, err := s.access.DocsWith(ctx, identity.ActorID(ctx), projectID, action)
 	if err != nil {
 		return nil, fmt.Errorf("%s in project %s: %w", action, projectID, err)
 	}

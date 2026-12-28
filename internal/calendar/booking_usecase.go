@@ -70,7 +70,7 @@ type BookingReceipt struct {
 // MyBookingPage returns the caller's booking page, or the one they would start from, switched off, when they have none
 // or when someone is viewing as them.
 func (s *Service) MyBookingPage(ctx context.Context) (*BookingPage, error) {
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	if actor == "" {
 		return nil, fmt.Errorf("%w: a booking page belongs to a person", apperrs.ErrUnauthorized)
 	}
@@ -126,7 +126,7 @@ func slugOf(login string) string {
 // UpdateBookingPage changes the caller's booking page; having it on, or moving it, needs calendar:write in its workspace,
 // where its calls land. Whoever lost that can still switch it off.
 func (s *Service) UpdateBookingPage(ctx context.Context, patch BookingPatch) (*BookingPage, error) {
-	defer s.changingPages.Take(actorID(ctx))()
+	defer s.changingPages.Take(identity.ActorID(ctx))()
 	p, err := s.MyBookingPage(ctx)
 	if err != nil {
 		return nil, err

@@ -54,7 +54,7 @@ func (s *Service) view(ctx context.Context) (GitHubView, error) {
 	if identity.InView(ctx) {
 		return nil, fmt.Errorf("%w: another member's GitHub account is theirs alone", apperrors.ErrNotFound)
 	}
-	return s.cfg.People.GitHubView(ctx, actorID(ctx))
+	return s.cfg.People.GitHubView(ctx, identity.ActorID(ctx))
 }
 
 // Scan reads owner/name with the caller's own GitHub token, so a scan reaches only what they can open themselves.
@@ -191,7 +191,7 @@ func (s *Service) RequireAttach(ctx context.Context, workspaceID, owner, name st
 		return err
 	}
 	a := Assignment{AccountID: repo.AccountID, AccountLogin: strings.ToLower(repo.Owner), WorkspaceID: workspaceID}
-	_, err = s.cfg.Store.AssignInstallation(ctx, a, installationEvent(TopicInstallationAssigned, a, actorID(ctx)))
+	_, err = s.cfg.Store.AssignInstallation(ctx, a, installationEvent(TopicInstallationAssigned, a, identity.ActorID(ctx)))
 	return err
 }
 
@@ -445,7 +445,7 @@ func (s *Service) UnassignInstallation(ctx context.Context, account, workspaceID
 	// An uninstalled account's login may be another's now, and the live one is what the caller sees.
 	r := rows[max(slices.IndexFunc(rows, func(r Assignment) bool { return !r.Gone }), 0)]
 	r.Gone = false
-	_, err = s.cfg.Store.UnassignInstallation(ctx, r, installationEvent(TopicInstallationUnassigned, r, actorID(ctx)))
+	_, err = s.cfg.Store.UnassignInstallation(ctx, r, installationEvent(TopicInstallationUnassigned, r, identity.ActorID(ctx)))
 	return err
 }
 
@@ -454,11 +454,6 @@ func (s *Service) requireDetacher(ctx context.Context, workspaceID string) error
 		return permissions.Ungated(ctx)
 	}
 	return s.cfg.Gate.Require(ctx, workspaceID, permissions.ProjectsCreate)
-}
-
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
 }
 
 // InstallURL is GitHub's page for installing the App on an account the caller owns or administers. It links

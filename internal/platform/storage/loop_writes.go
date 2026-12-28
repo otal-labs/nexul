@@ -9,9 +9,11 @@ var (
 	OutboxRelayWrites = []TableWrite{Inserts("outbox"), Changes("dead_letters")}
 	// WebhookRelayWrites includes the relay's own delivery marks, which wake it for the next batch of a backlog.
 	WebhookRelayWrites = []TableWrite{Writes("integration_deliveries")}
-	// DialinWrites leaves out automation_cursors, which only ever advance, and outbox updates and deletes, which never
-	// add an event past a cursor. A replay's delete is the loop's own.
-	DialinWrites = []TableWrite{Inserts("outbox"), Inserts("automation_replays"), Writes("automations"), Writes("workspaces"), Writes("users")}
+	// DialinWrites wakes every connected automation, so it leaves out the event log, which EventLogWrites is for, and
+	// automation_cursors, which only ever advance. A replay's delete is the loop's own.
+	DialinWrites = []TableWrite{Inserts("automation_replays"), Writes("automations"), Writes("workspaces"), Writes("users")}
+	// EventLogWrites leaves out updates and deletes, which never add an event.
+	EventLogWrites = []TableWrite{Inserts("outbox")}
 	// SearchIndexWrites wakes the search index for a text queued by a trigger, a setting saved, and room made by an item
 	// deleted from a full index; its own marks wake it once more to find nothing new.
 	SearchIndexWrites = []TableWrite{Writes("search_index_queue"), Writes("search_index_settings"), Changes("search_vectors")}

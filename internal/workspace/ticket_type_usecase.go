@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -184,7 +185,7 @@ func (s *Service) ReorderTicketTypes(ctx context.Context, projectID string, orde
 		return err
 	}
 	return s.types.Reorder(ctx, projectID, order, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTicketTypeReordered, Payload: TicketTypeReorderedEvent{
-		ProjectID: projectID, TicketTypeIDs: order, ActorID: actorID(ctx),
+		ProjectID: projectID, TicketTypeIDs: order, ActorID: identity.ActorID(ctx),
 	}})
 }
 

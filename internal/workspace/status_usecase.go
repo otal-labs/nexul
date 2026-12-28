@@ -9,6 +9,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/limits"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -126,7 +127,7 @@ func (s *Service) ReorderStatuses(ctx context.Context, projectID string, order [
 		return err
 	}
 	return s.statuses.Reorder(ctx, projectID, order, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicStatusReordered, Payload: StatusReorderedEvent{
-		ProjectID: projectID, StatusIDs: order, ActorID: actorID(ctx),
+		ProjectID: projectID, StatusIDs: order, ActorID: identity.ActorID(ctx),
 	}})
 }
 

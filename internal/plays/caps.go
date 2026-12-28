@@ -11,6 +11,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -151,7 +152,7 @@ func (r *Runner) SetRunCaps(ctx context.Context, workspaceID string, patch RunCa
 	if err != nil {
 		return RunCaps{}, fmt.Errorf("get the run caps of workspace %s: %w", workspaceID, err)
 	}
-	caps.WorkspaceID, caps.UpdatedBy = workspaceID, actorID(ctx)
+	caps.WorkspaceID, caps.UpdatedBy = workspaceID, identity.ActorID(ctx)
 	if patch.MonthlyRuns != nil {
 		caps.MonthlyRuns = *patch.MonthlyRuns
 	}
@@ -173,7 +174,7 @@ func (r *Runner) requireWorkspace(ctx context.Context, workspaceID string, actio
 	if r.queue == nil {
 		return fmt.Errorf("%w: auto plays are not running on this server", apperrs.ErrNotFound)
 	}
-	return allowed(ctx, r.perm, actorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action))
+	return allowed(ctx, r.perm, identity.ActorID(ctx), workspaceID, action, "", "", fmt.Errorf("%w: %s required", apperrs.ErrForbidden, action))
 }
 
 // capCheck is what the caps decided for one queued run: why it may not start, or the count its start crosses from.
@@ -326,7 +327,7 @@ func (r *Runner) trippedBreakers(ctx context.Context, workspaceID string, target
 	for _, b := range list {
 		playIDs = append(playIDs, b.PlayID)
 	}
-	sees, err := playsWith(ctx, r.perm, actorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
+	sees, err := playsWith(ctx, r.perm, identity.ActorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +352,7 @@ func (r *Runner) ResetBreaker(ctx context.Context, id string) (*Breaker, error) 
 	if err != nil {
 		return nil, err
 	}
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	err = permissions.Told(ctx, func(ctx context.Context) error {
 		reads, err := r.readsTarget(ctx, workspaceID, b.TargetType, f)
 		if err != nil {

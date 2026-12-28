@@ -10,6 +10,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -64,7 +65,7 @@ func readableRuns[T any](ctx context.Context, r *Runner, list []T, owner func(T)
 }
 
 func keptRuns[T any](ctx context.Context, r *Runner, list []T, owner func(T) runOwner) []T {
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	byWorkspace := map[string][]string{}
 	for _, row := range list {
 		o := owner(row)
@@ -94,7 +95,7 @@ func ownersOf[T any](list []T, owner func(T) runOwner) []runOwner {
 // ticketReader is whether the caller may see a run as far as its ticket goes: theirs, on no ticket, or on one they read. The
 // project is the one the ticket is in now, from one read for all of runs; a ticket that is gone keeps its run's.
 func (r *Runner) ticketReader(ctx context.Context, runs []runOwner) func(runOwner) bool {
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	asks := func(o runOwner) bool { return o.ticketID != "" && (actor == "" || actor != o.personID) }
 	ids := map[string]bool{}
 	for _, o := range runs {
@@ -200,7 +201,7 @@ func (r *Runner) ListTrails(ctx context.Context, targetType TargetType, targetID
 
 // seenPlays is those of playIDs the caller can see.
 func (r *Runner) seenPlays(ctx context.Context, workspaceID string, playIDs []string) ([]string, error) {
-	sees, err := playsWith(ctx, r.perm, actorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
+	sees, err := playsWith(ctx, r.perm, identity.ActorID(ctx), workspaceID, permissions.PlaysRead, playIDs)
 	maps.DeleteFunc(sees, func(_ string, seen bool) bool { return !seen })
 	return slices.AppendSeq(make([]string, 0, len(sees)), maps.Keys(sees)), err
 }
@@ -216,7 +217,7 @@ func (r *Runner) PageTrails(ctx context.Context, targetType TargetType, targetID
 	if err != nil {
 		return nil, 0, fmt.Errorf("list the plays run on %s %s: %w", targetType, targetID, err)
 	}
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	f := TargetRuns{TargetType: targetType, TargetID: targetID, PlayID: strings.TrimSpace(playID), Mine: actor, Plays: []string{}}
 	for workspaceID, playIDs := range ran {
 		seen, err := r.seenPlays(ctx, workspaceID, playIDs)
@@ -362,13 +363,13 @@ func (r *Runner) requireThread(ctx context.Context, workspaceID string, targetTy
 	if targetType != TargetDoc {
 		return nil
 	}
-	return allowed(ctx, r.perm, actorID(ctx), workspaceID, permissions.DocsThread, resourceTypeDoc, targetID, fmt.Errorf("%w: %s required on doc %s", apperrs.ErrForbidden, permissions.DocsThread, targetID))
+	return allowed(ctx, r.perm, identity.ActorID(ctx), workspaceID, permissions.DocsThread, resourceTypeDoc, targetID, fmt.Errorf("%w: %s required on doc %s", apperrs.ErrForbidden, permissions.DocsThread, targetID))
 }
 
 // requireSteer lets a run's starter, or someone who can see its play and holds plays:write on it, act on the run; a run
 // the caller can't read is not found.
 func (r *Runner) requireSteer(ctx context.Context, t *Trail, act string) error {
-	actor := actorID(ctx)
+	actor := identity.ActorID(ctx)
 	if actor != "" && actor == t.StarterID {
 		return nil
 	}

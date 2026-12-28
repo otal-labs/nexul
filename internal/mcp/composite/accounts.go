@@ -151,7 +151,7 @@ func accountListTool(a AccountStatusSetter, t Team, m SignInReader) mcptool.Tool
 			if in.SignOffs {
 				return listSignOffs(ctx, a, in.PageArgs)
 			}
-			team, err := t.ListTeam(ctx, accountActor(ctx))
+			team, err := t.ListTeam(ctx, identity.ActorID(ctx))
 			if err != nil {
 				return nil, err
 			}
@@ -181,7 +181,7 @@ func accountUpdateTool(a AccountStatusSetter, t Team, d AccountDestinations) mcp
 			if in.Status == "" && len(in.Workspaces) == 0 && len(in.RemoveWorkspaceIDs) == 0 && in.SSOFrom == "" && in.ExpectSignIn == nil {
 				return nil, fmt.Errorf("%w: send status, workspaces, remove_workspace_ids, sso_from, or expect_sign_in", apperrs.ErrInvalid)
 			}
-			actor := accountActor(ctx)
+			actor := identity.ActorID(ctx)
 			var left ownersLeft
 			var off destinationsOff
 			if in.Status == auth.AccountDisabled {
@@ -203,7 +203,7 @@ func accountDeleteTool(a AccountStatusSetter, t Team, d AccountDestinations) mcp
 			"in any workspace; the last active Owner cannot be removed. Returns without_owner and destinations_off.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in accountDeleteIn) (any, error) {
-			actor := accountActor(ctx)
+			actor := identity.ActorID(ctx)
 			left, off := leavesWithoutOwner(ctx, t, actor, in.ID), stopsDestinations(ctx, d, in.ID)
 			if err := a.RemoveAccount(ctx, actor, in.ID); err != nil {
 				return nil, err
@@ -268,11 +268,11 @@ type signOffPage struct {
 
 func listSignOffs(ctx context.Context, a AccountStatusSetter, page mcptool.PageArgs) (any, error) {
 	w := page.Window()
-	signOffs, total, err := a.AccessReviewSignOffs(ctx, accountActor(ctx), w)
+	signOffs, total, err := a.AccessReviewSignOffs(ctx, identity.ActorID(ctx), w)
 	if err != nil {
 		return nil, err
 	}
-	on, err := a.AccessReviewReminderOn(ctx, accountActor(ctx))
+	on, err := a.AccessReviewReminderOn(ctx, identity.ActorID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -353,11 +353,4 @@ func toAccountResult(p *tenancy.TeamPerson, canManage map[string]bool) accountRe
 		})
 	}
 	return r
-}
-
-func accountActor(ctx context.Context) string {
-	if a, ok := identity.ActorFromCtx(ctx); ok {
-		return a.ID
-	}
-	return ""
 }

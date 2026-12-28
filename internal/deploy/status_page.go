@@ -224,7 +224,7 @@ func (s *Service) SaveStatusPage(own identity.OwnDevice, projectID string, in St
 		return nil, fmt.Errorf("status page of project %s: %w", projectID, err)
 	}
 	p.Title, p.Stacks, p.Public = title, stacks, in.Public
-	p.UpdatedBy, p.UpdatedAt = actorID(ctx), s.now().UTC()
+	p.UpdatedBy, p.UpdatedAt = identity.ActorID(ctx), s.now().UTC()
 	switch {
 	case !in.Public:
 		p.Site = ""
@@ -275,7 +275,7 @@ func (s *Service) SaveIncidentSummary(own identity.OwnDevice, projectID, inciden
 	if err != nil {
 		return err
 	}
-	if err := s.statusPages.SaveIncidentSummary(ctx, projectID, incidentID, line, actorID(ctx), s.now().UTC(), evt); err != nil {
+	if err := s.statusPages.SaveIncidentSummary(ctx, projectID, incidentID, line, identity.ActorID(ctx), s.now().UTC(), evt); err != nil {
 		return fmt.Errorf("save summary of incident %s: %w", incidentID, err)
 	}
 	return nil
@@ -524,7 +524,7 @@ func (s *Service) requireStatusWriter(ctx context.Context, projectID string) err
 }
 
 func (s *Service) statusChanged(ctx context.Context, projectID string, public bool) (eventbus.OutboxEvent, error) {
-	e := StatusPageChangedEvent{ProjectID: projectID, Public: public, ActorID: actorID(ctx)}
+	e := StatusPageChangedEvent{ProjectID: projectID, Public: public, ActorID: identity.ActorID(ctx)}
 	if s.projects != nil {
 		ws, err := s.projects.WorkspaceOf(ctx, projectID)
 		if err != nil {
@@ -548,9 +548,4 @@ func (s *Service) withStatusURL(ctx context.Context, p *StatusPage) {
 	if base, err := s.instanceURL(ctx); err == nil && base != "" {
 		p.URL = strings.TrimRight(base, "/") + p.URL
 	}
-}
-
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
 }

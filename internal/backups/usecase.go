@@ -289,7 +289,7 @@ func (s *Service) store(ctx context.Context, next Settings, approved *Proposal) 
 	if next.InstanceID == "" {
 		next.InstanceID = NewInstanceID()
 	}
-	next.UpdatedBy, next.UpdatedAt = actorID(ctx), s.cfg.Now()
+	next.UpdatedBy, next.UpdatedAt = identity.ActorID(ctx), s.cfg.Now()
 	evt := s.settingsChanged(SettingsChangedEvent{Enabled: next.Enabled, Bucket: next.Bucket, Keep: next.Kept(), ChangedBy: next.UpdatedBy}, next.UpdatedAt)
 	if approved != nil {
 		return next, s.cfg.Repo.Approve(ctx, next, evt, s.proposalChanged(ctx, *approved, ProposalApproved))
@@ -396,7 +396,7 @@ func (s *Service) Remove(ctx context.Context) (View, error) {
 	s.listing.Lock() // a save going on would write the key back
 	defer s.listing.Unlock()
 	now := s.cfg.Now()
-	evt := s.settingsChanged(SettingsChangedEvent{Keep: DefaultKeep, Removed: true, ChangedBy: actorID(ctx)}, now)
+	evt := s.settingsChanged(SettingsChangedEvent{Keep: DefaultKeep, Removed: true, ChangedBy: identity.ActorID(ctx)}, now)
 	if err := s.cfg.Repo.Forget(ctx, evt); err != nil {
 		return View{}, err
 	}
@@ -430,9 +430,4 @@ func deref(p *string) string {
 		return ""
 	}
 	return *p
-}
-
-func actorID(ctx context.Context) string {
-	a, _ := identity.ActorFromCtx(ctx)
-	return a.ID
 }

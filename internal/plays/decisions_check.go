@@ -1,6 +1,8 @@
 package plays
 
 import (
+	"github.com/otal-labs/nexul/internal/platform/identity"
+
 	"context"
 	"fmt"
 	"strings"
@@ -42,7 +44,7 @@ func decisionsCheckAutoPlay() AutoPlayInput {
 // RetryDecisionsCheck runs the workspace's decisions check on a done ticket on the caller's own harness, as pressing
 // the play does; it is how a ticket's "Decisions check didn't run" is run again.
 func (r *Runner) RetryDecisionsCheck(ctx context.Context, ticketID string, via Via) (*Trail, error) {
-	if actorID(ctx) == "" {
+	if identity.ActorID(ctx) == "" {
 		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
 	}
 	ticketID = strings.TrimSpace(ticketID)

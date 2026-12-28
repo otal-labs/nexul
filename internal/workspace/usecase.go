@@ -149,7 +149,7 @@ func (s *Service) create(ctx context.Context, workspaceID, name, prefix string, 
 	p := &Project{ID: ids.New(), Name: name, Prefix: prefix, Position: position, WorkspaceID: workspaceID, Icon: icon, Setup: setup, CreatedAt: now, UpdatedAt: now, SeedTicketTypes: types, SeedMemories: seeds, CreatorID: creator.ID}
 	// Default statuses, types and memories are seeded by ProjectsRepo.Create in the same transaction, not here.
 	created := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectCreated, Payload: ProjectCreatedEvent{
-		ProjectID: p.ID, WorkspaceID: p.WorkspaceID, Name: p.Name, Prefix: p.Prefix, Icon: p.Icon, ActorID: actorID(ctx),
+		ProjectID: p.ID, WorkspaceID: p.WorkspaceID, Name: p.Name, Prefix: p.Prefix, Icon: p.Icon, ActorID: identity.ActorID(ctx),
 	}}
 	if err := s.repo.Create(ctx, p, created); err != nil {
 		return nil, fmt.Errorf("create project: %w", err)
@@ -317,7 +317,7 @@ func repositoriesChanged(ctx context.Context, p *Project) eventbus.OutboxEvent {
 }
 
 func updatedNow(ctx context.Context, p *Project) ProjectUpdatedEvent {
-	return ProjectUpdatedEvent{ProjectID: p.ID, WorkspaceID: p.WorkspaceID, Name: p.Name, Icon: p.Icon, Prefix: p.Prefix, UpdatedAt: p.UpdatedAt, ActorID: actorID(ctx)}
+	return ProjectUpdatedEvent{ProjectID: p.ID, WorkspaceID: p.WorkspaceID, Name: p.Name, Icon: p.Icon, Prefix: p.Prefix, UpdatedAt: p.UpdatedAt, ActorID: identity.ActorID(ctx)}
 }
 
 // SetPrefix needs projects:write and is refused if the project already has one.
@@ -413,7 +413,7 @@ func (s *Service) Reorder(ctx context.Context, workspaceID string, order []strin
 		return err
 	}
 	return s.repo.Reorder(ctx, inTheirSlots(projectIDs(projects), projectIDs(visible), order), eventbus.OutboxEvent{
-		ID: ids.New(), Topic: TopicProjectReordered, Payload: ProjectReorderedEvent{WorkspaceID: workspaceID, ActorID: actorID(ctx)},
+		ID: ids.New(), Topic: TopicProjectReordered, Payload: ProjectReorderedEvent{WorkspaceID: workspaceID, ActorID: identity.ActorID(ctx)},
 	})
 }
 
@@ -502,7 +502,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		return fmt.Errorf("%w: project has %d ticket(s), %d repo(s), %d service(s) and %d doc(s), docs in its trash included; move or delete them first",
 			apperrs.ErrConflict, impact.Tickets, impact.Repos, impact.Services, impact.Docs)
 	}
-	var payload any = ProjectDeletedEvent{ProjectID: id, WorkspaceID: current.WorkspaceID, ActorID: actorID(ctx)}
+	var payload any = ProjectDeletedEvent{ProjectID: id, WorkspaceID: current.WorkspaceID, ActorID: identity.ActorID(ctx)}
 	if s.projectReaders != nil {
 		readers, err := s.projectReaders(ctx, *current)
 		if err != nil {
