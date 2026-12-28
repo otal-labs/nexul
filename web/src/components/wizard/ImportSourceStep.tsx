@@ -1,5 +1,7 @@
 import { Link } from "react-router";
 
+import { errorMessage } from "@/api/client";
+import { InlineNotice } from "@/components/InlineNotice";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WizardFooter } from "@/components/wizard/WizardFooter";
@@ -17,10 +19,11 @@ interface ImportSourceStepProps {
   onProject: (id: string) => void;
   onDiscover: () => void;
   discovering: boolean;
+  error: unknown;
 }
 
 // Where it comes from and where it goes: the machine to read and the project the adopted stacks join.
-export const ImportSourceStep = ({ machines, projects, machineId, projectId, onMachine, onProject, onDiscover, discovering }: ImportSourceStepProps) => {
+export const ImportSourceStep = ({ machines, projects, machineId, projectId, onMachine, onProject, onDiscover, discovering, error }: ImportSourceStepProps) => {
   const wsPath = useWorkspacePath();
   return (
     <div className="space-y-6">
@@ -64,6 +67,7 @@ export const ImportSourceStep = ({ machines, projects, machineId, projectId, onM
           first.
         </p>
       )}
+      {error != null && <InlineNotice title="Couldn't read what runs there">{errorMessage(error)}</InlineNotice>}
       <WizardFooter>
         <Button onClick={onDiscover} loading={discovering} disabled={!machineId || !projectId}>
           Discover
