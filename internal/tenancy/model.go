@@ -306,7 +306,7 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 var reservedSlugs = map[string]bool{
 	"api": true, "assets": true, "auth": true, "book": true, "hooks": true, "invite": true, "login": true, "logout": true,
 	"mcp": true, "oauth": true, "onboarding": true, "openobserve": true, "pub": true, "settings": true, "setup": true, "static": true,
-	"swagger": true, "wizard": true, "ws": true,
+	"swagger": true, "unsubscribe": true, "wizard": true, "ws": true,
 }
 
 // Slugify derives a slug from a workspace name exactly as migration 0039 does: ASCII letters and digits kept,

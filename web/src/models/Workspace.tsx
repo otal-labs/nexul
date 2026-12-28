@@ -41,8 +41,14 @@ export const slugify = (name: string): string =>
 // The top-level paths the server and this app own; mirrors internal/tenancy's reservedSlugs, which the server enforces.
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "api", "assets", "auth", "book", "hooks", "invite", "login", "logout", "mcp", "oauth", "onboarding", "openobserve", "pub",
-  "settings", "setup", "static", "swagger", "wizard", "ws",
+  "settings", "setup", "static", "swagger", "unsubscribe", "wizard", "ws",
 ]);
+
+// The slug the server would give a new workspace of this name, before it looks for one already taken.
+export const slugForName = (name: string): string => {
+  const slug = slugify(name);
+  return RESERVED_SLUGS.has(slug) ? `${slug}-2` : slug;
+};
 
 // Keeps what a person types in the URL field a slug in the making: lowercase, dashes for anything else, no doubled
 // or leading dash. A trailing dash stays so "my-app" can be typed; the schema refuses it until a letter follows.
@@ -113,6 +119,10 @@ const sectionLandings: Record<string, { area?: RouteArea; path: string }> = {
   stacks: { area: "topology", path: "/topology" },
   agent: { path: "/agent" },
   automations: { area: "automations", path: "/automations" },
+  calendar: { path: "/calendar" },
+  releases: { area: "tickets", path: "/releases" },
+  catalog: { area: "stacks", path: "/catalog" },
+  access: { area: "access", path: "/access" },
   wizard: { area: "wizard", path: "/wizard/project/project" },
 };
 

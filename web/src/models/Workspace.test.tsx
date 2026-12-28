@@ -6,6 +6,7 @@ import {
   normalizeSlugInput,
   pathWorkspaceSlug,
   replaceWorkspaceSlug,
+  slugForName,
   slugify,
   switchWorkspacePath,
   WorkspaceGeneralFormSchema,
@@ -17,7 +18,7 @@ const access = (areas: RouteArea[], configurationSections: string[] = ["general"
   configurationSections,
 });
 
-const everything = access(["tickets", "docs", "memories", "topology", "plays", "automations", "wizard"]);
+const everything = access(["tickets", "docs", "memories", "topology", "stacks", "plays", "automations", "access", "wizard"]);
 
 describe("switchWorkspacePath", () => {
   it.each([
@@ -37,6 +38,10 @@ describe("switchWorkspacePath", () => {
     ["/a/automations/au-1", "/b/automations"],
     ["/a/wizard/project/service?project=p-1", "/b/wizard/project/project"],
     ["/a/agent/plays/pl-1", "/b/agent"],
+    ["/a/calendar", "/b/calendar"],
+    ["/a/releases/ONLY/r-1", "/b/releases"],
+    ["/a/catalog", "/b/catalog"],
+    ["/a/access/roles/r-1", "/b/access"],
     ["/a/configuration/general", "/b/configuration/general"],
     ["/a/nowhere", "/b"],
   ])("%s lands on %s", (from, to) => {
@@ -71,6 +76,16 @@ describe("slugify", () => {
     ["!!!", "workspace"],
   ])("%s → %s, as the server derives it", (name, slug) => {
     expect(slugify(name)).toBe(slug);
+  });
+});
+
+describe("slugForName", () => {
+  it.each([
+    ["Norwood Labs", "norwood-labs"],
+    ["Settings", "settings-2"],
+    ["Book", "book-2"],
+  ])("%s → %s, stepping past an address the app uses", (name, slug) => {
+    expect(slugForName(name)).toBe(slug);
   });
 });
 

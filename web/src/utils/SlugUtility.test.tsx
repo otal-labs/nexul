@@ -25,3 +25,9 @@ it("keeps for itself every address the app has pages below", () => {
 it("refuses the addresses the server keeps for itself", () => {
   expect([...RESERVED_SLUGS].sort()).toEqual(mirrored.reservedSlugs);
 });
+
+it("keeps every top-level page's address from being a workspace's, whose own pages it would hide", () => {
+  const pages = [...router.matchAll(/path: "\/([a-z]+)/g)].map((match) => match[1]!);
+  expect(pages.length).toBeGreaterThan(5);
+  expect(pages.filter((page) => !RESERVED_SLUGS.has(page))).toEqual([]);
+});
