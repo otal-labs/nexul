@@ -4,20 +4,20 @@ import { formatUpdatedAgo } from "@/components/doc/docTime";
 import { cn } from "@/lib/utils";
 
 interface DocPresenceBarProps {
-  session: Pick<CollabSession, "participants" | "connected" | "synced"> | null;
+  session: Pick<CollabSession, "participants" | "connected" | "synced" | "user"> | null;
   updatedAt: string;
   size?: "sm" | "md";
 }
 
 // Until somebody has loaded the text into the live room it can be read but not typed in, which can take a while beside a tab
-// that sleeps.
-const stateOf = ({ connected, synced }: Pick<CollabSession, "connected" | "synced">) => {
+// that sleeps. Whoever only reads misses nothing, and with no editor there nobody ever loads it.
+const stateOf = ({ connected, synced, user }: Pick<CollabSession, "connected" | "synced" | "user">) => {
   if (!connected) return "offline";
-  return synced ? "live" : "loading text";
+  return synced || user.activity === "viewing" ? "live" : "loading text";
 };
 
 export const DocPresenceBar = ({ session, updatedAt, size }: DocPresenceBarProps) => (
-  <div className="flex items-center gap-3">
+  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap">
     <PresenceSection participants={session?.participants ?? []} max={3} {...(size ? { size } : {})} />
     {session && (
       <span className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">

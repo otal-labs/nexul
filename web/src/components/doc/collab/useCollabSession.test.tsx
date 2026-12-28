@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode, type ReactNode } from "react";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 
@@ -13,6 +13,7 @@ import type { LiveSocket } from "@nexul/client-core/liveSocket";
 import { api } from "@/api/client";
 import { toBase64 } from "@/lib/collab/binary";
 import { useCollabSession } from "@/components/doc/collab/useCollabSession";
+import { DocPresenceBar } from "@/components/doc/DocPresenceBar";
 import { useFetchDoc } from "@/hooks/DocHooks";
 import { useViewAsStore } from "@/stores/viewAsStore";
 
@@ -338,6 +339,24 @@ describe("useCollabSession", () => {
     say({ type: "reset", seq: 3 });
     await nth(4);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["view", "live", "live"],
+    ["edit", "loading text", "live"],
+  ] as const)("in %s mode, while nobody has loaded the text, the header says %s, then %s", async (mode, waiting, after) => {
+    const { socket, factory } = makeSocket();
+    const Header = () => <DocPresenceBar session={useCollabSession("doc-1", mode, "Alice", "token-1", { wsFactory: factory })} updatedAt="2026-12-28T05:00:00Z" />;
+    render(<Header />, { wrapper: withClient });
+    await flushConnect();
+    act(() => socket.onopen?.({}));
+    act(() => socket.dispatch(JSON.stringify({ type: "init", seq: 0, updates: [], presence: [], saved: "n1", awaits: true })));
+    expect(screen.getByText(waiting)).toBeInTheDocument();
+
+    const other = new Doc();
+    other.getText("p").insert(0, "saved");
+    act(() => socket.dispatch(JSON.stringify({ type: "update", seq: 1, from: "b", payload: toBase64(encodeStateAsUpdate(other)) })));
+    expect(screen.getByText(after)).toBeInTheDocument();
   });
 
   // A note's room reloads the note's own query on a reset; reloading the doc key would rejoin with the stale file.
