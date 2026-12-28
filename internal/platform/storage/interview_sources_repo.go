@@ -50,7 +50,7 @@ func (r *MemoriesRepo) InsertSource(ctx context.Context, src *memories.Interview
 		if err != nil {
 			return fmt.Errorf("insert interview source: %w", classifyWriteErr(err))
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -62,7 +62,7 @@ func (r *MemoriesRepo) UpdateSource(ctx context.Context, src *memories.Interview
 		if err := affectedOne(n, err, "update interview source %s", src.ID); err != nil {
 			return err
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -72,7 +72,7 @@ func (r *MemoriesRepo) DeleteSource(ctx context.Context, id string, evts ...even
 		if err := affectedOne(n, err, "delete interview source %s", id); err != nil {
 			return err
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -124,7 +124,7 @@ func (r *MemoriesRepo) SaveDrafts(ctx context.Context, drafts []*memories.Interv
 				return fmt.Errorf("save draft %q: %w", p.Question, classifyWriteErr(err))
 			}
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -134,7 +134,7 @@ func (r *MemoriesRepo) DeleteDraft(ctx context.Context, id string, evts ...event
 		if err := affectedOne(n, err, "delete interview draft %s", id); err != nil {
 			return err
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

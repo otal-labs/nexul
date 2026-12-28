@@ -38,7 +38,7 @@ func (r *PlayQueueRepo) SetRunCaps(ctx context.Context, caps plays.RunCaps, at t
 				return fmt.Errorf("un-trip the loop breakers of workspace %s: %w", caps.WorkspaceID, classifyWriteErr(err))
 			}
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -50,7 +50,7 @@ func (r *PlayQueueRepo) NoteCapCrossed(ctx context.Context, workspaceID string, 
 		if err != nil || n == 0 {
 			return err
 		}
-		return enqueuePlaysOutbox(ctx, tx, []eventbus.OutboxEvent{evt})
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
 	})
 }
 
@@ -124,7 +124,7 @@ func (r *PlayQueueRepo) SaveBreaker(ctx context.Context, b *plays.Breaker, evts 
 		if err != nil {
 			return fmt.Errorf("save loop breaker %s: %w", b.ID, classifyWriteErr(err))
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

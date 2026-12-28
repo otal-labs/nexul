@@ -31,7 +31,7 @@ func (r *TicketTypesRepo) Create(ctx context.Context, t *workspace.TicketType, e
 		if err != nil {
 			return fmt.Errorf("insert ticket type %s: %w", t.ID, classifyWriteErr(err))
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -69,7 +69,7 @@ func (r *TicketTypesRepo) Update(ctx context.Context, id string, change workspac
 		}); err != nil {
 			return fmt.Errorf("update ticket type %s: %w", id, err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	if err != nil {
 		return nil, err
@@ -83,7 +83,7 @@ func (r *TicketTypesRepo) Delete(ctx context.Context, id string, evts ...eventbu
 		if err := affectedOne(n, err, "delete ticket type %s", id); err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -98,7 +98,7 @@ func (r *TicketTypesRepo) Reorder(ctx context.Context, projectID string, ids []s
 				return err
 			}
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

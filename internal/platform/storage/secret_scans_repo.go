@@ -58,7 +58,7 @@ func toSecretScan(row sqlcgen.SecretScan) secretscan.Setting {
 func (r *SecretScansRepo) PutSetting(ctx context.Context, s secretscan.Setting, by string, at time.Time, ev eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).PutSecretScan(ctx, sqlcgen.PutSecretScanParams{
-			ProjectID: s.ProjectID, Owner: s.Owner, Repo: s.Repo, Enabled: int64(boolInt(s.Enabled)), ChangedBy: by, ChangedAt: at.Unix(),
+			ProjectID: s.ProjectID, Owner: s.Owner, Repo: s.Repo, Enabled: boolToInt(s.Enabled), ChangedBy: by, ChangedAt: at.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("put secret scan %s/%s: %w", s.Owner, s.Repo, classifyWriteErr(err))
@@ -75,7 +75,7 @@ func (r *SecretScansRepo) Record(ctx context.Context, s secretscan.Setting, comm
 		for _, f := range found {
 			n, err := q.InsertSecretFinding(ctx, sqlcgen.InsertSecretFindingParams{
 				ID: f.ID, ProjectID: f.ProjectID, Owner: f.Owner, Repo: f.Repo, CommitSha: f.Commit, Path: f.Path,
-				Line: int64(f.Line), Kind: string(f.Kind), Held: int64(boolInt(f.Held)), Excerpt: f.Excerpt, FoundAt: f.FoundAt.Unix(),
+				Line: int64(f.Line), Kind: string(f.Kind), Held: boolToInt(f.Held), Excerpt: f.Excerpt, FoundAt: f.FoundAt.Unix(),
 			})
 			if err != nil {
 				return fmt.Errorf("record secret finding in %s/%s: %w", f.Owner, f.Repo, err)
@@ -109,12 +109,12 @@ func (r *SecretScansRepo) Skip(ctx context.Context, owner, repo, reason string) 
 }
 
 func (r *SecretScansRepo) Findings(ctx context.Context, projectID, owner, repo string, dismissed bool, w paging.Window) ([]secretscan.Finding, int, error) {
-	total, err := r.q.CountSecretFindings(ctx, sqlcgen.CountSecretFindingsParams{ProjectID: projectID, Owner: owner, Repo: repo, Dismissed: boolInt(dismissed)})
+	total, err := r.q.CountSecretFindings(ctx, sqlcgen.CountSecretFindingsParams{ProjectID: projectID, Owner: owner, Repo: repo, Dismissed: boolToInt(dismissed)})
 	if err != nil {
 		return nil, 0, fmt.Errorf("count secret findings of %s/%s: %w", owner, repo, err)
 	}
 	rows, err := r.q.ListSecretFindings(ctx, sqlcgen.ListSecretFindingsParams{
-		ProjectID: projectID, Owner: owner, Repo: repo, Dismissed: boolInt(dismissed), Lim: int64(w.Limit), Off: int64(w.Offset),
+		ProjectID: projectID, Owner: owner, Repo: repo, Dismissed: boolToInt(dismissed), Lim: int64(w.Limit), Off: int64(w.Offset),
 	})
 	if err != nil {
 		return nil, 0, fmt.Errorf("list secret findings of %s/%s: %w", owner, repo, err)

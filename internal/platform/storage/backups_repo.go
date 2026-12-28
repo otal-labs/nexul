@@ -63,7 +63,7 @@ func (r *BackupsRepo) SetSettings(ctx context.Context, s backups.Settings, evts 
 		if err := r.setSettings(ctx, tx, s); err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -116,7 +116,7 @@ func (r *BackupsRepo) Propose(ctx context.Context, p backups.Proposal, evts ...e
 		if err != nil {
 			return fmt.Errorf("set backup proposal: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -139,7 +139,7 @@ func (r *BackupsRepo) dropProposal(ctx context.Context, tx *sql.Tx, evts []event
 	if err := r.q.WithTx(tx).DeleteBackupProposal(ctx); err != nil {
 		return fmt.Errorf("delete backup proposal: %w", err)
 	}
-	return enqueueWorkspaceOutbox(ctx, tx, evts)
+	return insertOutboxRows(ctx, tx, evts)
 }
 
 // Forget deletes the settings and every row, with its events in the same transaction.
@@ -152,14 +152,14 @@ func (r *BackupsRepo) Forget(ctx context.Context, evts ...eventbus.OutboxEvent) 
 		if err := q.DeleteAllBackups(ctx); err != nil {
 			return fmt.Errorf("delete backups: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
 // Emit writes events that belong to no row.
 func (r *BackupsRepo) Emit(ctx context.Context, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -174,7 +174,7 @@ func (r *BackupsRepo) Insert(ctx context.Context, b backups.Backup, evts ...even
 		if err != nil {
 			return fmt.Errorf("insert backup %s: %w", b.Name, classifyWriteErr(err))
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -191,7 +191,7 @@ func (r *BackupsRepo) Update(ctx context.Context, b backups.Backup, evts ...even
 		if n == 0 {
 			return fmt.Errorf("update backup %s: %w", b.Name, notFoundIfNoRows(sql.ErrNoRows))
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

@@ -79,7 +79,7 @@ func (r *SearchIndexRepo) Save(ctx context.Context, s searchindex.Settings, rema
 				return fmt.Errorf("queue the search index: %w", err)
 			}
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -92,7 +92,7 @@ func (r *SearchIndexRepo) Remove(ctx context.Context, evts ...eventbus.OutboxEve
 				return fmt.Errorf("remove the search index: %w", err)
 			}
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -218,7 +218,7 @@ func (r *SearchIndexRepo) SetProblem(ctx context.Context, generation, problem st
 // Emit writes events that belong to no row.
 func (r *SearchIndexRepo) Emit(ctx context.Context, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

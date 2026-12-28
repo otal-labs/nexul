@@ -70,7 +70,7 @@ func (r *AuditSettingsRepo) Set(ctx context.Context, s auditlog.Settings, evts .
 		if err := q.SetAuditSettings(ctx, next); err != nil {
 			return fmt.Errorf("set audit settings: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -80,6 +80,6 @@ func (r *AuditSettingsRepo) Delete(ctx context.Context, evts ...eventbus.OutboxE
 		if err := r.q.WithTx(tx).DeleteAuditSettings(ctx); err != nil {
 			return fmt.Errorf("delete audit settings: %w", err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }

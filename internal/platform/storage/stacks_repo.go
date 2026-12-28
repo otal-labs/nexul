@@ -12,7 +12,6 @@ import (
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
@@ -45,7 +44,7 @@ func (r *StacksRepo) CreateWith(ctx context.Context, stack *deploy.Stack, contai
 				return fmt.Errorf("insert service %s of stack %s: %w", containers[i].Name, stack.Name, classifyWriteErr(err))
 			}
 		}
-		return enqueueServicesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -171,17 +170,14 @@ func (r *StacksRepo) Update(ctx context.Context, stack *deploy.Stack, evts ...ev
 			Template: stack.Template, ComposeFile: stack.ComposeFile, BuildMachine: stack.BuildMachine, ContainersMachine: stack.ContainersMachine, BuildRailpack: buildRailpack(stack),
 			UpdatedAt: stack.UpdatedAt.Unix(), ID: stack.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update stack %s: %w", stack.ID, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update stack %s: %w", stack.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "update stack %s", stack.ID); err != nil {
+			return err
 		}
 		moved := sqlcgen.DeleteStackCredentialOfMovedParams{StackID: stack.ID, ProjectID: nullStringOrNil(stack.ProjectID)}
 		if err := r.q.WithTx(tx).DeleteStackCredentialOfMoved(ctx, moved); err != nil {
 			return fmt.Errorf("end the nexul access of moved stack %s: %w", stack.ID, err)
 		}
-		return enqueueServicesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -217,7 +213,7 @@ func (r *StacksRepo) SetSecretsChanged(ctx context.Context, id string, names []s
 		if err := affectedOne(n, err, "set secrets changed on stack %s", id); err != nil {
 			return err
 		}
-		return enqueueServicesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -231,7 +227,7 @@ func (r *StacksRepo) Delete(ctx context.Context, id string, evts ...eventbus.Out
 		if err := q.DeleteStackRules(ctx, id); err != nil {
 			return fmt.Errorf("delete the rules of stack %s: %w", id, err)
 		}
-		return enqueueServicesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -512,16 +508,6 @@ func boolToInt(b bool) int64 {
 		return 1
 	}
 	return 0
-}
-
-// enqueueServicesOutbox writes the mutation's outbox rows in the same transaction.
-func enqueueServicesOutbox(ctx context.Context, tx *sql.Tx, evts []eventbus.OutboxEvent) error {
-	for _, evt := range evts {
-		if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // Catalog derives the given stacks' scorecard and catalog facts in one statement (ADR 0292).

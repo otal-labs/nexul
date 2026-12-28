@@ -58,7 +58,7 @@ func (r *ChatRepo) CreateConversation(ctx context.Context, c *chat.Conversation,
 		for i, evt := range evts {
 			built[i] = evt(*c)
 		}
-		return enqueueChatOutbox(ctx, tx, built)
+		return insertOutboxRows(ctx, tx, built)
 	})
 }
 
@@ -78,11 +78,8 @@ func (r *ChatRepo) SetChannelPrivate(ctx context.Context, id string, private boo
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.SetConversationPrivate(ctx, sqlcgen.SetConversationPrivateParams{Private: boolToInt(private), UpdatedAt: at.Unix(), ID: id})
-		if err != nil {
-			return fmt.Errorf("set conversation %s private: %w", id, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("set conversation %s private: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "set conversation %s private", id); err != nil {
+			return err
 		}
 		if err := q.DeleteConversationParticipants(ctx, id); err != nil {
 			return fmt.Errorf("clear participants of conversation %s: %w", id, err)
@@ -90,7 +87,7 @@ func (r *ChatRepo) SetChannelPrivate(ctx context.Context, id string, private boo
 		if err := insertParticipants(ctx, q, id, memberIDs, at); err != nil {
 			return err
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -99,7 +96,7 @@ func (r *ChatRepo) AddParticipants(ctx context.Context, id string, userIDs []str
 		if err := insertParticipants(ctx, r.q.WithTx(tx), id, userIDs, at); err != nil {
 			return err
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -117,7 +114,7 @@ func (r *ChatRepo) RemoveParticipants(ctx context.Context, id string, userIDs []
 			return fmt.Errorf("list who stays in conversation %s: %w", id, err)
 		}
 		if len(left) > 0 {
-			return enqueueChatOutbox(ctx, tx, evts)
+			return insertOutboxRows(ctx, tx, evts)
 		}
 		c, err := q.GetConversation(ctx, id)
 		if err != nil {
@@ -126,7 +123,7 @@ func (r *ChatRepo) RemoveParticipants(ctx context.Context, id string, userIDs []
 		if c.Private != 0 {
 			return chat.LastMemberStays(c.Name)
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -146,13 +143,10 @@ func (r *ChatRepo) GetConversation(ctx context.Context, id string) (*chat.Conver
 func (r *ChatRepo) RenameConversation(ctx context.Context, id, name string, at time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).RenameConversation(ctx, sqlcgen.RenameConversationParams{Name: name, UpdatedAt: at.Unix(), ID: id})
-		if err != nil {
-			return fmt.Errorf("rename conversation %s: %w", id, classifyWriteErr(err))
+		if err := affectedOne(n, classifyWriteErr(err), "rename conversation %s", id); err != nil {
+			return err
 		}
-		if n == 0 {
-			return fmt.Errorf("rename conversation %s: %w", id, apperrs.ErrNotFound)
-		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -168,7 +162,7 @@ func (r *ChatRepo) DeleteConversation(ctx context.Context, id string, evts ...ev
 		if err := q.DeleteOverwritesByResource(ctx, sqlcgen.DeleteOverwritesByResourceParams{ResourceType: "channel", ResourceID: id}); err != nil {
 			return fmt.Errorf("delete the rules of channel %s: %w", id, err)
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -379,7 +373,7 @@ func (r *ChatRepo) CreateMessage(ctx context.Context, m *chat.Message, evts ...e
 		if err := insertMessage(ctx, r.q.WithTx(tx), m); err != nil {
 			return err
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -389,11 +383,8 @@ func (r *ChatRepo) CreateBotMessage(ctx context.Context, m *chat.Message, audit 
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.CountBotwebhookPost(ctx, sqlcgen.CountBotwebhookPostParams{LastPostAt: sql.NullInt64{Int64: m.CreatedAt.Unix(), Valid: true}, ID: m.AuthorID})
-		if err != nil {
-			return fmt.Errorf("count post of bot %s: %w", m.AuthorID, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("count post of bot %s: %w", m.AuthorID, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "count post of bot %s", m.AuthorID); err != nil {
+			return err
 		}
 		if err := insertMessage(ctx, q, m); err != nil {
 			return err
@@ -402,7 +393,7 @@ func (r *ChatRepo) CreateBotMessage(ctx context.Context, m *chat.Message, audit 
 		if err != nil {
 			return fmt.Errorf("audit post of bot %s: %w", m.AuthorID, err)
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -464,7 +455,7 @@ func (r *ChatRepo) CreateNote(ctx context.Context, m *chat.Message, file *chat.N
 		if err := insertMessage(ctx, q, m); err != nil {
 			return err
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -495,13 +486,10 @@ func (r *ChatRepo) ReplaceNoteFile(ctx context.Context, m *chat.Message, markdow
 			return fmt.Errorf("replace note %s: %w", m.ID, apperrs.ErrNotFound)
 		}
 		n, err = q.ReplaceNoteFileData(ctx, sqlcgen.ReplaceNoteFileDataParams{Data: []byte(markdown), Size: int64(len(markdown)), ID: m.AttachmentID})
-		if err != nil {
-			return fmt.Errorf("replace note file %s: %w", m.AttachmentID, classifyWriteErr(err))
+		if err := affectedOne(n, classifyWriteErr(err), "replace note file %s", m.AttachmentID); err != nil {
+			return err
 		}
-		if n == 0 {
-			return fmt.Errorf("replace note file %s: %w", m.AttachmentID, apperrs.ErrNotFound)
-		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -512,11 +500,8 @@ func (r *ChatRepo) DeleteNote(ctx context.Context, m *chat.Message, imageIDs []s
 		n, err := q.DeleteMessage(ctx, sqlcgen.DeleteMessageParams{
 			DeletedAt: sql.NullInt64{Int64: deletedAt.Unix(), Valid: true}, UpdatedAt: deletedAt.Unix(), ID: m.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("delete note %s: %w", m.ID, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("delete note %s: %w", m.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "delete note %s", m.ID); err != nil {
+			return err
 		}
 		if _, err := q.DeleteAttachment(ctx, m.AttachmentID); err != nil {
 			return fmt.Errorf("delete note file %s: %w", m.AttachmentID, err)
@@ -529,7 +514,7 @@ func (r *ChatRepo) DeleteNote(ctx context.Context, m *chat.Message, imageIDs []s
 				return fmt.Errorf("delete images of note %s: %w", m.ID, err)
 			}
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -543,18 +528,10 @@ func (r *ChatRepo) IsNoteFile(ctx context.Context, conversationID, attachmentID 
 
 // SetAgentThread persists a conversation's durable T3 thread id (ticket 13).
 func (r *ChatRepo) SetAgentThread(ctx context.Context, conversationID, threadID string) error {
-	var n int64
-	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) (err error) {
-		n, err = r.q.WithTx(tx).SetAgentThread(ctx, sqlcgen.SetAgentThreadParams{AgentThreadID: threadID, ID: conversationID})
-		return err
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetAgentThread(ctx, sqlcgen.SetAgentThreadParams{AgentThreadID: threadID, ID: conversationID})
+		return affectedOne(n, classifyWriteErr(err), "set agent thread for conversation %s", conversationID)
 	})
-	if err != nil {
-		return fmt.Errorf("set agent thread for conversation %s: %w", conversationID, classifyWriteErr(err))
-	}
-	if n == 0 {
-		return fmt.Errorf("set agent thread for conversation %s: %w", conversationID, apperrs.ErrNotFound)
-	}
-	return nil
 }
 
 // keptForever is a receipt's time that no retention pass reaches: the last second a stored time may hold.
@@ -579,13 +556,7 @@ func (r *ChatRepo) SetAgentSynced(ctx context.Context, conversationID string, at
 		}
 		return q.DropOlderAgentPrompts(ctx, sqlcgen.DropOlderAgentPromptsParams{Receipts: receipts, ReceiptsEnd: end})
 	})
-	if err != nil {
-		return fmt.Errorf("set agent synced at for conversation %s: %w", conversationID, classifyWriteErr(err))
-	}
-	if n == 0 {
-		return fmt.Errorf("set agent synced at for conversation %s: %w", conversationID, apperrs.ErrNotFound)
-	}
-	return nil
+	return affectedOne(n, classifyWriteErr(err), "set agent synced at for conversation %s", conversationID)
 }
 
 func (r *ChatRepo) ConversationsWithOpenAgentTurns(ctx context.Context) ([]string, error) {
@@ -598,18 +569,10 @@ func (r *ChatRepo) ConversationsWithOpenAgentTurns(ctx context.Context) ([]strin
 
 // SetAgentSeen records the newest harness turn Nexul saw end on a conversation's agent thread (ADR 0127).
 func (r *ChatRepo) SetAgentSeen(ctx context.Context, conversationID, marker string) error {
-	var n int64
-	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) (err error) {
-		n, err = r.q.WithTx(tx).SetAgentSeen(ctx, sqlcgen.SetAgentSeenParams{AgentSeen: marker, ID: conversationID})
-		return err
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetAgentSeen(ctx, sqlcgen.SetAgentSeenParams{AgentSeen: marker, ID: conversationID})
+		return affectedOne(n, classifyWriteErr(err), "set agent seen for conversation %s", conversationID)
 	})
-	if err != nil {
-		return fmt.Errorf("set agent seen for conversation %s: %w", conversationID, classifyWriteErr(err))
-	}
-	if n == 0 {
-		return fmt.Errorf("set agent seen for conversation %s: %w", conversationID, apperrs.ErrNotFound)
-	}
-	return nil
 }
 
 // GetConversationByAgentThread is the conversation whose agent thread is threadID.
@@ -722,7 +685,7 @@ func (r *ChatRepo) SetReaction(ctx context.Context, messageID, userID, emoji str
 		if n == 0 {
 			return nil
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -756,13 +719,10 @@ func (r *ChatRepo) UpdateMessage(ctx context.Context, id, body string, mentions 
 			Body: body, Mentions: string(mentionsJSON),
 			EditedAt: sql.NullInt64{Int64: editedAt.Unix(), Valid: true}, UpdatedAt: editedAt.Unix(), ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("update message %s: %w", id, classifyWriteErr(err))
+		if err := affectedOne(n, classifyWriteErr(err), "update message %s", id); err != nil {
+			return err
 		}
-		if n == 0 {
-			return fmt.Errorf("update message %s: %w", id, apperrs.ErrNotFound)
-		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -775,13 +735,10 @@ func (r *ChatRepo) SetMessageResolved(ctx context.Context, id, by string, at *ti
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetMessageResolved(ctx, params)
-		if err != nil {
-			return fmt.Errorf("resolve comment %s: %w", id, classifyWriteErr(err))
+		if err := affectedOne(n, classifyWriteErr(err), "resolve comment %s", id); err != nil {
+			return err
 		}
-		if n == 0 {
-			return fmt.Errorf("resolve comment %s: %w", id, apperrs.ErrNotFound)
-		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -830,13 +787,10 @@ func (r *ChatRepo) DeleteMessage(ctx context.Context, id string, deletedAt time.
 		n, err := r.q.WithTx(tx).DeleteMessage(ctx, sqlcgen.DeleteMessageParams{
 			DeletedAt: sql.NullInt64{Int64: deletedAt.Unix(), Valid: true}, UpdatedAt: deletedAt.Unix(), ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("delete message %s: %w", id, classifyWriteErr(err))
+		if err := affectedOne(n, classifyWriteErr(err), "delete message %s", id); err != nil {
+			return err
 		}
-		if n == 0 {
-			return fmt.Errorf("delete message %s: %w", id, apperrs.ErrNotFound)
-		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -932,15 +886,6 @@ func toMessages(rows []sqlcgen.Message) ([]*chat.Message, error) {
 	return out, nil
 }
 
-func enqueueChatOutbox(ctx context.Context, tx *sql.Tx, evts []eventbus.OutboxEvent) error {
-	for _, evt := range evts {
-		if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (r *ChatRepo) DecideAsk(ctx context.Context, id, status string, at time.Time, evt func(*chat.Message) eventbus.OutboxEvent, request *chat.Message, requested ...eventbus.OutboxEvent) (*chat.Message, error) {
 	var out *chat.Message
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
@@ -960,7 +905,7 @@ func (r *ChatRepo) DecideAsk(ctx context.Context, id, status string, at time.Tim
 				return err
 			}
 		}
-		return enqueueChatOutbox(ctx, tx, append([]eventbus.OutboxEvent{evt(out)}, requested...))
+		return insertOutboxRows(ctx, tx, append([]eventbus.OutboxEvent{evt(out)}, requested...))
 	})
 	return out, err
 }
@@ -981,7 +926,7 @@ func (r *ChatRepo) FailAsk(ctx context.Context, id string, at time.Time, evt fun
 		if err != nil {
 			return err
 		}
-		return enqueueChatOutbox(ctx, tx, []eventbus.OutboxEvent{evt(m)})
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt(m)})
 	})
 	return failed, err
 }
@@ -1055,7 +1000,7 @@ func (r *ChatRepo) CreateAgentReply(ctx context.Context, m *chat.Message, askID 
 			}
 			evts = append(evts, askEvt(ask))
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

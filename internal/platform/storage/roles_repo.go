@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/roles"
@@ -26,7 +25,7 @@ func (r *RolesRepo) Create(ctx context.Context, role *roles.Role, events ...even
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).CreateRole(ctx, sqlcgen.CreateRoleParams{
 			ID: role.ID, WorkspaceID: role.WorkspaceID, Name: role.Name, Description: role.Description,
-			Permissions: setJSON(role.Permissions), WelcomeSteps: stepsJSON(role.WelcomeSteps), ShowLockedActions: int64(boolInt(role.ShowLockedActions)), IsOwnerRole: int64(boolInt(role.IsOwnerRole)),
+			Permissions: setJSON(role.Permissions), WelcomeSteps: stepsJSON(role.WelcomeSteps), ShowLockedActions: boolToInt(role.ShowLockedActions), IsOwnerRole: boolToInt(role.IsOwnerRole),
 			CreatedAt: role.CreatedAt.Unix(), UpdatedAt: role.UpdatedAt.Unix(),
 		})
 		if err != nil {
@@ -64,13 +63,10 @@ func (r *RolesRepo) Update(ctx context.Context, role *roles.Role, events ...even
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).UpdateRole(ctx, sqlcgen.UpdateRoleParams{
 			Name: role.Name, Description: role.Description, Permissions: setJSON(role.Permissions), WelcomeSteps: stepsJSON(role.WelcomeSteps),
-			ShowLockedActions: int64(boolInt(role.ShowLockedActions)), UpdatedAt: role.UpdatedAt.Unix(), ID: role.ID,
+			ShowLockedActions: boolToInt(role.ShowLockedActions), UpdatedAt: role.UpdatedAt.Unix(), ID: role.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update role %s: %w", role.ID, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update role %s: %w", role.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "update role %s", role.ID); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, events)
 	})
@@ -79,11 +75,8 @@ func (r *RolesRepo) Update(ctx context.Context, role *roles.Role, events ...even
 func (r *RolesRepo) Delete(ctx context.Context, id string, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteRole(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete role %s: %w", id, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("delete role %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "delete role %s", id); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, events)
 	})

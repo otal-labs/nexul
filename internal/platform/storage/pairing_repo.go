@@ -93,11 +93,8 @@ func (r *PairingRepo) SetEnrolledHostname(ctx context.Context, userID, computerI
 func (r *PairingRepo) updateComputer(ctx context.Context, computerID string, update func(q *sqlcgen.Queries) (int64, error), evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := update(r.q.WithTx(tx))
-		if err != nil {
-			return fmt.Errorf("update computer %s: %w", computerID, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update computer %s: %w", computerID, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "update computer %s", computerID); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})

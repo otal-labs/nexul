@@ -27,7 +27,7 @@ func (r *MemoriesRepo) Create(ctx context.Context, m *memories.Memory, authorVia
 		if err := insertMemory(ctx, r.q.WithTx(tx), m, authorVia); err != nil {
 			return err
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -41,8 +41,8 @@ func insertMemory(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory, a
 		Title:          m.Title,
 		WhenToUse:      m.WhenToUse,
 		Body:           m.Body,
-		AlwaysIncluded: int64(boolInt(m.AlwaysIncluded)),
-		Footer:         int64(boolInt(m.Footer)),
+		AlwaysIncluded: boolToInt(m.AlwaysIncluded),
+		Footer:         boolToInt(m.Footer),
 		Version:        int64(m.Version),
 		CreatedBy:      m.CreatedBy,
 		CreatedAt:      m.CreatedAt.Unix(),
@@ -119,7 +119,7 @@ func (r *MemoriesRepo) Publish(ctx context.Context, id string, expectedVersion i
 			return err
 		}
 		out.MarkPublished(by, at)
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return out, err
 }
@@ -158,7 +158,7 @@ func (r *MemoriesRepo) SaveInterviewTemplate(ctx context.Context, t *memories.In
 		if err != nil {
 			return fmt.Errorf("save interview template for workspace %s: %w", t.WorkspaceID, classifyWriteErr(err))
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -167,7 +167,7 @@ func (r *MemoriesRepo) DeleteInterviewTemplate(ctx context.Context, workspaceID 
 		if err := r.q.WithTx(tx).DeleteInterviewTemplate(ctx, workspaceID); err != nil {
 			return fmt.Errorf("delete interview template for workspace %s: %w", workspaceID, err)
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -232,8 +232,8 @@ func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia
 		m.Version = int(cur.Memory.Version) + 1
 		n, err := q.UpdateMemory(ctx, sqlcgen.UpdateMemoryParams{
 			Title: m.Title, WhenToUse: m.WhenToUse, Body: m.Body,
-			AlwaysIncluded: int64(boolInt(m.AlwaysIncluded)),
-			Footer:         int64(boolInt(m.Footer)),
+			AlwaysIncluded: boolToInt(m.AlwaysIncluded),
+			Footer:         boolToInt(m.Footer),
 			Version:        int64(m.Version),
 			UpdatedBy:      m.UpdatedBy, UpdatedAt: m.UpdatedAt.Unix(), ID: m.ID,
 		})
@@ -254,7 +254,7 @@ func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia
 		if events == nil {
 			return nil
 		}
-		return enqueueMemoriesOutbox(ctx, tx, events(m))
+		return insertOutboxRows(ctx, tx, events(m))
 	})
 }
 
@@ -303,7 +303,7 @@ func (r *MemoriesRepo) Delete(ctx context.Context, id string, evts ...eventbus.O
 		if err := affectedOne(n, err, "delete memory %s", id); err != nil {
 			return err
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -343,7 +343,7 @@ func insertMemoryVersion(ctx context.Context, q *sqlcgen.Queries, m *memories.Me
 		Title:          m.Title,
 		WhenToUse:      m.WhenToUse,
 		Body:           m.Body,
-		AlwaysIncluded: int64(boolInt(m.AlwaysIncluded)),
+		AlwaysIncluded: boolToInt(m.AlwaysIncluded),
 		AuthorID:       m.UpdatedBy,
 		AuthorVia:      authorVia,
 		EditorIds:      idsJSON(soleEditor(m.UpdatedBy)),
@@ -361,7 +361,7 @@ func insertMemoryVersion(ctx context.Context, q *sqlcgen.Queries, m *memories.Me
 // writeSaveMemoryVersion appends the version a save makes, unless the memory already reads as its newest version, then prunes.
 func writeSaveMemoryVersion(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory, authorVia string) error {
 	same, err := q.MemoryMatchesLatestVersion(ctx, sqlcgen.MemoryMatchesLatestVersionParams{
-		ForMemory: m.ID, WantTitle: m.Title, WantWhenToUse: m.WhenToUse, WantBody: m.Body, WantAlwaysIncluded: int64(boolInt(m.AlwaysIncluded)),
+		ForMemory: m.ID, WantTitle: m.Title, WantWhenToUse: m.WhenToUse, WantBody: m.Body, WantAlwaysIncluded: boolToInt(m.AlwaysIncluded),
 	})
 	if err != nil {
 		return fmt.Errorf("compare memory %s with its newest version: %w", m.ID, err)
@@ -447,15 +447,6 @@ func readMemories[R any](rows []R, split func(R) (sqlcgen.Memory, any)) ([]*memo
 	return out, nil
 }
 
-func enqueueMemoriesOutbox(ctx context.Context, tx *sql.Tx, evts []eventbus.OutboxEvent) error {
-	for _, evt := range evts {
-		if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // ReviewRequired says whether the project's memory changes wait for a person to publish them (ADR 0294).
 func (r *MemoriesRepo) ReviewRequired(ctx context.Context, projectID string) (bool, error) {
 	on, err := r.q.MemoryReviewRequired(ctx, projectID)
@@ -476,6 +467,6 @@ func (r *MemoriesRepo) SetReviewRequired(ctx context.Context, projectID string, 
 		if err != nil {
 			return fmt.Errorf("set memory review for project %s: %w", projectID, classifyWriteErr(err))
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }

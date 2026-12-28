@@ -68,12 +68,7 @@ func (r *CodeReviewsRepo) UpdateStatus(ctx context.Context, id string, status co
 			return nil
 		}
 		moved = true
-		for _, evt := range evts {
-			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-				return err
-			}
-		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return moved, err
 }
@@ -212,12 +207,7 @@ func (r *CodeReviewsRepo) replaceChecks(ctx context.Context, tx *sql.Tx, id, sha
 			return fmt.Errorf("insert check %q of review %s: %w", run.Name, id, classifyWriteErr(err))
 		}
 	}
-	for _, evt := range evts {
-		if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-			return err
-		}
-	}
-	return nil
+	return insertOutboxRows(ctx, tx, evts)
 }
 
 // withRuns fills each review's CheckRuns in one query, so a ticket's reviews cost two statements however many it has.

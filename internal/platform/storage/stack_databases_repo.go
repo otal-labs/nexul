@@ -121,14 +121,7 @@ func toAllDatabaseSettings(rows []sqlcgen.StackDatabase) ([]*deploy.DatabaseSett
 
 func (r *StackDatabasesRepo) NextDue(ctx context.Context, now time.Time) (time.Time, bool, error) {
 	v, err := r.q.NextStackDatabaseDue(ctx, nullUnixPtr(&now))
-	if err != nil {
-		return time.Time{}, false, fmt.Errorf("next due database backup: %w", err)
-	}
-	n, ok, err := optionalInt(v)
-	if err != nil || !ok {
-		return time.Time{}, false, err
-	}
-	return time.Unix(n, 0).UTC(), true, nil
+	return nextAt(v, err, "next due database backup")
 }
 
 func (r *StackDatabasesRepo) SaveDump(ctx context.Context, d *deploy.Dump, change func(*deploy.DatabaseSettings) []eventbus.OutboxEvent) error {

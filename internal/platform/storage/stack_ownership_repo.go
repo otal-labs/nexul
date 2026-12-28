@@ -63,12 +63,12 @@ func (r *StackOwnershipRepo) SetOwnership(ctx context.Context, stackID string, o
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).UpsertStackOwnership(ctx, sqlcgen.UpsertStackOwnershipParams{
-			StackID: stackID, OwnerID: o.OwnerID, OwnerRoleID: o.OwnerRole, Rules: string(rules), Codeowners: int64(boolInt(o.CodeOwners)), UpdatedAt: at.Unix(),
+			StackID: stackID, OwnerID: o.OwnerID, OwnerRoleID: o.OwnerRole, Rules: string(rules), Codeowners: boolToInt(o.CodeOwners), UpdatedAt: at.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("set ownership of stack %s: %w", stackID, classifyWriteErr(err))
 		}
-		return enqueueServicesOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
