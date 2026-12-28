@@ -2,8 +2,8 @@ import type { Control } from "react-hook-form";
 
 import { AutomationConfigBooleanField } from "@/components/automation/AutomationConfigBooleanField";
 import { AutomationConfigChannelField } from "@/components/automation/AutomationConfigChannelField";
-import { AutomationConfigChoiceField } from "@/components/automation/AutomationConfigChoiceField";
 import { AutomationConfigProjectField } from "@/components/automation/AutomationConfigProjectField";
+import { AutomationConfigSelect } from "@/components/automation/AutomationConfigSelect";
 import { AutomationConfigStatusField } from "@/components/automation/AutomationConfigStatusField";
 import { FormInput } from "@/components/FormInput";
 import type { AutomationConfigField } from "@/models/Automation";
@@ -28,7 +28,9 @@ export const AutomationConfigFieldControl = ({ control, field }: AutomationConfi
     {field.type === "number" && (
       <FormInput control={control} name={field.key} label={field.label} hideLabel id={field.key} type="number" />
     )}
-    {field.type === "string" && field.options && <AutomationConfigChoiceField control={control} field={field} options={field.options} />}
+    {field.type === "string" && field.options && (
+      <AutomationConfigSelect control={control} name={field.key} options={field.options.map((o) => ({ value: o, label: o }))} placeholder="Pick one" />
+    )}
     {field.type === "string" && !field.options && (
       <FormInput control={control} name={field.key} label={field.label} hideLabel id={field.key} />
     )}

@@ -279,6 +279,11 @@ func (f *fakeRepo) SetLocked(_ context.Context, id string, locked bool, evts ...
 	return nil
 }
 
+func (f *fakeRepo) Locked(ctx context.Context, id string) (bool, error) {
+	d, err := f.GetByID(ctx, id)
+	return err == nil && d.Locked, err
+}
+
 func (f *fakeRepo) CloseTo(context.Context, DocFilter, DocScope, *meaning.Query) ([]string, error) {
 	return nil, nil
 }

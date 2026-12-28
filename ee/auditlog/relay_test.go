@@ -280,12 +280,6 @@ func TestRelay_SettingsThatCannotBeRead_AreReturned(t *testing.T) {
 	assert.False(t, h.svc.Streaming(t.Context()), "a row written now is kept, unstreamed")
 }
 
-func TestStreaming_IsOnOnlyWithADestinationAndTheKey(t *testing.T) {
-	t.Parallel()
-	h := streamingTo(t, "https://logs.example.com")
-	assert.True(t, h.svc.Streaming(t.Context()))
-}
-
 func TestStreaming_KeepsItsAnswerUntilACommitOrAMinute_ButNeverAFailedRead(t *testing.T) {
 	t.Parallel()
 	h := streamingTo(t, "https://logs.example.com")

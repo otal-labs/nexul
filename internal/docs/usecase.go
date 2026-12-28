@@ -798,11 +798,11 @@ func unlessTrashed(d *Doc, evts ...eventbus.OutboxEvent) []eventbus.OutboxEvent 
 
 // Locked reports whether a doc refuses edits; the collab relay asks per update, having checked access at join.
 func (s *Service) Locked(ctx context.Context, id string) (bool, error) {
-	d, err := s.repo.GetByID(ctx, id)
+	locked, err := s.repo.Locked(ctx, id)
 	if err != nil {
 		return false, fmt.Errorf("get doc %s: %w", id, err)
 	}
-	return d.Locked, nil
+	return locked, nil
 }
 
 // SavedText is the doc's stored body for its live room, and whether it is blank; the hub has asked who may join.

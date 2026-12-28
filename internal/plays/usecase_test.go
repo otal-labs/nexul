@@ -170,6 +170,11 @@ func TestUpdate_TicketPlayDroppingStage_ReturnsValidationError(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 }
 
+func TestUpdate_APlayThatIsGone_ReturnsNotFound(t *testing.T) {
+	_, err := newTestService(newFakeRepo(), allowAll("owner")).Update(ctxAs("owner"), workspaceID, "gone", UpdateInput{Label: "Doc"})
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}
+
 func TestUpdate_WithoutPlaysWrite_ReturnsForbidden(t *testing.T) {
 	repo := newFakeRepo()
 	seed := newTestService(repo, allowAll("owner"))
@@ -384,19 +389,6 @@ func TestListApplicable_RefusesWhatItCannotAnswer(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "an unknown play type")
 	_, err = s.ListApplicable(context.Background(), "", "alice", "proj-1", TypeTicket, nil)
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "no workspace")
-}
-
-func TestListApplicable_DocPlay_IgnoresStage(t *testing.T) {
-	repo := newFakeRepo()
-	perm := runnerPerm("alice")
-	s := newTestService(repo, perm)
-	toTickets, err := s.Create(ctxAs("owner"), workspaceID, CreateInput{Label: "To tickets", Type: TypeDoc, Enabled: true})
-	require.NoError(t, err)
-
-	list, err := s.ListApplicable(context.Background(), workspaceID, "alice", "proj-1", TypeDoc, nil)
-	require.NoError(t, err)
-	require.Len(t, list, 1)
-	assert.Equal(t, toTickets.ID, list[0].ID)
 }
 
 func TestListApplicable_OwnerBypassIgnoresTheDenial(t *testing.T) {

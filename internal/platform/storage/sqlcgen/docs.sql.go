@@ -342,6 +342,18 @@ func (q *Queries) InsertNamedDocVersion(ctx context.Context, arg InsertNamedDocV
 	return err
 }
 
+const isDocLocked = `-- name: IsDocLocked :one
+SELECT locked FROM docs WHERE id = ? AND deleted_at IS NULL
+`
+
+// Asked before every keystroke of live text, so it reads neither copy of the body; a doc in the trash reads as gone, as in GetDoc.
+func (q *Queries) IsDocLocked(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, isDocLocked, id)
+	var locked int64
+	err := row.Scan(&locked)
+	return locked, err
+}
+
 const listDocHeadsByIDs = `-- name: ListDocHeadsByIDs :many
 SELECT id, title, CAST(COALESCE(project_id, '') AS TEXT) AS project_id, updated_at
 FROM docs WHERE id IN (SELECT value FROM json_each(?1))

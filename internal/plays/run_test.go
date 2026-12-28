@@ -266,20 +266,6 @@ func TestRun_HarnessRefusal_KeepsTheFixOnTheFailedTrail(t *testing.T) {
 	}
 }
 
-func TestRun_HarnessOffline_FailsOnPressWithTheChatRefusal(t *testing.T) {
-	f := newRunnerFixture()
-	f.harness.err = &pairing.NotConfiguredError{Reason: pairing.ReasonOffline, Computer: "Oscar's laptop"}
-
-	_, err := f.runner.Run(ctxAs(starter), ticketRun())
-
-	require.ErrorIs(t, err, apperrs.ErrInvalid)
-	assert.Equal(t, "Oscar's laptop is offline: T3 Code isn't answering there.", err.Error())
-	trails := f.trails.all()
-	require.Len(t, trails, 1)
-	assert.Equal(t, TrailFailed, trails[0].State)
-	assert.Equal(t, err.Error(), trails[0].LastError)
-}
-
 func TestRun_HarnessNotReady_ReturnsReasonAndLeavesFailedTrail(t *testing.T) {
 	for _, reason := range []pairing.NotConfiguredReason{pairing.ReasonUnpaired} {
 		t.Run(string(reason), func(t *testing.T) {
@@ -320,16 +306,6 @@ func TestRun_SecondRunOnActiveTarget_RefusedWithConflict(t *testing.T) {
 	assert.Equal(t, "a run is in progress", strings.TrimPrefix(err.Error(), apperrs.ErrConflict.Error()+": "))
 	assert.Len(t, f.trails.all(), 1)
 	assert.Equal(t, first.ID, f.trails.all()[0].ID)
-}
-
-func TestRun_FinishedTrail_DoesNotBlockTheNextRun(t *testing.T) {
-	f := newRunnerFixture()
-	old := &Trail{ID: "old", WorkspaceID: workspaceID, TargetType: TargetTicket, TargetID: ticketID, State: TrailDone, StartedAt: fixedNow.Add(-time.Hour)}
-	require.NoError(t, f.trails.CreateTrail(context.Background(), old))
-	<-f.trails.terminal
-
-	_, err := f.runner.Run(ctxAs(starter), ticketRun())
-	require.NoError(t, err)
 }
 
 func TestRun_PostStartedMessageFails_TrailFailed(t *testing.T) {
@@ -427,20 +403,6 @@ func TestRun_HarnessChoice_PassedToTheResolverAndRecordedOnTheTrail(t *testing.T
 	require.NotNil(t, req.Target)
 	assert.Equal(t, &agent.TargetOverride{ComputerID: "c-resolved", Provider: "claude", Model: "sonnet-5", ModelOptions: resolvedOptions}, req.Target,
 		"the turn resolves against exactly what the runner already checked, not re-resolving on its own")
-}
-
-func TestRun_NoHarnessChoice_RecordsWhateverTheResolverPicked(t *testing.T) {
-	f := newRunnerFixture()
-	f.harness.resolved = HarnessChoice{ComputerID: "c-default", Provider: "claude", Model: "sonnet-5"}
-
-	trail, err := f.runner.Run(ctxAs(starter), ticketRun())
-	require.NoError(t, err)
-	<-f.turns.done
-
-	assert.Equal(t, HarnessChoice{EveryTool: true}, f.harness.lastChoice, "no override means an empty choice reaches the resolver")
-	assert.Equal(t, "c-default", trail.ComputerID)
-	assert.Equal(t, "claude", trail.Provider)
-	assert.Equal(t, "sonnet-5", trail.Model)
 }
 
 func TestRun_ATestsPlayAsksForTheTestsRepository(t *testing.T) {

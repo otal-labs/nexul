@@ -41,7 +41,7 @@ export const stacksQuery = (projectId?: string) =>
       (await api.get<Stack[]>("/api/stacks", { params: projectId ? { project_id: projectId } : {} })).data,
   });
 
-export const useFetchStacks = (projectId?: string) => useQuery(stacksQuery(projectId));
+export const useFetchStacks = (projectId?: string, enabled = true) => useQuery({ ...stacksQuery(projectId), enabled });
 
 // Under getStacksKey too, so a delete anywhere refetches it.
 export const useFetchOrphanedCopies = (projectId: string) =>
@@ -323,12 +323,20 @@ export const useUpdateStackEnv = ({ quiet = false, inline = false }: { quiet?: b
 export const useCreateStack = () =>
   useChange({
     mutationFn: requires("stacks:write", async (input: CreateStackInput) => (await api.post<CreateStackResponse>("/api/stacks", input)).data),
-    // The older list key still backs ProjectServices until that page moves to stacks.
     refresh: [[getStacksKey]],
     done: "Stack created",
   });
 
 const catalogKey = [getStacksKey, "catalog"];
+
+// Every stack list but another project's; a stack with no project is the instance's own. A stack that moved is still in its
+// old project's list, which the frame doesn't name.
+const refetchStackLists = (client: QueryClient, { id, project_id = "" }: { id: string; project_id?: string }) =>
+  client.invalidateQueries({
+    queryKey: [getStacksKey],
+    predicate: ({ queryKey: [, list], state: { data } }) =>
+      [project_id, "all", "orphaned", "catalog"].includes(list as string) || (Array.isArray(data) && (data as Stack[]).some((stack) => stack.id === id)),
+  });
 
 // The catalog row a deploy's frame would change: a log batch leaves the newest deploy's status as the row has it.
 const catalogDeployMoved = (client: QueryClient, { stack_id, status }: DeployFrame) =>
@@ -358,10 +366,10 @@ export const stackFollower: LiveFollower = {
     ]),
   "stack.watching_changed": ({ stack_id, watching }: { stack_id: string; watching: boolean }, { client }) =>
     client.setQueryData<StackWithBranches>([getStackKey, stack_id], (stack) => stack && { ...stack, watching }),
-  "service.created": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStacksKey] }),
+  "service.created": ({ stack }: { stack: { id: string; project_id?: string } }, { client }) => refetchStackLists(client, stack),
   // An open page of a deleted stack finds out by reading it.
-  "service.deleted": ({ id }: { id: string }, { client }) =>
-    Promise.all([client.invalidateQueries({ queryKey: [getStacksKey] }), client.invalidateQueries({ queryKey: [getStackKey, id], exact: true })]),
+  "service.deleted": (stack: { id: string; project_id?: string }, { client }) =>
+    Promise.all([refetchStackLists(client, stack), client.invalidateQueries({ queryKey: [getStackKey, stack.id], exact: true })]),
   // A runbook shows its doc's opening text; a doc that leaves the stack's runbooks or comes back is stack.runbooks_changed.
   "doc.updated": ({ doc }: { doc: { id: string } }, { client }) => runbookEdited(client, doc.id),
   "doc.folder.updated": ({ folder, previous_parent_id: from }: FolderMovedPayload, { client }) => folder.parent_id !== from && runbookAccessMoved(client),
@@ -370,8 +378,8 @@ export const stackFollower: LiveFollower = {
   "stack.stats_sampled": ({ stack_ids }: { stack_ids: string[] }, { client }) =>
     Promise.all(stack_ids.map((id) => client.invalidateQueries({ queryKey: [getStackStatsKey, id] }))),
   // The frame carries the keys and no values, so the stack's own read refetches to show a change made elsewhere.
-  "service.updated": ({ stack }: { stack: { id: string } }, { client }) =>
-    Promise.all([client.invalidateQueries({ queryKey: [getStacksKey] }), client.invalidateQueries({ queryKey: [getStackKey, stack.id] })]),
+  "service.updated": ({ stack }: { stack: { id: string; project_id?: string } }, { client }) =>
+    Promise.all([refetchStackLists(client, stack), client.invalidateQueries({ queryKey: [getStackKey, stack.id] })]),
   // Somebody stopped a service by hand, or started it again: only the stack's services say so.
   "service.status_changed": ({ stack_id }: { stack_id: string }, { client }) => client.invalidateQueries({ queryKey: [getStackServicesKey, stack_id] }),
   // The stack's own read carries its open outages; the frame names the stack and the service, not the list.

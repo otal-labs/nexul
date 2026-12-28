@@ -1220,8 +1220,15 @@ func (s *Service) CanJoin(ctx context.Context, id string, action permissions.Act
 
 // Locked never refuses a ticket's live edits: tickets have no lock, and a deleted one fails the read instead.
 func (s *Service) Locked(ctx context.Context, id string) (bool, error) {
-	_, err := s.repo.GetByID(ctx, id)
-	return false, err
+	// Asked on every keystroke, so it reads no more of the ticket than that it is there.
+	found, err := s.repo.ProjectsOf(ctx, []string{id})
+	if err != nil {
+		return false, fmt.Errorf("get ticket %s: %w", id, err)
+	}
+	if _, ok := found[id]; !ok {
+		return false, fmt.Errorf("get ticket %s: %w", id, apperrs.ErrNotFound)
+	}
+	return false, nil
 }
 
 // SavedText is the ticket's stored body for its live room, and whether it is blank; the hub has asked who may join.

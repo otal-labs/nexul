@@ -10,6 +10,10 @@ VALUES (sqlc.arg(id), sqlc.arg(project_id),
 -- A doc in the trash reads as gone; GetTrashedDoc reads it there.
 SELECT * FROM docs WHERE id = ? AND deleted_at IS NULL;
 
+-- name: IsDocLocked :one
+-- Asked before every keystroke of live text, so it reads neither copy of the body; a doc in the trash reads as gone, as in GetDoc.
+SELECT locked FROM docs WHERE id = ? AND deleted_at IS NULL;
+
 -- name: GetTrashedDoc :one
 SELECT * FROM docs WHERE id = ? AND deleted_at IS NOT NULL;
 

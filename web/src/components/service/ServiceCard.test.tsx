@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DeployStrategy } from "@nexul/client-core/deployStates";
 
 import { ServiceCard } from "@/components/service/ServiceCard";
-import type { ServiceDef } from "@/models/Service";
+import type { Stack } from "@/models/Stack";
 
 const access = vi.hoisted(() => ({ areas: ["stacks"] as string[] }));
 const manage = vi.hoisted(() => ({ stack: false }));
@@ -18,19 +18,20 @@ beforeEach(() => {
   manage.stack = false;
 });
 
-const baseService = (overrides: Partial<ServiceDef> = {}): ServiceDef => ({
+const baseService = (overrides: Partial<Stack> = {}): Stack => ({
   id: "svc-1",
   project_id: "proj-1",
   name: "api",
-  target: "10.0.0.1:22",
+  slug: "api",
+  machine: "prod",
+  managed: true,
   strategy: DeployStrategy.Compose,
-  health_check: { url: "http://10.0.0.1:8080/health" },
   created_at: "",
   updated_at: "",
   ...overrides,
 });
 
-const renderCard = (service: ServiceDef) =>
+const renderCard = (service: Stack) =>
   render(
     <MemoryRouter>
       <ServiceCard service={service} />
@@ -54,7 +55,6 @@ describe("ServiceCard", () => {
   it("names the machine, then the repository a repo-driven service builds from", () => {
     renderCard(
       baseService({
-        target: "",
         machine: "prod-eu-west-01",
         build_source: { repo_owner: "oscar", repo_name: "api", branch: "main" },
       }),
@@ -64,12 +64,9 @@ describe("ServiceCard", () => {
     expect(screen.getByLabelText("compose")).toBeInTheDocument();
   });
 
-  it("falls back to the machine, then the older target, for image-only services", () => {
-    const { unmount } = renderCard(baseService({ target: "", machine: "prod-eu-west-01" }));
+  it("falls back to the machine for image-only services", () => {
+    renderCard(baseService({ machine: "prod-eu-west-01" }));
     expect(screen.getByText("prod-eu-west-01")).toBeInTheDocument();
-    unmount();
-    renderCard(baseService());
-    expect(screen.getByText("10.0.0.1:22")).toBeInTheDocument();
   });
 
   it("renders a plain row, not a link, when the viewer can't read stacks", () => {

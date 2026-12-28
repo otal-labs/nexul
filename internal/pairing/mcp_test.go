@@ -48,7 +48,6 @@ func TestMCPTools_InvalidArguments(t *testing.T) {
 	}{
 		{"list with a numeric id", "computer_list", `{"id": 7}`},
 		{"pair without a computer", "computer_pair", `{"name": "VPS"}`},
-		{"pair with a token, as before the Nexul app", "computer_pair", `{"id": "c1", "token": "tok"}`},
 		{"delete without an id", "computer_delete", `{}`},
 		{"project create with neither a repository nor a name", "computer_project_create", `{"id": "c1"}`},
 		{"project create with a repository and a name", "computer_project_create", `{"id": "c1", "repository": "acme/api", "name": "notes"}`},

@@ -3,10 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FreeNodeDialog } from "@/components/topology/FreeNodeDialog";
-import {
-  NodeType,
-  type NetworkNode,
-} from "@/models/Topology";
+import { NodeType, type ExternalNode, type NetworkNode } from "@/models/Topology";
 import { useFlowStore } from "@/stores/flowStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { resetViewer, viewer } from "@/test/viewerActions";
@@ -57,6 +54,18 @@ describe("FreeNodeDialog", () => {
       );
     });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("saves an edited external node with its label and address", async () => {
+    const billing: ExternalNode = { id: "ext-1", type: NodeType.External, position: { x: 0, y: 0 }, data: { name: "Billing", label: "api", url: "https://billing.example.com" } };
+    useFlowStore.setState({ nodes: [billing] });
+    render(wrap(<FreeNodeDialog node={billing} onClose={() => {}} />));
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Payments" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(mocks.put).toHaveBeenCalled());
+    expect(mocks.put.mock.calls[0]?.[1].nodes).toEqual([{ ...billing, data: { ...billing.data, name: "Payments" } }]);
   });
 
   it("opens filled in when a node is picked after the canvas drew it empty", () => {

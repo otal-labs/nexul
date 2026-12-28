@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProjectServices } from "@/components/project/ProjectServices";
 import { api } from "@/api/client";
-import type { ServiceDef } from "@/models/Service";
+import type { Stack } from "@/models/Stack";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asViewer, memberWho } from "@/test/viewer";
 
@@ -27,8 +27,8 @@ vi.mock("@/api/client", () => ({
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const services: ServiceDef[] = [
-  { id: "svc-1", project_id: "p-1", name: "api", target: "10.0.0.1:22", strategy: "compose" } as ServiceDef,
+const services: Stack[] = [
+  { id: "svc-1", project_id: "p-1", name: "api", machine: "10.0.0.1", strategy: "compose" } as Stack,
 ];
 
 const runners = [
@@ -40,7 +40,7 @@ const repo = (full: string, role = "app") => {
   return { owner, name, full_name: full, connector_id: "github", role };
 };
 
-const renderServices = (list: ServiceDef[] = services, repos: unknown[] = [], orphaned: unknown = { items: [], total: 0 }) => {
+const renderServices = (list: Stack[] = services, repos: unknown[] = [], orphaned: unknown = { items: [], total: 0 }) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.mocked(api.get).mockImplementation(
     asViewer(memberWho(viewer.permissions, viewer.showLocked), (url: string) => {

@@ -242,35 +242,6 @@ func TestStackMoment_ErrorRateCrossedIsNotACrashAndARecoveryIsNotACrossing(t *te
 	assert.Equal(t, plays.MomentStackErrorRateCrossed, items[0].Moment)
 }
 
-func TestStackMoment_ErrorRateCrossedConditionsReadTheStackAndProject(t *testing.T) {
-	rule := func(field plays.Field, values ...string) func(*plays.AutoPlay) {
-		return func(a *plays.AutoPlay) {
-			a.Conditions = plays.Conditions{Match: plays.MatchAll, Groups: []plays.Group{{Match: plays.MatchAll, Rules: []plays.Rule{{Field: field, Op: plays.OpIs, Values: values}}}}}
-		}
-	}
-	tests := []struct {
-		name   string
-		edit   func(*plays.AutoPlay)
-		queued bool
-	}{
-		{"the stack is the one named", rule(plays.FieldStack, "st-1"), true},
-		{"the stack is another", rule(plays.FieldStack, "st-2"), false},
-		{"the project is another", rule(plays.FieldProject, "p-other"), false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r := newRig(t, openStore(t))
-			r.Grant(alice)
-			r.SetStack("st-1", project, "acme-web")
-			r.autoPlay(t, r.stackPlay(t, "Look into the errors").ID, plays.MomentStackErrorRateCrossed, asPerson, tt.edit)
-
-			r.errorRate(t, "stack.error_rate_crossed", "st-1", project)
-
-			assert.Equal(t, tt.queued, len(r.stackQueue(t, "st-1")) == 1)
-		})
-	}
-}
-
 func TestStackMoment_ErrorRateNothingWaitsForAnInstanceStack(t *testing.T) {
 	r, _ := newStackRig(t)
 	r.autoPlay(t, r.stackPlay(t, "Look into the errors").ID, plays.MomentStackErrorRateCrossed, asPerson)

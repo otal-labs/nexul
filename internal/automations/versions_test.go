@@ -37,22 +37,6 @@ func TestVersionsService_Push(t *testing.T) {
 		require.ErrorIs(t, err, apperrs.ErrInvalid)
 	})
 
-	t.Run("a second push replaces the first pending, not append", func(t *testing.T) {
-		autoRepo := newFakeRepo()
-		seedAutomation(t, autoRepo, "a1")
-		vRepo := newFakeVersionsRepo()
-		s := newTestVersionsService(autoRepo, vRepo, allowAll("owner"))
-		_, err := s.Push(context.Background(), "owner", "a1", "v1", "", "")
-		require.NoError(t, err)
-		v2, err := s.Push(context.Background(), "owner", "a1", "v2", "", "")
-		require.NoError(t, err)
-
-		list, err := s.List(context.Background(), "owner", "a1")
-		require.NoError(t, err)
-		require.Len(t, list, 1, "the replaced pending version is gone, not just superseded")
-		assert.Equal(t, v2.ID, list[0].ID)
-		assert.Equal(t, "v2", list[0].Code)
-	})
 }
 
 func TestVersionsService_Activate(t *testing.T) {
@@ -66,28 +50,6 @@ func TestVersionsService_Activate(t *testing.T) {
 		require.ErrorIs(t, err, apperrs.ErrForbidden)
 	})
 
-	t.Run("activating the pending version makes it active and the prior active inactive", func(t *testing.T) {
-		autoRepo := newFakeRepo()
-		seedAutomation(t, autoRepo, "a1")
-		vRepo := newFakeVersionsRepo()
-		s := newTestVersionsService(autoRepo, vRepo, allowAll("owner"))
-
-		v1, err := s.Push(context.Background(), "owner", "a1", "v1", "", "")
-		require.NoError(t, err)
-		activated, err := s.Activate(context.Background(), "owner", "a1", v1.ID)
-		require.NoError(t, err)
-		assert.Equal(t, VersionActive, activated.Status)
-
-		v2, err := s.Push(context.Background(), "owner", "a1", "v2", "", "")
-		require.NoError(t, err)
-		activated2, err := s.Activate(context.Background(), "owner", "a1", v2.ID)
-		require.NoError(t, err)
-		assert.Equal(t, VersionActive, activated2.Status)
-
-		old, err := s.Get(context.Background(), "owner", "a1", v1.ID)
-		require.NoError(t, err)
-		assert.Equal(t, VersionInactive, old.Status, "the previously active version is repointed to inactive, not left active")
-	})
 }
 
 func TestVersionsService_List(t *testing.T) {

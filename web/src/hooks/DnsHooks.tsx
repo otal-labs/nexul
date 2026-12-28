@@ -17,7 +17,7 @@ import type {
   Tunnel,
   Zone,
 } from "@/models/DNS";
-import { getServiceDeploysKey, getServicesKey } from "@/hooks/ServiceHooks";
+import { getStackDeploysKey, getStacksKey } from "@/hooks/StackHooks";
 import { resolvesHere, type PublicAddress } from "@/models/Setup";
 import type { LiveFollower } from "@/lib/live";
 
@@ -126,7 +126,7 @@ export const useProvisionReverseProxy = () =>
       docker_network: string;
       image?: string;
     }) => (await api.post<{ service_id: string }>("/api/dns/reverse-proxy", input)).data),
-    refresh: [[getServicesKey]],
+    refresh: [[getStacksKey]],
     done: "Reverse proxy deployed",
   });
 
@@ -142,7 +142,7 @@ export const useFetchGateways = (enabled = true) =>
 export const useCreateGateway = () =>
   useChange({
     mutationFn: requires("dns:write", async (input: CreateGatewayFormData) => (await api.post<Gateway>("/api/dns/gateways", input)).data),
-    refresh: [[getDnsGatewaysKey], [getDnsTrialsKey], [getServicesKey]],
+    refresh: [[getDnsGatewaysKey], [getDnsTrialsKey], [getStacksKey]],
     done: "Gateway created",
   });
 
@@ -268,7 +268,7 @@ export const useDeployInstanceProxy = () => {
     mutationFn: requires("dns:write", async ({ domain, email }: { domain: string; email: string }) =>
       (await api.post<{ service_id: string }>("/api/dns/instance-proxy", email ? { domain, email } : { domain })).data),
     // A retry deploys the same stack again, and the failed deploy still cached for it would read as this one's end.
-    onSuccess: ({ service_id }) => client.removeQueries({ queryKey: [getServiceDeploysKey, service_id] }),
+    onSuccess: ({ service_id }) => client.removeQueries({ queryKey: [getStackDeploysKey, service_id] }),
   });
 };
 
