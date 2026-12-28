@@ -1,6 +1,7 @@
 package t3clientv2
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -71,6 +72,27 @@ func TestOpenGuest_AddsTheInstanceAndCloseGuestRemovesIt(t *testing.T) {
 	removed := (<-f.SettingsUpdates)["providerInstanceMutation"].(map[string]any)
 	assert.Equal(t, map[string]any{"operation": "remove", "instanceId": id}, removed)
 	require.ErrorIs(t, h.CloseGuest(t.Context(), s, "claudeAgent"), apperrs.ErrInvalid, "only an instance Nexul made")
+}
+
+// TestOpenGuest_ARunStoppedWhileItOpensLeavesNoInstance: the clean-up ran on the run's own context, which the stop had
+// ended, so a dead provider stayed in T3 Code's settings for good.
+func TestOpenGuest_ARunStoppedWhileItOpensLeavesNoInstance(t *testing.T) {
+	f, h := newFake(t, protocol)
+	f.SessionPermissions = []string{"orchestration:operate", "providers:manage"}
+	f.Unanswered = map[string]bool{"create": true}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	failed := make(chan error, 1)
+	go func() {
+		_, err := h.OpenGuest(ctx, f.Session(), "claudeAgent", "https://nexul.example.com/mcp", "nxp_guest", "x", harness.Hook{})
+		failed <- err
+	}()
+	<-f.SettingsUpdates
+
+	stop()
+
+	require.ErrorIs(t, <-failed, context.Canceled)
+	assert.Empty(t, f.Instances)
 }
 
 func TestOpenGuest_ASessionWithoutProvidersManageIsToldToPairAgain(t *testing.T) {
