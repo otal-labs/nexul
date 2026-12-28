@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 )
 
@@ -135,7 +136,8 @@ func TestStartContainerPty_SaysWhyNoShellOpens(t *testing.T) {
 func TestContainerTerminal_TheViewerGoingAwayEndsEverythingItStarted(t *testing.T) {
 	withDockerScript(t)
 	c := &Client{log: testLogger()}
-	term, err := c.startContainerPty(t.Context(), Frame{ID: "terminal-under-test", Container: "web", Cols: 80, Rows: 24})
+	// Its end kills every process on this host that carries the id, another run of this test's included.
+	term, err := c.startContainerPty(t.Context(), Frame{ID: ids.New(), Container: "web", Cols: 80, Rows: 24})
 	require.NoError(t, err)
 	relayed := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
