@@ -412,8 +412,15 @@ func (r *TicketsRepo) Unmerge(ctx context.Context, ticketID string, at time.Time
 		if err != nil {
 			return fmt.Errorf("un-merge ticket %s: %w", ticketID, err)
 		}
-		if err := putBack(ctx, tx, q, row.TicketID, row.IntoID, at, mv, others); err != nil {
+		away, err := putBack(ctx, tx, q, row.TicketID, row.IntoID, at, mv, others)
+		if err != nil {
 			return fmt.Errorf("un-merge ticket %s: %w", ticketID, err)
+		}
+		for _, l := range away {
+			gone := tickets.Change{ID: ids.New(), Field: tickets.FieldBlockedBy, From: l.TargetID, Actor: changes[ticketID][0].Actor, CreatedAt: at}
+			if err := writeTicketChanges(ctx, q, l.TicketID, []tickets.Change{gone}); err != nil {
+				return err
+			}
 		}
 		if err := saveTaken(ctx, q, others); err != nil {
 			return fmt.Errorf("un-merge ticket %s: %w", ticketID, err)
@@ -430,31 +437,31 @@ func (r *TicketsRepo) Unmerge(ctx context.Context, ticketID string, at time.Time
 	})
 }
 
-func putBack(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, into string, at time.Time, mv mergeMoved, others []*stillMerged) error {
+func putBack(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, into string, at time.Time, mv mergeMoved, others []*stillMerged) (away []tickets.TicketLink, err error) {
 	if err := putBackThread(ctx, q, src, mv, others); err != nil {
-		return err
+		return nil, err
 	}
 	if err := q.MoveTicketFilesBack(ctx, sqlcgen.MoveTicketFilesBackParams{ToID: nullString(src), Ids: idsJSON(mv.Files)}); err != nil {
-		return err
+		return nil, err
 	}
 	if err := q.MoveTicketEvidenceBack(ctx, sqlcgen.MoveTicketEvidenceBackParams{ToID: src, Ids: idsJSON(mv.Evidence)}); err != nil {
-		return err
+		return nil, err
 	}
 	for _, c := range mv.CrashTickets {
 		if err := q.MoveCrashTicketBack(ctx, sqlcgen.MoveCrashTicketBackParams{ToID: src, StackID: c.StackID, Subject: c.Subject, FromID: into}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := q.MoveErrorGroupsBack(ctx, sqlcgen.MoveErrorGroupsBackParams{ToID: nullString(src), Ids: idsJSON(mv.ErrorGroups), FromID: nullString(into)}); err != nil {
-		return err
+		return nil, err
 	}
 	if err := putBackDevelopment(ctx, q, src, into, mv, others); err != nil {
-		return err
+		return nil, err
 	}
-	if err := putBackLinks(ctx, q, into, mv, others); err != nil {
-		return err
+	if away, err = putBackLinks(ctx, q, into, mv, others); err != nil {
+		return nil, err
 	}
-	return putBackFields(ctx, tx, q, src, into, at, mv, others)
+	return away, putBackFields(ctx, tx, q, src, into, at, mv, others)
 }
 
 func putBackThread(ctx context.Context, q *sqlcgen.Queries, src string, mv mergeMoved, others []*stillMerged) error {

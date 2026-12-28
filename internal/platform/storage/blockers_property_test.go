@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
@@ -125,6 +126,48 @@ func (b blockers) step(t *rapid.T, step string, before waitGraph, a, c int) (ref
 	}
 	t.Fatalf("no such step: %s", step)
 	return false, false
+}
+
+// Merging 4 into 1 moved "4 waits on 2" to 1 while 2 was merged away, and un-merging 2 put back that it waits on 1.
+func TestUnmerge_ABlockerThatWouldCloseACircleStaysAway(t *testing.T) {
+	b := newBlockers(t)
+	link := func(a, c int) {
+		t.Helper()
+		_, err := b.svc.AddBlocker(person(), b.ids[a], b.ids[c])
+		require.NoError(t, err)
+	}
+	merge := func(a, c int) {
+		t.Helper()
+		_, err := b.svc.Merge(person(), b.ids[a], b.ids[c])
+		require.NoError(t, err)
+	}
+	waitsOn := func(a int) (out []string) {
+		t.Helper()
+		set, err := b.svc.Links(person(), b.ids[a])
+		require.NoError(t, err)
+		for _, l := range set.BlockedBy {
+			out = append(out, l.Title)
+		}
+		return out
+	}
+	link(4, 2)
+	link(2, 1)
+	link(2, 0)
+	link(4, 3)
+	merge(2, 3)
+	merge(4, 1)
+	require.Equal(t, []string{"ticket 2"}, waitsOn(1))
+
+	require.NoError(t, b.svc.Unmerge(identitytest.OwnDevice(person()), b.ids[2]))
+
+	assert.Equal(t, []string{"ticket 0"}, waitsOn(2), "its other blocker is back")
+	assert.Equal(t, []string{"ticket 2"}, waitsOn(1))
+	assert.Empty(t, waitsOn(3), "the ticket it was merged into never waited on either itself")
+	history, err := b.svc.History(person(), b.ids[2])
+	require.NoError(t, err)
+	assert.True(t, slices.ContainsFunc(history.Changes, func(c tickets.Change) bool {
+		return c.Field == tickets.FieldBlockedBy && c.From == b.ids[1] && c.To == "" && c.Actor.UserID == "alice"
+	}), "its history says which one stayed away: %v", history.Changes)
 }
 
 // Whatever order people link, unlink, merge and un-merge tickets in, and even when a link was checked before another landed,

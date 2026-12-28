@@ -158,8 +158,8 @@ func insertTicketLink(ctx context.Context, q *sqlcgen.Queries, link tickets.Tick
 	return nil
 }
 
-// linksUnmerged refuses a link of a merged duplicate: un-merge points its links back without the cycle, nesting and project
-// rules a new link is held to, so none may be added meanwhile. A bug may still be found in one, which breaks no rule.
+// linksUnmerged refuses a link of a merged duplicate: un-merge points its links back without the nesting and project rules a
+// new link is held to, so none may be added meanwhile. A bug may still be found in one, which breaks no rule.
 func linksUnmerged(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink) error {
 	ends := []string{link.TicketID}
 	if link.Kind != tickets.LinkFoundIn {
