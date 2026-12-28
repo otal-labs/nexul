@@ -74,6 +74,7 @@ func Handler(assets fs.FS, transforms ...IndexTransform) http.Handler {
 		})
 	}
 	fileServer := http.FileServer(http.FS(assets))
+	packed := &packedAssets{assets: assets}
 	policy := ""
 	if index, err := fs.ReadFile(assets, "index.html"); err == nil {
 		policy = PagePolicy(index)
@@ -90,6 +91,9 @@ func Handler(assets fs.FS, transforms ...IndexTransform) http.Handler {
 				// Vite fingerprints every file under assets/, so a cached copy can never be stale.
 				if strings.HasPrefix(p, "assets/") {
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+					if packed.serve(w, r, p) {
+						return
+					}
 				}
 				// A doc's HTML page runs on an opaque origin and loads the app's fonts from here.
 				if strings.HasPrefix(p, "assets/") && strings.HasSuffix(p, ".woff2") {
