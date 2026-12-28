@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"net/http"
@@ -301,7 +300,7 @@ func (g memoriesTicketLookup) ResolveTicket(ctx context.Context, idOrKey string)
 	if err != nil {
 		return memories.TicketInfo{}, err
 	}
-	return memories.TicketInfo{ID: t.ID, Key: fmt.Sprintf("%s-%d", p.Prefix, t.Number), ProjectID: t.ProjectID}, nil
+	return memories.TicketInfo{ID: t.ID, Key: ticketKey(p.Prefix, t.Number, t.ID), ProjectID: t.ProjectID}, nil
 }
 
 // channelGate adapts chat's EnsureGeneralChannel to tenancy's ChannelGate seam (ADR 0017: tenancy never imports chat).

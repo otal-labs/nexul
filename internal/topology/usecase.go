@@ -272,9 +272,11 @@ func (s *Service) RenameServiceNode(ctx context.Context, serviceID string, name 
 	if err != nil {
 		return nil, err
 	}
-	if n := serviceNode(c, serviceID); n != nil {
-		n.Data.Name = name
+	n := serviceNode(c, serviceID)
+	if n == nil {
+		return c, nil
 	}
+	n.Data.Name = name
 	if err := s.save(ctx, registryKey, c); err != nil {
 		return nil, err
 	}

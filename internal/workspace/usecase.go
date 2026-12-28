@@ -632,7 +632,7 @@ func (s *Service) RemoveRepo(ctx context.Context, owner, name string) error {
 	if err != nil {
 		return fmt.Errorf("remove repo %s/%s: %w", owner, name, err)
 	}
-	if err := s.repo.RemoveRepo(ctx, owner, name, repositoriesChanged(ctx, project)); err != nil {
+	if err := s.repo.RemoveRepo(ctx, ref.Owner, ref.Name, repositoriesChanged(ctx, project)); err != nil {
 		return fmt.Errorf("remove repo %s/%s: %w", owner, name, err)
 	}
 	return nil

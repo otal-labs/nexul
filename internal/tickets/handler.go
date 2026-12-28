@@ -379,7 +379,7 @@ func (h *Handler) lane(w http.ResponseWriter, r *http.Request) {
 	for i, it := range page.Items {
 		t := it.Ticket
 		items[i] = laneRow{
-			Ticket: ticketRow{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.ShownTitle(), Status: t.Status, UpdatedAt: t.UpdatedAt, Claim: t.Claim},
+			Ticket: ticketRow{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.ShownTitle(), Status: t.Status, Priority: t.Priority, UpdatedAt: t.UpdatedAt, Claim: t.Claim},
 			Lane:   f.Lane, LaneDetail: it.LaneDetail,
 		}
 	}
