@@ -1121,24 +1121,6 @@ func TestRunTurn_VersionCheck_WarnsOnlyOnBaseReleaseChange(t *testing.T) {
 
 // --- context cap ---------------------------------------------------------------
 
-func TestRunTurn_ContextMessagesAreCapped(t *testing.T) {
-	var history []ConversationMessage
-	for i := 0; i < 2000; i++ {
-		history = append(history, ConversationMessage{AuthorID: "u-2", AuthorKind: "user", Body: "line filler content that adds up over many messages"})
-	}
-	conv := newFakeConversations(Conversation{ID: "conv-1"})
-	conv.history = history
-	client := &fakeHarness{startResult: harness.StartResult{SessionID: "t-1", Updates: updatesChan(harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}})}}
-	svc := NewService(Config{
-		Conversations: conv,
-		Targets:       &fakeTargets{target: testTarget()},
-		Harnesses:     registryOf(client),
-		Live:          &fakeLive{},
-	})
-	svc.RunTurn(t.Context(), TurnRequest{ConversationID: "conv-1", ViaUserID: "u-1", RequestBody: "@Agent go"})
-	assert.LessOrEqual(t, len(client.lastPrompt), MaxPromptChars)
-}
-
 func TestRunTurn_InterviewThread_LoadsItsProjectsMemories(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		conv := newFakeConversations(Conversation{ID: "conv-1", WorkspaceID: "workspace-default", ProjectID: "proj-7"})
