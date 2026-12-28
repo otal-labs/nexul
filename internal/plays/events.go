@@ -167,7 +167,8 @@ type RunFinishedEvent struct {
 	Usage *harness.TokenUsage `json:"usage,omitempty" jsonschema:"Every token up to the run's last reply; absent when its harness did not count all of them. input_tokens includes cached ones."`
 }
 
-// RunFrame is TopicPlayRun's payload: the trail's current state plus its latest step.
+// RunFrame is TopicPlayRun's payload: the trail's current state plus its latest step, and the step that changed when it is an
+// earlier one.
 type RunFrame struct {
 	TrailID    string         `json:"trail_id"`
 	PlayID     string         `json:"play_id"`
@@ -175,9 +176,11 @@ type RunFrame struct {
 	TargetID   string         `json:"target_id"`
 	State      TrailState     `json:"state"`
 	Activity   *ActivityEntry `json:"activity"`
-	Question   *TrailQuestion `json:"question"`
-	EndedAt    *time.Time     `json:"ended_at"`
-	LastError  string         `json:"last_error"`
+	// Changed is the earlier step a call that finished out of order just replaced, which Activity does not show.
+	Changed   *ActivityEntry `json:"changed,omitempty"`
+	Question  *TrailQuestion `json:"question"`
+	EndedAt   *time.Time     `json:"ended_at"`
+	LastError string         `json:"last_error"`
 	// StarterID is who the frame always reaches, as a starter always reads their run.
 	StarterID string `json:"starter_id"`
 	// TeammatesSteer is whether the run's starter lets teammates steer it (ADR 0273).
@@ -204,7 +207,7 @@ func runFrame(t *Trail) RunFrame {
 	}
 	return RunFrame{
 		TrailID: t.ID, PlayID: t.PlayID, TargetType: t.TargetType, TargetID: t.TargetID,
-		State: t.State, Activity: activity, Question: t.Question, EndedAt: t.EndedAt, LastError: t.LastError,
+		State: t.State, Activity: activity, Changed: t.changedEarlier, Question: t.Question, EndedAt: t.EndedAt, LastError: t.LastError,
 		StarterID: t.StarterID, ProjectID: t.ProjectID, WorkspaceID: t.WorkspaceID, TeammatesSteer: t.TeammatesSteer, Usage: t.Usage,
 	}
 }

@@ -102,6 +102,8 @@ export interface RunFrame {
   target_id: string;
   state: TrailState;
   activity: ActivityEntry | null;
+  // An earlier step a call that ended out of order just replaced; activity is still the newest.
+  changed?: ActivityEntry;
   question?: TrailQuestion | null;
   ended_at: string | null;
   last_error: string;

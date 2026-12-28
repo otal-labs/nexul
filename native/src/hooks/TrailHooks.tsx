@@ -71,7 +71,7 @@ const trailQuery = defineQuery({
   refreshes: {
     "play.run": {
       patch: (client, frame) =>
-        void client.setQueryData<Trail>([getTrailKey, frame.trail_id], (trail) => trail && applyRunFrame(trail, frame, mergeLiveSteps(trail.activity, frame.activity ? [frame.activity] : []))),
+        void client.setQueryData<Trail>([getTrailKey, frame.trail_id], (trail) => trail && applyRunFrame(trail, frame, mergeLiveSteps(trail.activity, [frame.changed, frame.activity].filter((step) => !!step)))),
     },
   },
 });

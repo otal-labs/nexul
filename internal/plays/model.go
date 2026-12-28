@@ -325,6 +325,8 @@ type Trail struct {
 	HeldTo         []string        `json:"-"`
 	ReplyMessageID string          `json:"reply_message_id"`
 	Activity       []ActivityEntry `json:"activity"`
+	// changedEarlier is the step AppendActivity just replaced that is not the last, until a frame has carried it.
+	changedEarlier *ActivityEntry
 	// Question is the latest question the run stopped on, nil for a run that never asked one.
 	Question *TrailQuestion `json:"question"`
 	// InstructionsVersion is the play's instructions version the run started with, nil on runs from before history.
@@ -396,10 +398,14 @@ func (t *Trail) totalUsage() *harness.TokenUsage {
 
 // AppendActivity replaces the step sharing e's call id, else appends, keeping the newest MaxTrailActivityLines.
 func (t *Trail) AppendActivity(e ActivityEntry) {
+	t.changedEarlier = nil
 	if e.CallID != "" {
 		for i := len(t.Activity) - 1; i >= 0; i-- {
 			if t.Activity[i].CallID == e.CallID {
 				t.Activity[i] = e
+				if i < len(t.Activity)-1 {
+					t.changedEarlier = &e
+				}
 				return
 			}
 		}

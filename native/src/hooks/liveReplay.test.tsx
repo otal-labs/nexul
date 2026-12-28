@@ -134,6 +134,17 @@ describe("a frame that lands while its query is being read", () => {
     await waitFor(() => expect(shown()?.activity.map((s) => s.summary)).toEqual(["step 1", "step 2"]));
   });
 
+  test("a call that ends after a newer one began shows its result in an open run", async () => {
+    const call = (id: string, kind = "tool_call") => ({ kind, call_id: id, tool: "Bash", summary: id, at: "2026-01-01T00:00:01Z" });
+    world["/api/plays/runs/r1"] = { id: "r1", state: "running", activity: [call("a"), call("b")] };
+    const { shown } = await mount(() => useFetchTrail("r1"));
+    await waitFor(() => expect(shown()?.activity).toHaveLength(2));
+
+    await frame("play.run", { trail_id: "r1", workspace_id: "w1", target_type: "ticket", target_id: "t1", state: "running", activity: call("b"), changed: call("a", "tool_result") });
+
+    await waitFor(() => expect(shown()?.activity.map((s) => s.kind)).toEqual(["tool_result", "tool_call"]));
+  });
+
   test("log batches that land during a slow read of the log's end share it, and one more read brings what it missed", async () => {
     const lines = [1, 2, 3].map((seq) => ({ seq, ts: seq, line: `step ${seq}` }));
     world["/api/deploys/d1/log"] = [lines[0]];

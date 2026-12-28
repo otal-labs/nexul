@@ -562,6 +562,7 @@ func (r *Runner) publishLive(ctx context.Context, trail *Trail) {
 	if err := r.live.Publish(ctx, TopicPlayRun, runFrame(trail)); err != nil {
 		r.log.Warn("plays: publish run frame failed", "trail", trail.ID, "error", err)
 	}
+	trail.changedEarlier = nil
 }
 
 // note records the runner's own line on the trail and in the thread; the trail's copy is the caller's to save.

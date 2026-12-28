@@ -360,7 +360,7 @@ export const trailFollower: LiveFollower = {
     // The store took this frame the first time and may hold a later one, so a second follow only refetches.
     if (!again) usePlayRunStore.getState().applyFrame(run);
     const sameState = !again && previous === run.state;
-    const readMemory = run.activity !== null && isMemoryRead(run.activity);
+    const readMemory = [run.activity, run.changed].some((step) => step && isMemoryRead(step));
     if (sameState && readMemory) return client.invalidateQueries({ queryKey: [getTrailKey, run.trail_id], exact: true });
     if (sameState) return;
     return Promise.all([
