@@ -71,6 +71,10 @@ func (p *people) CanReadStack(_ context.Context, userID, stackID string) bool {
 	return p.opens(userID + ":" + stackID)
 }
 
+func (p *people) CanChangeStack(ctx context.Context, userID, stackID string) bool {
+	return p.CanReadStack(ctx, userID, stackID)
+}
+
 func (p *people) CanInProject(_ context.Context, userID, projectID string, _ permissions.Action) bool {
 	return p.opens(userID + ":" + projectID)
 }

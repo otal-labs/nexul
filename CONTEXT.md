@@ -1222,7 +1222,7 @@ A post a stack makes in the channel it names under Alerts when a service's outag
 error-rate episode opens and ends: one per outage, however often the container restarts, with a link to the crash
 ticket when that switch is on. It posts as a bot of that channel the stack names, or as a system message; naming the
 channel needs the right to post in it. A deleted channel or bot, or a bot whose creator may no longer post there,
-drops the notice.
+drops the notice, and whoever may change the stack is told once.
 _Avoid_: Alert, incident message, crash message
 
 **Crash intake**:

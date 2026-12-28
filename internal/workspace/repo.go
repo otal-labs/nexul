@@ -96,6 +96,9 @@ type NotificationRepo interface {
 	// CloseNotice turns userID's newest notice of from on n's subject into n, unread, and writes evts; one already of n's kind
 	// changes nothing.
 	CloseNotice(ctx context.Context, n *Notification, from Kind, evts ...eventbus.OutboxEvent) error
+	// Withdraw deletes everyone's notices whose id starts with prefix, those starting with keep left out, and writes tell's
+	// events when there were any.
+	Withdraw(ctx context.Context, prefix, keep string, tell Tell) error
 	// DeleteExpired returns how many read notifications and how many old ones it deleted.
 	DeleteExpired(ctx context.Context, readBefore, createdBefore time.Time) (read, old int64, err error)
 }
@@ -191,6 +194,8 @@ type PermissionChecker interface {
 	CanReadDoc(ctx context.Context, userID, docID string) bool
 	// CanReadStack reports whether userID holds stacks:read on a stack, through the rules of its base for a branch deployment.
 	CanReadStack(ctx context.Context, userID, stackID string) bool
+	// CanChangeStack is CanReadStack for stacks:write.
+	CanChangeStack(ctx context.Context, userID, stackID string) bool
 	// ProjectsAnywhere lists the workspaces userID belongs to and, across them, the projects they hold action in.
 	ProjectsAnywhere(ctx context.Context, userID string, action permissions.Action) (workspaceIDs, projectIDs []string, err error)
 	// InboxReach is what userID's inbox may show.

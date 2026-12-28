@@ -377,6 +377,10 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 		mustSubscribe(ctx, bus, "notifications", topic, "", handledBy(svc.notifSvc, workspace.HandleCheckAlert))
 	}
 
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicCrashNoticesLost, "", handledBy(svc.notifSvc, workspace.HandleCrashNoticesLost))
+	// Withdrawing again finds nothing, so a stack's every save needs no dedupe record.
+	mustSubscribe(ctx, bus, "notifications.stack", deploy.TopicStackUpdated, "", handledBy(svc.notifSvc, workspace.HandleStackChanged), inprocess.WithoutDedupe())
+
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicDatabaseBackupFailed, "", handledBy(svc.notifSvc, workspace.HandleStackDatabase))
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicDatabaseRestored, "", handledBy(svc.notifSvc, workspace.HandleStackDatabase))
 

@@ -770,6 +770,33 @@ func HandleCheckAlert(ctx context.Context, svc *NotificationService, ev eventbus
 	return svc.notifyStackWatchers(ctx, e.stackNotice, KindCheckFailed, checkFailedText(e))
 }
 
+// crashNoticesLostEvent mirrors the deploy domain's stack.crash_notices_lost payload.
+type crashNoticesLostEvent struct {
+	stackNotice
+	StackName      string `json:"stack_name"`
+	ConversationID string `json:"conversation_id"`
+	BotID          string `json:"bot_id"`
+}
+
+// HandleCrashNoticesLost tells whoever may change the stack that its crash notices reach nobody.
+func HandleCrashNoticesLost(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "stack id", func(e crashNoticesLostEvent) bool { return e.StackID != "" }, svc.onCrashNoticesLost)
+}
+
+// stackChangedEvent mirrors the part of the deploy domain's service.updated payload that says where crash notices go.
+type stackChangedEvent struct {
+	Stack struct {
+		ID             string `json:"id"`
+		ConversationID string `json:"crash_notice_conversation_id"`
+		BotID          string `json:"crash_notice_bot_id"`
+	} `json:"stack"`
+}
+
+// HandleStackChanged takes back the notice of lost crash notices once the stack names another channel or bot, or none.
+func HandleStackChanged(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "stack id", func(e stackChangedEvent) bool { return e.Stack.ID != "" }, svc.onStackChanged)
+}
+
 // HandleStackDatabase tells the stack's people its database was not backed up, or was restored.
 func HandleStackDatabase(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
 	e, err := readEvent(ev, "stack id", func(e databaseEvent) bool { return e.StackID != "" })

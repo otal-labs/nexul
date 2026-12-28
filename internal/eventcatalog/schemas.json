@@ -14538,6 +14538,44 @@
       "stack_id"
     ]
   },
+  "stack.crash_notices_lost": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack whose notice was dropped."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The stack's name."
+      },
+      "conversation_id": {
+        "type": "string",
+        "description": "The channel the stack names, which may be deleted."
+      },
+      "bot_id": {
+        "type": "string",
+        "description": "The bot the stack posts as; empty for a system message."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A stack's crash notice was dropped, because its channel or bot was deleted or the bot may no longer post there.",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id",
+      "stack_name",
+      "conversation_id"
+    ]
+  },
   "stack.database_backup_failed": {
     "type": "object",
     "properties": {

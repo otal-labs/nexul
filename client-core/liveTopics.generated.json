@@ -241,6 +241,7 @@
   "stack.check_recovered",
   "stack.check_switched_off",
   "stack.checks_changed",
+  "stack.crash_notices_lost",
   "stack.database_backup_failed",
   "stack.database_changed",
   "stack.database_restored",

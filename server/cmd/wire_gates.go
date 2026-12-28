@@ -401,6 +401,10 @@ func (g notificationPermissionGate) CanReadStack(ctx context.Context, userID, st
 	return g.svc.CanStack(ctx, userID, stackID, permissions.StacksRead)
 }
 
+func (g notificationPermissionGate) CanChangeStack(ctx context.Context, userID, stackID string) bool {
+	return g.svc.CanStack(ctx, userID, stackID, permissions.StacksWrite)
+}
+
 // memoriesAttachmentsGate adapts attachments' owner-copy API to memories' AttachmentsCopier seam (ADR 0017:
 // memories never imports attachments), for Clone.
 type memoriesAttachmentsGate struct {

@@ -139,6 +139,14 @@ const noticeLinks: Partial<Record<SubjectType, NoticeLink>> = {
   },
 };
 
+// It opens where another channel is picked, rather than on the stack's page like its other notices.
+const crashNoticesLostLink: NoticeLink = {
+  icon: BellOffIcon,
+  message: "Pick another channel, or turn crash notices off, and this notice goes away.",
+  label: "Open alerts",
+  path: (id, inWorkspace) => inWorkspace(`/stacks/${id}/settings/alerts`),
+};
+
 const AcknowledgePageButton = ({ stackId }: { stackId: string }) => {
   const ack = useAcknowledgePage(stackId);
   return (
@@ -163,7 +171,7 @@ const OnCallSettingsLink = ({ to, label }: { to: string; label: string }) => {
 // A notice that opens elsewhere: its title says what happened, the button leads to the page that shows the rest.
 export const NoticeLinkDetail = ({ notification }: { notification: Notification }) => {
   const wsPath = useWorkspacePath();
-  const link = noticeLinks[notification.subject_type];
+  const link = notification.kind === NotificationKind.CrashNoticesLost ? crashNoticesLostLink : noticeLinks[notification.subject_type];
   if (!link) return null;
   const paged = notification.kind === NotificationKind.OnCallPaged;
   const onCall = notification.subject_type === SubjectType.OnCall || notification.subject_type === SubjectType.OnCallWeek;

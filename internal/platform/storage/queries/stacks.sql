@@ -80,5 +80,8 @@ WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids))) AND require_login <> sq
 -- name: SetStackSecretsChanged :execrows
 UPDATE stacks SET secrets_changed = ? WHERE id = ?;
 
+-- name: StackPostsNoticesTo :one
+SELECT EXISTS (SELECT 1 FROM stacks WHERE id = sqlc.arg(id) AND crash_notice_conversation_id = sqlc.arg(conversation_id) AND crash_notice_bot_id = sqlc.arg(bot_id));
+
 -- name: ListStacksByIDs :many
 SELECT * FROM stacks WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids)));

@@ -219,6 +219,20 @@ func (r *StacksRepo) SetSecretsChanged(ctx context.Context, id string, names []s
 	})
 }
 
+// CrashNoticesLost checks the channel in the event's own transaction, so a channel picked meanwhile is never called lost.
+func (r *StacksRepo) CrashNoticesLost(ctx context.Context, stack *deploy.Stack, evt eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		still, err := r.q.WithTx(tx).StackPostsNoticesTo(ctx, sqlcgen.StackPostsNoticesToParams{ID: stack.ID, ConversationID: stack.CrashNoticeConversationID, BotID: stack.CrashNoticeBotID})
+		if err != nil {
+			return fmt.Errorf("read the notice channel of stack %s: %w", stack.ID, err)
+		}
+		if !still {
+			return nil
+		}
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
+	})
+}
+
 func (r *StacksRepo) Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)

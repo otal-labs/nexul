@@ -297,6 +297,8 @@ const (
 	KindCheckRecovered       Kind = "stack.check_recovered"
 	KindCertificateExpiring  Kind = "stack.check_certificate_expiring"
 	KindCheckSwitchedOff     Kind = "stack.check_switched_off"
+	// KindCrashNoticesLost tells whoever may change a stack, once per channel, that its crash notices reach nobody.
+	KindCrashNoticesLost Kind = "stack.crash_notices_lost"
 	// KindDatabaseBackupFailed is told once however many nights follow it, and KindDatabaseRestored however a restore ended.
 	KindDatabaseBackupFailed Kind = "stack.database_backup_failed"
 	KindDatabaseRestored     Kind = "stack.database_restored"

@@ -97,6 +97,8 @@ type StackRepo interface {
 	Update(ctx context.Context, s *Stack, evts ...eventbus.OutboxEvent) error
 	// SetSecretsChanged replaces the stack's changed-secret notice (none clears it) and writes evts in the same transaction.
 	SetSecretsChanged(ctx context.Context, id string, names []string, evts ...eventbus.OutboxEvent) error
+	// CrashNoticesLost writes evt only while the stored stack still names stack's notice channel and bot.
+	CrashNoticesLost(ctx context.Context, stack *Stack, evt eventbus.OutboxEvent) error
 	// SetRequireLogin opens or closes branch copies, and answers which it changed; Update leaves the field alone.
 	SetRequireLogin(ctx context.Context, ids []string, on bool) (changed []string, err error)
 	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error

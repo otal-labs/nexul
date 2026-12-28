@@ -9,6 +9,8 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 )
 
 // NoticeDesk is the chat side of crash notices, wired in the composition root (ADR 0017).
@@ -52,6 +54,16 @@ func (s *Service) checkCrashNotice(ctx context.Context, existing, stack *Stack) 
 	return s.notices.Check(ctx, workspaceID, stack.CrashNoticeConversationID, stack.CrashNoticeBotID)
 }
 
+// CrashNoticesLostEvent is the stack.crash_notices_lost payload.
+type CrashNoticesLostEvent struct {
+	WorkspaceID    string `json:"workspace_id" jsonschema:"The workspace of the stack's project."`
+	ProjectID      string `json:"project_id" jsonschema:"The stack's project."`
+	StackID        string `json:"stack_id" jsonschema:"The stack whose notice was dropped."`
+	StackName      string `json:"stack_name" jsonschema:"The stack's name."`
+	ConversationID string `json:"conversation_id" jsonschema:"The channel the stack names, which may be deleted."`
+	BotID          string `json:"bot_id,omitempty" jsonschema:"The bot the stack posts as; empty for a system message."`
+}
+
 // postCrashNotice posts text, with a link to the crash ticket when there is one, into the stack's notice conversation.
 // A conversation or bot that is gone, or a bot that may no longer post, drops the notice: retrying would not change it.
 func (s *Service) postCrashNotice(ctx context.Context, stack *Stack, key, ticketID, text string) error {
@@ -68,10 +80,29 @@ func (s *Service) postCrashNotice(ctx context.Context, stack *Stack, key, ticket
 	err := s.notices.Post(ctx, stack.CrashNoticeConversationID, stack.CrashNoticeBotID, key, text)
 	if errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, apperrs.ErrForbidden) {
 		slog.WarnContext(ctx, "crash notice dropped", "stack_id", stack.ID, "conversation_id", stack.CrashNoticeConversationID, "bot_id", stack.CrashNoticeBotID, "error", err)
-		return nil
+		return s.crashNoticesLost(ctx, stack, key)
 	}
 	if err != nil {
 		return fmt.Errorf("post crash notice for stack %s: %w", stack.ID, err)
+	}
+	return nil
+}
+
+func (s *Service) crashNoticesLost(ctx context.Context, stack *Stack, key string) error {
+	if s.projects == nil {
+		return nil
+	}
+	workspaceID, err := s.projects.WorkspaceOf(ctx, stack.ProjectID)
+	if err != nil {
+		return fmt.Errorf("find workspace of project %s: %w", stack.ProjectID, err)
+	}
+	evt := eventbus.OutboxEvent{ID: ids.From("crash-notices-lost\x00" + stack.ID + "\x00" + key), Topic: TopicCrashNoticesLost, Payload: CrashNoticesLostEvent{
+		WorkspaceID: workspaceID, ProjectID: stack.ProjectID, StackID: stack.ID, StackName: stack.Name,
+		ConversationID: stack.CrashNoticeConversationID, BotID: stack.CrashNoticeBotID,
+	}}
+	// A conflict is this event handled once before.
+	if err := s.stacks.CrashNoticesLost(ctx, stack, evt); err != nil && !errors.Is(err, apperrs.ErrConflict) {
+		return fmt.Errorf("tell that crash notices of stack %s are lost: %w", stack.ID, err)
 	}
 	return nil
 }

@@ -676,6 +676,11 @@ type stackNotice struct {
 // notifyStackWatchers tells everyone in the stack's workspace who reads it and has not opted out; a stack outside every
 // project has no workspace to tell. Access is checked at send time, as for every notice (canOpen).
 func (s *NotificationService) notifyStackWatchers(ctx context.Context, st stackNotice, kind Kind, message string) error {
+	return s.notifyStackPeople(ctx, st, kind, message, func(string) bool { return true })
+}
+
+// notifyStackPeople is notifyStackWatchers for those of them only names.
+func (s *NotificationService) notifyStackPeople(ctx context.Context, st stackNotice, kind Kind, message string, only func(userID string) bool) error {
 	if st.WorkspaceID == "" || s.members == nil || s.unwatch == nil {
 		return nil
 	}
@@ -687,9 +692,42 @@ func (s *NotificationService) notifyStackWatchers(ctx context.Context, st stackN
 	if err != nil {
 		return fmt.Errorf("list opt-outs of stack %s: %w", st.StackID, err)
 	}
-	watchers := slices.DeleteFunc(slices.Clone(userIDs), func(id string) bool { return slices.Contains(optedOut, id) })
+	watchers := slices.DeleteFunc(slices.Clone(userIDs), func(id string) bool { return slices.Contains(optedOut, id) || !only(id) })
 	n := notice{subjectType: SubjectStack, subjectID: st.StackID, subjectTitle: message, workspaceID: st.WorkspaceID, projectID: st.ProjectID}
 	return s.fanOutByUserID(ctx, evtKey(ctx), n, kind, watchers)
+}
+
+// lostNoticesKey is one per stack and target rather than per event, so the notice comes once however often the stack crashes.
+func lostNoticesKey(stackID, conversationID, botID string) string {
+	return lostNoticesPrefix(stackID) + conversationID + ":" + botID
+}
+
+func lostNoticesPrefix(stackID string) string { return "crash-notices-lost:" + stackID + ":" }
+
+func (s *NotificationService) onCrashNoticesLost(ctx context.Context, e crashNoticesLostEvent) error {
+	why := "their channel was deleted"
+	if e.BotID != "" {
+		why = "their channel or bot was deleted, or the bot may no longer post there"
+	}
+	checked, unread := permissions.WithUnread(ctx)
+	mayChange := func(userID string) bool {
+		return s.access == nil || s.access.CanChangeStack(checked, userID, e.StackID)
+	}
+	err := s.notifyStackPeople(CtxWithEventKey(ctx, lostNoticesKey(e.StackID, e.ConversationID, e.BotID)), e.stackNotice, KindCrashNoticesLost,
+		fmt.Sprintf("Crash notices of %s reach nobody: %s", e.StackName, why), mayChange)
+	return errors.Join(unread(), err)
+}
+
+func (s *NotificationService) onStackChanged(ctx context.Context, e stackChangedEvent) error {
+	keep := lostNoticesKey(e.Stack.ID, e.Stack.ConversationID, e.Stack.BotID) + ":"
+	err := s.repo.Withdraw(ctx, lostNoticesPrefix(e.Stack.ID), keep, func(gone []*Notification) []eventbus.OutboxEvent {
+		live, _ := noticeEvents(notice{workspaceID: gone[0].WorkspaceID}, gone)
+		return []eventbus.OutboxEvent{live}
+	})
+	if err != nil {
+		return fmt.Errorf("take back lost crash notices of stack %s: %w", e.Stack.ID, err)
+	}
+	return nil
 }
 
 // onServiceStopped tells a stack's watchers a service went down, with how it exited.

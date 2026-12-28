@@ -44,6 +44,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.DatabaseRestored]: "Database restore ended",
   [NotificationKind.CertificateExpiring]: "Certificate expiring",
   [NotificationKind.CheckSwitchedOff]: "Check switched off",
+  [NotificationKind.CrashNoticesLost]: "Crash notices reach nobody",
   [NotificationKind.MachineThresholdCrossed]: "Disk over the limit",
   [NotificationKind.MachineThresholdRecovered]: "Disk back under the limit",
   [NotificationKind.OnCallPaged]: "You're on call",

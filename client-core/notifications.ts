@@ -27,6 +27,8 @@ export const NotificationKind = {
   CheckRecovered: "stack.check_recovered",
   CertificateExpiring: "stack.check_certificate_expiring",
   CheckSwitchedOff: "stack.check_switched_off",
+  // The channel or bot a stack's crash notices go to is gone; told once to who may change the stack, and taken back once another is picked.
+  CrashNoticesLost: "stack.crash_notices_lost",
   // A stack's database was not backed up, or its backup is on its own machine alone; told once in a row.
   DatabaseBackupFailed: "stack.database_backup_failed",
   DatabaseRestored: "stack.database_restored",
@@ -140,6 +142,7 @@ export const notificationTones: Partial<Record<NotificationKind, "destructive" |
   [NotificationKind.CheckRecovered]: "success",
   [NotificationKind.CertificateExpiring]: "warning",
   [NotificationKind.CheckSwitchedOff]: "warning",
+  [NotificationKind.CrashNoticesLost]: "warning",
   [NotificationKind.DestinationSwitchedOff]: "warning",
   [NotificationKind.ChecksPaused]: "warning",
   [NotificationKind.ServiceRecovered]: "success",
