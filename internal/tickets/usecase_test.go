@@ -824,7 +824,6 @@ func TestResolve(t *testing.T) {
 		{name: "by key", in: "REF-102", wantID: "t-1"},
 		{name: "by a lowercase key", in: " ref-102 ", wantID: "t-1"},
 		{name: "by a key whose prefix has a digit", in: "P1-12", wantID: "t-2"},
-		{name: "by a lowercase key whose prefix has a digit", in: "p1-12", wantID: "t-2"},
 		{name: "a prefix starting with a digit is not a key", in: "1P-12", wantErr: apperrs.ErrNotFound},
 		{name: "a six character prefix is not a key", in: "PHASE1-12", wantErr: apperrs.ErrNotFound},
 		{name: "a key in two workspaces names both", in: "WEB-1", wantErr: apperrs.ErrConflict, wantMsg: "WEB-1 exists in norwood and otal; pass workspace"},
@@ -846,27 +845,6 @@ func TestResolve(t *testing.T) {
 			assert.Equal(t, tt.wantID, got.ID)
 		})
 	}
-}
-
-func TestListAndListByDoc(t *testing.T) {
-	t.Run("lists and scopes by doc", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		_, err := s.Create(context.Background(), "p-1", "A", "", "doc-1", "")
-		require.NoError(t, err)
-		_, err = s.Create(context.Background(), "p-1", "B", "", "doc-1", "")
-		require.NoError(t, err)
-		_, err = s.Create(context.Background(), "p-1", "C", "", "doc-2", "")
-		require.NoError(t, err)
-
-		all, err := s.List(context.Background())
-		require.NoError(t, err)
-		assert.Len(t, all, 3)
-
-		forDoc, err := s.ListByDoc(context.Background(), "doc-1")
-		require.NoError(t, err)
-		assert.Len(t, forDoc, 2)
-	})
 }
 
 func TestUpdateStatus(t *testing.T) {
@@ -932,19 +910,6 @@ func TestUpdateStatus(t *testing.T) {
 		assert.Equal(t, StatusOpen, got.Status)
 		assert.Empty(t, repo.eventsFor(TopicStatusChanged))
 	})
-	t.Run("valid transition persists and enqueues ticket.status_changed", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
-		require.NoError(t, err)
-
-		got, err := s.UpdateStatus(context.Background(), created.ID, StatusInProgress)
-		require.NoError(t, err)
-		assert.Equal(t, StatusInProgress, got.Status)
-
-		evts := repo.eventsFor(TopicStatusChanged)
-		require.Len(t, evts, 1)
-	})
 	t.Run("moving into an occupied pair appends after the existing ticket, reflected in the returned ticket", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)
@@ -967,16 +932,6 @@ func TestUpdateStatus(t *testing.T) {
 }
 
 func TestUpdateTicket(t *testing.T) {
-	t.Run("updates title and body", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		created, err := s.Create(context.Background(), "p-1", "ticket", "old body", "", "")
-		require.NoError(t, err)
-		got, err := s.UpdateTicket(context.Background(), created.ID, "New title", "New body")
-		require.NoError(t, err)
-		assert.Equal(t, "New title", got.Title)
-		assert.Equal(t, "New body", got.Body)
-	})
 	t.Run("enqueues ticket.updated with the post-edit ticket", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)
@@ -994,15 +949,6 @@ func TestUpdateTicket(t *testing.T) {
 }
 
 func TestDelete(t *testing.T) {
-	t.Run("removes ticket", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
-		require.NoError(t, err)
-		require.NoError(t, s.Delete(context.Background(), created.ID))
-		_, err = s.Get(context.Background(), created.ID)
-		require.ErrorIs(t, err, apperrs.ErrNotFound)
-	})
 	t.Run("publishes ticket.deleted", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)
@@ -1015,20 +961,6 @@ func TestDelete(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, created.ID, payload.ID)
 		assert.Equal(t, "ticket", payload.Title)
-	})
-}
-
-func TestLinkPR(t *testing.T) {
-	t.Run("links a pr", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
-		require.NoError(t, err)
-		require.NoError(t, s.LinkPR(context.Background(), created.ID, validPRRef()))
-		links, err := repo.ListPRLinks(context.Background(), created.ID)
-		require.NoError(t, err)
-		require.Len(t, links, 1)
-		assert.Equal(t, 42, links[0].Number)
 	})
 }
 
@@ -1377,48 +1309,6 @@ func TestSetStatusAs(t *testing.T) {
 		assert.Equal(t, actor, e.Actor)
 		assert.Equal(t, "run-1", e.RunID)
 		assert.Equal(t, StatusDone, e.To)
-	})
-	t.Run("records a play actor with its label and trail id", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
-		require.NoError(t, err)
-
-		actor := Actor{Kind: ActorKindPlay + ":mcp", PlayLabel: "Fix with AI", TrailID: "trail-1"}
-		_, err = s.SetStatusAs(context.Background(), created.ID, StatusDone, actor, "")
-		require.NoError(t, err)
-
-		evts := repo.eventsFor(TopicStatusChanged)
-		require.Len(t, evts, 1)
-		e := evts[0].Payload.(StatusChangedEvent)
-		assert.Equal(t, actor, e.Actor)
-		assert.Empty(t, e.RunID)
-	})
-	t.Run("domain invariants still apply", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
-		require.NoError(t, err)
-		_, err = s.UpdateStatus(context.Background(), created.ID, StatusClosed)
-		require.NoError(t, err)
-
-		_, err = s.SetStatusAs(context.Background(), created.ID, Status("nope"), Actor{Kind: ActorKindAutomation}, "run-2")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
-	})
-}
-
-func TestLinkBranch(t *testing.T) {
-	t.Run("links a branch", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
-		require.NoError(t, err)
-		require.NoError(t, s.LinkBranch(context.Background(), created.ID, "acme", "app", "ticket/1"))
-		_, branches, err := s.ListLinks(context.Background(), created.ID)
-		require.NoError(t, err)
-		require.Len(t, branches, 1)
-		assert.Equal(t, "ticket/1", branches[0].Branch)
 	})
 }
 

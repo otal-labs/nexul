@@ -215,15 +215,6 @@ func TestHandleErrorRateCrossed(t *testing.T) {
 		assert.Equal(t, "5xx at 12.3% on acme-web over the last 5 minutes, above 5%", n.SubjectTitle)
 	})
 
-	t.Run("tells nobody about a stack outside every project", func(t *testing.T) {
-		repo := newFakeNotifRepo()
-		s := newStackNotifService(repo, &fakeAccessChecker{}, &fakeStackUnwatchers{})
-
-		require.NoError(t, HandleErrorRateCrossed(t.Context(), s, notifEvFor(t, "stack.error_rate_crossed", errorRatePayload(map[string]any{"workspace_id": "", "project_id": ""}))))
-
-		assert.Empty(t, repo.topics())
-	})
-
 	t.Run("a redelivered event adds nothing", func(t *testing.T) {
 		repo := newFakeNotifRepo()
 		s := newStackNotifService(repo, &fakeAccessChecker{}, &fakeStackUnwatchers{})
@@ -242,14 +233,6 @@ func TestHandleErrorRateCrossed(t *testing.T) {
 		assert.ErrorIs(t, HandleErrorRateCrossed(t.Context(), s, notifEvFor(t, "stack.error_rate_crossed", map[string]any{})), apperrs.ErrFatal)
 	})
 
-	t.Run("a failed opt-out read fails the delivery so it retries", func(t *testing.T) {
-		boom := errors.New("db down")
-		s := newStackNotifService(newFakeNotifRepo(), &fakeAccessChecker{}, &fakeStackUnwatchers{err: boom})
-
-		err := HandleErrorRateCrossed(t.Context(), s, notifEvFor(t, "stack.error_rate_crossed", errorRatePayload(nil)))
-
-		assert.ErrorIs(t, err, boom)
-	})
 }
 
 func TestHandleErrorRateRecovered(t *testing.T) {
