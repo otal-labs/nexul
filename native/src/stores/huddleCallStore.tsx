@@ -131,8 +131,11 @@ export const useHuddleCallStore = create<HuddleCallStore>((set, get) => {
         }
         await room.connect(token.ws_url, token.token);
         if (seq !== joinSeq) return void room.disconnect();
+        // Held before the microphone, so leaving while it is being switched on hangs up too.
+        set({ room });
         if (mic) await room.localParticipant.setMicrophoneEnabled(true).catch(() => undefined);
-        set({ room, status: "connected", micOn: room.localParticipant.isMicrophoneEnabled });
+        if (seq !== joinSeq) return;
+        set({ status: "connected", micOn: room.localParticipant.isMicrophoneEnabled });
         watchAlone();
         // A backgrounded phone's microphone goes silent, so it leaves rather than sit in the call for everyone else.
         appState = AppState.addEventListener("change", (state) => {
@@ -149,11 +152,14 @@ export const useHuddleCallStore = create<HuddleCallStore>((set, get) => {
     toggleMic: async () => {
       const { room, micOn } = get();
       if (!room) return;
-      if (!micOn && !(await micAllowed())) {
+      const allowed = micOn || (await micAllowed());
+      if (get().room !== room) return;
+      if (!allowed) {
         set({ failure: { conversationId: get().conversationId ?? "", message: "Allow the microphone in Settings to talk" } });
         return;
       }
       await room.localParticipant.setMicrophoneEnabled(!micOn).catch(() => undefined);
+      if (get().room !== room) return;
       set({ micOn: room.localParticipant.isMicrophoneEnabled });
     },
   };

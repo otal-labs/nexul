@@ -17,8 +17,12 @@ const connect = vi.fn(async () => undefined);
 const disconnect = vi.fn();
 const on = vi.fn();
 let micOn = false;
+let shareOn = false;
 const setMicrophoneEnabled = vi.fn(async (on: boolean) => {
   micOn = on;
+});
+const setScreenShareEnabled = vi.fn(async (on: boolean) => {
+  shareOn = on;
 });
 const remoteParticipants = new Map<string, object>();
 
@@ -34,14 +38,23 @@ vi.mock("livekit-client", () => ({
           return micOn;
         },
         isCameraEnabled: false,
-        isScreenShareEnabled: false,
+        get isScreenShareEnabled() {
+          return shareOn;
+        },
         setMicrophoneEnabled,
         setCameraEnabled: vi.fn(),
-        setScreenShareEnabled: vi.fn(),
+        setScreenShareEnabled,
       },
     };
   }),
-  RoomEvent: { Disconnected: "disconnected", ParticipantConnected: "participantConnected", ParticipantDisconnected: "participantDisconnected" },
+  RoomEvent: {
+    Disconnected: "disconnected",
+    ParticipantConnected: "participantConnected",
+    ParticipantDisconnected: "participantDisconnected",
+    LocalTrackUnpublished: "localTrackUnpublished",
+    TrackMuted: "trackMuted",
+    TrackUnmuted: "trackUnmuted",
+  },
   DisconnectReason: { CLIENT_INITIATED: 0, PARTICIPANT_REMOVED: 4 },
   setLogLevel: vi.fn(),
 }));
@@ -53,6 +66,7 @@ const initialJoinMuted = useJoinMutedStore.getState();
 
 beforeEach(() => {
   micOn = false;
+  shareOn = false;
   setMicrophoneEnabled.mockClear();
   useJoinMutedStore.setState(initialJoinMuted, true);
   vi.mocked(api.post).mockReset();
@@ -196,6 +210,58 @@ describe("voiceCallStore", () => {
     await useVoiceCallStore.getState().join("c1", "huddle");
 
     expect(api.post).not.toHaveBeenCalled();
+  });
+});
+
+describe("voiceCallStore controls", () => {
+  const connected = async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: { ws_url: "wss://lk", token: "tok" } });
+    await useVoiceCallStore.getState().join("c1", "huddle");
+  };
+  const refused = () => Promise.reject(new Error("Permission denied"));
+
+  it("a refused microphone stays shown as muted", async () => {
+    useJoinMutedStore.setState({ joinMuted: true });
+    await connected();
+    setMicrophoneEnabled.mockImplementationOnce(refused);
+
+    await useVoiceCallStore.getState().toggleMic();
+
+    expect(useVoiceCallStore.getState().micEnabled).toBe(false);
+  });
+
+  it("a share cancelled in the browser's picker is not shown as sharing", async () => {
+    await connected();
+    setScreenShareEnabled.mockImplementationOnce(refused);
+
+    await useVoiceCallStore.getState().toggleScreenShare();
+
+    expect(useVoiceCallStore.getState().screenShareEnabled).toBe(false);
+  });
+
+  it("a share ended from the browser's own bar stops being shown as sharing", async () => {
+    await connected();
+    await useVoiceCallStore.getState().toggleScreenShare();
+    expect(useVoiceCallStore.getState().screenShareEnabled).toBe(true);
+
+    shareOn = false;
+    for (const [event, handler] of on.mock.calls) if (event === "localTrackUnpublished") handler();
+
+    expect(useVoiceCallStore.getState().screenShareEnabled).toBe(false);
+  });
+
+  it("a picker answered after leaving changes nothing", async () => {
+    await connected();
+    let pick = () => {};
+    setScreenShareEnabled.mockImplementationOnce(() => new Promise<void>((resolve) => (pick = resolve)));
+    const sharing = useVoiceCallStore.getState().toggleScreenShare();
+
+    void useVoiceCallStore.getState().leave();
+    shareOn = true;
+    pick();
+    await sharing;
+
+    expect(useVoiceCallStore.getState()).toMatchObject({ status: "idle", screenShareEnabled: false });
   });
 });
 
