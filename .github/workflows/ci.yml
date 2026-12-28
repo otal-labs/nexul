@@ -135,11 +135,14 @@ jobs:
       - uses: actions/cache/restore@v6
         id: cache
         with:
-          path: *static-cache
-          key: go-static-${{ hashFiles('go.mod', 'go.sum') }}-${{ needs.detect-changes.outputs.day }}
+          # Its repeated tests build with -race, and share 1 of go-tests, which saves this cache, builds storage without.
+          path: &race-cache |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-race-${{ hashFiles('go.mod', 'go.sum') }}-${{ needs.detect-changes.outputs.day }}
           restore-keys: |
-            go-static-${{ hashFiles('go.mod', 'go.sum') }}-
-            go-static-
+            go-race-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-race-
       # Ubuntu refuses root inside a user namespace its rights, and the tests of commands run as root need them.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: scripts/ci.sh go_repeat
@@ -163,9 +166,7 @@ jobs:
       - uses: actions/cache/restore@v6
         id: cache
         with:
-          path: &race-cache |
-            ~/.cache/go-build
-            ~/go/pkg/mod
+          path: *race-cache
           key: go-race-${{ hashFiles('go.mod', 'go.sum') }}-${{ needs.detect-changes.outputs.day }}
           restore-keys: |
             go-race-${{ hashFiles('go.mod', 'go.sum') }}-
