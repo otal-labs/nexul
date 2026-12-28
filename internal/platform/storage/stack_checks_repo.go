@@ -152,14 +152,7 @@ func (r *StackChecksRepo) DueChecks(ctx context.Context, now time.Time, limit in
 
 func (r *StackChecksRepo) NextCheckDue(ctx context.Context) (time.Time, bool, error) {
 	v, err := r.q.NextStackCheckDue(ctx)
-	if err != nil {
-		return time.Time{}, false, fmt.Errorf("next due check: %w", err)
-	}
-	n, ok, err := optionalInt(v)
-	if err != nil || !ok {
-		return time.Time{}, false, err
-	}
-	return time.Unix(n, 0).UTC(), true, nil
+	return nextAt(v, err, "next due check")
 }
 
 func (r *StackChecksRepo) ResumeChecks(ctx context.Context, now time.Time) error {

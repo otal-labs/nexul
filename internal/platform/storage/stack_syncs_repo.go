@@ -53,7 +53,7 @@ func (r *StackSyncsRepo) write(ctx context.Context, what, projectID string, ev e
 func (r *StackSyncsRepo) Put(ctx context.Context, s stacksync.Sync, ev eventbus.OutboxEvent) error {
 	return r.write(ctx, "save", s.ProjectID, ev, func(q *sqlcgen.Queries) error {
 		return q.PutStackSync(ctx, sqlcgen.PutStackSyncParams{
-			ProjectID: s.ProjectID, Owner: s.Owner, Repo: s.Repo, Path: s.Path, Enabled: int64(boolInt(s.Enabled)), EnabledBy: s.EnabledBy, UpdatedAt: s.UpdatedAt.UnixMilli(),
+			ProjectID: s.ProjectID, Owner: s.Owner, Repo: s.Repo, Path: s.Path, Enabled: boolToInt(s.Enabled), EnabledBy: s.EnabledBy, UpdatedAt: s.UpdatedAt.UnixMilli(),
 		})
 	})
 }

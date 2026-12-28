@@ -40,11 +40,8 @@ func (r *WorkspacesRepo) Update(ctx context.Context, ws *tenancy.Workspace, even
 		n, err := r.q.WithTx(tx).UpdateWorkspace(ctx, sqlcgen.UpdateWorkspaceParams{
 			Name: ws.Name, Slug: ws.Slug, MentionChipTemplate: storedChip(ws), UpdatedAt: ws.UpdatedAt.Unix(), ID: ws.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update workspace %s: %w", ws.ID, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update workspace %s: %w", ws.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "update workspace %s", ws.ID); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, events)
 	})

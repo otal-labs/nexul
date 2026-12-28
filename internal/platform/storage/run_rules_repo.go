@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/pairing"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/platform/toolrules"
@@ -66,11 +65,8 @@ func (r *RunRulesRepo) AddRunRule(ctx context.Context, rule plays.RunRule, evt e
 func (r *RunRulesRepo) RemoveRunRule(ctx context.Context, id string, evt eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteRunRule(ctx, id)
-		if err != nil {
-			return fmt.Errorf("remove run rule %s: %w", id, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("remove run rule %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "remove run rule %s", id); err != nil {
+			return err
 		}
 		return insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload)
 	})

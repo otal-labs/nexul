@@ -55,7 +55,7 @@ func (r *ProjectsRepo) Create(ctx context.Context, p *workspace.Project, evts ..
 		if err := seedProjectDefaults(ctx, q, p.WorkspaceID, p.ID, types, p.SeedMemories, p.CreatedAt.Unix()); err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -205,7 +205,7 @@ func (r *ProjectsRepo) Update(ctx context.Context, id string, change workspace.C
 		}); err != nil {
 			return fmt.Errorf("update project %s: %w", id, classifyWriteErr(err))
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	if err != nil {
 		return nil, err
@@ -260,7 +260,7 @@ func (r *ProjectsRepo) Delete(ctx context.Context, id string, evts ...eventbus.O
 		if err := q.DeleteOverwritesByResource(ctx, sqlcgen.DeleteOverwritesByResourceParams{ResourceType: projectResourceType, ResourceID: id}); err != nil {
 			return fmt.Errorf("delete access to project %s: %w", id, err)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -275,7 +275,7 @@ func (r *ProjectsRepo) Reorder(ctx context.Context, ids []string, evts ...eventb
 				return fmt.Errorf("reorder project %s: %w", id, err)
 			}
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -374,7 +374,7 @@ func (r *ProjectsRepo) AddRepo(ctx context.Context, projectID string, ref worksp
 		if err != nil {
 			return fmt.Errorf("add repo %s/%s to project %s: %w", ref.Owner, ref.Name, projectID, classifyWriteErr(err))
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, events)
+		return insertOutboxRows(ctx, tx, events)
 	})
 }
 
@@ -384,7 +384,7 @@ func (r *ProjectsRepo) RemoveRepo(ctx context.Context, owner, name string, event
 		if err := affectedOne(n, err, "remove repo %s/%s", owner, name); err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, events)
+		return insertOutboxRows(ctx, tx, events)
 	})
 }
 
@@ -526,7 +526,7 @@ func (r *ProjectsRepo) MoveTicket(ctx context.Context, ticketID, projectID strin
 				return err
 			}
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

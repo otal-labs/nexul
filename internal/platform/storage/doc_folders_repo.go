@@ -54,7 +54,7 @@ func (r *DocsRepo) CreateFolder(ctx context.Context, f *docs.Folder, evts ...eve
 		if err := insertDocFolder(ctx, q, f); err != nil {
 			return err
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -73,14 +73,11 @@ func (r *DocsRepo) UpdateFolder(ctx context.Context, f *docs.Folder, evts ...eve
 		if err := placeFolder(ctx, q, f); err != nil {
 			return err
 		}
-		n, err := q.UpdateDocFolder(ctx, sqlcgen.UpdateDocFolderParams{Name: f.Name, ParentID: f.ParentID, ReviewRequired: int64(boolInt(f.ReviewRequired)), UpdatedAt: f.UpdatedAt.Unix(), ID: f.ID})
-		if err != nil {
-			return fmt.Errorf("update folder %s: %w", f.ID, classifyWriteErr(err))
+		n, err := q.UpdateDocFolder(ctx, sqlcgen.UpdateDocFolderParams{Name: f.Name, ParentID: f.ParentID, ReviewRequired: boolToInt(f.ReviewRequired), UpdatedAt: f.UpdatedAt.Unix(), ID: f.ID})
+		if err := affectedOne(n, classifyWriteErr(err), "update folder %s", f.ID); err != nil {
+			return err
 		}
-		if n == 0 {
-			return fmt.Errorf("update folder %s: %w", f.ID, apperrs.ErrNotFound)
-		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -105,7 +102,7 @@ func (r *DocsRepo) DeleteFolder(ctx context.Context, id, toFolderID string, evts
 		if err := q.DeleteDocFolderRules(ctx, gone); err != nil {
 			return fmt.Errorf("delete the rules of folder %s: %w", id, err)
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -120,7 +117,7 @@ func (r *DocsRepo) SetDocFolder(ctx context.Context, docID, folderID string, evt
 		if err := affectedOne(n, err, "move doc %s", docID); err != nil {
 			return err
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -165,7 +162,7 @@ func placeFolder(ctx context.Context, q *sqlcgen.Queries, f *docs.Folder) error 
 
 func insertDocFolder(ctx context.Context, q *sqlcgen.Queries, f *docs.Folder) error {
 	err := q.CreateDocFolder(ctx, sqlcgen.CreateDocFolderParams{
-		ID: f.ID, ProjectID: f.ProjectID, ParentID: f.ParentID, Name: f.Name, IsDefault: int64(boolInt(f.IsDefault)),
+		ID: f.ID, ProjectID: f.ProjectID, ParentID: f.ParentID, Name: f.Name, IsDefault: boolToInt(f.IsDefault),
 		CreatedAt: f.CreatedAt.Unix(), UpdatedAt: f.UpdatedAt.Unix(),
 	})
 	if err != nil {

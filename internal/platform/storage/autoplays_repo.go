@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/plays"
 
@@ -25,15 +24,15 @@ func (r *PlaysRepo) CreateAutoPlay(ctx context.Context, a *plays.AutoPlay, evts 
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).CreateAutoPlay(ctx, sqlcgen.CreateAutoPlayParams{
-			ID: a.ID, PlayID: a.PlayID, WorkspaceID: a.WorkspaceID, Enabled: int64(boolInt(a.Enabled)),
+			ID: a.ID, PlayID: a.PlayID, WorkspaceID: a.WorkspaceID, Enabled: boolToInt(a.Enabled),
 			Moment: string(a.Moment), MomentStage: nullStage(a.MomentStage), Schedule: schedule, Conditions: conditions, Priority: priority,
-			OnceWithinMinutes: int64(a.OnceWithinMinutes), RunOn: string(a.RunOn), RunAs: a.RunAs, ComputerRule: rule, MemoryIds: memories, OneAtATime: int64(boolInt(a.OneAtATime)), Resource: a.Resource, CreatedBy: a.CreatedBy,
+			OnceWithinMinutes: int64(a.OnceWithinMinutes), RunOn: string(a.RunOn), RunAs: a.RunAs, ComputerRule: rule, MemoryIds: memories, OneAtATime: boolToInt(a.OneAtATime), Resource: a.Resource, CreatedBy: a.CreatedBy,
 			CreatedAt: a.CreatedAt.Unix(), UpdatedAt: a.UpdatedAt.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("insert auto play %s: %w", a.ID, classifyWriteErr(err))
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -75,30 +74,24 @@ func (r *PlaysRepo) UpdateAutoPlay(ctx context.Context, a *plays.AutoPlay, evts 
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).UpdateAutoPlay(ctx, sqlcgen.UpdateAutoPlayParams{
-			Enabled: int64(boolInt(a.Enabled)), Moment: string(a.Moment), MomentStage: nullStage(a.MomentStage), Schedule: schedule,
+			Enabled: boolToInt(a.Enabled), Moment: string(a.Moment), MomentStage: nullStage(a.MomentStage), Schedule: schedule,
 			Conditions: conditions, Priority: priority, OnceWithinMinutes: int64(a.OnceWithinMinutes),
-			RunOn: string(a.RunOn), RunAs: a.RunAs, ComputerRule: rule, MemoryIds: memories, OneAtATime: int64(boolInt(a.OneAtATime)), Resource: a.Resource, UpdatedAt: a.UpdatedAt.Unix(), ID: a.ID,
+			RunOn: string(a.RunOn), RunAs: a.RunAs, ComputerRule: rule, MemoryIds: memories, OneAtATime: boolToInt(a.OneAtATime), Resource: a.Resource, UpdatedAt: a.UpdatedAt.Unix(), ID: a.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update auto play %s: %w", a.ID, classifyWriteErr(err))
+		if err := affectedOne(n, classifyWriteErr(err), "update auto play %s", a.ID); err != nil {
+			return err
 		}
-		if n == 0 {
-			return fmt.Errorf("update auto play %s: %w", a.ID, apperrs.ErrNotFound)
-		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
 func (r *PlaysRepo) DeleteAutoPlay(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteAutoPlay(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete auto play %s: %w", id, classifyWriteErr(err))
+		if err := affectedOne(n, classifyWriteErr(err), "delete auto play %s", id); err != nil {
+			return err
 		}
-		if n == 0 {
-			return fmt.Errorf("delete auto play %s: %w", id, apperrs.ErrNotFound)
-		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

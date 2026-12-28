@@ -24,7 +24,7 @@ func (r *ChatRepo) CreateScheduledMessage(ctx context.Context, m *chat.Scheduled
 		if err != nil {
 			return fmt.Errorf("create scheduled message %s: %w", m.ID, classifyWriteErr(err))
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -54,7 +54,7 @@ func (r *ChatRepo) UpdateScheduledMessage(ctx context.Context, m, read *chat.Sch
 			}
 			return fmt.Errorf("update scheduled message %s: %w", m.ID, apperrs.ErrConflict)
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -64,7 +64,7 @@ func (r *ChatRepo) DeleteScheduledMessage(ctx context.Context, id string, evts .
 		if err := affectedOne(n, err, "delete scheduled message %s", id); err != nil {
 			return err
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -116,7 +116,7 @@ func (r *ChatRepo) SendScheduledMessage(ctx context.Context, m *chat.ScheduledMe
 		if err := insertMessage(ctx, q, msg); err != nil {
 			return err
 		}
-		return enqueueChatOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

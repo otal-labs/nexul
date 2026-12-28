@@ -42,7 +42,7 @@ func (r *DocsRepo) InsertChangeRequest(ctx context.Context, c *docs.ChangeReques
 		if err != nil {
 			return fmt.Errorf("insert change request %s: %w", c.ID, classifyWriteErr(err))
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -83,7 +83,7 @@ func (r *DocsRepo) DeclineChangeRequest(ctx context.Context, id, decidedBy strin
 		if err := decideChange(ctx, r.q.WithTx(tx), id, docs.ChangeDeclined, decidedBy, at, sql.NullInt64{}); err != nil {
 			return err
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

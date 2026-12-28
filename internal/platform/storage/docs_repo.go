@@ -45,7 +45,7 @@ func (r *DocsRepo) Create(ctx context.Context, d *docs.Doc, evts ...eventbus.Out
 			BodyMd:    richtext.SearchText(d.Body),
 			Snippet:   docSnippet(d.Body),
 			Version:   int64(d.Version),
-			Archived:  int64(boolInt(d.Archived)),
+			Archived:  boolToInt(d.Archived),
 			CreatedBy: d.CreatedBy,
 			CreatedAt: d.CreatedAt.Unix(),
 			UpdatedAt: d.UpdatedAt.Unix(),
@@ -70,7 +70,7 @@ func (r *DocsRepo) Create(ctx context.Context, d *docs.Doc, evts ...eventbus.Out
 				return fmt.Errorf("give %s their rights on doc %s: %w", d.CreatedBy, d.ID, classifyWriteErr(err))
 			}
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -208,7 +208,7 @@ func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string
 		if err := openSettle(ctx, q, d, false); err != nil {
 			return err
 		}
-		return enqueueDocsOutbox(ctx, tx, events.Of(d))
+		return insertOutboxRows(ctx, tx, events.Of(d))
 	})
 }
 
@@ -256,23 +256,23 @@ func savedBy(d *docs.Doc, editorID, via string) ([]string, string) {
 func (r *DocsRepo) SetArchived(ctx context.Context, id string, archived bool, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetDocArchived(ctx, sqlcgen.SetDocArchivedParams{
-			Archived: int64(boolInt(archived)), UpdatedAt: time.Now().Unix(), ID: id,
+			Archived: boolToInt(archived), UpdatedAt: time.Now().Unix(), ID: id,
 		})
 		if err := affectedOne(n, err, "set archived %s", id); err != nil {
 			return err
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
 // SetLocked flips a doc's locked flag without bumping its version or its updated time.
 func (r *DocsRepo) SetLocked(ctx context.Context, id string, locked bool, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).SetDocLocked(ctx, sqlcgen.SetDocLockedParams{Locked: int64(boolInt(locked)), ID: id})
+		n, err := r.q.WithTx(tx).SetDocLocked(ctx, sqlcgen.SetDocLockedParams{Locked: boolToInt(locked), ID: id})
 		if err := affectedOne(n, err, "set locked %s", id); err != nil {
 			return err
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -294,7 +294,7 @@ func (r *DocsRepo) CommitBody(ctx context.Context, d *docs.Doc, editorID string,
 		if err := openSettle(ctx, q, d, false); err != nil {
 			return err
 		}
-		return enqueueDocsOutbox(ctx, tx, events.Of(d))
+		return insertOutboxRows(ctx, tx, events.Of(d))
 	})
 }
 
@@ -354,13 +354,10 @@ func purgeDoc(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, id string, ev
 		return fmt.Errorf("delete the rules on doc %s: %w", id, err)
 	}
 	n, err := q.DeleteDoc(ctx, id)
-	if err != nil {
-		return fmt.Errorf("delete doc %s: %w", id, classifyWriteErr(err))
+	if err := affectedOne(n, classifyWriteErr(err), "delete doc %s", id); err != nil {
+		return err
 	}
-	if n == 0 {
-		return fmt.Errorf("delete doc %s: %w", id, apperrs.ErrNotFound)
-	}
-	return enqueueDocsOutbox(ctx, tx, evts)
+	return insertOutboxRows(ctx, tx, evts)
 }
 
 func (r *DocsRepo) GetTrashed(ctx context.Context, id string) (*docs.Doc, error) {
@@ -385,7 +382,7 @@ func (r *DocsRepo) Trash(ctx context.Context, id, by string, at time.Time, evts 
 		if err := affectedOne(n, err, "trash doc %s", id); err != nil {
 			return err
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -399,7 +396,7 @@ func (r *DocsRepo) RestoreFromTrash(ctx context.Context, id, folderID string, ev
 		if err := affectedOne(n, err, "restore doc %s", id); err != nil {
 			return err
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -631,15 +628,6 @@ func decodeEditorIDs(raw string) []string {
 	return out
 }
 
-func enqueueDocsOutbox(ctx context.Context, tx *sql.Tx, evts []eventbus.OutboxEvent) error {
-	for _, evt := range evts {
-		if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // addAutoWatcher makes the person behind a save a watcher of the doc, unless they stopped watching it (ADR 0101).
 func addAutoWatcher(ctx context.Context, q *sqlcgen.Queries, docID, userID string, at time.Time) error {
 	if userID == "" {
@@ -666,12 +654,12 @@ func (r *DocsRepo) ListWatchers(ctx context.Context, docID string) ([]*docs.Watc
 func (r *DocsRepo) SetWatching(ctx context.Context, docID, userID string, watching bool, at time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).SetDocWatching(ctx, sqlcgen.SetDocWatchingParams{
-			DocID: docID, UserID: userID, Watching: int64(boolInt(watching)), At: at.Unix(),
+			DocID: docID, UserID: userID, Watching: boolToInt(watching), At: at.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("set %s watching doc %s: %w", userID, docID, classifyWriteErr(err))
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -681,7 +669,7 @@ func openSettle(ctx context.Context, q *sqlcgen.Queries, d *docs.Doc, first bool
 		return nil
 	}
 	err := q.UpsertDocSettle(ctx, sqlcgen.UpsertDocSettleParams{
-		DocID: d.ID, DueAt: d.UpdatedAt.Add(docs.SettleWindow).Unix(), ActorID: d.Settler, First: int64(boolInt(first)),
+		DocID: d.ID, DueAt: d.UpdatedAt.Add(docs.SettleWindow).Unix(), ActorID: d.Settler, First: boolToInt(first),
 	})
 	if err != nil {
 		return fmt.Errorf("open settle window for doc %s: %w", d.ID, err)
@@ -692,14 +680,7 @@ func openSettle(ctx context.Context, q *sqlcgen.Queries, d *docs.Doc, first bool
 // NextSettleDue is when the earliest open settle window closes; false when none is open.
 func (r *DocsRepo) NextSettleDue(ctx context.Context) (time.Time, bool, error) {
 	v, err := r.q.NextDocSettleDue(ctx)
-	if err != nil {
-		return time.Time{}, false, fmt.Errorf("next doc settle: %w", err)
-	}
-	due, ok, err := optionalInt(v)
-	if err != nil || !ok {
-		return time.Time{}, false, err
-	}
-	return time.Unix(due, 0), true, nil
+	return nextAt(v, err, "next doc settle")
 }
 
 // SettleDue closes every window due by now and writes build's events for those whose doc is not archived.
@@ -720,6 +701,6 @@ func (r *DocsRepo) SettleDue(ctx context.Context, now time.Time, build func([]do
 				First: row.First == 1, ActorID: row.ActorID,
 			})
 		}
-		return enqueueDocsOutbox(ctx, tx, build(settled))
+		return insertOutboxRows(ctx, tx, build(settled))
 	})
 }

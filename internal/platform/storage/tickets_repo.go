@@ -1508,16 +1508,6 @@ func withStoredTicket(ctx context.Context, q *sqlcgen.Queries, payload any, stor
 	return out.Interface(), nil
 }
 
-// enqueueWorkspaceOutbox writes the workspace domain's outbox events inside the same transaction as the mutation.
-func enqueueWorkspaceOutbox(ctx context.Context, tx *sql.Tx, evts []eventbus.OutboxEvent) error {
-	for _, evt := range evts {
-		if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // Reserve claims a pull request's head with an empty comment URL; a head already claimed is ErrConflict.
 func (r *TicketsRepo) Reserve(ctx context.Context, rv tickets.PRReview) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {

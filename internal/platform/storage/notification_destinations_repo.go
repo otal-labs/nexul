@@ -76,7 +76,7 @@ func (r *NotificationDestinationsRepo) CreateDestination(ctx context.Context, d 
 		if err != nil {
 			return fmt.Errorf("create destination: %w", classifyWriteErr(err))
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -97,7 +97,7 @@ func (r *NotificationDestinationsRepo) UpdateDestination(ctx context.Context, id
 		if err := r.saveDestination(ctx, q, d, row.NotificationDestination); err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	if err != nil {
 		return nil, err
@@ -144,7 +144,7 @@ func (r *NotificationDestinationsRepo) DeleteDestination(ctx context.Context, id
 		if n == 0 {
 			return fmt.Errorf("destination %s: %w", id, apperrs.ErrNotFound)
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -216,7 +216,7 @@ func (r *NotificationDestinationsRepo) Enqueue(ctx context.Context, ds []*worksp
 				return fmt.Errorf("queue a send to %s: %w", d.DestinationID, classifyWriteErr(err))
 			}
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -259,7 +259,7 @@ func (r *NotificationDestinationsRepo) RecordAttempt(ctx context.Context, d *wor
 				return fmt.Errorf("skip the queue of %s: %w", d.DestinationID, err)
 			}
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

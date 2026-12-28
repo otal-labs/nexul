@@ -417,11 +417,8 @@ func setPicture(ctx context.Context, q *sqlcgen.Queries, id string, picture *str
 func (r *UsersRepo) SetDisplayName(ctx context.Context, id string, displayName *string, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetDisplayName(ctx, sqlcgen.SetDisplayNameParams{DisplayName: nullStringPtr(displayName), UpdatedAt: time.Now().Unix(), ID: id})
-		if err != nil {
-			return fmt.Errorf("set display name of %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set display name of %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "set display name of %s", id); err != nil {
+			return err
 		}
 		return enqueueAccountEvents(ctx, tx, id, events)
 	})

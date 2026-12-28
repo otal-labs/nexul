@@ -41,7 +41,7 @@ func (r *DocsRepo) SavePublication(ctx context.Context, p *docs.Publication, evt
 		if err != nil {
 			return fmt.Errorf("save publication of folder %s: %w", p.FolderID, classifyWriteErr(err))
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -50,7 +50,7 @@ func (r *DocsRepo) DeletePublication(ctx context.Context, folderID string, evts 
 		if _, err := r.q.WithTx(tx).DeleteDocPublication(ctx, folderID); err != nil {
 			return fmt.Errorf("delete publication of folder %s: %w", folderID, err)
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

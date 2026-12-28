@@ -105,7 +105,7 @@ func (r *GitHubInstallationsRepo) AssignInstallation(ctx context.Context, a repo
 		if !changed {
 			return nil
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, events)
+		return insertOutboxRows(ctx, tx, events)
 	})
 	return changed, err
 }
@@ -124,7 +124,7 @@ func (r *GitHubInstallationsRepo) UnassignInstallation(ctx context.Context, a re
 		if !changed {
 			return nil
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, events)
+		return insertOutboxRows(ctx, tx, events)
 	})
 	return changed, err
 }
@@ -162,6 +162,6 @@ func (r *GitHubInstallationsRepo) SyncAccounts(ctx context.Context, s repository
 				return fmt.Errorf("drop gone assignments of %d: %w", id, err)
 			}
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, events)
+		return insertOutboxRows(ctx, tx, events)
 	})
 }

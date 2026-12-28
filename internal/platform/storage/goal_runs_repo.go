@@ -76,7 +76,7 @@ func (r *GoalRunsRepo) Approve(ctx context.Context, a *plays.GoalApproval, agree
 				return err
 			}
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -107,7 +107,7 @@ func (r *GoalRunsRepo) Withdraw(ctx context.Context, goalID string, evts ...even
 			return fmt.Errorf("list the queued runs of goal %s: %w", goalID, err)
 		}
 		queued = toQueueItems(rows)
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return queued, err
 }
@@ -133,7 +133,7 @@ func (r *GoalRunsRepo) Agree(ctx context.Context, g plays.GoalAgreement, check f
 		if err := agree(ctx, q, g); err != nil {
 			return err
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -146,7 +146,7 @@ func (r *GoalRunsRepo) Refuse(ctx context.Context, goalID, ticketID, personID st
 		if err := q.InsertGoalRefusal(ctx, sqlcgen.InsertGoalRefusalParams{TicketID: ticketID, GoalID: goalID, PersonID: personID}); err != nil {
 			return fmt.Errorf("keep %s off goal piece %s: %w", personID, ticketID, classifyWriteErr(err))
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -166,7 +166,7 @@ func (r *GoalRunsRepo) SetOptIn(ctx context.Context, userID, playID string, on b
 			if err := q.InsertGoalOptIn(ctx, sqlcgen.InsertGoalOptInParams{UserID: userID, PlayID: playID, CreatedAt: at.Unix()}); err != nil {
 				return fmt.Errorf("save the goal opt-in of %s: %w", userID, classifyWriteErr(err))
 			}
-			return enqueuePlaysOutbox(ctx, tx, evts)
+			return insertOutboxRows(ctx, tx, evts)
 		}
 		if err := q.DeleteGoalOptIn(ctx, sqlcgen.DeleteGoalOptInParams{UserID: userID, PlayID: playID}); err != nil {
 			return fmt.Errorf("end the goal opt-in of %s: %w", userID, classifyWriteErr(err))
@@ -181,7 +181,7 @@ func (r *GoalRunsRepo) SetOptIn(ctx context.Context, userID, playID string, on b
 				return fmt.Errorf("end the agreement on goal piece %s: %w", it.TargetID, classifyWriteErr(err))
 			}
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return queued, err
 }
@@ -243,7 +243,7 @@ func (r *GoalRunsRepo) Enqueue(ctx context.Context, it *plays.QueueItem, d plays
 			return fmt.Errorf("spend the agreement on goal piece %s: %w", d.TicketID, classifyWriteErr(err))
 		}
 		queued = true
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 	return queued, err
 }

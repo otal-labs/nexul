@@ -111,12 +111,12 @@ func deployCommit(d *crashintake.DeployRef) string {
 }
 
 func (r *ErrorGroupsRepo) Groups(ctx context.Context, stackID string, archived bool, since time.Time, w paging.Window) ([]crashintake.Group, int, error) {
-	rows, err := r.q.ListErrorGroups(ctx, sqlcgen.ListErrorGroupsParams{StackID: stackID, Since: since.Unix(), Archived: int64(boolInt(archived)),
+	rows, err := r.q.ListErrorGroups(ctx, sqlcgen.ListErrorGroupsParams{StackID: stackID, Since: since.Unix(), Archived: boolToInt(archived),
 		Off: int64(w.Offset), Lim: int64(w.Limit)})
 	if err != nil {
 		return nil, 0, fmt.Errorf("list the groups of stack %s: %w", stackID, err)
 	}
-	total, err := r.q.CountErrorGroups(ctx, sqlcgen.CountErrorGroupsParams{StackID: stackID, Since: since.Unix(), Archived: int64(boolInt(archived))})
+	total, err := r.q.CountErrorGroups(ctx, sqlcgen.CountErrorGroupsParams{StackID: stackID, Since: since.Unix(), Archived: boolToInt(archived)})
 	if err != nil {
 		return nil, 0, fmt.Errorf("count the groups of stack %s: %w", stackID, err)
 	}

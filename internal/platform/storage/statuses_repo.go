@@ -31,7 +31,7 @@ func (r *StatusesRepo) Create(ctx context.Context, s *workspace.Status, evts ...
 		if err != nil {
 			return fmt.Errorf("insert status %s: %w", s.ID, classifyWriteErr(err))
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -64,7 +64,7 @@ func (r *StatusesRepo) Update(ctx context.Context, s *workspace.Status, evts ...
 		if err := affectedOne(n, err, "update status %s", s.ID); err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -85,7 +85,7 @@ func (r *StatusesRepo) Delete(ctx context.Context, id string, evts ...eventbus.O
 		if err := affectedOne(n, err, "delete status %s", id); err != nil {
 			return err
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -112,7 +112,7 @@ func (r *StatusesRepo) Reorder(ctx context.Context, projectID string, ids []stri
 				return err
 			}
 		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

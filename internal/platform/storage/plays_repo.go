@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"time"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/plays"
 
@@ -46,7 +45,7 @@ func (r *PlaysRepo) Create(ctx context.Context, p *plays.Play, rev plays.Revisio
 		}
 		err = q.CreatePlay(ctx, sqlcgen.CreatePlayParams{
 			ID: p.ID, WorkspaceID: p.WorkspaceID, Label: p.Label, Type: string(p.Type),
-			Description: p.Description, Instructions: p.Instructions, Enabled: int64(boolInt(p.Enabled)),
+			Description: p.Description, Instructions: p.Instructions, Enabled: boolToInt(p.Enabled),
 			ShowWhenStage: nullStage(p.ShowWhenStage), ExcludedProjectIds: excluded,
 			CreatedBy: p.CreatedBy, CreatedAt: p.CreatedAt.Unix(), UpdatedAt: p.UpdatedAt.Unix(), BuiltinKey: p.BuiltinKey, Repository: string(p.Repository),
 			Needs: needs, Toolset: cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)), Inputs: string(inputs), WritesMemories: sql.NullInt64{Int64: boolToInt(p.WritesMemories), Valid: true}, Model: model,
@@ -57,7 +56,7 @@ func (r *PlaysRepo) Create(ctx context.Context, p *plays.Play, rev plays.Revisio
 		if err := writeRevision(ctx, q, p, rev); err != nil {
 			return err
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -124,20 +123,17 @@ func (r *PlaysRepo) Update(ctx context.Context, p *plays.Play, rev plays.Revisio
 		}
 		n, err := q.UpdatePlay(ctx, sqlcgen.UpdatePlayParams{
 			Label: p.Label, Description: p.Description, Instructions: p.Instructions,
-			Enabled: int64(boolInt(p.Enabled)), ShowWhenStage: nullStage(p.ShowWhenStage),
+			Enabled: boolToInt(p.Enabled), ShowWhenStage: nullStage(p.ShowWhenStage),
 			ExcludedProjectIds: excluded, Repository: string(p.Repository), Needs: needs,
 			Toolset: cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)), Inputs: string(inputs), WritesMemories: sql.NullInt64{Int64: boolToInt(p.WritesMemories), Valid: true}, Model: model, UpdatedAt: p.UpdatedAt.Unix(), ID: p.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update play %s: %w", p.ID, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update play %s: %w", p.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "update play %s", p.ID); err != nil {
+			return err
 		}
 		if err := writeRevision(ctx, q, p, rev); err != nil {
 			return err
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -145,26 +141,14 @@ func (r *PlaysRepo) Delete(ctx context.Context, id string, evts ...eventbus.Outb
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.DeletePlay(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete play %s: %w", id, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("delete play %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "delete play %s", id); err != nil {
+			return err
 		}
 		if err := q.DeleteOverwritesByResource(ctx, sqlcgen.DeleteOverwritesByResourceParams{ResourceType: "play", ResourceID: id}); err != nil {
 			return fmt.Errorf("delete the rules of play %s: %w", id, err)
 		}
-		return enqueuePlaysOutbox(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, evts)
 	})
-}
-
-func enqueuePlaysOutbox(ctx context.Context, tx *sql.Tx, evts []eventbus.OutboxEvent) error {
-	for _, evt := range evts {
-		if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // marshalStringList always emits "[]" for an empty set, the same round-trip permissions.Set's MarshalJSON gives,

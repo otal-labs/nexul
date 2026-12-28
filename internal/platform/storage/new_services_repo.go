@@ -76,7 +76,7 @@ func (r *NewServicesRepo) Save(ctx context.Context, n newservice.Run, ev eventbu
 		asked = n.AskedAt.UnixMilli()
 	}
 	return r.write(ctx, "save", n.ID, ev, func(q *sqlcgen.Queries) (int64, error) {
-		return q.SaveNewService(ctx, sqlcgen.SaveNewServiceParams{Steps: string(steps), Finished: int64(boolInt(n.Finished())), AskedAt: asked, UpdatedAt: n.UpdatedAt.UnixMilli(), ID: n.ID})
+		return q.SaveNewService(ctx, sqlcgen.SaveNewServiceParams{Steps: string(steps), Finished: boolToInt(n.Finished()), AskedAt: asked, UpdatedAt: n.UpdatedAt.UnixMilli(), ID: n.ID})
 	})
 }
 
