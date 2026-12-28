@@ -3,9 +3,12 @@ package voice
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/livekit"
 )
 
 // sweepWorld is fifty huddles of ten people across two workspaces, one of whom, u-gone, reads none of them.
@@ -80,4 +83,52 @@ func TestSweepCalls_ARoomThatFailsDoesNotStopTheRest(t *testing.T) {
 	err := s.SweepCalls(t.Context(), Sweep{WorkspaceID: "ws-a"})
 	require.ErrorContains(t, err, "thread-2")
 	assert.Equal(t, []string{"RemoveParticipant thread-0 u-gone", "RemoveParticipant thread-0 listen:u-gone"}, *calls)
+}
+
+// TestSweepCalls_TakesOutWhoOnlyListensFromTheLobby: a lobby listener hears the call without counting as in it, so the
+// sweep reaches them however the server learned of them, even with nobody in the call yet, and never the note taker.
+func TestSweepCalls_TakesOutWhoOnlyListensFromTheLobby(t *testing.T) {
+	listed := []livekit.Participant{{Identity: "listen:u-gone"}, {Identity: livekit.NoteTakerIdentity}}
+	for name, come := range map[string]func(t *testing.T, s *Service){
+		"by the token they asked for": func(t *testing.T, s *Service) {
+			_, err := s.Listen(t.Context(), "conv-1", "u-gone")
+			require.NoError(t, err)
+		},
+		"by LiveKit's word that they joined": func(t *testing.T, s *Service) {
+			for _, p := range listed {
+				require.NoError(t, s.HandleWebhook(t.Context(), livekit.Event{Type: "participant_joined", Room: "conv-1", ParticipantIdentity: p.Identity}))
+			}
+		},
+		"by the poll after a restart": func(_ *testing.T, s *Service) {
+			s.occupancy.reconcile(fromLiveKitRooms([]livekit.Room{{Name: "conv-1", Participants: listed}}), s.now(), s.now())
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cred, calls := fakeLiveKit(t, 200)
+			conv := &fakeConversations{voiceChannels: map[string]bool{"conv-1": true}, readers: map[string]bool{"u-gone": true}}
+			s := newTestService(t, conv, cred, nil, nil)
+			come(t, s)
+			require.NoError(t, s.SweepCalls(t.Context(), Sweep{}))
+			assert.Empty(t, *calls, "they still read the channel")
+
+			conv.readers["u-gone"] = false
+			s.RequestSweep(Sweep{UserIDs: []string{"u-gone"}})
+			require.NoError(t, s.FlushSweeps(t.Context()))
+			assert.Equal(t, []string{"RemoveParticipant conv-1 u-gone", "RemoveParticipant conv-1 listen:u-gone"}, *calls)
+
+			require.NoError(t, s.SweepCalls(t.Context(), Sweep{}))
+			assert.Len(t, *calls, 2, "nobody is left to take out")
+		})
+	}
+}
+
+// TestOccupancy_ForgetsAListenerWhoWentHome: one the poll no longer lists is dropped once they can't still be connecting.
+func TestOccupancy_ForgetsAListenerWhoWentHome(t *testing.T) {
+	now := time.Now()
+	store := newOccupancyStore()
+	store.join("conv-1", Occupant{Identity: "listen:u-1"}, joining{at: now})
+	store.reconcile(nil, now.Add(time.Second), now.Add(time.Second))
+	assert.Equal(t, map[string][]string{"conv-1": {"u-1"}}, store.connected(), "still connecting")
+	store.reconcile(nil, now.Add(2*connectGrace), now.Add(2*connectGrace))
+	assert.Empty(t, store.connected())
 }

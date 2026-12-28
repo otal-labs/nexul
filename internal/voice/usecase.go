@@ -96,6 +96,7 @@ func (s *Service) Listen(ctx context.Context, conversationID, userID string) (Jo
 	if err != nil {
 		return JoinToken{}, fmt.Errorf("mint livekit listen token for conversation %s: %w", t.conversationID, err)
 	}
+	s.occupancy.join(t.conversationID, Occupant{Identity: livekit.ListenerIdentity(t.userID)}, joining{at: s.now()})
 	return JoinToken{WSURL: t.client.WSURL, Token: token}, nil
 }
 
@@ -209,6 +210,7 @@ func (s *Service) RemoveFromCall(ctx context.Context, conversationID string, use
 				return fmt.Errorf("remove %s from livekit room %s: %w", identity, conversationID, err)
 			}
 		}
+		s.occupancy.leave(conversationID, livekit.ListenerIdentity(userID))
 		occupants, changed := s.occupancy.leave(conversationID, userID)
 		if err := s.publishIfChanged(ctx, conversationID, occupants, changed); err != nil {
 			return err
