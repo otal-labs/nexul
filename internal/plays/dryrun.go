@@ -150,6 +150,7 @@ func (r *Runner) autoPlayToTest(ctx context.Context, play *Play, id string, in *
 	if in == nil && id == "" {
 		return nil, fmt.Errorf("%w: name a saved auto play or send one to test", apperrs.ErrInvalid)
 	}
+	schedule := a.Schedule
 	if in != nil {
 		a.apply(*in)
 		picked = picked || in.RunAsMe
@@ -157,6 +158,9 @@ func (r *Runner) autoPlayToTest(ctx context.Context, play *Play, id string, in *
 	a.normalize(play.Type)
 	pinPerson(ctx, a, picked)
 	if err := a.Validate(play.Type); err != nil {
+		return nil, err
+	}
+	if err := a.checkCron(schedule); err != nil {
 		return nil, err
 	}
 	a.Enabled = true

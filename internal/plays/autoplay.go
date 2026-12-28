@@ -420,6 +420,17 @@ func (a *AutoPlay) validateSchedule() error {
 	return nil
 }
 
+// checkCron refuses a spelling that runs other than it looks, unless stored, the schedule as it is saved now, has it.
+func (a *AutoPlay) checkCron(stored *Schedule) error {
+	if a.Schedule == nil {
+		return nil
+	}
+	if stored == nil {
+		stored = &Schedule{}
+	}
+	return cron.CheckSaved(a.Schedule.Cron, stored.Cron)
+}
+
 // parseClock reads "HH:MM" as minutes after midnight.
 func parseClock(s string) (int, bool) {
 	t, err := time.Parse("15:04", s)

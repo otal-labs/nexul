@@ -71,7 +71,7 @@ Then start the first ticket by moving it to In progress, or by pressing **Fix wi
 A ticket play's auto play can wait for the clock instead: a cron expression read in a timezone, such as `0 23 * * *` in Europe/London for every day at 23:00. Each firing is a **sweep**: every ticket of the workspace that matches, highest priority first and in board order within a level, waits in the queue as one batch. The everyday case is "overnight, take every ticket in Backlog of this project", with a **Project is** and a **Stage is** condition.
 
 1. Press **+ Add auto play** under the play, and pick **On a schedule** under **When**.
-2. Type the schedule and its timezone. The line under them says it in words, such as "Every day at 23:00, London", or what is wrong with it. It fires at most once an hour, and when clocks go back a time that comes twice fires the first time only.
+2. Type the schedule and its timezone. The line under them says it in words, such as "Every day at 23:00, London", or what is wrong with it. It fires at most once an hour. `0 5/1 * * *` is refused, since it runs at 5 alone: for every hour from 5 on, write `0 5-23 * * *`. When clocks go back a time that comes twice fires the first time only.
 3. Under **Sweep**, set **At most**, the tickets one sweep takes: 1 to 100, 10 by default. The rest wait for the next sweep.
 4. Set **Start nothing after**, a time such as 07:00 past which the sweep skips what is left, so a night can't run into the morning. Leave it empty to run until the tickets are done.
 

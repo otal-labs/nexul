@@ -21,6 +21,35 @@ func TestParse_RefusesWhatCannotFire(t *testing.T) {
 	}
 }
 
+// "5/1" looks like every hour from 5 and has always run at 5 alone, so a new one is refused with what to write instead,
+// and one stored before goes on running and may be saved again.
+func TestCheckSaved_AValueWithAStepOfOne(t *testing.T) {
+	for expr, want := range map[string]string{
+		"0 5/1 * * *":       `hour "5/1" runs at 5 alone; write 5 for that, or 5-23 for every one from 5 on`,
+		"0 1,5/01 * * *":    `hour "5/01"`,
+		"0 0 1 jan/1 *":     "write jan for that, or jan-12",
+		"0 */1 * * *":       "",
+		"0 5-9/1 * * *":     "",
+		"0 5/2 * * *":       "",
+		"0 5,6 * * mon-fri": "",
+	} {
+		err := CheckSaved(expr, "0 5 * * *")
+		if want == "" {
+			assert.NoError(t, err, expr)
+			continue
+		}
+		require.ErrorIs(t, err, apperrs.ErrInvalid, expr)
+		assert.ErrorContains(t, err, want)
+	}
+
+	stored := "0 5/1 * * *"
+	require.NoError(t, CheckSaved(" 0  5/1 * * *", stored))
+	spec, err := Parse(stored)
+	require.NoError(t, err)
+	at := time.Date(2026, 11, 8, 5, 0, 0, 0, time.UTC)
+	assert.Equal(t, at.AddDate(0, 0, 1), spec.Next(at))
+}
+
 func TestAtMostHourly_IsWhetherAnHourLiesBetweenEveryTwoTimes(t *testing.T) {
 	for expr, want := range map[string]bool{"0 * * * *": true, "0 23 * * *": true, "*/30 * * * *": false, "* 23 * * *": false, "* * * * *": false} {
 		spec, err := Parse(expr)

@@ -95,6 +95,9 @@ func (s *Service) CreateAutoPlay(ctx context.Context, workspaceID, playID string
 	if err := a.Validate(p.Type); err != nil {
 		return nil, err
 	}
+	if err := a.checkCron(nil); err != nil {
+		return nil, err
+	}
 	if err := s.checkComputers(ctx, a, nil); err != nil {
 		return nil, err
 	}
@@ -125,13 +128,16 @@ func (s *Service) changeAutoPlay(ctx context.Context, workspaceID, playID, id st
 			return nil, err
 		}
 	}
-	stored := slices.Clone(a.ComputerRule.IDs)
+	stored, schedule := slices.Clone(a.ComputerRule.IDs), a.Schedule
 	a.Enabled = enabled
 	a.apply(in)
 	a.UpdatedAt = s.now().UTC()
 	a.normalize(p.Type)
 	pinPerson(ctx, a, in.RunAsMe)
 	if err := a.Validate(p.Type); err != nil {
+		return nil, err
+	}
+	if err := a.checkCron(schedule); err != nil {
 		return nil, err
 	}
 	if err := s.checkComputers(ctx, a, stored); err != nil {
