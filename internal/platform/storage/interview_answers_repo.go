@@ -17,15 +17,7 @@ func (r *MemoriesRepo) ListAnswers(ctx context.Context, projectID string) ([]*me
 	if err != nil {
 		return nil, fmt.Errorf("list interview answers for project %s: %w", projectID, err)
 	}
-	out := make([]*memories.InterviewAnswer, 0, len(rows))
-	for _, row := range rows {
-		a, err := toInterviewAnswer(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, a)
-	}
-	return out, nil
+	return each(rows, toInterviewAnswer)
 }
 
 func (r *MemoriesRepo) UpsertAnswer(ctx context.Context, a *memories.InterviewAnswer, evts ...eventbus.OutboxEvent) (*memories.InterviewAnswer, error) {

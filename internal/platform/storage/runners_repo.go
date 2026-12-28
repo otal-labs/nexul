@@ -203,11 +203,7 @@ func (r *RunnersRepo) ListEnrollments(ctx context.Context, userID string, now ti
 	if err != nil {
 		return nil, fmt.Errorf("list runner enrollment codes: %w", err)
 	}
-	out := make([]*runner.EnrollmentCode, len(rows))
-	for i, row := range rows {
-		out[i] = toEnrollmentCode(row)
-	}
-	return out, nil
+	return toAll(rows, toEnrollmentCode), nil
 }
 
 func (r *RunnersRepo) RevokeEnrollment(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {

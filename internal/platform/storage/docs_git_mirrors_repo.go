@@ -29,11 +29,7 @@ func (r *DocsRepo) EnabledMirrors(ctx context.Context) ([]*docs.Mirror, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list enabled docs mirrors: %w", err)
 	}
-	out := make([]*docs.Mirror, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, mirrorFromRow(row))
-	}
-	return out, nil
+	return toAll(rows, mirrorFromRow), nil
 }
 
 // SaveMirror writes the mirror's settings and asks for a push.

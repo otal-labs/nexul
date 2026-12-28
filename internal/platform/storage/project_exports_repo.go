@@ -268,11 +268,7 @@ func (r *ProjectExportsRepo) FileData(ctx context.Context, id string) ([]byte, e
 }
 
 func toExports(rows []sqlcgen.ProjectExport) []*exports.Export {
-	out := make([]*exports.Export, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toExport(row))
-	}
-	return out
+	return toAll(rows, toExport)
 }
 
 func toExport(row sqlcgen.ProjectExport) *exports.Export {

@@ -99,20 +99,7 @@ LEFT JOIN users u ON u.id = f.dismissed_by WHERE f.id = ?
 `
 
 type GetSecretFindingRow struct {
-	ID               string
-	ProjectID        string
-	Owner            string
-	Repo             string
-	CommitSha        string
-	Path             string
-	Line             int64
-	Kind             string
-	Held             int64
-	Excerpt          string
-	FoundAt          int64
-	DismissedBy      string
-	DismissReason    string
-	DismissedAt      sql.NullInt64
+	SecretFinding    SecretFinding
 	DismissedByLogin string
 }
 
@@ -120,20 +107,20 @@ func (q *Queries) GetSecretFinding(ctx context.Context, id string) (GetSecretFin
 	row := q.db.QueryRowContext(ctx, getSecretFinding, id)
 	var i GetSecretFindingRow
 	err := row.Scan(
-		&i.ID,
-		&i.ProjectID,
-		&i.Owner,
-		&i.Repo,
-		&i.CommitSha,
-		&i.Path,
-		&i.Line,
-		&i.Kind,
-		&i.Held,
-		&i.Excerpt,
-		&i.FoundAt,
-		&i.DismissedBy,
-		&i.DismissReason,
-		&i.DismissedAt,
+		&i.SecretFinding.ID,
+		&i.SecretFinding.ProjectID,
+		&i.SecretFinding.Owner,
+		&i.SecretFinding.Repo,
+		&i.SecretFinding.CommitSha,
+		&i.SecretFinding.Path,
+		&i.SecretFinding.Line,
+		&i.SecretFinding.Kind,
+		&i.SecretFinding.Held,
+		&i.SecretFinding.Excerpt,
+		&i.SecretFinding.FoundAt,
+		&i.SecretFinding.DismissedBy,
+		&i.SecretFinding.DismissReason,
+		&i.SecretFinding.DismissedAt,
 		&i.DismissedByLogin,
 	)
 	return i, err
@@ -227,20 +214,7 @@ type ListSecretFindingsParams struct {
 }
 
 type ListSecretFindingsRow struct {
-	ID               string
-	ProjectID        string
-	Owner            string
-	Repo             string
-	CommitSha        string
-	Path             string
-	Line             int64
-	Kind             string
-	Held             int64
-	Excerpt          string
-	FoundAt          int64
-	DismissedBy      string
-	DismissReason    string
-	DismissedAt      sql.NullInt64
+	SecretFinding    SecretFinding
 	DismissedByLogin string
 }
 
@@ -261,20 +235,20 @@ func (q *Queries) ListSecretFindings(ctx context.Context, arg ListSecretFindings
 	for rows.Next() {
 		var i ListSecretFindingsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.ProjectID,
-			&i.Owner,
-			&i.Repo,
-			&i.CommitSha,
-			&i.Path,
-			&i.Line,
-			&i.Kind,
-			&i.Held,
-			&i.Excerpt,
-			&i.FoundAt,
-			&i.DismissedBy,
-			&i.DismissReason,
-			&i.DismissedAt,
+			&i.SecretFinding.ID,
+			&i.SecretFinding.ProjectID,
+			&i.SecretFinding.Owner,
+			&i.SecretFinding.Repo,
+			&i.SecretFinding.CommitSha,
+			&i.SecretFinding.Path,
+			&i.SecretFinding.Line,
+			&i.SecretFinding.Kind,
+			&i.SecretFinding.Held,
+			&i.SecretFinding.Excerpt,
+			&i.SecretFinding.FoundAt,
+			&i.SecretFinding.DismissedBy,
+			&i.SecretFinding.DismissReason,
+			&i.SecretFinding.DismissedAt,
 			&i.DismissedByLogin,
 		); err != nil {
 			return nil, err
@@ -375,18 +349,6 @@ func (q *Queries) PutSecretScan(ctx context.Context, arg PutSecretScanParams) er
 		arg.ChangedAt,
 	)
 	return err
-}
-
-const restoreSecretFinding = `-- name: RestoreSecretFinding :execrows
-UPDATE secret_findings SET dismissed_by = '', dismiss_reason = '', dismissed_at = NULL WHERE id = ?
-`
-
-func (q *Queries) RestoreSecretFinding(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, restoreSecretFinding, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }
 
 const skipSecretScan = `-- name: SkipSecretScan :exec

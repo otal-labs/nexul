@@ -65,3 +65,25 @@ func idsJSON(ids []string) string {
 	b, _ := json.Marshal(ids) //nolint:errcheck // a []string always encodes
 	return string(b)
 }
+
+// each converts rows, or fails with the first that can't be read.
+func each[Row, T any](rows []Row, to func(Row) (T, error)) ([]T, error) {
+	out := make([]T, 0, len(rows))
+	for _, row := range rows {
+		v, err := to(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// toAll converts rows with a converter that can't fail.
+func toAll[Row, T any](rows []Row, to func(Row) T) []T {
+	out := make([]T, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, to(row))
+	}
+	return out
+}

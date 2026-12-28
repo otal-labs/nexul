@@ -477,19 +477,6 @@ func decodeLeft(stored string) (left []dns.LeftRecord, err error) {
 	return left, err
 }
 
-// each converts rows, or fails with the first that can't be read.
-func each[Row, T any](rows []Row, to func(Row) (*T, error)) ([]*T, error) {
-	var out []*T
-	for _, row := range rows {
-		v, err := to(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, nil
-}
-
 func toExposure(row sqlcgen.DnsExposure) (*dns.Exposure, error) {
 	before, err := decodeRecord(row.RecordBefore)
 	if err != nil {
@@ -692,11 +679,7 @@ func toTrial(row sqlcgen.DnsTrial) *dns.Trial {
 }
 
 func toTrials(rows []sqlcgen.DnsTrial) []*dns.Trial {
-	out := make([]*dns.Trial, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toTrial(row))
-	}
-	return out
+	return toAll(rows, toTrial)
 }
 
 func (r *DNSRepo) GetTrialSettings(ctx context.Context) (dns.TrialSettings, error) {

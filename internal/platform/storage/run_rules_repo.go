@@ -34,11 +34,7 @@ func (r *RunRulesRepo) ListRunRules(ctx context.Context, workspaceID string) ([]
 	if err != nil {
 		return nil, fmt.Errorf("list run rules of workspace %s: %w", workspaceID, err)
 	}
-	out := make([]plays.RunRule, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toRunRule(row))
-	}
-	return out, nil
+	return toAll(rows, toRunRule), nil
 }
 
 func (r *RunRulesRepo) GetRunRule(ctx context.Context, id string) (plays.RunRule, error) {

@@ -80,11 +80,7 @@ func (r *WorkspacesRepo) ListArchived(ctx context.Context) ([]*tenancy.Workspace
 	if err != nil {
 		return nil, fmt.Errorf("list archived workspaces: %w", err)
 	}
-	out := make([]*tenancy.Workspace, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toWorkspace(row))
-	}
-	return out, nil
+	return toAll(rows, toWorkspace), nil
 }
 
 func setArchivedRows(ctx context.Context, q *sqlcgen.Queries, id string, at *time.Time, now time.Time) (int64, error) {

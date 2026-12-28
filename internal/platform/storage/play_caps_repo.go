@@ -103,11 +103,7 @@ func (r *PlayQueueRepo) ListTrippedBreakers(ctx context.Context, targetType play
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*plays.Breaker, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toBreaker(row))
-	}
-	return out, nil
+	return toAll(rows, toBreaker), nil
 }
 
 func (r *PlayQueueRepo) SaveBreaker(ctx context.Context, b *plays.Breaker, evts ...eventbus.OutboxEvent) error {

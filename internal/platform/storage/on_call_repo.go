@@ -154,11 +154,7 @@ func (r *OnCallRepo) EndedOffers(ctx context.Context, at time.Time) ([]deploy.Ha
 	if err != nil {
 		return nil, fmt.Errorf("list the on-call requests nobody answered: %w", err)
 	}
-	out := make([]deploy.Handover, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toHandover(row))
-	}
-	return out, nil
+	return toAll(rows, toHandover), nil
 }
 
 func (r *OnCallRepo) NextOfferEnd(ctx context.Context) (time.Time, bool, error) {

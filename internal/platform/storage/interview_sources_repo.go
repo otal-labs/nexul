@@ -17,11 +17,7 @@ func (r *MemoriesRepo) ListSources(ctx context.Context, projectID string) ([]*me
 	if err != nil {
 		return nil, fmt.Errorf("list interview sources for project %s: %w", projectID, err)
 	}
-	out := make([]*memories.InterviewSource, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toInterviewSource(row))
-	}
-	return out, nil
+	return toAll(rows, toInterviewSource), nil
 }
 
 func (r *MemoriesRepo) GetSource(ctx context.Context, id string) (*memories.InterviewSource, error) {
@@ -81,15 +77,7 @@ func (r *MemoriesRepo) ListDrafts(ctx context.Context, projectID string) ([]*mem
 	if err != nil {
 		return nil, fmt.Errorf("list interview drafts for project %s: %w", projectID, err)
 	}
-	out := make([]*memories.InterviewDraft, 0, len(rows))
-	for _, row := range rows {
-		d, err := toInterviewDraft(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, d)
-	}
-	return out, nil
+	return each(rows, toInterviewDraft)
 }
 
 func (r *MemoriesRepo) GetDraft(ctx context.Context, id string) (*memories.InterviewDraft, error) {

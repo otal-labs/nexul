@@ -87,13 +87,12 @@ func (q *Queries) ListServiceStats(ctx context.Context, arg ListServiceStatsPara
 }
 
 const listServicesOnMachine = `-- name: ListServicesOnMachine :many
-SELECT s.id AS stack_id, COALESCE(s.project_id, '') AS project_id, s.slug, sv.name, sv.container_name FROM stacks s JOIN services sv ON sv.stack_id = s.id
+SELECT s.id AS stack_id, s.slug, sv.name, sv.container_name FROM stacks s JOIN services sv ON sv.stack_id = s.id
 WHERE s.machine = ?
 `
 
 type ListServicesOnMachineRow struct {
 	StackID       string
-	ProjectID     string
 	Slug          string
 	Name          string
 	ContainerName string
@@ -111,7 +110,6 @@ func (q *Queries) ListServicesOnMachine(ctx context.Context, machine string) ([]
 		var i ListServicesOnMachineRow
 		if err := rows.Scan(
 			&i.StackID,
-			&i.ProjectID,
 			&i.Slug,
 			&i.Name,
 			&i.ContainerName,

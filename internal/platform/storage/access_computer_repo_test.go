@@ -144,11 +144,11 @@ func TestPairingRepo_OrderShares_PlaceASharedComputerInTheOrderAndGoWithIt(t *te
 	assert.True(t, got[1].Shared.InOrder)
 	assert.Equal(t, 1, got[1].Position)
 
-	require.NoError(t, s.Pairing.ReorderComputers(ctx, "bob", []string{"laptop", "desk"}, time.Now()))
+	require.NoError(t, s.Pairing.ReorderComputers(ctx, "bob", []string{"laptop", "desk"}))
 	shares, err := s.Pairing.ListOrderShares(ctx, "bob")
 	require.NoError(t, err)
 	assert.Equal(t, []pairing.OrderShare{{ComputerID: "laptop", Position: 0}}, shares)
-	require.ErrorIs(t, s.Pairing.ReorderComputers(ctx, "bob", []string{"nobodys"}, time.Now()), apperrs.ErrNotFound)
+	require.ErrorIs(t, s.Pairing.ReorderComputers(ctx, "bob", []string{"nobodys"}), apperrs.ErrNotFound)
 
 	removed, err := s.Pairing.RemoveOrderShare(ctx, "bob", "laptop")
 	require.NoError(t, err)

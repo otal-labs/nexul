@@ -52,15 +52,7 @@ func (r *PlaysRepo) ListAutoPlays(ctx context.Context, playIDs []string) ([]*pla
 	if err != nil {
 		return nil, fmt.Errorf("list auto plays: %w", err)
 	}
-	out := make([]*plays.AutoPlay, 0, len(rows))
-	for _, row := range rows {
-		a, err := toAutoPlay(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, a)
-	}
-	return out, nil
+	return each(rows, toAutoPlay)
 }
 
 func (r *PlaysRepo) UpdateAutoPlay(ctx context.Context, a *plays.AutoPlay, evts ...eventbus.OutboxEvent) error {
@@ -101,15 +93,7 @@ func (r *PlaysRepo) ListEnabledAutoPlays(ctx context.Context, workspaceID string
 	if err != nil {
 		return nil, fmt.Errorf("list auto plays for %s in workspace %s: %w", moment, workspaceID, err)
 	}
-	out := make([]*plays.AutoPlay, 0, len(rows))
-	for _, row := range rows {
-		a, err := toAutoPlay(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, a)
-	}
-	return out, nil
+	return each(rows, toAutoPlay)
 }
 
 func encodeAutoPlayTrees(a *plays.AutoPlay) (conditions, priority, memories, rule string, err error) {
@@ -169,15 +153,7 @@ func (r *PlaysRepo) ListEnabledScheduleAutoPlays(ctx context.Context) ([]*plays.
 	if err != nil {
 		return nil, fmt.Errorf("list the schedule auto plays: %w", err)
 	}
-	out := make([]*plays.AutoPlay, 0, len(rows))
-	for _, row := range rows {
-		a, err := toAutoPlay(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, a)
-	}
-	return out, nil
+	return each(rows, toAutoPlay)
 }
 
 // encodeSchedule stores a schedule auto play's schedule as JSON, and NULL for any other.

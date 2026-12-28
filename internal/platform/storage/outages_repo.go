@@ -69,11 +69,7 @@ func (r *OutagesRepo) ListOpenByStack(ctx context.Context, stackID string) ([]*d
 	if err != nil {
 		return nil, fmt.Errorf("list open outages of stack %s: %w", stackID, err)
 	}
-	out := make([]*deploy.Outage, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toOutage(row))
-	}
-	return out, nil
+	return toAll(rows, toOutage), nil
 }
 
 func (r *OutagesRepo) LatestEnd(ctx context.Context, stackID, service string) (time.Time, error) {

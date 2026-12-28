@@ -105,11 +105,7 @@ func (r *PairingRepo) ListTunnelComputers(ctx context.Context) ([]pairing.Comput
 	if err != nil {
 		return nil, fmt.Errorf("list computers on a tunnel: %w", err)
 	}
-	out := make([]pairing.Computer, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toPairingComputer(row))
-	}
-	return out, nil
+	return toAll(rows, toPairingComputer), nil
 }
 
 func (r *PairingRepo) GetComputer(ctx context.Context, userID, id string) (*pairing.Computer, error) {
@@ -126,11 +122,7 @@ func (r *PairingRepo) ListComputers(ctx context.Context, userID string) ([]pairi
 	if err != nil {
 		return nil, fmt.Errorf("list computers: %w", err)
 	}
-	out := make([]pairing.Computer, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toPairingComputer(row))
-	}
-	return out, nil
+	return toAll(rows, toPairingComputer), nil
 }
 
 func (r *PairingRepo) ListComputersFor(ctx context.Context, userID string) ([]pairing.Computer, error) {
@@ -233,7 +225,7 @@ func (r *PairingRepo) SwitchComputerKind(ctx context.Context, id string, from, t
 	})
 }
 
-func (r *PairingRepo) ReorderComputers(ctx context.Context, userID string, ids []string, at time.Time) error {
+func (r *PairingRepo) ReorderComputers(ctx context.Context, userID string, ids []string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		for i, id := range ids {

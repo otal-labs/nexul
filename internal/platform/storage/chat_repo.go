@@ -859,15 +859,7 @@ func toMessage(row sqlcgen.Message) (*chat.Message, error) {
 }
 
 func toMessages(rows []sqlcgen.Message) ([]*chat.Message, error) {
-	out := make([]*chat.Message, 0, len(rows))
-	for _, row := range rows {
-		m, err := toMessage(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, m)
-	}
-	return out, nil
+	return each(rows, toMessage)
 }
 
 func (r *ChatRepo) DecideAsk(ctx context.Context, id, status string, at time.Time, evt func(*chat.Message) eventbus.OutboxEvent, request *chat.Message, requested ...eventbus.OutboxEvent) (*chat.Message, error) {

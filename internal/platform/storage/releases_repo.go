@@ -137,11 +137,7 @@ func (r *TicketsRepo) SearchReleases(ctx context.Context, workspaceID, needle st
 	if err != nil {
 		return nil, fmt.Errorf("search releases in workspace %s: %w", workspaceID, err)
 	}
-	out := make([]*tickets.Release, len(rows))
-	for i, row := range rows {
-		out[i] = toRelease(row)
-	}
-	return out, nil
+	return toAll(rows, toRelease), nil
 }
 
 func toRelease(row sqlcgen.Release) *tickets.Release {

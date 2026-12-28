@@ -70,10 +70,9 @@ type HostEnrollmentCode struct {
 
 // HostCredential is a host's stored credential hash; a removed host's stays behind revoked.
 type HostCredential struct {
-	Hash     string
-	HostID   string
-	HostName string
-	Revoked  bool
+	Hash    string
+	HostID  string
+	Revoked bool
 }
 
 // HostEnrollment is a freshly minted code with the one-line install commands that carry it.

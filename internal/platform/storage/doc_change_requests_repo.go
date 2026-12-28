@@ -59,15 +59,7 @@ func (r *DocsRepo) ListOpenChangeRequests(ctx context.Context, docID string) ([]
 	if err != nil {
 		return nil, fmt.Errorf("list change requests of doc %s: %w", docID, err)
 	}
-	out := make([]*docs.ChangeRequest, 0, len(rows))
-	for _, row := range rows {
-		c, err := toChangeRequest(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, nil
+	return each(rows, toChangeRequest)
 }
 
 func (r *DocsRepo) CountOpenChangeRequests(ctx context.Context, docID string) (int, error) {

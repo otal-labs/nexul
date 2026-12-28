@@ -151,9 +151,6 @@ func (r *InvitationsRepo) List(ctx context.Context, actorID string, now time.Tim
 		}
 		for _, listed := range rows {
 			row := listed.Invitation
-			if row.RedeemedAt.Valid {
-				continue
-			}
 			invitation, err := readInvitation(ctx, q, row)
 			if err != nil {
 				if errors.Is(err, apperrs.ErrInvalid) {

@@ -219,41 +219,6 @@ func (q *Queries) ListIntegrationInstalls(ctx context.Context) ([]ListIntegratio
 	return items, nil
 }
 
-const listIntegrationTokensByInstall = `-- name: ListIntegrationTokensByInstall :many
-SELECT id, install_id, token_hash, prefix, created_at, last_used_at, revoked_at FROM integration_tokens WHERE install_id = ? ORDER BY created_at DESC
-`
-
-func (q *Queries) ListIntegrationTokensByInstall(ctx context.Context, installID string) ([]IntegrationToken, error) {
-	rows, err := q.db.QueryContext(ctx, listIntegrationTokensByInstall, installID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []IntegrationToken
-	for rows.Next() {
-		var i IntegrationToken
-		if err := rows.Scan(
-			&i.ID,
-			&i.InstallID,
-			&i.TokenHash,
-			&i.Prefix,
-			&i.CreatedAt,
-			&i.LastUsedAt,
-			&i.RevokedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const revokeIntegrationInstall = `-- name: RevokeIntegrationInstall :execrows
 UPDATE integration_installs SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL
 `

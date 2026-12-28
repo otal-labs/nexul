@@ -346,11 +346,7 @@ func fromMilli(v sql.NullInt64) time.Time {
 }
 
 func toIssueSyncs(rows []sqlcgen.GithubIssueSync) []issuesync.Sync {
-	out := make([]issuesync.Sync, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toIssueSync(row))
-	}
-	return out
+	return toAll(rows, toIssueSync)
 }
 
 func toIssueSync(row sqlcgen.GithubIssueSync) issuesync.Sync {

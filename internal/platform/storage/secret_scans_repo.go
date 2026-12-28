@@ -36,11 +36,7 @@ func (r *SecretScansRepo) ListSettings(ctx context.Context, projectID string) ([
 	if err != nil {
 		return nil, fmt.Errorf("list secret scans of project %s: %w", projectID, err)
 	}
-	out := make([]secretscan.Setting, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toSecretScan(row))
-	}
-	return out, nil
+	return toAll(rows, toSecretScan), nil
 }
 
 func toSecretScan(row sqlcgen.SecretScan) secretscan.Setting {
@@ -118,11 +114,7 @@ func (r *SecretScansRepo) Findings(ctx context.Context, projectID, owner, repo s
 	}
 	out := make([]secretscan.Finding, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toSecretFinding(sqlcgen.SecretFinding{
-			ID: row.ID, ProjectID: row.ProjectID, Owner: row.Owner, Repo: row.Repo, CommitSha: row.CommitSha, Path: row.Path,
-			Line: row.Line, Kind: row.Kind, Held: row.Held, Excerpt: row.Excerpt, FoundAt: row.FoundAt,
-			DismissedBy: row.DismissedBy, DismissReason: row.DismissReason, DismissedAt: row.DismissedAt,
-		}, row.DismissedByLogin))
+		out = append(out, toSecretFinding(row.SecretFinding, row.DismissedByLogin))
 	}
 	return out, int(total), nil
 }
@@ -155,22 +147,16 @@ func (r *SecretScansRepo) GetFinding(ctx context.Context, id string) (secretscan
 	if err != nil {
 		return secretscan.Finding{}, fmt.Errorf("get secret finding %s: %w", id, notFoundIfNoRows(err))
 	}
-	return toSecretFinding(sqlcgen.SecretFinding{
-		ID: row.ID, ProjectID: row.ProjectID, Owner: row.Owner, Repo: row.Repo, CommitSha: row.CommitSha, Path: row.Path,
-		Line: row.Line, Kind: row.Kind, Held: row.Held, Excerpt: row.Excerpt, FoundAt: row.FoundAt,
-		DismissedBy: row.DismissedBy, DismissReason: row.DismissReason, DismissedAt: row.DismissedAt,
-	}, row.DismissedByLogin), nil
+	return toSecretFinding(row.SecretFinding, row.DismissedByLogin), nil
 }
 
 func (r *SecretScansRepo) SetDismissal(ctx context.Context, id string, d *secretscan.Dismissal, ev eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		q := r.q.WithTx(tx)
-		n, err := q.RestoreSecretFinding(ctx, id)
+		set := sqlcgen.DismissSecretFindingParams{ID: id} // restores it
 		if d != nil {
-			n, err = q.DismissSecretFinding(ctx, sqlcgen.DismissSecretFindingParams{
-				DismissedBy: d.ByID, DismissReason: d.Reason, DismissedAt: sql.NullInt64{Int64: d.At.Unix(), Valid: true}, ID: id,
-			})
+			set.DismissedBy, set.DismissReason, set.DismissedAt = d.ByID, d.Reason, sql.NullInt64{Int64: d.At.Unix(), Valid: true}
 		}
+		n, err := r.q.WithTx(tx).DismissSecretFinding(ctx, set)
 		if err != nil {
 			return fmt.Errorf("set dismissal of secret finding %s: %w", id, err)
 		}

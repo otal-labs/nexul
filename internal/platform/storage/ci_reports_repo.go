@@ -187,11 +187,7 @@ func (r *TicketsRepo) CITestRunsOf(ctx context.Context, projectID string, keys [
 	if err != nil {
 		return nil, fmt.Errorf("test runs of project %s: %w", projectID, err)
 	}
-	out := make([]tickets.CITestRun, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, testRunOf(row))
-	}
-	return out, nil
+	return toAll(rows, testRunOf), nil
 }
 
 func testRunOf(row sqlcgen.CiTestRun) tickets.CITestRun {

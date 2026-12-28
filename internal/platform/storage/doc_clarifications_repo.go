@@ -51,15 +51,7 @@ func (r *DocsRepo) ListClarificationQuestions(ctx context.Context, docID string)
 	if err != nil {
 		return nil, fmt.Errorf("list clarification questions of doc %s: %w", docID, err)
 	}
-	out := make([]*docs.ClarificationQuestion, 0, len(rows))
-	for _, row := range rows {
-		q, err := toClarificationQuestion(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, q)
-	}
-	return out, nil
+	return each(rows, toClarificationQuestion)
 }
 
 func (r *DocsRepo) GetClarificationQuestion(ctx context.Context, id string) (*docs.ClarificationQuestion, error) {

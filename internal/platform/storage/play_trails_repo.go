@@ -259,13 +259,9 @@ func (r *PlayTrailsRepo) PageTrailsByTarget(ctx context.Context, f plays.TargetR
 	if err != nil {
 		return nil, 0, fmt.Errorf("read trails for %s %s: %w", f.TargetType, f.TargetID, err)
 	}
-	out := make([]*plays.Trail, 0, len(rows))
-	for _, row := range rows {
-		t, err := toTrail(row)
-		if err != nil {
-			return nil, 0, err
-		}
-		out = append(out, t)
+	out, err := toTrails(rows)
+	if err != nil {
+		return nil, 0, err
 	}
 	return inOrder(ids, out, func(t *plays.Trail) string { return t.ID }), total, nil
 }
@@ -339,15 +335,7 @@ func (r *PlayTrailsRepo) ListEndedTrailsWithRunningRound(ctx context.Context) ([
 	if err != nil {
 		return nil, fmt.Errorf("list ended trails with a running round: %w", err)
 	}
-	out := make([]*plays.Trail, 0, len(rows))
-	for _, row := range rows {
-		t, err := toTrail(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, t)
-	}
-	return out, nil
+	return toTrails(rows)
 }
 
 // ListWaitingQuestions reads only the waiting runs' questions, through idx_play_trails_waiting.
@@ -425,15 +413,7 @@ func marshalQuestion(q *plays.TrailQuestion) (sql.NullString, error) {
 }
 
 func toTrails(rows []sqlcgen.PlayTrail) ([]*plays.Trail, error) {
-	out := make([]*plays.Trail, 0, len(rows))
-	for _, row := range rows {
-		t, err := toTrail(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, t)
-	}
-	return out, nil
+	return each(rows, toTrail)
 }
 
 func toTrail(row sqlcgen.PlayTrail) (*plays.Trail, error) {

@@ -73,11 +73,7 @@ func (r *StackSyncsRepo) Waiting(ctx context.Context) ([]stacksync.Sync, error) 
 	if err != nil {
 		return nil, fmt.Errorf("list waiting stack syncs: %w", err)
 	}
-	out := make([]stacksync.Sync, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toStackSync(row))
-	}
-	return out, nil
+	return toAll(rows, toStackSync), nil
 }
 
 // Compared matches the settings s was read with: an outcome of a file since swapped for another says nothing of the new one,

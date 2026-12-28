@@ -164,11 +164,11 @@ func TestPairingRepo_ListComputers_InTheirOwnersOrder(t *testing.T) {
 	}
 	assert.Equal(t, []string{"c1", "c2"}, ids(), "a new computer goes last")
 
-	require.NoError(t, s.Pairing.ReorderComputers(ctx, "u1", []string{"c2", "c1"}, time.Now()))
+	require.NoError(t, s.Pairing.ReorderComputers(ctx, "u1", []string{"c2", "c1"}))
 	assert.Equal(t, []string{"c2", "c1"}, ids())
 	require.NoError(t, s.Pairing.SaveSession(ctx, newTestComputer("c1", "u1", "home-renamed")))
 	assert.Equal(t, []string{"c2", "c1"}, ids(), "saving a computer again never moves it")
-	require.ErrorIs(t, s.Pairing.ReorderComputers(ctx, "u1", []string{"c3"}, time.Now()), apperrs.ErrNotFound, "another person's computer")
+	require.ErrorIs(t, s.Pairing.ReorderComputers(ctx, "u1", []string{"c3"}), apperrs.ErrNotFound, "another person's computer")
 	theirs, err := s.Pairing.ListComputers(ctx, "u2")
 	require.NoError(t, err)
 	assert.Equal(t, 0, theirs[0].Position, "a refused order changes nothing")

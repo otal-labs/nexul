@@ -36,12 +36,7 @@ type TicketsRepo struct {
 
 // Create appends the ticket to its (status, category) order and assigns the next number in one transaction.
 func (r *TicketsRepo) Create(ctx context.Context, t *tickets.Ticket, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		if err := r.insertTicket(ctx, tx, t); err != nil {
-			return err
-		}
-		return enqueueTicketsOutbox(ctx, tx, evts)
-	})
+	return r.CreateWithLinks(ctx, t, nil, evts...)
 }
 
 // CreateWithLinks inserts the ticket and the links it holds in one transaction.
@@ -613,41 +608,35 @@ func (r *TicketsRepo) UpdateStatus(ctx context.Context, id string, status ticket
 
 // updateStatusTx moves a ticket inside tx, so another write can commit with the move or not at all.
 func (r *TicketsRepo) updateStatusTx(ctx context.Context, tx *sql.Tx, id string, m tickets.StatusMove) error {
-	status, unblocked, changes, evts := m.Status, m.Unblocked, m.Changes, m.Events
-	{
-		q := r.q.WithTx(tx)
-		row, err := q.GetTicketStatusAndCategory(ctx, id)
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return fmt.Errorf("update ticket %s status: %w", id, apperrs.ErrNotFound)
-			}
-			return fmt.Errorf("update ticket %s status: %w", id, err)
-		}
-		// Asked again in the write: a merge that landed since the use-case asked has closed the ticket.
-		if err := notMerged(ctx, q, id); err != nil {
-			return fmt.Errorf("update ticket %s status: %w", id, err)
-		}
-		if err := statusInProject(ctx, q, string(status), row.ProjectID.String); err != nil {
-			return fmt.Errorf("update ticket %s status: %w", id, err)
-		}
-		freed, err := freedByDone(ctx, q, id, string(status), unblocked)
-		if err != nil {
-			return fmt.Errorf("update ticket %s status: %w", id, err)
-		}
-		pos, err := nextTicketPosition(ctx, tx, string(status), row.CategoryID.String)
-		if err != nil {
-			return fmt.Errorf("update ticket %s status: %w", id, err)
-		}
-		if _, err := q.UpdateTicketStatus(ctx, sqlcgen.UpdateTicketStatusParams{
-			Status: string(status), Position: int64(pos), UpdatedAt: time.Now().Unix(), ID: id,
-		}); err != nil {
-			return fmt.Errorf("update ticket %s status: %w", id, err)
-		}
-		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
-			return err
-		}
-		return enqueueTicketsOutbox(ctx, tx, append(evts, freed...))
+	q := r.q.WithTx(tx)
+	row, err := q.GetTicketStatusAndCategory(ctx, id)
+	if err != nil {
+		return fmt.Errorf("update ticket %s status: %w", id, notFoundIfNoRows(err))
 	}
+	// Asked again in the write: a merge that landed since the use-case asked has closed the ticket.
+	if err := notMerged(ctx, q, id); err != nil {
+		return fmt.Errorf("update ticket %s status: %w", id, err)
+	}
+	if err := statusInProject(ctx, q, string(m.Status), row.ProjectID.String); err != nil {
+		return fmt.Errorf("update ticket %s status: %w", id, err)
+	}
+	freed, err := freedByDone(ctx, q, id, string(m.Status), m.Unblocked)
+	if err != nil {
+		return fmt.Errorf("update ticket %s status: %w", id, err)
+	}
+	pos, err := nextTicketPosition(ctx, tx, string(m.Status), row.CategoryID.String)
+	if err != nil {
+		return fmt.Errorf("update ticket %s status: %w", id, err)
+	}
+	if _, err := q.UpdateTicketStatus(ctx, sqlcgen.UpdateTicketStatusParams{
+		Status: string(m.Status), Position: int64(pos), UpdatedAt: time.Now().Unix(), ID: id,
+	}); err != nil {
+		return fmt.Errorf("update ticket %s status: %w", id, err)
+	}
+	if err := writeTicketChanges(ctx, q, id, m.Changes); err != nil {
+		return err
+	}
+	return enqueueTicketsOutbox(ctx, tx, append(m.Events, freed...))
 }
 
 // SetPosition puts a ticket at position in its current (status, category) pair, pushing an occupant down; the ticket must exist.
@@ -696,11 +685,8 @@ func (r *TicketsRepo) place(ctx context.Context, id string, at time.Time, moved 
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		cell, err := q.GetTicketStatusAndCategory(ctx, id)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("set position on ticket %s: %w", id, apperrs.ErrNotFound)
-		}
 		if err != nil {
-			return fmt.Errorf("set position on ticket %s: %w", id, err)
+			return fmt.Errorf("set position on ticket %s: %w", id, notFoundIfNoRows(err))
 		}
 		position, err := makeRoom(q, cell)
 		if err != nil {
@@ -898,11 +884,7 @@ func (r *TicketsRepo) ListOpenPRNumbers(ctx context.Context, owner, repo string)
 	if err != nil {
 		return nil, fmt.Errorf("list open linked prs for %s/%s: %w", owner, repo, err)
 	}
-	out := make([]int, 0, len(rows))
-	for _, n := range rows {
-		out = append(out, int(n))
-	}
-	return out, nil
+	return toAll(rows, func(n int64) int { return int(n) }), nil
 }
 
 func (r *TicketsRepo) SetFinishedAt(ctx context.Context, id string, at time.Time, unblocked tickets.UnblockedEvents, changes []tickets.Change, evts ...eventbus.OutboxEvent) (bool, error) {
@@ -1103,11 +1085,8 @@ func (r *TicketsRepo) UpdateTicket(ctx context.Context, id string, title, body *
 		stored, err := q.UpdateTicketTitleBody(ctx, sqlcgen.UpdateTicketTitleBodyParams{
 			Title: nullStringPtr(title), Body: nullStringPtr(body), UpdatedAt: now.Unix(), ID: id,
 		})
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("update ticket %s: %w", id, apperrs.ErrNotFound)
-		}
 		if err != nil {
-			return fmt.Errorf("update ticket %s: %w", id, classifyWriteErr(err))
+			return fmt.Errorf("update ticket %s: %w", id, notFoundIfNoRows(classifyWriteErr(err)))
 		}
 		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
 			return err
@@ -1152,10 +1131,7 @@ func moveTicketCategory(ctx context.Context, tx *sql.Tx, ticketID, categoryID st
 	q := sqlcgen.New(tx)
 	row, err := q.GetTicketStatusAndCategory(ctx, ticketID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return false, apperrs.ErrNotFound
-		}
-		return false, err
+		return false, notFoundIfNoRows(err)
 	}
 	// A move to the current category is a no-op, mirroring tickets.Service.transition's same-status guard.
 	if row.CategoryID.String == categoryID {
@@ -1309,7 +1285,6 @@ func (r *TicketsRepo) DeleteUnusedLabel(ctx context.Context, projectID, label st
 	return n > 0, nil
 }
 
-// attachLabels loads labels for every ticket in one query, so responses carry the filter bar's label dimension.
 // ProjectsOf maps each of ids naming a ticket to its project id; an unknown id is left out.
 func (r *TicketsRepo) ProjectsOf(ctx context.Context, ids []string) (map[string]string, error) {
 	out := make(map[string]string, len(ids))

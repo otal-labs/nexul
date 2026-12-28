@@ -33,11 +33,7 @@ func (r *InstanceTemplatesRepo) List(ctx context.Context) ([]*templates.Record, 
 	if err != nil {
 		return nil, fmt.Errorf("list instance templates: %w", err)
 	}
-	out := make([]*templates.Record, len(rows))
-	for i, row := range rows {
-		out[i] = toInstanceTemplate(row)
-	}
-	return out, nil
+	return toAll(rows, toInstanceTemplate), nil
 }
 
 func (r *InstanceTemplatesRepo) Save(ctx context.Context, t *templates.Record, evts ...eventbus.OutboxEvent) error {
