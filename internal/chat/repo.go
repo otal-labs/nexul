@@ -57,7 +57,8 @@ type Repo interface {
 	SetChannelPrivate(ctx context.Context, id string, private bool, memberIDs []string, at time.Time, evts ...eventbus.OutboxEvent) error
 	// AddParticipants adds members to a conversation; someone already in it stays as they are.
 	AddParticipants(ctx context.Context, id string, userIDs []string, at time.Time, evts ...eventbus.OutboxEvent) error
-	// RemoveParticipants removes members from a conversation; someone not in it is skipped.
+	// RemoveParticipants removes members from a conversation; someone not in it is skipped. Asked again in the write, a
+	// private channel it would leave empty is LastMemberStays.
 	RemoveParticipants(ctx context.Context, id string, userIDs []string, evts ...eventbus.OutboxEvent) error
 	// GetChannelByName finds a workspace's channel by its name, ignoring case; apperrs.ErrNotFound if none exists yet.
 	GetChannelByName(ctx context.Context, workspaceID, name string) (*Conversation, error)
