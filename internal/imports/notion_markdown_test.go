@@ -255,3 +255,20 @@ func TestNotionWriter_RowTableShowsEveryPropertyButTheTitle(t *testing.T) {
 		testWriter().rowTable(props))
 	assert.Equal(t, "Policy", notionTitle(props))
 }
+
+// A table's reader ends a cell at every bare pipe and takes a backslash off the others, in code as in text.
+func TestCellText_ReadsBackAsOneCell(t *testing.T) {
+	for _, text := range []string{`a|b`, `a\|b`, `a\\|b`, `a\`, `|`, `\|`} {
+		for kind, cell := range map[string]string{
+			"text":  richtext.InlineMarkdown(textRuns(text)),
+			"code":  richtext.InlineMarkdown(textRuns(text, richtext.Mark{Type: "code"})),
+			"plain": escapeMarkdown(text),
+		} {
+			table := markdownTable([][]string{{"Name", "Next"}, {cellText(cell), "end"}}, 2)
+			row := richtext.MarkdownToDoc(table).Content[0].Content[1]
+			require.Len(t, row.Content, 2, "%s %s: %s", kind, text, table)
+			assert.Equal(t, text, row.Content[0].Content[0].Content[0].Text, kind)
+			assert.Equal(t, "end", row.Content[1].Content[0].Content[0].Text, kind)
+		}
+	}
+}

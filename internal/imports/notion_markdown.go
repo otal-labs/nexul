@@ -674,9 +674,9 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
-// markdownEscaper backslashes the characters that would turn plain text into marks or links.
+// markdownEscaper backslashes the characters that would turn plain text into marks or links; a pipe is cellText's.
 var markdownEscaper = strings.NewReplacer(
-	`\`, `\\`, "`", "\\`", `*`, `\*`, `_`, `\_`, `[`, `\[`, `]`, `\]`, `<`, `\<`, `>`, `\>`, `~`, `\~`, `|`, `\|`,
+	`\`, `\\`, "`", "\\`", `*`, `\*`, `_`, `\_`, `[`, `\[`, `]`, `\]`, `<`, `\<`, `>`, `\>`, `~`, `\~`,
 )
 
 // entity is text that would read as the character it names, such as "&lt;".
@@ -702,17 +702,9 @@ func lineStart(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// cellText keeps a table cell on one line and in one cell: a bare pipe ends it even inside code.
+// cellText keeps a table cell on one line and in one cell: a bare pipe ends it even inside code, and its reader takes one backslash off.
 func cellText(s string) string {
-	s = strings.TrimSpace(strings.NewReplacer("\\\n", " ", "\n", " ").Replace(s))
-	var b strings.Builder
-	for i := range len(s) {
-		if s[i] == '|' && (i == 0 || s[i-1] != '\\') {
-			b.WriteByte('\\')
-		}
-		b.WriteByte(s[i])
-	}
-	return b.String()
+	return strings.ReplaceAll(strings.TrimSpace(strings.NewReplacer("\\\n", " ", "\n", " ").Replace(s)), "|", `\|`)
 }
 
 // listItem writes one item, its own later lines and its nested blocks at the column its text starts in; the box of a
