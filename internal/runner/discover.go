@@ -1,7 +1,6 @@
 package runner
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -13,7 +12,6 @@ import (
 	"github.com/coder/websocket"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/ids"
 )
 
 // discoverTimeout bounds how long the server waits for a discover_result before giving up (spec §8).
@@ -161,59 +159,25 @@ func isGatewayImage(image string) bool {
 // ponytail: "Nexul-managed" is approximated as "shares the runner's own compose project" rather than a
 // dedicated label — the only self-hosted case today is the shipped docker-compose.yml; add a real label if a
 // managed container ever needs excluding without also being the runner's own project-mate.
-func discoverHost(ctx context.Context, cmd CommandRunner, selfID string) (DiscoverReport, error) {
-	ids, err := listContainerIDs(ctx, cmd)
+func (e *ShellExecutor) discoverHost(ctx context.Context, selfID string) (DiscoverReport, error) {
+	ids, err := e.output(ctx, "docker", "ps", "-aq")
 	if err != nil {
 		return DiscoverReport{}, fmt.Errorf("docker ps: %w", err)
 	}
-	containers := make([]DiscoveredContainer, 0, len(ids))
-	for _, id := range ids {
-		c, err := inspectContainer(ctx, cmd, id)
+	containers := []DiscoveredContainer{}
+	for _, id := range strings.Fields(ids) {
+		c, err := e.inspectContainer(ctx, id)
 		if err != nil {
 			continue // a container that vanished between ps and inspect is simply skipped, not a scan failure
 		}
 		containers = append(containers, c)
 	}
 	containers = excludeManaged(containers, selfID)
-	networks, err := listNetworks(ctx, cmd)
+	networks, err := e.listNetworks(ctx)
 	if err != nil {
 		return DiscoverReport{}, fmt.Errorf("docker network ls: %w", err)
 	}
 	return DiscoverReport{Containers: containers, Networks: networks}, nil
-}
-
-func cmdOutput(ctx context.Context, cmd CommandRunner, name string, args ...string) (string, error) {
-	var buf bytes.Buffer
-	if err := cmd(ctx, "", func(s string) { buf.WriteString(s) }, name, args...); err != nil {
-		return "", err
-	}
-	return buf.String(), nil
-}
-
-type psEntry struct {
-	ID string `json:"ID"`
-}
-
-func listContainerIDs(ctx context.Context, cmd CommandRunner) ([]string, error) {
-	out, err := cmdOutput(ctx, cmd, "docker", "ps", "-a", "--format", "json")
-	if err != nil {
-		return nil, err
-	}
-	var out2 []string
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var e psEntry
-		if err := json.Unmarshal([]byte(line), &e); err != nil {
-			continue
-		}
-		if e.ID != "" {
-			out2 = append(out2, e.ID)
-		}
-	}
-	return out2, nil
 }
 
 type inspectOutput struct {
@@ -238,13 +202,13 @@ type inspectOutput struct {
 	} `json:"NetworkSettings"`
 }
 
-func inspectContainer(ctx context.Context, cmd CommandRunner, id string) (DiscoveredContainer, error) {
-	out, err := cmdOutput(ctx, cmd, "docker", "inspect", "--format", "{{json .}}", id)
+func (e *ShellExecutor) inspectContainer(ctx context.Context, id string) (DiscoveredContainer, error) {
+	out, err := e.output(ctx, "docker", "inspect", "--format", "{{json .}}", id)
 	if err != nil {
 		return DiscoveredContainer{}, err
 	}
 	var raw inspectOutput
-	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &raw); err != nil {
+	if err := json.Unmarshal([]byte(out), &raw); err != nil {
 		return DiscoveredContainer{}, fmt.Errorf("parse inspect output for %s: %w", id, err)
 	}
 	c := DiscoveredContainer{
@@ -313,31 +277,18 @@ func tunnelIDFromEnv(env []string) string {
 	return ""
 }
 
-type networkEntry struct {
-	Name string `json:"Name"`
-}
-
-func listNetworks(ctx context.Context, cmd CommandRunner) ([]NetworkInfo, error) {
-	out, err := cmdOutput(ctx, cmd, "docker", "network", "ls", "--format", "json")
+func (e *ShellExecutor) listNetworks(ctx context.Context) ([]NetworkInfo, error) {
+	out, err := e.output(ctx, "docker", "network", "ls", "--format", "{{.Name}}")
 	if err != nil {
 		return nil, err
 	}
-	var out2 []NetworkInfo
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
+	var networks []NetworkInfo
+	for _, name := range strings.Fields(out) {
+		if !builtinNetworks[name] {
+			networks = append(networks, NetworkInfo{Name: name})
 		}
-		var e networkEntry
-		if err := json.Unmarshal([]byte(line), &e); err != nil {
-			continue
-		}
-		if builtinNetworks[e.Name] {
-			continue
-		}
-		out2 = append(out2, NetworkInfo(e))
 	}
-	return out2, nil
+	return networks, nil
 }
 
 // excludeManaged drops the runner's own container and, if it is compose-managed, every sibling in its compose
@@ -409,41 +360,11 @@ func (h *Handler) ComputerContainers(ctx context.Context, computerID string) ([]
 }
 
 func (h *Handler) discover(ctx context.Context, c *runnerConn, timeout time.Duration, who string) (DiscoverReport, error) {
-	id := ids.New()
-	ch := make(chan Frame, 1)
-	h.discoverMu.Lock()
-	h.discoverWaiters[id] = ch
-	h.discoverMu.Unlock()
-	defer func() {
-		h.discoverMu.Lock()
-		delete(h.discoverWaiters, id)
-		h.discoverMu.Unlock()
-	}()
-	if err := h.sendFrame(ctx, c, Frame{Type: FrameDiscover, ID: id}); err != nil {
-		return DiscoverReport{}, fmt.Errorf("send discover frame: %w", err)
+	f, err := h.ask(ctx, c, Frame{Type: FrameDiscover}, timeout)
+	if err != nil {
+		return DiscoverReport{}, fmt.Errorf("ask the %s to scan its host: %w", who, err)
 	}
-	waitCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	select {
-	case f := <-ch:
-		return DiscoverReport{Containers: f.Containers, Networks: f.Networks, Error: f.Error}, nil
-	case <-waitCtx.Done():
-		return DiscoverReport{}, fmt.Errorf("%w: discover timed out waiting for %s", apperrs.ErrRetryable, who)
-	}
-}
-
-// deliverDiscoverResult routes an inbound discover_result frame to the goroutine waiting on it, if any.
-func (h *Handler) deliverDiscoverResult(f Frame) {
-	h.discoverMu.Lock()
-	ch, ok := h.discoverWaiters[f.ID]
-	h.discoverMu.Unlock()
-	if !ok {
-		return
-	}
-	select {
-	case ch <- f:
-	default:
-	}
+	return DiscoverReport{Containers: f.Containers, Networks: f.Networks, Error: f.Error}, nil
 }
 
 // ---- client-side: answering a discover frame ----
