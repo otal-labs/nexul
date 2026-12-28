@@ -172,9 +172,9 @@ func (q *Queries) RequestDocsGitMirrorPush(ctx context.Context, arg RequestDocsG
 }
 
 const upsertDocsGitMirror = `-- name: UpsertDocsGitMirror :exec
-INSERT INTO docs_git_mirrors (project_id, repository, path, enabled, tried_hash, updated_by, updated_at) VALUES (?, ?, ?, ?, '', ?, ?)
+INSERT INTO docs_git_mirrors (project_id, repository, path, enabled, tried_hash, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (project_id) DO UPDATE SET repository = excluded.repository, path = excluded.path, enabled = excluded.enabled,
-    tried_hash = '', last_error = '', updated_by = excluded.updated_by, updated_at = excluded.updated_at
+    tried_hash = excluded.tried_hash, last_error = '', updated_by = excluded.updated_by, updated_at = excluded.updated_at
 `
 
 type UpsertDocsGitMirrorParams struct {
@@ -182,17 +182,19 @@ type UpsertDocsGitMirrorParams struct {
 	Repository string
 	Path       string
 	Enabled    int64
+	TriedHash  string
 	UpdatedBy  string
 	UpdatedAt  int64
 }
 
-// A changed setting clears tried_hash, so the next pass pushes.
+// tried_hash is an asked mark, as in RequestDocsGitMirrorPush: the next pass pushes, whatever one under way records.
 func (q *Queries) UpsertDocsGitMirror(ctx context.Context, arg UpsertDocsGitMirrorParams) error {
 	_, err := q.db.ExecContext(ctx, upsertDocsGitMirror,
 		arg.ProjectID,
 		arg.Repository,
 		arg.Path,
 		arg.Enabled,
+		arg.TriedHash,
 		arg.UpdatedBy,
 		arg.UpdatedAt,
 	)

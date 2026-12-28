@@ -40,7 +40,7 @@ func (r *DocsRepo) EnabledMirrors(ctx context.Context) ([]*docs.Mirror, error) {
 func (r *DocsRepo) SaveMirror(ctx context.Context, m *docs.Mirror, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).UpsertDocsGitMirror(ctx, sqlcgen.UpsertDocsGitMirrorParams{
-			ProjectID: m.ProjectID, Repository: m.Repository, Path: m.Path, Enabled: boolToInt(m.Enabled),
+			ProjectID: m.ProjectID, Repository: m.Repository, Path: m.Path, Enabled: boolToInt(m.Enabled), TriedHash: askedMark(),
 			UpdatedBy: m.UpdatedBy, UpdatedAt: m.UpdatedAt.Unix(),
 		})
 		if err != nil {
@@ -50,10 +50,13 @@ func (r *DocsRepo) SaveMirror(ctx context.Context, m *docs.Mirror, evts ...event
 	})
 }
 
+// askedMark is a tried hash no file set has and no other request shares.
+func askedMark() string { return "asked " + ids.New() }
+
 // RequestMirrorPush marks the row so the next pass pushes, whatever one under way records.
 func (r *DocsRepo) RequestMirrorPush(ctx context.Context, projectID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		if err := r.q.WithTx(tx).RequestDocsGitMirrorPush(ctx, sqlcgen.RequestDocsGitMirrorPushParams{Asked: "asked " + ids.New(), ProjectID: projectID}); err != nil {
+		if err := r.q.WithTx(tx).RequestDocsGitMirrorPush(ctx, sqlcgen.RequestDocsGitMirrorPushParams{Asked: askedMark(), ProjectID: projectID}); err != nil {
 			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
