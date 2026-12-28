@@ -355,3 +355,16 @@ func TestSlackImport_AnAuthorArrivesAsOnePlainLine(t *testing.T) {
 	assert.Equal(t, "Mallory nimda", chat.posts[0].Name)
 	assert.Equal(t, "Unknown", chat.posts[1].Name, "an author of only hidden characters is nobody's name")
 }
+
+func TestSlackText_BoldIsBoldAndCodeIsLeftAlone(t *testing.T) {
+	ex := &slackExport{names: map[string]string{"U1": "Alice Doe"}}
+	for slack, want := range map[string]string{
+		"*Heads up:* the *new plan*, <@U1>": "**Heads up:** the **new plan**, @Alice Doe",
+		"2*3*4 and a * b * c and *":         "2*3*4 and a * b * c and *",
+		"`*args*` and ```\n*x*\n``` *yes*":  "`*args*` and ```\n*x*\n``` **yes**",
+		"*one*\n*two*":                      "**one**\n**two**",
+		"_it_ &lt;b&gt;":                    "_it_ <b>",
+	} {
+		assert.Equal(t, want, ex.text(slack))
+	}
+}
