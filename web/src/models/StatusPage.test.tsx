@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { ServiceDef } from "@/models/Service";
+import type { Stack } from "@/models/Stack";
 import { StatusPageFormSchema, statusPageInput, statusPageServices, statusPageValues } from "@/models/StatusPage";
 
-const service = (id: string, name: string, extra: Partial<ServiceDef> = {}) => ({ id, name, project_id: "p", ...extra }) as ServiceDef;
+const service = (id: string, name: string, extra: Partial<Stack> = {}) => ({ id, name, project_id: "p", ...extra }) as Stack;
 
 describe("status page form", () => {
   const services = [service("s-db", "acme-db-prod"), service("s-api", "acme-api-prod"), service("s-pr", "acme-api-pr-7", { derived_from: "s-api" })];

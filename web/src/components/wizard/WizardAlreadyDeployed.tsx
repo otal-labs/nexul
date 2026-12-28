@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
 import { WizardStepSummary } from "@/components/wizard/WizardStepSummary";
-import { useFetchServices } from "@/hooks/ServiceHooks";
+import { useFetchStacks } from "@/hooks/StackHooks";
 import { useWizardAppRepos } from "@/hooks/useWizardSetup";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { useProjectWizardStore } from "@/stores/projectWizardStore";
@@ -15,7 +15,7 @@ interface WizardAlreadyDeployedProps {
 export const WizardAlreadyDeployed = ({ onContinue, onBack }: WizardAlreadyDeployedProps) => {
   const projectId = useProjectWizardStore((s) => s.projectId);
   const repos = useWizardAppRepos();
-  const { data: stacks } = useFetchServices(projectId ?? undefined);
+  const { data: stacks } = useFetchStacks(projectId ?? undefined);
   const wsPath = useWorkspacePath();
   const stack = stacks?.find((s) => repos?.some((r) => s.build_source?.repo_owner === r.owner && s.build_source?.repo_name === r.name));
 

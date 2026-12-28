@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { StatusPageView, StatusState } from "@nexul/client-core/statusPage";
 
 import type { SettingsStatusTone } from "@/components/settings/SettingsStatus";
-import type { ServiceDef } from "@/models/Service";
+import type { Stack } from "@/models/Stack";
 
 export const MAX_STATUS_STACKS = 20;
 export const MAX_INCIDENT_SUMMARY = 200;
@@ -33,20 +33,20 @@ export const StatusPageFormSchema = z
 export type StatusPageFormData = z.infer<typeof StatusPageFormSchema>;
 
 // Every base stack of the project is a row, the listed ones first in the page's order.
-export const statusPageServices = (view: StatusPageView, services: ServiceDef[]): ServiceDef[] => {
+export const statusPageServices = (view: StatusPageView, services: Stack[]): Stack[] => {
   const at = new Map((view.page?.stacks ?? []).map((s, i) => [s.stack_id, i]));
   return services.filter((s) => !s.derived_from).sort((a, b) => (at.get(a.id) ?? MAX_STATUS_STACKS) - (at.get(b.id) ?? MAX_STATUS_STACKS));
 };
 
 // A listed one keeps the name its Owner typed, an unlisted one starts blank so
 // no internal name reaches strangers unless someone types it.
-export const statusPageValues = (view: StatusPageView, services: ServiceDef[]): StatusPageFormData => {
+export const statusPageValues = (view: StatusPageView, services: Stack[]): StatusPageFormData => {
   const names = new Map((view.page?.stacks ?? []).map((s) => [s.stack_id, s.name]));
   const rows = Object.fromEntries(statusPageServices(view, services).map((s) => [s.id, { listed: names.has(s.id), name: names.get(s.id) ?? "" }]));
   return { public: view.page?.public ?? false, title: view.page?.title ?? "", rows };
 };
 
-export const statusPageInput = (data: StatusPageFormData, services: ServiceDef[]) => ({
+export const statusPageInput = (data: StatusPageFormData, services: Stack[]) => ({
   public: data.public,
   title: data.title,
   stacks: services.flatMap(({ id }) => (data.rows[id]?.listed ? [{ stack_id: id, name: data.rows[id].name }] : [])),

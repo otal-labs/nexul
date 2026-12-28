@@ -8,10 +8,10 @@ import { SettingsListRow } from "@/components/settings/SettingsListRow";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useStackPermissions } from "@/hooks/useStackPermissions";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import type { ServiceDef } from "@/models/Service";
+import type { Stack } from "@/models/Stack";
 
 interface ServiceCardProps {
-  service: ServiceDef;
+  service: Stack;
   showMachine?: boolean | undefined;
 }
 
@@ -19,7 +19,7 @@ interface ServiceCardProps {
 const SourceLine = ({ service, showMachine = true }: ServiceCardProps) => {
   const repo = service.build_source;
   const built = repo?.repo_owner && repo?.repo_name ? `${repo.repo_owner}/${repo.repo_name}` : "";
-  const machine = showMachine && (service.machine || service.target);
+  const machine = showMachine && service.machine;
   return (
     <span className="flex min-w-0 items-baseline gap-3">
       {machine && (

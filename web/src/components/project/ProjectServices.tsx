@@ -8,8 +8,7 @@ import { SettingsCard } from "@/components/settings/SettingsCard";
 import { settingsListClass } from "@/components/settings/SettingsRow";
 import { BranchDeploymentRow } from "@/components/stack/BranchDeploymentRow";
 import { AddServiceLink } from "@/components/wizard/AddServiceLink";
-import { useFetchServices } from "@/hooks/ServiceHooks";
-import { useFetchOrphanedCopies } from "@/hooks/StackHooks";
+import { useFetchOrphanedCopies, useFetchStacks } from "@/hooks/StackHooks";
 import { useWaitingRepos } from "@/hooks/useWaitingRepos";
 
 interface ProjectServicesProps {
@@ -17,7 +16,7 @@ interface ProjectServicesProps {
 }
 
 export const ProjectServices = ({ projectId }: ProjectServicesProps) => {
-  const { data: services, isPending, error } = useFetchServices(projectId);
+  const { data: services, isPending, error } = useFetchStacks(projectId);
   const waiting = useWaitingRepos(projectId);
   const { data: orphaned } = useFetchOrphanedCopies(projectId);
 

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DeployStrategy } from "@nexul/client-core/deployStates";
 
 import { ServicesFeed } from "@/components/service/ServicesFeed";
-import type { ServiceDef } from "@/models/Service";
+import type { Stack } from "@/models/Stack";
 
 const access = vi.hoisted(() => ({ areas: ["stacks"] as string[] }));
 const manage = vi.hoisted(() => ({ stack: false }));
@@ -15,14 +15,15 @@ const history = vi.hoisted(() => ({ deploys: undefined as unknown[] | undefined 
 vi.mock("@/hooks/StackHooks", () => ({ useFetchStackDeploys: () => ({ data: history.deploys }) }));
 vi.mock("@/hooks/AccessHooks", () => ({ useAreaAccess: () => (area: string) => access.areas.includes(area) }));
 
-const services: ServiceDef[] = [
+const services: Stack[] = [
   {
     id: "svc-1",
     project_id: "proj-1",
     name: "api",
-    target: "10.0.0.1:22",
+    slug: "api",
+    machine: "10.0.0.1",
+    managed: true,
     strategy: DeployStrategy.Compose,
-    health_check: { url: "http://10.0.0.1:8080/health" },
     created_at: "",
     updated_at: "",
   },
@@ -30,34 +31,35 @@ const services: ServiceDef[] = [
     id: "svc-2",
     project_id: "proj-1",
     name: "db",
-    target: "10.0.0.2:22",
+    slug: "db",
+    machine: "10.0.0.2",
+    managed: true,
     strategy: DeployStrategy.Run,
-    health_check: { url: "http://10.0.0.2:5432/health" },
     created_at: "",
     updated_at: "",
   },
 ];
 
 describe("ServicesFeed", () => {
-  it("renders one card per service with name, target, and strategy", () => {
+  it("renders one card per service with name, machine, and strategy", () => {
     render(
       <MemoryRouter>
         <ServicesFeed services={services} />
       </MemoryRouter>,
     );
     expect(screen.getByText("api")).toBeInTheDocument();
-    expect(screen.getByText("10.0.0.1:22")).toBeInTheDocument();
+    expect(screen.getByText("10.0.0.1")).toBeInTheDocument();
     expect(screen.getByLabelText("compose")).toBeInTheDocument();
     expect(screen.getByText("db")).toBeInTheDocument();
-    expect(screen.getByText("10.0.0.2:22")).toBeInTheDocument();
+    expect(screen.getByText("10.0.0.2")).toBeInTheDocument();
     expect(screen.getByLabelText("run")).toBeInTheDocument();
   });
 
   it("leaves a machine every service shares to the header, and keeps the repository", () => {
-    const shared = services.map((svc) => ({ ...svc, target: "", machine: "prod-1", build_source: { repo_owner: "acme", repo_name: "api" } }));
+    const shared = services.map((svc) => ({ ...svc, machine: "prod-1", build_source: { repo_owner: "acme", repo_name: "api" } }));
     render(
       <MemoryRouter>
-        <ServicesFeed services={shared as ServiceDef[]} />
+        <ServicesFeed services={shared as Stack[]} />
       </MemoryRouter>,
     );
     expect(screen.queryByText("prod-1")).not.toBeInTheDocument();
@@ -65,7 +67,7 @@ describe("ServicesFeed", () => {
   });
 
   it("keeps the rest behind Show N more past ten, and a single leftover row in sight", async () => {
-    const many = (count: number) => Array.from({ length: count }, (_, i) => ({ ...services[0], id: `svc-${i}`, name: `stack-${i}` })) as ServiceDef[];
+    const many = (count: number) => Array.from({ length: count }, (_, i) => ({ ...services[0], id: `svc-${i}`, name: `stack-${i}` })) as Stack[];
     const show = (count: number) => (
       <MemoryRouter>
         <ServicesFeed services={many(count)} />

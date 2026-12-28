@@ -67,6 +67,18 @@ describe("the stack follower", () => {
     expect(catalogStale(client)).toBe(true);
   });
 
+  it.each([
+    ["service.created", { stack: { id: "s-9", project_id: "proj-1" } }, [true, true, false]],
+    ["service.updated", { stack: { id: "s-1", project_id: "proj-1" } }, [true, true, false]],
+    ["service.deleted", { id: "s-1", project_id: "proj-1" }, [true, true, false]],
+    ["service.deleted", { id: "s-9", name: "gateway" }, [true, false, false]],
+  ])("refetches the every-project list and the stack's own project's on %s, and no other project's", async (topic, payload, stale) => {
+    const keys = [["getStacks", "all"], ["getStacks", "proj-1"], ["getStacks", "proj-2"]];
+    const client = seeded(keys.map((key) => [key, []]));
+    await followFrame(stackFollower, topic, payload, client);
+    expect(keys.map((key) => isStale(client, key))).toEqual(stale);
+  });
+
   it("leaves the catalog alone for a log batch, and for a deploy of a stack it doesn't list", async () => {
     const client = catalog();
     await followFrame(stackFollower, "deploy.updated", { id: "d-1", status: "building", stack_id: "s-1" }, client);

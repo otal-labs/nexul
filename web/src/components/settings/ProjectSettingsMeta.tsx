@@ -8,9 +8,9 @@ import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useFetchOnCall } from "@/hooks/OnCallHooks";
 import { useFetchGrants } from "@/hooks/PermissionHooks";
 import { useFetchProjectDeleteImpact, useFetchProjectRepos } from "@/hooks/ProjectHooks";
-import { useFetchServices } from "@/hooks/ServiceHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchAllLabels, useFetchLabelColors } from "@/hooks/LabelHooks";
+import { useFetchStacks } from "@/hooks/StackHooks";
 import { useFetchProjectTicketFields } from "@/hooks/TicketFieldHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { holdsNothing, type Project } from "@/models/Project";
@@ -38,7 +38,7 @@ const prefixFact = (project: Project) => !!project.prefix && <span className="fo
 const SizeMeta = ({ project }: { project: Project }) => {
   const { data: impact } = useFetchProjectDeleteImpact(project.id);
   const canReadStacks = useAreaAccess(project.id)?.("stacks") ?? false;
-  const { data: services } = useFetchServices(project.id, canReadStacks);
+  const { data: services } = useFetchStacks(project.id, canReadStacks);
   const serviceCount = canReadStacks ? services?.length : impact?.services;
   const { data: onCall } = useFetchOnCall(project.id, canReadStacks);
   const empty = impact && holdsNothing(impact);
@@ -99,8 +99,8 @@ const ReposMeta = ({ projectId }: { projectId: string }) => {
 };
 
 const ServicesMeta = ({ projectId }: { projectId: string }) => {
-  const { data: services } = useFetchServices(projectId);
-  const machines = services && [...new Set(services.map((s) => s.machine || s.target).filter(Boolean))];
+  const { data: services } = useFetchStacks(projectId);
+  const machines = services && [...new Set(services.map((s) => s.machine).filter(Boolean))];
   const { data: onCall } = useFetchOnCall(projectId);
   const only = machines?.length === 1 && machines[0];
   return (
