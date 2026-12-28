@@ -95,6 +95,17 @@ func (t *logTail) follow(c *automationConn) Cursor {
 	return before.at
 }
 
+// read is how far each automation's newest connection has read.
+func (t *logTail) read() map[string]Cursor {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make(map[string]Cursor, len(t.places))
+	for id, p := range t.places {
+		out[id] = p.at
+	}
+	return out
+}
+
 // listens names the topics c follows, read before the log it is about to read: a later change of them wakes it by itself.
 func (t *logTail) listens(c *automationConn, topics []string) {
 	t.mu.Lock()

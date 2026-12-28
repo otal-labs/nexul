@@ -54,6 +54,28 @@ func TestAutomationCursorsRepo_Set_NeverMovesBack(t *testing.T) {
 	assert.Equal(t, "ev-2", got.ID, "a late run report must not rewind past a skip")
 }
 
+// Set is for an event the automation is done with, Move for a place in the log it only got as far as.
+func TestAutomationCursorsRepo_OnlyAnEventItIsDoneWithEndsItsReplay(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx, at := t.Context(), time.Now().Truncate(time.Second).UTC()
+	insertOutboxTestRowAt(t, s, "ev-1", "ticket.created", []byte(`{}`), at)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO automations (id, workspace_id, name, kind, token_hash, created_at, updated_at) VALUES ('a1', 'workspace-default', 'Nightly', 'custom', 'h', 1, 1)`)
+	require.NoError(t, err)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO automation_replays (automation_id, event_id, created_at) VALUES ('a1', 'ev-1', 1)`)
+	require.NoError(t, err)
+	cursor := automations.Cursor{CreatedAt: at, ID: "ev-1"}
+
+	require.NoError(t, s.AutomationCursors.Move(ctx, "a1", cursor))
+	got, _, err := s.AutomationCursors.Get(ctx, "a1")
+	require.NoError(t, err)
+	assert.Equal(t, cursor, got)
+	assert.Equal(t, 1, count(t, s.db, `SELECT COUNT(*) FROM automation_replays`))
+
+	require.NoError(t, s.AutomationCursors.Set(ctx, "a1", cursor))
+	assert.Zero(t, count(t, s.db, `SELECT COUNT(*) FROM automation_replays`))
+}
+
 func TestAutomationCursorsRepo_Set_IsolatedPerAutomation(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

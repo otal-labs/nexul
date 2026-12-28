@@ -137,6 +137,11 @@ func (c countingCursors) Set(context.Context, string, Cursor) error {
 	return nil
 }
 
+func (c countingCursors) Move(context.Context, string, Cursor) error {
+	c.add()
+	return nil
+}
+
 type countingRepo struct {
 	Repo
 	*statements
@@ -227,6 +232,100 @@ func TestDeliverLoop_AnEventAddedWhileAPassGoesOnIsReadAfterIt(t *testing.T) {
 	})
 }
 
+// afterHeads runs then once, after the end of the log was read and before the reader hears of it.
+type afterHeads struct {
+	*countingLog
+	then func()
+}
+
+func (l *afterHeads) HeadsFrom(ctx context.Context, id string, limit int) ([]LogHead, error) {
+	heads, err := l.countingLog.HeadsFrom(ctx, id, limit)
+	if then := l.then; then != nil {
+		l.then = nil
+		then()
+	}
+	return heads, err
+}
+
+func TestDeliverLoop_AnEventAddedJustAfterALookIsFoundByTheNext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newDeliverRig(t, map[string]string{"a1": "ticket.created"})
+		r.h.tail.log = &afterHeads{countingLog: r.countingLog, then: r.publish("ticket.created")}
+
+		assert.Equal(t, 2+passStatements, r.costs(r.publish("doc.updated")))
+	})
+}
+
+func TestDeliverLoop_AChangeDuringAPassIsReadAfterIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newDeliverRig(t, map[string]string{"a1": "ticket.created"})
+		r.mu.Lock()
+		r.during = r.changed.Notify
+		r.mu.Unlock()
+
+		assert.Equal(t, 1+2*passStatements, r.costs(r.publish("ticket.created")))
+	})
+}
+
+// A connection that was replaced still follows the old topics, so what it read says nothing about its automation's new ones.
+func TestLogTail_AReplacedConnectionMayNotSayHowFarItsAutomationRead(t *testing.T) {
+	log := &countingLog{statements: &statements{}}
+	log.append("ws.created")
+	tail := newLogTail(log, func() <-chan struct{} { return nil })
+	replaced, newest, next := &automationConn{id: "a1"}, &automationConn{id: "a1"}, &automationConn{id: "a1"}
+	tail.follow(replaced)
+	tail.join(t.Context(), replaced)
+	tail.listens(replaced, []string{"ticket.created"})
+	tail.passing(replaced)
+	tail.follow(newest) // it follows doc.updated too, and goes before it read anything
+	log.append("doc.updated")
+
+	require.False(t, tail.due(t.Context(), replaced))
+	assert.Zero(t, tail.follow(next))
+}
+
+// failingRepo fails one read of an automation's record, the nth.
+type failingRepo struct {
+	Repo
+	n int
+}
+
+func (r *failingRepo) Get(ctx context.Context, id string) (*Automation, error) {
+	if r.n--; r.n == 0 {
+		return nil, errors.New("the disk is away")
+	}
+	return r.Repo.Get(ctx, id)
+}
+
+// A record that can't be read between two events says nothing about whether its automation still runs.
+func TestDeliverLoop_ARecordThatCannotBeReadMidBatchIsNotTheEndOfIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var log pagedLog
+		for i := range 3 {
+			log.events = append(log.events, LogEvent{ID: fmt.Sprintf("ev-%d", i+1), Topic: "ticket.created", Payload: []byte(`{"members_only":true}`), CreatedAt: time.Now()})
+		}
+		cursors := &memCursors{m: map[string]Cursor{}}
+		repo := newFakeRepo()
+		repo.rows["a1"] = &Automation{ID: "a1", Enabled: true, Subscriptions: []string{"ticket.created"}}
+		// The pass reads it first, and then before each event.
+		h := NewDialinHandler(nil, DialinConfig{Repo: &failingRepo{Repo: repo, n: 3}, Cursors: cursors, EventLog: log, Logger: testLogger()})
+		ctx, cancel := context.WithCancel(t.Context())
+		t.Cleanup(cancel)
+		go h.deliverLoop(ctx, &automationConn{id: "a1"})
+		synctest.Wait()
+		stopped, _, err := cursors.Get(ctx, "a1")
+		require.NoError(t, err)
+		require.Equal(t, "ev-1", stopped.ID)
+
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+
+		cur, _, err := cursors.Get(ctx, "a1")
+		require.NoError(t, err)
+		assert.Equal(t, "ev-3", cur.ID)
+	})
+}
+
 // A look that failed has told nobody anything, so the next one, whoever makes it, starts where it did.
 func TestDeliverLoop_ALookThatFailedLeavesItsEventsToTheNext(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -312,6 +411,23 @@ func TestDeliverLoop_AFailedReadIsMadeAgainByItself(t *testing.T) {
 	})
 }
 
+// Events keep having the pass made again while the database is away. They must not push its own retry further out, or the
+// last of them would wait for minutes once it is back.
+func TestDeliverLoop_AfterAnOutageOnABusyLogItCatchesUpSoon(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newDeliverRig(t, map[string]string{"a1": "ticket.created"})
+		r.failNext(1000)
+		for range 60 {
+			r.publish("ticket.created")()
+			time.Sleep(time.Second)
+		}
+		r.failNext(0)
+		synctest.Wait()
+
+		assert.Equal(t, passStatements, r.costs(func() { time.Sleep(time.Minute) }), "one pass, no later than the outage was long")
+	})
+}
+
 // A database that stays away is not asked every second for ever.
 func TestDeliverLoop_AReadThatKeepsFailingIsMadeLessAndLess(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -366,6 +482,10 @@ func (c *memCursors) Get(_ context.Context, id string) (Cursor, bool, error) {
 	defer c.mu.Unlock()
 	cur, ok := c.m[id]
 	return cur, ok, nil
+}
+
+func (c *memCursors) Move(ctx context.Context, id string, cur Cursor) error {
+	return c.Set(ctx, id, cur)
 }
 
 func (c *memCursors) Set(_ context.Context, id string, cur Cursor) error {

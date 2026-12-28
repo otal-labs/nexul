@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -23,6 +24,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus/testutil"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // flaky fails one read of the log or a cursor in four while on, each time a different one.
@@ -252,52 +254,187 @@ func TestDialin_NothingIsLostOrTwice(t *testing.T) {
 	}
 }
 
-// lookedUpTo tells when the end of the log was looked at past an event.
-type lookedUpTo struct {
+// lookedAt counts the looks at the end of the log, and has the newest event one found.
+type lookedAt struct {
 	automations.EventLogReader
-	last atomic.Value
+	looks atomic.Int64
+	last  atomic.Value
 }
 
-func (l *lookedUpTo) HeadsFrom(ctx context.Context, id string, limit int) ([]automations.LogHead, error) {
+func (l *lookedAt) HeadsFrom(ctx context.Context, id string, limit int) ([]automations.LogHead, error) {
 	heads, err := l.EventLogReader.HeadsFrom(ctx, id, limit)
 	if len(heads) > 0 {
 		l.last.Store(heads[len(heads)-1].ID)
 	}
+	l.looks.Add(1)
 	return heads, err
 }
 
-// A quiet automation's stored cursor is left behind by the events it doesn't follow. Its code taking up their topic hears
-// of them from then on, as ADR 0046 has it, and not of those from before.
-func TestDialin_ATopicTakenUpIsHeardOfFromThenOn(t *testing.T) {
-	t.Parallel()
+// quietServer is a server whose fallback never comes round, over a store that outlives it, with one automation switched on.
+type quietServer struct {
+	*dialinSetup
+	store    *storage.Store
+	log      *lookedAt
+	appended *wake.Broadcast
+	id       string
+	token    string
+}
+
+func newQuietServer(t *testing.T) *quietServer {
+	t.Helper()
 	db, store := newTestStore(t)
-	log := &lookedUpTo{EventLogReader: store.AutomationEventLog}
-	svc := automations.NewService(store.Automations, allowAllPerm{})
+	s := &quietServer{store: store, dialinSetup: &dialinSetup{db: db}}
+	s.start(t)
+	made, token, err := s.svc.Create(t.Context(), "owner", "ws-1", "a", []string{"tickets:read"})
+	require.NoError(t, err)
+	_, err = s.svc.SetEnabled(t.Context(), "owner", made.ID, true)
+	require.NoError(t, err)
+	s.id, s.token = made.ID, token
+	return s
+}
+
+func (s *quietServer) start(t *testing.T) {
+	t.Helper()
+	s.log, s.appended = &lookedAt{EventLogReader: s.store.AutomationEventLog}, s.store.CommitsTo(storage.EventLogWrites...)
+	svc := automations.NewService(s.store.Automations, allowAllPerm{})
 	dh := automations.NewDialinHandler(svc, automations.DialinConfig{
-		Repo: store.Automations, Cursors: store.AutomationCursors, EventLog: log, Runs: store.AutomationRuns, Logger: testutil.DiscardLogger(), PollInterval: time.Hour,
-		Wake: store.CommitsTo(storage.DialinWrites...).Next, Appended: store.CommitsTo(storage.EventLogWrites...).Next,
+		Repo: s.store.Automations, Cursors: s.store.AutomationCursors, EventLog: s.log, Runs: s.store.AutomationRuns, Logger: testutil.DiscardLogger(), PollInterval: time.Hour,
+		Wake: s.store.CommitsTo(storage.DialinWrites...).Next, Appended: s.appended.Next,
 	})
 	svc.SetConnectionRegistry(dh)
-	s := serveDialin(t, db, svc, dh)
-	made, token, err := svc.Create(t.Context(), "owner", "ws-1", "a", []string{"tickets:read"})
-	require.NoError(t, err)
-	_, err = svc.SetEnabled(t.Context(), "owner", made.ID, true)
-	require.NoError(t, err)
-	publish := func(id, topic string) {
-		require.NoError(t, store.Outbox.Record(t.Context(), "", eventbus.OutboxEvent{ID: id, Topic: topic, Payload: map[string]string{}}))
-	}
+	s.dialinSetup = serveDialin(t, s.db, svc, dh)
+}
 
-	conn := dialAnnounce(t, s.wsURL(token), automations.Frame{Subscriptions: []string{"story.a"}})
-	require.Eventually(t, func() bool { publish(ids.New(), "story.b"); return log.last.Load() != nil }, 20*time.Second, 10*time.Millisecond)
-	publish("before", "story.b")
-	require.Eventually(t, func() bool { return log.last.Load() == "before" }, 20*time.Second, time.Millisecond)
-	require.NoError(t, conn.CloseNow())
-	conn = dialAnnounce(t, s.wsURL(token), automations.Frame{Subscriptions: []string{"story.a", "story.b"}})
-	publish("after", "story.b")
+func (s *quietServer) publish(t *testing.T, id, topic string) {
+	t.Helper()
+	require.NoError(t, s.store.Outbox.Record(t.Context(), "", eventbus.OutboxEvent{ID: id, Topic: topic, Payload: map[string]string{}}))
+}
 
+func (s *quietServer) dial(t *testing.T, topics ...string) *websocket.Conn {
+	t.Helper()
+	return dialAnnounce(t, s.wsURL(s.token), automations.Frame{Subscriptions: topics})
+}
+
+// hears reads the next event conn is handed.
+func hears(t *testing.T, conn *websocket.Conn) automations.Frame {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	var ev automations.Frame
 	require.NoError(t, wsjson.Read(ctx, conn, &ev))
-	assert.Equal(t, "after", ev.EventID)
+	require.Equal(t, automations.FrameEvent, ev.Type)
+	return ev
+}
+
+// comesBack is each way an automation's connection ends and its next one begins, by what the server does in between.
+var comesBack = map[string]func(t *testing.T, s *quietServer, conn *websocket.Conn){
+	"it reconnects": func(t *testing.T, _ *quietServer, conn *websocket.Conn) { require.NoError(t, conn.CloseNow()) },
+	"the server restarts": func(t *testing.T, s *quietServer, _ *websocket.Conn) {
+		s.dh.CloseAll("shutdown")
+		s.start(t)
+	},
+}
+
+// A quiet automation's stored cursor is left behind by the events it doesn't follow. Its code taking up their topic hears
+// of them from then on, as ADR 0046 has it, and not of those from before. A release ships such code with its restart.
+func TestDialin_ATopicTakenUpIsHeardOfFromThenOn(t *testing.T) {
+	t.Parallel()
+	for name, comeBack := range comesBack {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newQuietServer(t)
+			conn := s.dial(t, "story.a")
+			require.Eventually(t, func() bool { s.publish(t, ids.New(), "story.b"); return s.log.looks.Load() > 0 }, 20*time.Second, 10*time.Millisecond)
+			s.publish(t, "before", "story.b")
+			require.Eventually(t, func() bool { return s.log.last.Load() == "before" }, 20*time.Second, time.Millisecond)
+
+			comeBack(t, s, conn)
+			conn = s.dial(t, "story.a", "story.b")
+			s.publish(t, "after", "story.b")
+
+			assert.Equal(t, "after", hears(t, conn).EventID)
+		})
+	}
+}
+
+// How far an automation read may be the very event someone had replayed to it. Keeping its place is not handing it over.
+func TestDialin_KeepingItsPlaceTakesNoReplayAway(t *testing.T) {
+	t.Parallel()
+	ways := maps.Clone(comesBack)
+	ways["it is switched off and on"] = func(t *testing.T, s *quietServer, _ *websocket.Conn) {
+		for _, on := range []bool{false, true} {
+			_, err := s.svc.SetEnabled(t.Context(), "owner", s.id, on)
+			require.NoError(t, err)
+		}
+	}
+	for name, comeBack := range ways {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newQuietServer(t)
+			// Its own events, such as being switched on, would be newer than the one it read last.
+			_, err := s.db.ExecContext(t.Context(), `CREATE TRIGGER own_events BEFORE INSERT ON outbox WHEN NEW.topic = 'automation.changed' BEGIN SELECT RAISE(IGNORE); END`)
+			require.NoError(t, err)
+			conn := s.dial(t, "story.a")
+			s.publish(t, "ev-1", "story.a")
+			ev := hears(t, conn)
+			require.NoError(t, wsjson.Write(t.Context(), conn, automations.Frame{Type: automations.FrameRunFinished, RunID: ev.RunID, Outcome: automations.OutcomeSuccess}))
+			require.Eventually(t, func() bool { return s.count(t, `SELECT COUNT(*) FROM automation_runs`) == 1 }, 20*time.Second, time.Millisecond)
+			// Woken for nothing new, it has read as far as that event.
+			before := s.log.looks.Load()
+			require.Eventually(t, func() bool { s.appended.Notify(); return s.log.looks.Load() > before+1 }, 20*time.Second, time.Millisecond)
+			_, err = s.db.ExecContext(t.Context(), `INSERT INTO automation_replays (automation_id, event_id, created_at) VALUES (?, 'ev-1', 1)`, s.id)
+			require.NoError(t, err)
+
+			comeBack(t, s, conn)
+
+			assert.Equal(t, "ev-1", hears(t, s.dial(t, "story.a")).EventID)
+		})
+	}
+}
+
+// slowRuns holds the first run it is to store until goOn closes.
+type slowRuns struct {
+	automations.RunsRepo
+	storing chan struct{}
+	goOn    chan struct{}
+	once    sync.Once
+}
+
+func (r *slowRuns) Settle(ctx context.Context, run *automations.Run, cursor automations.Cursor) error {
+	r.once.Do(func() {
+		close(r.storing)
+		<-r.goOn
+	})
+	return r.RunsRepo.Settle(ctx, run, cursor)
+}
+
+// A connection that took the place of one still storing its run, and ended itself, must not hide that one from the next:
+// the next would be handed the event again before the cursor is past it, and run it twice.
+func TestDialin_ARunStillBeingStoredHoldsEveryLaterConnection(t *testing.T) {
+	t.Parallel()
+	db, store := newTestStore(t)
+	runs := &slowRuns{RunsRepo: store.AutomationRuns, storing: make(chan struct{}), goOn: make(chan struct{})}
+	svc := automations.NewService(store.Automations, allowAllPerm{})
+	s := serveDialin(t, db, svc, automations.NewDialinHandler(svc, automations.DialinConfig{
+		Repo: store.Automations, Cursors: store.AutomationCursors, EventLog: store.AutomationEventLog, Runs: runs, Logger: testutil.DiscardLogger(), PollInterval: 10 * time.Millisecond,
+	}))
+	t.Cleanup(func() { close(runs.goOn) })
+	made, token, err := svc.Create(t.Context(), "owner", "ws-1", "a", []string{"tickets:read"})
+	require.NoError(t, err)
+	_, err = svc.SetEnabled(t.Context(), "owner", made.ID, true)
+	require.NoError(t, err)
+	frame := automations.Frame{Subscriptions: []string{"story.a"}}
+
+	first := dialAnnounce(t, s.wsURL(token), frame)
+	s.seedEvent(t, "ev-1", "story.a", `{}`, time.Now())
+	ev := hears(t, first)
+	require.NoError(t, wsjson.Write(t.Context(), first, automations.Frame{Type: automations.FrameRunFinished, RunID: ev.RunID, Outcome: automations.OutcomeSuccess}))
+	<-runs.storing
+	require.NoError(t, dialAnnounce(t, s.wsURL(token), frame).Close(websocket.StatusNormalClosure, ""))
+	last := dialAnnounce(t, s.wsURL(token), frame)
+
+	quiet, stop := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer stop()
+	assert.Error(t, wsjson.Read(quiet, last, &ev), "handed %s again", ev.EventID)
+	assert.ErrorIs(t, quiet.Err(), context.DeadlineExceeded, "the connection stayed open and quiet")
 }

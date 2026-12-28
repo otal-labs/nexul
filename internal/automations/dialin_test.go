@@ -770,6 +770,10 @@ func (unsavedCursors) Set(context.Context, string, automations.Cursor) error {
 	return errors.New("database is locked")
 }
 
+func (c unsavedCursors) Move(ctx context.Context, id string, at automations.Cursor) error {
+	return c.Set(ctx, id, at)
+}
+
 func TestDialinHandler_SecretsThatCannotBeRead_SendTheAutomationAwayBeforeAnyEvent(t *testing.T) {
 	_, store := newTestStore(t)
 	sentAwayAtDialin(t, store, automations.DialinConfig{Cursors: store.AutomationCursors, Secrets: unreadSecrets{errors.New("database is locked")}})

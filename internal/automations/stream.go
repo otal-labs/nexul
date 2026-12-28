@@ -52,7 +52,10 @@ type EventLogReader interface {
 // resumes from here so downtime loses nothing.
 type CursorRepo interface {
 	Get(ctx context.Context, automationID string) (cursor Cursor, ok bool, err error)
+	// Set moves the cursor to an event the automation is done with, which ends that event's replay when it was one.
 	Set(ctx context.Context, automationID string, cursor Cursor) error
+	// Move moves the cursor alone, over events the automation was never to be handed; a replay of one still waits.
+	Move(ctx context.Context, automationID string, cursor Cursor) error
 }
 
 // EventAudience holds an event to what the automation's creator may read of its subject: it returns the payload as they
