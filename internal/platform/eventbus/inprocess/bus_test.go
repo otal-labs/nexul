@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -96,26 +97,27 @@ func TestBus_RetryableHandler_SucceedsAfterTransientFailure(t *testing.T) {
 
 // A post, its edit and its delete are topics of their own: side by side, the edit of a slow post is handled before it.
 func TestBus_SubscribeInOrder_NothingOvertakesAnEarlierEventOfAnotherTopic(t *testing.T) {
-	bus := newTestBus()
-	topics := []string{"message.created", "message.updated", "message.deleted"}
-	var got []string
-	require.NoError(t, bus.SubscribeInOrder(t.Context(), "live", topics, func(_ context.Context, ev eventbus.Event) error {
-		if ev.Topic == topics[0] {
-			time.Sleep(time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		bus := newTestBus()
+		topics := []string{"message.created", "message.updated", "message.deleted"}
+		var got []string
+		require.NoError(t, bus.SubscribeInOrder(t.Context(), "live", topics, func(_ context.Context, ev eventbus.Event) error {
+			if ev.Topic == topics[0] {
+				time.Sleep(time.Millisecond)
+			}
+			got = append(got, ev.Topic)
+			return nil
+		}))
+		var want []string
+		for range 20 {
+			for _, topic := range topics {
+				require.NoError(t, bus.PublishTracked(t.Context(), logging.NewTraceID(), topic, "x", func(err error) { assert.NoError(t, err) }))
+				want = append(want, topic)
+			}
 		}
-		got = append(got, ev.Topic)
-		return nil
-	}))
-	var want []string
-	for range 20 {
-		for _, topic := range topics {
-			require.NoError(t, bus.PublishTracked(t.Context(), logging.NewTraceID(), topic, "x", func(err error) { assert.NoError(t, err) }))
-			want = append(want, topic)
-		}
-	}
-	for _, topic := range topics {
-		require.Eventually(t, func() bool { return len(bus.Behind(topic)) == 0 }, 5*time.Second, time.Millisecond)
-	}
-	require.NoError(t, bus.Close(), "one subscriber on three topics is stopped once")
-	assert.Equal(t, want, got)
+		time.Sleep(time.Second)
+		synctest.Wait()
+		require.NoError(t, bus.Close(), "one subscriber on three topics is stopped once")
+		assert.Equal(t, want, got)
+	})
 }
