@@ -123,19 +123,19 @@ func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Servi
 				return nil, err
 			}
 			d := ticketDetail{ticketResult: base}
-			if err := d.addHistory(ctx, t, tk.ID, in.Version); err != nil {
+			if err := d.addHistory(ctx, t, tk, in.Version); err != nil {
 				return nil, err
 			}
-			if err := d.addLinks(ctx, t, tk.ID); err != nil {
+			if err := d.addLinks(ctx, t, tk); err != nil {
 				return nil, err
 			}
-			if err := d.addReviews(ctx, r, tk.ID); err != nil {
+			if err := d.addReviews(ctx, r, tk); err != nil {
 				return nil, err
 			}
-			if d.TestTarget, err = t.TestTarget(ctx, tk.ID); err != nil {
+			if d.TestTarget, err = t.TestTargetOf(ctx, tk); err != nil {
 				return nil, err
 			}
-			values, err := t.FieldValues(ctx, tk.ID)
+			values, err := t.FieldValuesOf(ctx, tk)
 			if err != nil {
 				return nil, err
 			}
@@ -143,7 +143,7 @@ func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Servi
 			for _, v := range values {
 				d.Fields[v.Name] = v.Value
 			}
-			check, err := t.VisualCheck(ctx, tk.ID)
+			check, err := t.VisualCheckOf(ctx, tk)
 			if err != nil {
 				return nil, err
 			}
@@ -154,7 +154,7 @@ func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Servi
 			if d.Visual != nil && mcptool.Toolset(actor.Toolset).Allows(mcptool.Tool{Name: "attachment_create"}) && t.MayCaptureVisual(ctx, tk) {
 				d.Visual.Hint = visualHint
 			}
-			e, err := t.Evidence(ctx, tk.ID)
+			e, err := t.EvidenceOf(ctx, tk)
 			if err != nil {
 				return nil, err
 			}
@@ -165,11 +165,11 @@ func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Servi
 
 // addHistory says whether a stranger wrote the ticket, lists the kept description versions and the recent field changes,
 // and swaps in an older body when asked.
-func (d *ticketDetail) addHistory(ctx context.Context, t *tickets.Service, id string, version int) error {
+func (d *ticketDetail) addHistory(ctx context.Context, t *tickets.Service, tk *tickets.Ticket, version int) error {
 	if err := markStrangers(ctx, t, &d.ticketResult); err != nil {
 		return err
 	}
-	h, err := t.History(ctx, id)
+	h, err := t.HistoryOf(ctx, tk)
 	if err != nil {
 		return err
 	}
@@ -184,7 +184,7 @@ func (d *ticketDetail) addHistory(ctx context.Context, t *tickets.Service, id st
 	if version == 0 {
 		return nil
 	}
-	v, err := t.GetVersion(ctx, id, version)
+	v, err := t.GetVersion(ctx, tk.ID, version)
 	if err != nil {
 		return err
 	}
@@ -195,8 +195,8 @@ func (d *ticketDetail) addHistory(ctx context.Context, t *tickets.Service, id st
 	return nil
 }
 
-func (d *ticketDetail) addLinks(ctx context.Context, t *tickets.Service, id string) error {
-	prs, branches, err := t.ListLinks(ctx, id)
+func (d *ticketDetail) addLinks(ctx context.Context, t *tickets.Service, tk *tickets.Ticket) error {
+	prs, branches, err := t.ListLinksOf(ctx, tk)
 	if err != nil {
 		return err
 	}
@@ -205,7 +205,7 @@ func (d *ticketDetail) addLinks(ctx context.Context, t *tickets.Service, id stri
 		d.PullRequests = append(d.PullRequests, pullRequestResult{Owner: p.Owner, Repo: p.Repo, Number: p.Number, Title: p.Title, State: p.State})
 	}
 	d.Branches = branches
-	set, err := t.Links(ctx, id)
+	set, err := t.LinksOf(ctx, tk)
 	if err != nil {
 		return err
 	}
@@ -226,8 +226,8 @@ func linkedPtr(l *tickets.LinkedTicket) *linkedResult {
 	return &r
 }
 
-func (d *ticketDetail) addReviews(ctx context.Context, r *codereview.Service, id string) error {
-	reviews, err := r.ListByTicket(ctx, id)
+func (d *ticketDetail) addReviews(ctx context.Context, r *codereview.Service, tk *tickets.Ticket) error {
+	reviews, err := r.ListByTicketIn(ctx, tk.ProjectID, tk.ID)
 	if err != nil {
 		return err
 	}

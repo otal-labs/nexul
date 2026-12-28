@@ -307,6 +307,14 @@ func (g projectEntityGate) RequireTicket(ctx context.Context, ticketID string, a
 	return g.access.RequireProject(ctx, t.ProjectID, action)
 }
 
+// RequireProject is RequireTicket for a caller that has loaded the ticket and so knows its project.
+func (g projectEntityGate) RequireProject(ctx context.Context, projectID string, action permissions.Action) error {
+	if identity.Internal(ctx) {
+		return nil
+	}
+	return g.access.RequireProject(ctx, projectID, action)
+}
+
 // RequireTickets is RequireTicket for many tickets, asking access once per project rather than once per ticket.
 func (g projectEntityGate) RequireTickets(ctx context.Context, ticketIDs []string, action permissions.Action) (map[string]bool, error) {
 	out := make(map[string]bool, len(ticketIDs))
