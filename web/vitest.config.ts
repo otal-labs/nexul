@@ -1,5 +1,6 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import os from "os";
 import path from "path";
 
 export default defineConfig({
@@ -17,6 +18,8 @@ export default defineConfig({
   // The modules shared with the phone app live beside web/ and their tests run here.
   server: { fs: { allow: [".", "../client-core"] } },
   test: {
+    // A worker per core takes 6 GB on a 24-core machine with 28 GB; one per 3 GB changes nothing on GitHub's runners.
+    maxWorkers: Math.max(1, Math.min(os.availableParallelism() - 1, Math.floor(os.totalmem() / 3e9))),
     environment: "jsdom",
     // The date tests read British day and month names, so the host locale must not decide them.
     env: { LC_ALL: "en_GB.UTF-8", LANG: "en_GB.UTF-8" },

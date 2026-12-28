@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/otal-labs/nexul/ee/auditlog"
 	"github.com/otal-labs/nexul/ee/branding"
@@ -96,6 +97,23 @@ var bridgedLiveTopics = func() []string {
 	topics := slices.Sorted(maps.Keys(liveRules))
 	return slices.DeleteFunc(topics, func(t string) bool { return slices.Contains(directLiveTopics, t) })
 }()
+
+// messageTopics starts the topics of one message's life. Its post, edits, reactions and delete each carry all a tab needs, so
+// one that overtakes an earlier one leaves the old text, or a deleted message, on screen.
+const messageTopics = "chat.message."
+
+// liveLanes are the bridged topics by the queue they reach the sockets through: a message's share one, any other has its own,
+// so a slow check of one topic's frames holds up no other.
+func liveLanes() [][]string {
+	message := slices.DeleteFunc(slices.Clone(bridgedLiveTopics), func(t string) bool { return !strings.HasPrefix(t, messageTopics) })
+	lanes := [][]string{message}
+	for _, topic := range bridgedLiveTopics {
+		if !strings.HasPrefix(topic, messageTopics) {
+			lanes = append(lanes, []string{topic})
+		}
+	}
+	return lanes
+}
 
 // liveRules names the read each pushed topic takes; a topic without a rule reaches nobody.
 var liveRules = map[string]liveRule{

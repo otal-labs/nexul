@@ -63,6 +63,15 @@ func memoizedAudience(svc *coreServices) live.Audience {
 	return audience
 }
 
+// TestLiveLanes_AMessagesTopicsShareOneAndEveryTopicHasOne: client-core/testing/liveWorld.ts plays a message's frames in order
+// because of it.
+func TestLiveLanes_AMessagesTopicsShareOneAndEveryTopicHasOne(t *testing.T) {
+	t.Parallel()
+	lanes := liveLanes()
+	assert.ElementsMatch(t, []string{chat.TopicMessageCreated, chat.TopicMessageUpdated, chat.TopicMessageDeleted, chat.TopicMessageReactionsChanged}, lanes[0])
+	assert.ElementsMatch(t, bridgedLiveTopics, slices.Concat(lanes...))
+}
+
 // TestLiveRules_BridgedTopicsArePublished fails when a rule names a bus topic nothing publishes, which a removed
 // event leaves behind.
 func TestLiveRules_BridgedTopicsArePublished(t *testing.T) {

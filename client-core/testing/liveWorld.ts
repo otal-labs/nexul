@@ -59,8 +59,9 @@ export interface LiveScreens {
 // before every card of its cell, sink puts the open one after them, and lane takes it to another category and back.
 export const writes = ["create", "move", "moveLast", "retitle", "raise", "sink", "lane", "leave", "remove", "post", "edit", "erase", "ownMove", "refusedMove", "ownDrop"] as const;
 // frame delivers the oldest frame, repeat the last one again; answer lets the oldest request answer, overtake the newest;
-// reread asks for everything on screen again; drop loses the frames on their way, and the socket comes back.
-export const deliveries = ["frame", "repeat", "answer", "overtake", "reread", "drop"] as const;
+// late lets a frame of the other queue overtake the oldest; reread asks for everything on screen again; drop loses the
+// frames on their way, and the socket comes back.
+export const deliveries = ["frame", "late", "repeat", "answer", "overtake", "reread", "drop"] as const;
 export type Step = (typeof writes)[number] | (typeof deliveries)[number];
 // The steps around the open ticket, few enough to play every order of three.
 export const ticketSteps: readonly Step[] = ["create", "move", "retitle", "ownMove", "refusedMove", "frame", "answer", "overtake", "drop"];
@@ -101,6 +102,10 @@ const picked = ({ rows, ticket, posts }: ReturnType<LiveScreens["shown"]>) => {
   const row = (r: Row) => ({ id: r.id, title: r.title, status: r.status });
   return { rows: rows?.map((r) => ({ ...row(r), category_id: r.category_id, position: r.position })), ticket: ticket && row(ticket), posts: posts?.map(({ id, body, deleted_at }) => ({ id, body, deleted: !!deleted_at })) };
 };
+
+// The server hands frames of different topics out side by side, but a message's in order (liveLanes in
+// server/cmd/live_audience.go). The ticket topics can overtake each other there, which nothing here plays yet.
+const queueOf = (topic: string) => (topic.startsWith("chat.message.") ? "message" : "ticket");
 
 // Plays the plan against a client opened for it, lets everything arrive, and says what is on screen and what the server
 // holds. loaded lets the first reads answer before the plan starts.
@@ -177,6 +182,14 @@ export const playLivePlan = async (
     refusing = false;
   };
 
+  const arrive = (at: number) => {
+    const next = frames[at];
+    if (!next) return;
+    frames.splice(at, 1);
+    last = next;
+    deliver(next);
+  };
+
   const steps: Record<Step, () => unknown> = {
     create: () => {
       const id = `t-new-${++made}`;
@@ -228,12 +241,8 @@ export const playLivePlan = async (
       const after = others(first()).at(-1)?.id;
       if (after && screens.shown().rows) screens.place?.(TICKET, after);
     },
-    frame: () => {
-      const next = frames.shift();
-      if (!next) return;
-      last = next;
-      deliver(next);
-    },
+    frame: () => arrive(0),
+    late: () => arrive(frames.findIndex(([topic]) => queueOf(topic) !== queueOf(frames[0]?.[0] ?? ""))),
     repeat: () => last && deliver(last),
     answer: () => requests.shift()?.(),
     overtake: () => requests.pop()?.(),
