@@ -203,6 +203,25 @@ func TestMerge_ABlockerAddedWhileMerging_NeverClosesACycle(t *testing.T) {
 	assert.Equal(t, m.dup.ID, links.BlockedBy[0].ID)
 }
 
+// The duplicate was fixed, then folded into the older ticket that others wait for.
+func TestMerge_ADuplicatesMergedPullRequest_FinishesTheTicketItGoesInto(t *testing.T) {
+	m := newMerges(t)
+	release := m.ticket(t, "Release 2.1")
+	_, err := m.svc.AddBlocker(person(), release.ID, m.keep.ID)
+	require.NoError(t, err)
+	m.exec(`INSERT INTO ticket_pr_links (ticket_id, pr_owner, pr_repo, pr_number, pr_title, pr_sha, pr_state, linked_at) VALUES (?, 'acme', 'web', 7, '', '', 'merged', 1)`, m.dup.ID)
+
+	_, err = m.svc.Merge(person(), m.dup.ID, m.keep.ID)
+	require.NoError(t, err)
+
+	got, err := m.svc.Get(person(), m.keep.ID)
+	require.NoError(t, err)
+	assert.NotNil(t, got.FinishedAt)
+	links, err := m.svc.Links(person(), release.ID)
+	require.NoError(t, err)
+	assert.False(t, links.Blocked, "and frees what waited for it")
+}
+
 // TestUnmerge_SettlesWhatTheSurvivorsRemainingPullRequestsSay: the duplicate takes its pull request back, which may have
 // been the last open one beside the survivor's merged one, or the only merged one that finished it.
 func TestUnmerge_SettlesWhatTheSurvivorsRemainingPullRequestsSay(t *testing.T) {
@@ -215,14 +234,14 @@ func TestUnmerge_SettlesWhatTheSurvivorsRemainingPullRequestsSay(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newMerges(t)
-			for id, state := range map[string]string{m.keep.ID: tt.keep, m.dup.ID: tt.dup} {
-				m.exec(`INSERT INTO ticket_pr_links (ticket_id, pr_owner, pr_repo, pr_number, pr_title, pr_sha, pr_state, linked_at) VALUES (?, 'acme', 'web', ?, '', '', ?, 1)`, id, len(state), state)
+			for number, link := range [][2]string{{m.keep.ID, tt.keep}, {m.dup.ID, tt.dup}} {
+				m.exec(`INSERT INTO ticket_pr_links (ticket_id, pr_owner, pr_repo, pr_number, pr_title, pr_sha, pr_state, linked_at) VALUES (?, 'acme', 'web', ?, '', '', ?, 1)`, link[0], number+1, link[1])
 			}
 			_, err := m.svc.Merge(person(), m.dup.ID, m.keep.ID)
 			require.NoError(t, err)
-			if !tt.wantFinished {
-				m.exec(`UPDATE tickets SET finished_at = 1 WHERE id = ?`, m.keep.ID)
-			}
+			merged, err := m.svc.Get(person(), m.keep.ID)
+			require.NoError(t, err)
+			assert.Equal(t, !tt.wantFinished, merged.FinishedAt != nil, "while it holds both")
 
 			require.NoError(t, m.svc.Unmerge(identitytest.OwnDevice(person()), m.dup.ID))
 			got, err := m.svc.Get(person(), m.keep.ID)
