@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -34,29 +35,10 @@ func Rehearse(ctx context.Context, dbPath, version string) (r Rehearsal, err err
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return r, fmt.Errorf("create %s: %w", dir, err)
 	}
-	// A rehearsal killed halfway leaves a copy as large as the database; nothing else removes it.
-	stale, err := filepath.Glob(filepath.Join(dir, rehearsalPrefix+"*"))
-	if err != nil {
-		return r, fmt.Errorf("list earlier rehearsals: %w", err)
-	}
-	for _, path := range stale {
-		if err := os.Remove(path); err != nil {
-			return r, fmt.Errorf("remove an earlier rehearsal: %w", err)
-		}
-	}
-	r, err = rehearseOn(ctx, dbPath, dir, version, referencesCheck)
-	if !errors.Is(err, errBrokenReference) {
+	if err := forgetEarlierRehearsals(dir); err != nil {
 		return r, err
 	}
-	// Told only at the end, so which migration broke it takes a second copy; the upgrade is stopped either way.
-	if _, named := rehearseOn(ctx, dbPath, dir, version, afterEach); errors.Is(named, errBrokenReference) {
-		return r, named
-	}
-	return r, err
-}
-
-func rehearseOn(ctx context.Context, dbPath, dir, version string, check func([]string, int) func(*sql.Tx) error) (r Rehearsal, err error) {
-	copyPath := filepath.Join(dir, rehearsalPrefix+time.Now().UTC().Format("20060102T150405.000")+".db")
+	copyPath := filepath.Join(dir, rehearsalPrefix+time.Now().UTC().Format("20060102T150405")+".db")
 	defer discardCopy(copyPath)
 	if err := copyLive(ctx, dbPath, copyPath); err != nil {
 		return r, err
@@ -81,13 +63,74 @@ func rehearseOn(ctx context.Context, dbPath, dir, version string, check func([]s
 	if err := checkBulkRoom(db, pending, 0, osfile.Free); err != nil {
 		return r, err
 	}
+	applied, err := appliedCount(db)
+	if err != nil {
+		return r, err
+	}
 	start := time.Now()
-	if err := applyPending(db, pending, check, func(int, int, string) {}); err != nil {
+	if err := applyPending(db, pending, false, func(int, int, string) {}); err != nil {
 		return r, err
 	}
 	r.Applied, r.Took = len(pending), time.Since(start)
-	r.Violations, err = CheckInvariants(ctx, db, false)
-	return r, err
+	if r.Violations, err = CheckInvariants(ctx, db, false); err != nil || r.Applied == 0 {
+		return r, err
+	}
+	note := fmt.Appendf(nil, rehearsalNoteFormat, version, applied, r.Applied)
+	if err := osfile.WriteFile(filepath.Join(dir, rehearsalNote), note, 0o600); err != nil {
+		slog.Warn("the rehearsal passed but can't say so, so the next start checks as if there had been none", "error", err)
+	}
+	return r, nil
+}
+
+// forgetEarlierRehearsals removes the note of one that passed, and the copy, as large as the database, of one killed halfway.
+func forgetEarlierRehearsals(dir string) error {
+	stale, err := filepath.Glob(filepath.Join(dir, rehearsalPrefix+"*"))
+	if err != nil {
+		return fmt.Errorf("list earlier rehearsals: %w", err)
+	}
+	for _, path := range stale {
+		if err := os.Remove(path); err != nil {
+			return fmt.Errorf("remove an earlier rehearsal: %w", err)
+		}
+	}
+	return forgetRehearsal(dir)
+}
+
+// rehearsalNote is what a rehearsal that passed leaves the start after it: the release, the migrations the database held
+// and those it applied to the copy.
+const (
+	rehearsalNote       = "rehearsed"
+	rehearsalNoteFormat = "%s\n%d\n%d\n"
+	// rehearsalHolds is how long the note counts: a release that went on serving for longer has written rows no rehearsal saw.
+	rehearsalHolds = time.Hour
+)
+
+// forgetRehearsal removes the note if there is one.
+func forgetRehearsal(dir string) error {
+	if err := os.Remove(filepath.Join(dir, rehearsalNote)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove an earlier rehearsal's note: %w", err)
+	}
+	return nil
+}
+
+// takeRehearsalNote reports whether release version was just seen to migrate a copy of db as it is now. It uses the note
+// up, since a start that fails is no longer the one rehearsed.
+func takeRehearsalNote(db *sql.DB, dir, version string, pending int) (bool, error) {
+	path := filepath.Join(dir, rehearsalNote)
+	info, err := os.Stat(path)
+	if err != nil {
+		return false, nil //nolint:nilerr // without a note to read, the start checks as if there had been no rehearsal
+	}
+	note, err := os.ReadFile(path)
+	if err := errors.Join(err, forgetRehearsal(dir)); err != nil {
+		slog.Warn("a rehearsal's note can't be used, so this start checks after every migration", "error", err)
+		return false, nil
+	}
+	applied, err := appliedCount(db)
+	if err != nil {
+		return false, err
+	}
+	return string(note) == fmt.Sprintf(rehearsalNoteFormat, version, applied, pending) && time.Since(info.ModTime()) < rehearsalHolds, nil
 }
 
 // copyLive writes a consistent copy of a database a server may be writing to.

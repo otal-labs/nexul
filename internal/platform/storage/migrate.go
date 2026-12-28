@@ -43,7 +43,7 @@ func Migrate(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	return applyPending(db, pending, referencesCheck, func(int, int, string) {})
+	return applyPending(db, pending, false, func(int, int, string) {})
 }
 
 // MigrateWithBackup refuses to run against a schema newer than this binary (see checkNotNewer), then — only when
@@ -88,7 +88,11 @@ func migrateWithBackup(db *sql.DB, dir, version string, progress func(done, tota
 	if err != nil {
 		return 0, err
 	}
-	if err := applyPending(db, pending, referencesCheck, progress); err != nil {
+	rehearsed, err := takeRehearsalNote(db, dir, version, len(pending))
+	if err != nil {
+		return 0, err
+	}
+	if err := applyPending(db, pending, rehearsed, progress); err != nil {
 		return 0, fmt.Errorf("%w; the database as it was before the upgrade is %s: restore it and run the release you ran before", err, snapshot)
 	}
 	return len(pending), clearUpgradeMarker(dir)
@@ -220,7 +224,9 @@ func Pending(db *sql.DB) ([]string, error) {
 	return pending, nil
 }
 
-func applyPending(db *sql.DB, pending []string, check func(pending []string, i int) func(*sql.Tx) error, progress func(done, total int, moves string)) error {
+// applyPending checks every reference before each migration commits, so one that breaks a row never lands. rehearsed is
+// whether a copy of this database came through that, which leaves this one the checks referencesCheck takes.
+func applyPending(db *sql.DB, pending []string, rehearsed bool, progress func(done, total int, moves string)) error {
 	for i, version := range pending {
 		script, err := migrationFS.ReadFile("migrations/" + version + ".sql")
 		if err != nil {
@@ -236,7 +242,11 @@ func applyPending(db *sql.DB, pending []string, check func(pending []string, i i
 			progress(i, len(pending), moves)
 		}
 		at := time.Now()
-		if err := applyScript(db, version, string(script), check(pending, i)); err != nil {
+		check := checkForeignKeys
+		if rehearsed {
+			check = referencesCheck(pending, i)
+		}
+		if err := applyScript(db, version, string(script), check); err != nil {
 			return fmt.Errorf("apply migration %s: %w", version, err)
 		}
 		if bytes >= bulkSlow {
@@ -348,12 +358,10 @@ func migrationApplied(db *sql.DB, version string) (bool, error) {
 	return n > 0, nil
 }
 
-// errBrokenReference is a row left pointing at nothing.
-var errBrokenReference = errors.New("a broken reference")
-
-// referencesCheck is the check pending[i] commits under. It reads every reference there is, again and again from the disk on
-// a server whose memory can't hold them, so only two migrations take it: the first, whose refusal of rows broken before
-// leaves the database as it was, and the last, which answers for all of them and stays pending while a row is broken.
+// referencesCheck is the check pending[i] commits under once a rehearsal has checked after each. It reads every reference
+// there is, again and again from the disk on a server whose memory can't hold them, so only two migrations take it: the
+// first, whose refusal of rows broken before leaves the database as it was, and the last, which answers for all of them
+// and stays pending while a row is broken.
 func referencesCheck(pending []string, i int) func(*sql.Tx) error {
 	if i == 0 || len(pending) == 2 {
 		return checkForeignKeys
@@ -368,9 +376,6 @@ func referencesCheck(pending []string, i int) func(*sql.Tx) error {
 		return nil
 	}
 }
-
-// afterEach checks the references after every migration, which names the one that broke one.
-func afterEach([]string, int) func(*sql.Tx) error { return checkForeignKeys }
 
 func applyScript(db *sql.DB, version, script string, check func(*sql.Tx) error) (err error) {
 	ctx := context.Background()
@@ -441,7 +446,7 @@ func checkForeignKeys(tx *sql.Tx) (err error) {
 		if err := rows.Scan(&table, &rowID, &parent, &fkID); err != nil {
 			return fmt.Errorf("scan foreign key check: %w", err)
 		}
-		return fmt.Errorf("%w: a row in %s references a missing %s", errBrokenReference, table, parent)
+		return fmt.Errorf("a row in %s references a missing %s", table, parent)
 	}
 	return rows.Err()
 }

@@ -367,8 +367,9 @@ func applyStaged(ctx context.Context, dbPath, backupDir string, m restoreMarker)
 	if !exists(dbPath) {
 		return nil, fmt.Errorf("a restore of %s is staged, but its copy and the database are both missing from %s", out.Name, filepath.Dir(dbPath))
 	}
-	// An interrupted upgrade's marker names the set-aside database's snapshot, which the next start would take for this one's.
-	if err := clearUpgradeMarker(backupDir); err != nil {
+	// An interrupted upgrade's marker names the set-aside database's snapshot, which the next start would take for this one's,
+	// and a rehearsal was of that one.
+	if err := errors.Join(clearUpgradeMarker(backupDir), forgetRehearsal(backupDir)); err != nil {
 		return nil, err
 	}
 	if err := disown(ctx, dbPath); err != nil {

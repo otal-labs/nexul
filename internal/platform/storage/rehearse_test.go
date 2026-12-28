@@ -29,7 +29,7 @@ func TestRehearse_MigratesACopyAndLeavesTheDatabaseAsItWas(t *testing.T) {
 	assert.Equal(t, before, appliedMigrations(t, db), "the database itself is only read")
 	left, err := filepath.Glob(filepath.Join(filepath.Dir(path), "backups", "*"))
 	require.NoError(t, err)
-	assert.Empty(t, left, "neither this copy nor an earlier one stays on the database's disk")
+	assert.Equal(t, []string{filepath.Join(filepath.Dir(path), "backups", rehearsalNote)}, left, "neither this copy nor an earlier one stays on the database's disk")
 }
 
 func TestRehearse_FailingMigration_NamesItAndChangesNothing(t *testing.T) {
@@ -49,28 +49,35 @@ func TestRehearse_FailingMigration_NamesItAndChangesNothing(t *testing.T) {
 	assert.Empty(t, left)
 }
 
-// The rehearsal checks the references at the end, so it goes through a second copy to say which migration broke one.
-func TestRehearse_AReferenceBrokenOnTheWay_NamesTheMigrationAndLeavesNoCopy(t *testing.T) {
-	t.Parallel()
-	path, versions := pendingLast(t, 6)
-	db, err := OpenDB(path)
-	require.NoError(t, err)
-	breaksAfter(t, db, versions[1])
-	require.NoError(t, db.Close())
+// The rehearsal is the only check after each migration an upgrade gets, so it finds what the end no longer shows, names the
+// migration at fault, and never leaves a start believing it passed.
+func TestRehearse_AMigrationThatBreaksReferences_IsNamed(t *testing.T) {
+	for name, tc := range map[string]struct{ stmt, later string }{
+		"a broken row": {orphanSQL, `SELECT 1`},
+		"a broken row a later migration takes away": {orphanSQL, `DELETE FROM ticket_labels WHERE ticket_id = 't-gone'`},
+		"a parent whose key is gone": {`CREATE TABLE acme_parent (id TEXT); CREATE TABLE acme_child (parent TEXT REFERENCES acme_parent(id));
+			INSERT INTO acme_child VALUES ('a')`, `SELECT 1`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path, versions := pendingLast(t, 6)
+			dir := filepath.Join(filepath.Dir(path), "backups")
+			_, err := Rehearse(t.Context(), path, "v9.9.9")
+			require.NoError(t, err)
+			require.FileExists(t, filepath.Join(dir, rehearsalNote))
+			stepOf(t, versions[1], tc.stmt)
+			stepOf(t, versions[3], tc.later)
 
-	_, err = Rehearse(t.Context(), path, "v9.9.9")
-	require.ErrorContains(t, err, "migration "+versions[2]+": a broken reference: a row in ticket_labels references a missing tickets")
-	assert.NotContains(t, err.Error(), "or one before it")
+			_, err = Rehearse(t.Context(), path, "v9.9.9")
 
-	copies, err := filepath.Glob(filepath.Join(filepath.Dir(path), "backups", rehearsalPrefix+"*"))
-	require.NoError(t, err)
-	assert.Empty(t, copies)
-	db, err = OpenDB(path)
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	pending, err := Pending(db)
-	require.NoError(t, err)
-	assert.Equal(t, versions, pending, "the database itself was only read")
+			require.ErrorContains(t, err, "migration "+versions[1])
+			left, gerr := filepath.Glob(filepath.Join(dir, "*"))
+			require.NoError(t, gerr)
+			assert.Empty(t, left, "neither the copy nor the note of the rehearsal before")
+			pending, perr := Pending(reopened(t, path))
+			require.NoError(t, perr)
+			assert.Equal(t, versions, pending, "the database itself was only read")
+		})
+	}
 }
 
 func TestRehearse_SchemaNewerThanTheBinary_Refused(t *testing.T) {

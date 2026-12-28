@@ -324,10 +324,12 @@ func TestApplyPendingRestore_AnInterruptedUpgradesMarker_IsNotTheRestoredDatabas
 	require.NoError(t, os.MkdirAll(backupDir, 0o755))
 	require.NoError(t, copyFile(placeDB(t, "snapshot of a killed upgrade"), filepath.Join(backupDir, "nexul-v0.3.1-20260301T020000.db")))
 	require.NoError(t, os.WriteFile(filepath.Join(backupDir, upgradeMarker), []byte("nexul-v0.3.1-20260301T020000.db\n1\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(backupDir, rehearsalNote), nil, 0o600))
 	stageUnchecked(t, live, placeDB(t, "restored", `DELETE FROM schema_migrations WHERE version = '0202_instance_backups'`))
 
 	_, err := ApplyPendingRestore(t.Context(), unlocked(live), backupDir)
 	require.NoError(t, err)
+	assert.NoFileExists(t, filepath.Join(backupDir, rehearsalNote), "the restored database was not the one rehearsed")
 	db, err := OpenDB(live)
 	require.NoError(t, err)
 	_, err = MigrateWithBackup(db, backupDir, "v0.3.2", nil)
