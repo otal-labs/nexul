@@ -7,7 +7,7 @@ import path from "node:path";
 import type { ImportTokenResult, Result } from "./ipc";
 import { IpcChannels } from "./ipc";
 import { instanceIdFor, parseConnectionToken } from "./token";
-import { probeInstance } from "./probe";
+import { probeInstance, type ProbeOutcome } from "./probe";
 import {
   activeInstance,
   initialState,
@@ -15,6 +15,7 @@ import {
   vaultReducer,
   type InstanceEntry,
   type PublicVaultState,
+  type VaultAction,
   type VaultState,
 } from "./state";
 import { loadVault, saveVault, type KVStore } from "./vault";
@@ -157,6 +158,11 @@ function registerIpc(): void {
   handleFromLauncher(IpcChannels.refresh, (): Promise<void> => refreshAll());
 }
 
+const connectFailed = (id: string, outcome: Exclude<ProbeOutcome, { kind: "connected" }>): VaultAction =>
+  outcome.kind === "expired"
+    ? { type: "CONNECT_FAILED", id, expired: true, error: "connection token has expired — re-import it" }
+    : { type: "CONNECT_FAILED", id, error: outcome.error };
+
 // Navigates the window only once the probe succeeds; on failure the launcher stays "unreachable" to retry.
 // A probe takes seconds: one that answers after another instance was picked updates its badge and leaves the window alone,
 // and one that answers after the same instance was picked again says nothing, since the newer probe does.
@@ -176,14 +182,7 @@ async function loadInstance(entry: InstanceEntry): Promise<void> {
     if (win !== null && ownsWindow) void win.loadURL(entry.instanceUrl);
     return;
   }
-  dispatch({
-    type: "CONNECT_FAILED",
-    id: entry.id,
-    error:
-      outcome.kind === "expired"
-        ? "connection token has expired — re-import it"
-        : outcome.error,
-  });
+  dispatch(connectFailed(entry.id, outcome));
   broadcast();
   if (ownsWindow) showLauncher();
 }
@@ -200,14 +199,7 @@ async function refreshAll(): Promise<void> {
       dispatch(
         outcome.kind === "connected"
           ? { type: "CONNECT_SUCCEEDED", id }
-          : {
-              type: "CONNECT_FAILED",
-              id,
-              error:
-                outcome.kind === "expired"
-                  ? "connection token has expired — re-import it"
-                  : outcome.error,
-            },
+          : connectFailed(id, outcome),
       );
     }),
   );
