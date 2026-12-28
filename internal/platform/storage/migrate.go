@@ -236,7 +236,7 @@ func applyPending(db *sql.DB, pending []string, progress func(done, total int, m
 			progress(i, len(pending), moves)
 		}
 		at := time.Now()
-		if err := applyMigration(db, version, string(script)); err != nil {
+		if err := applyScript(db, version, string(script), referencesCheck(pending, i)); err != nil {
 			return fmt.Errorf("apply migration %s: %w", version, err)
 		}
 		if bytes >= bulkSlow {
@@ -348,7 +348,25 @@ func migrationApplied(db *sql.DB, version string) (bool, error) {
 	return n > 0, nil
 }
 
-func applyMigration(db *sql.DB, version, script string) (err error) {
+// referencesCheck is the check pending[i] commits under. It reads every reference there is, again and again from the disk on
+// a server whose memory can't hold them, so only two migrations take it: the first, whose refusal of rows broken before
+// leaves the database as it was, and the last, which answers for all of them and stays pending while a row is broken.
+func referencesCheck(pending []string, i int) func(*sql.Tx) error {
+	if i == 0 {
+		return checkForeignKeys
+	}
+	if i < len(pending)-1 {
+		return func(*sql.Tx) error { return nil }
+	}
+	return func(tx *sql.Tx) error {
+		if err := checkForeignKeys(tx); err != nil {
+			return fmt.Errorf("it or one before it, back to the one after %s, left this: %w", pending[0], err)
+		}
+		return nil
+	}
+}
+
+func applyScript(db *sql.DB, version, script string, check func(*sql.Tx) error) (err error) {
 	ctx := context.Background()
 	conn, err := db.Conn(ctx)
 	if err != nil {
@@ -386,7 +404,7 @@ func applyMigration(db *sql.DB, version, script string) (err error) {
 			return fmt.Errorf("step of migration %s: %w", version, err)
 		}
 	}
-	if err := checkForeignKeys(tx); err != nil {
+	if err := check(tx); err != nil {
 		return fmt.Errorf("migration %s: %w", version, err)
 	}
 	// hand-written: schema_migrations is created here, outside the migrations sqlc reads, so it has no generated query

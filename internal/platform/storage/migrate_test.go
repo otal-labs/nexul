@@ -5,11 +5,15 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"modernc.org/sqlite"
+
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil"
 )
 
 func TestMigrate_ClosedDB_Error(t *testing.T) {
@@ -347,4 +351,86 @@ func TestMigrateWithBackup_ClosedDB_Error(t *testing.T) {
 
 	_, err := MigrateWithBackup(db, t.TempDir(), "v0.2.0", nil)
 	require.Error(t, err)
+}
+
+// The check reads every reference in the database, from the disk each time when memory can't hold them, so an upgrade of
+// many migrations takes it twice and not once each.
+func TestApplyPending_ChecksTheReferencesTwiceHoweverManyMigrations(t *testing.T) {
+	t.Parallel()
+	for pending, want := range map[int]int{1: 1, 2: 2, 12: 2} {
+		path, versions := pendingLast(t, pending)
+		counted, st := countedOver(t, path)
+		require.NoError(t, applyPending(counted, versions, func(int, int, string) {}))
+		checks := 0
+		for _, text := range st.Texts() {
+			if strings.Contains(text, "foreign_key_check") {
+				checks++
+			}
+		}
+		assert.Equal(t, want, checks, "%d migrations", pending)
+	}
+}
+
+func TestApplyPending_AReferenceBrokenOnTheWay_IsRefusedByTheLastAndByEveryStartAfter(t *testing.T) {
+	t.Parallel()
+	path, versions := pendingLast(t, 5)
+	db, err := OpenDB(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	breakOne := func(done, _ int, _ string) {
+		if done == 2 {
+			orphan(t, db)
+		}
+	}
+	require.ErrorContains(t, applyPending(db, versions, breakOne), "a row in ticket_labels references a missing tickets")
+
+	left, err := Pending(db)
+	require.NoError(t, err)
+	assert.Equal(t, versions[4:], left, "the last one is not recorded, so no server serves this database")
+	require.ErrorContains(t, applyPending(db, left, func(int, int, string) {}), "references a missing tickets", "nor does the next start")
+}
+
+func TestApplyPending_AReferenceBrokenBefore_LeavesTheDatabaseToTheReleaseItCameFrom(t *testing.T) {
+	t.Parallel()
+	path, versions := pendingLast(t, 5)
+	db, err := OpenDB(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	orphan(t, db)
+	require.ErrorContains(t, applyPending(db, versions, func(int, int, string) {}), "references a missing tickets")
+	left, err := Pending(db)
+	require.NoError(t, err)
+	assert.Equal(t, versions, left, "no migration was applied")
+}
+
+// orphan writes a label of a ticket that isn't there, as a migration could, which runs without enforcement.
+func orphan(t *testing.T, db *sql.DB) {
+	t.Helper()
+	conn, err := db.Conn(t.Context())
+	require.NoError(t, err)
+	for _, stmt := range []string{`PRAGMA foreign_keys = OFF`, `INSERT INTO ticket_labels (ticket_id, label) VALUES ('t-gone', 'x')`, `PRAGMA foreign_keys = ON`} {
+		_, err := conn.ExecContext(t.Context(), stmt)
+		require.NoError(t, err)
+	}
+	require.NoError(t, conn.Close())
+}
+
+// pendingLast is a database file with only the last n migrations still to apply, and their versions.
+func pendingLast(t *testing.T, n int) (path string, versions []string) {
+	t.Helper()
+	all, err := embeddedVersions()
+	require.NoError(t, err)
+	versions = all[len(all)-n:]
+	path, err = databasePath(migrateBefore(t, versions[0]))
+	require.NoError(t, err)
+	return path, versions
+}
+
+func countedOver(t *testing.T, path string) (*sql.DB, *testutil.Statements) {
+	t.Helper()
+	inner, err := sqlite.NewConnector(path + "?" + pragmas)
+	require.NoError(t, err)
+	db, st := testutil.OpenCounted(inner)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	return db, st
 }

@@ -31,6 +31,11 @@ func migrateBefore(t *testing.T, version string) *sql.DB {
 	return db
 }
 
+// applyMigration applies one migration and checks every reference after it.
+func applyMigration(db *sql.DB, version, script string) error {
+	return applyScript(db, version, script, checkForeignKeys)
+}
+
 // migrateUpTo applies the pending embedded migrations older than version, so a test of an earlier step reads its rows
 // before a later migration rewrites them.
 func migrateUpTo(t *testing.T, db *sql.DB, version string) {
