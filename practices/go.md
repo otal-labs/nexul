@@ -510,6 +510,12 @@ blank imports except for driver registration (`_ "modernc.org/sqlite"`).
   `migrations_ledger_test.go` checks both (`make migrations-ledger` lists a new
   one), and that a new one changing or dropping rows opens with `-- rewrites rows:`
   or `-- destructive:` and why.
+- One migration in the merge queue at a time: two pull requests that each add
+  one always conflict in `migrations.ledger`. Queue the second (`--auto` queues
+  too) only once the first has merged: rebase, keep master's ledger, renumber
+  your migration if its number is taken, and run `make migrations-ledger`. One
+  already queued sits there as `UNMERGEABLE` and refuses pushes until you take it out:
+  `gh api graphql -f query='mutation($id:ID!){dequeuePullRequest(input:{id:$id}){clientMutationId}}' -f id="$(gh pr view <n> --json id --jq .id)"`.
 - Migrations are idempotent: `CREATE ... IF NOT EXISTS` everywhere, and a
   column add checks `PRAGMA table_info` first, because SQLite has no
   `ADD COLUMN IF NOT EXISTS`.
