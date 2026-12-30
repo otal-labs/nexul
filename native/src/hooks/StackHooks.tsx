@@ -263,7 +263,7 @@ export const useFetchStacksWithLatestDeploy = () => {
 
   const rowOf = (stack: Stack, i: number): StackWithLatestDeploy | undefined => {
     const entry = entries.get(stack.id);
-    if (carried) return { stack, latest: titled(stack.latest_deploy), unread: entry ? (entry.last_deploy_hidden ?? false) : !stack.latest_deploy };
+    if (carried) return { stack, latest: titled(stack.latest_deploy), unread: entry?.last_deploy_hidden ?? (catalog.isPending && !stack.latest_deploy) };
     const read = results[i];
     if (read?.data) return { stack, latest: titled(latestDeploy(read.data.items)) };
     if (entry?.last_deploy) return { stack, latest: { status: entry.last_deploy.status as DeployStatus, created_at: entry.last_deploy.at, title: undefined } };
