@@ -107,7 +107,3 @@ export const useMarkAllNotificationsRead = () => {
     onSuccess: () => refreshNotifications(client),
   });
 };
-
-// Hides the tab badge once nothing is unread, rather than showing a stray "0".
-export const unreadBadge = (count: number | undefined): number | undefined =>
-  count && count > 0 ? count : undefined;

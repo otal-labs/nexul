@@ -2,17 +2,6 @@ import type { DegradedEpisode, ServiceOutage } from "@nexul/client-core/episode"
 import type { LogStream } from "@nexul/client-core/containerLog";
 import { type DeployStrategy, DeployStatus, ContainerStatus, type Runbook } from "@nexul/client-core/deployStates";
 
-const DEPLOY_STATUS_DOT: Record<DeployStatus, string> = {
-  [DeployStatus.Pending]: "bg-warning-mark",
-  [DeployStatus.Running]: "bg-info",
-  [DeployStatus.Healthy]: "bg-success",
-  [DeployStatus.Failed]: "bg-destructive",
-};
-
-// A stack with no deploys yet has no status to show; the dot stays neutral rather than picking a default state.
-export const deployStatusDot = (status: DeployStatus | undefined): string =>
-  status ? DEPLOY_STATUS_DOT[status] : "bg-muted-foreground";
-
 const CONTAINER_STATUS_DOT: Record<ContainerStatus, string> = {
   [ContainerStatus.Pending]: "bg-warning-mark",
   // Up with no healthcheck to say more; blue is a deploy under way.

@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Slot, Stack } from "expo-router";
 import { renderRouter, screen } from "expo-router/testing-library";
-import { Platform } from "react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
@@ -53,46 +52,27 @@ beforeEach(() => {
   });
 });
 
-// A tab's accessible name reads "Board, tab, 3 of 5"; a tab dropped with href null is not rendered visible.
-const tab = (name: string) => new RegExp(`^${name}, tab`);
-const tabs = () => ["Inbox", "Chat", "Board", "Deploys", "More"].filter((name) => screen.queryByRole("button", { name: tab(name) }));
-
-// The bar's height is fixed; a label scaled to 2.0 clipped to "Deplo…" and ran into the system's home bar.
-test("an Android tab label grows with the text size only as far as the bar fits it, and names its tab", async () => {
-  const os = jest.replaceProperty(Platform, "OS", "android");
-  try {
-    permissions = ["tickets:read", "stacks:read"];
-    await renderApp("/inbox");
-
-    const label = await screen.findByText("Deploys");
-    expect(label.props.maxFontSizeMultiplier).toBe(1.3);
-    expect(label.props.numberOfLines).toBe(1);
-    // Android speaks the role as "Tab" itself, so the name stays the bare title; jest keeps React Navigation's iOS role.
-    expect(screen.getByRole("button", { name: "Deploys" })).toBeTruthy();
-  } finally {
-    os.restore();
-  }
-});
+const tabs = () => ["Inbox", "Chat", "Board", "Deploys", "Menu"].filter((name) => screen.queryByRole("tab", { name }));
 
 describe("tabs by permission", () => {
   test.each([
-    { name: "the Owner's whole grid shows every tab", granted: ["tickets:read", "stacks:read"], shown: ["Inbox", "Chat", "Board", "Deploys", "More"] },
-    { name: "tickets alone adds Board", granted: ["tickets:read"], shown: ["Inbox", "Chat", "Board", "More"] },
-    { name: "stacks alone adds Deploys", granted: ["stacks:read"], shown: ["Inbox", "Chat", "Deploys", "More"] },
+    { name: "the Owner's whole grid shows every tab", granted: ["tickets:read", "stacks:read"], shown: ["Inbox", "Chat", "Board", "Deploys", "Menu"] },
+    { name: "tickets alone adds Board", granted: ["tickets:read"], shown: ["Inbox", "Chat", "Board", "Menu"] },
+    { name: "stacks alone adds Deploys", granted: ["stacks:read"], shown: ["Inbox", "Chat", "Deploys", "Menu"] },
   ])("$name", async ({ granted, shown }) => {
     permissions = granted;
     await renderApp("/inbox");
 
-    expect(await screen.findByRole("button", { name: tab(shown[2] ?? "") })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: shown[2] ?? "" })).toBeTruthy();
     expect(tabs()).toEqual(shown);
   });
 
-  test("a member who reads neither keeps only Inbox, Chat and More", async () => {
+  test("a member who reads neither keeps only Inbox, Chat and the menu", async () => {
     permissions = [];
     await renderApp("/more");
 
     expect(await screen.findByText("Docs")).toBeTruthy();
-    expect(tabs()).toEqual(["Inbox", "Chat", "More"]);
+    expect(tabs()).toEqual(["Inbox", "Chat", "Menu"]);
   });
 
   test("what a member holds in a project they are in opens its tab", async () => {
@@ -101,16 +81,16 @@ describe("tabs by permission", () => {
     await renderApp("/board");
 
     expect(await screen.findByText("Board list")).toBeTruthy();
-    expect(tabs()).toEqual(["Inbox", "Chat", "Board", "More"]);
+    expect(tabs()).toEqual(["Inbox", "Chat", "Board", "Menu"]);
   });
 
-  test("a member no project lists keeps Inbox, Chat and More", async () => {
+  test("a member no project lists keeps Inbox, Chat and the menu", async () => {
     permissions = ["chat:write"];
     projects = [];
     await renderApp("/chat");
 
     expect(await screen.findByText("Chat list")).toBeTruthy();
-    expect(tabs()).toEqual(["Inbox", "Chat", "More"]);
+    expect(tabs()).toEqual(["Inbox", "Chat", "Menu"]);
   });
 
   test("a deep link into a tab the viewer can't read is not found", async () => {
