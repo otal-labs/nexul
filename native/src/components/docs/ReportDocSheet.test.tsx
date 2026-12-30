@@ -12,9 +12,9 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 
 const mockBack = jest.fn();
-const mockReplace = jest.fn();
+const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ back: mockBack, replace: mockReplace }),
+  useRouter: () => ({ back: mockBack, push: mockPush }),
   useLocalSearchParams: () => ({ docId: "doc-1", projectId: "p-1" }),
 }));
 
@@ -39,7 +39,7 @@ const write = async (text: string, quote = "") => {
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   mockBack.mockReset();
-  mockReplace.mockReset();
+  mockPush.mockReset();
   jest.mocked(api.post).mockReset();
   jest.mocked(api.get).mockReset().mockImplementation(async (url: string) => {
     if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
@@ -121,6 +121,7 @@ describe("ReportDocSheet", () => {
 
     expect(await screen.findByText(title)).toBeTruthy();
     await user.press(screen.getByRole("button", { name: "Open the ticket" }));
-    expect(mockReplace).toHaveBeenCalledWith("/board/ticket/t-9");
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith("/board/ticket/t-9", { withAnchor: true });
   });
 });

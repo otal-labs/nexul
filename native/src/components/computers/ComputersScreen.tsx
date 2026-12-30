@@ -12,6 +12,7 @@ import { CapsuleButton } from "@/components/ui/capsule";
 import { Laptop, Plus } from "@/components/ui/glyphs";
 import { useEnrollComputer, useListComputers } from "@/hooks/ComputerHooks";
 import { computerName, computerReady, computerStateText, type Computer, type ComputerEnrollment } from "@/models/Computer";
+import { useClockStore } from "@/stores/clockStore";
 
 const stateDot = (computer: Computer) => {
   if (computerReady(computer)) return "bg-success";
@@ -22,6 +23,7 @@ const stateDot = (computer: Computer) => {
 export const ComputersScreen = () => {
   const { data, error, isPending } = useListComputers();
   const enroll = useEnrollComputer();
+  const now = useClockStore((s) => s.now);
   // The last command made, kept while a new one is minted so a failed re-mint leaves it and its reason in place; never cached.
   const [enrollment, setEnrollment] = useState<ComputerEnrollment>();
   const mint = (computerId: string | undefined) => enroll.mutate(computerId, { onSuccess: setEnrollment });
@@ -57,7 +59,7 @@ export const ComputersScreen = () => {
         </View>
         {listed?.map((c) => (
           <View key={c.id} accessible>
-            <Row leading={<Dot className={stateDot(c)} />} title={computerName(c)} sub={computerStateText(c)} />
+            <Row leading={<Dot className={stateDot(c)} />} title={computerName(c)} sub={computerStateText(c, now)} />
           </View>
         ))}
       </ScreenScroll>

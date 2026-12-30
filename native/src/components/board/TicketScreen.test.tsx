@@ -149,7 +149,7 @@ describe("TicketScreen", () => {
 
     await userEvent.setup().press(await screen.findByRole("button", { name: "Assign to me" }));
 
-    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/developer", { login: "oscar" });
+    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/developer", { login: "oscar" }, 15_000);
   });
 
   test("a status refused after its sheet closed goes back, and the ticket says why", async () => {

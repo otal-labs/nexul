@@ -23,15 +23,11 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useRemoveAccount, useStoppingDestinations, useUpdateAccountStatus, useWithoutOwner } from "@/hooks/AccessReviewHooks";
 import { useFetchMe } from "@/hooks/AuthHooks";
-import { formatRelativeTime } from "@/lib/time";
+import { formatAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { useClockStore } from "@/stores/clockStore";
 
 const reviewName = (person: AccessReviewPerson) => person.display_name || person.name || person.login;
-
-const ago = (iso: string) => {
-  const since = formatRelativeTime(iso);
-  return since === "now" ? "just now" : `${since} ago`;
-};
 
 // The keys a token is held to; a deleted project has no key left.
 const tokenProjects = (token: AccessReviewToken) => {
@@ -41,18 +37,18 @@ const tokenProjects = (token: AccessReviewToken) => {
   return rest.length ? `${first} +${rest.length}` : first;
 };
 
-const tokenUse = (token: AccessReviewToken) => {
-  if (token.last_used_at) return `Used ${ago(token.last_used_at)}`;
+const tokenUse = (token: AccessReviewToken, now: number) => {
+  if (token.last_used_at) return `Used ${formatAgo(token.last_used_at, now)}`;
   return token.stale ? "Never used" : "Not used yet";
 };
 
-const TokenRow = ({ token }: { token: AccessReviewToken }) => (
+const TokenRow = ({ token, now }: { token: AccessReviewToken; now: number }) => (
   <View>
     <Text numberOfLines={2} className="text-label font-medium">
       {token.name}
     </Text>
     <Text className="text-row text-muted-foreground">
-      {tokenKindLabel[token.kind]} · {tokenProjects(token)} · <Text className={cn("text-row", token.stale ? "text-warning" : "text-muted-foreground")}>{tokenUse(token)}</Text>
+      {tokenKindLabel[token.kind]} · {tokenProjects(token)} · <Text className={cn("text-row", token.stale ? "text-warning" : "text-muted-foreground")}>{tokenUse(token, now)}</Text>
     </Text>
   </View>
 );
@@ -123,9 +119,10 @@ interface AccessReviewRowProps {
 
 // One account by its roles and its last live sign-in, stale ones marked; a tap unfolds its tokens and the account actions.
 const AccessReviewRowView = ({ person, open, onToggle }: AccessReviewRowProps) => {
+  const now = useClockStore((s) => s.now);
   const name = reviewName(person);
   const roles = person.roles.length ? person.roles.map(reviewRoleText).join(", ") : "No roles";
-  const signedIn = person.signed_in_at ? `Signed in ${ago(person.signed_in_at)}` : "No live sign-in";
+  const signedIn = person.signed_in_at ? `Signed in ${formatAgo(person.signed_in_at, now)}` : "No live sign-in";
   const status = STATUS_WORD[person.status];
   return (
     <View>
@@ -157,7 +154,7 @@ const AccessReviewRowView = ({ person, open, onToggle }: AccessReviewRowProps) =
           {person.tokens.length > 0 && (
             <View aria-label={`Tokens of ${name}`} className="gap-2">
               {person.tokens.map((token) => (
-                <TokenRow key={token.id} token={token} />
+                <TokenRow key={token.id} token={token} now={now} />
               ))}
             </View>
           )}

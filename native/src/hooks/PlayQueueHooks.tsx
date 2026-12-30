@@ -110,6 +110,7 @@ const activeTicketsQuery = defineQuery({
     "play.queue_updated": { patch: refetchActiveTickets },
     "play.run": { patch: refetchIfMoved },
   },
+  kept: false,
 });
 
 // The play acting on each of the project's tickets, by ticket id: the agent a row names.

@@ -79,11 +79,12 @@ const LaneRow = ({ item, prefix }: { item: LaneItem<LaneTicket>; prefix: string 
 export const LanesSection = () => {
   const [lane, setLane] = useState<Lane>("needs_you");
   const [limit, setLimit] = useState(FIRST);
-  const { data, error, isPending } = useFetchLane(lane, limit);
+  const { data, error, isPending, isPlaceholderData } = useFetchLane(lane, limit);
   const { data: projects } = useFetchProjects();
   const prefixOf = (projectId: string) => projects?.find((p) => p.id === projectId)?.prefix;
   const nothing = !!data && LANES.every((l) => data.counts[l] === 0);
-  const hidden = data ? Math.min(data.total, MAX) - data.items.length : 0;
+  const waiting = isPlaceholderData && data?.items.length === 0 && data.total > 0;
+  const hidden = data && !waiting ? Math.min(data.total, MAX) - data.items.length : 0;
   const pick = (value: Lane) => {
     setLane(value);
     setLimit(FIRST);
@@ -102,7 +103,8 @@ export const LanesSection = () => {
             onChange={pick}
             segments={LANES.map((l) => ({ value: l, label: laneShort[l], name: laneLabel[l], count: data.counts[l] || undefined }))}
           />
-          {data.items.length === 0 && <Text className="px-5 py-3 text-label text-muted-foreground">{laneEmptyLine[lane]}</Text>}
+          {waiting && <Skeleton message="Loading your lanes" rows={Math.min(data.total, FIRST)} />}
+          {data.items.length === 0 && !waiting && <Text className="px-5 py-3 text-label text-muted-foreground">{laneEmptyLine[lane]}</Text>}
           {data.items.length > 0 && (
             <View role="list" aria-label={laneLabel[lane]}>
               {data.items.map((item) => (

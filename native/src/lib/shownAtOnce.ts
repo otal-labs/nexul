@@ -18,6 +18,8 @@ export const shownAtOnce = <Cached, Input>(client: QueryClient, queryKey: QueryK
   },
   onError: (_error: Error, _input: Input, shown: Shown<Cached> | undefined) => {
     client.setQueryData(queryKey, shown?.previous);
+    // The old value also undoes a change made since that the server took, so it is asked what stands.
+    void client.invalidateQueries({ queryKey, exact: true });
   },
   onSettled: (_saved: unknown, _error: Error | null, _input: Input, shown: Shown<Cached> | undefined) => shown?.askAgain(),
 });

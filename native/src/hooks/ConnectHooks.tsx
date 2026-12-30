@@ -10,7 +10,7 @@ import { useSessionStore } from "@/stores/sessionStore";
 
 export const getAboutKey = "getAbout";
 
-const aboutQuery = defineQuery({ key: getAboutKey, fetch: (host: string | null) => fetchAbout(host ?? ""), refreshes: {} });
+const aboutQuery = defineQuery({ key: getAboutKey, fetch: (host: string | null) => fetchAbout(host ?? ""), refreshes: {}, kept: false });
 
 // Refetches on every foreground through the focus manager, which is the version gate re-running.
 export const useFetchAbout = (host: string | null) => useQuery({ ...aboutQuery.options(host), enabled: !!host, retry: false });
