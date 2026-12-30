@@ -97,8 +97,10 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
               role="tablist"
               onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width - 2)}
               style={{ height: BAR_HEIGHT, padding: PAD }}
-              className={cn("flex-1 flex-row rounded-full", !open && FLOAT)}
+              className="flex-1 flex-row"
             >
+              {/* Faded and not taken off: Android squares a view whose fill comes back. */}
+              <View style={{ opacity: open ? 0 : 1 }} className={cn("absolute inset-0 rounded-full", FLOAT)} />
               {slot > 0 && <Animated.View style={[{ position: "absolute", left: PAD, top: PAD, bottom: PAD, width: slot }, selection]} className="rounded-full bg-linear-to-b from-float-selected to-float-selected-low" />}
               {shown.map((route) => {
                 const on = route.name === current;
