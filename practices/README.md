@@ -63,10 +63,9 @@ these win.
     one-off colours: the one accent is `brand`, held to the roles the spec
     names, and status keeps its own hues. The phone keeps the names and the
     meanings with values and a structure of its own (ADR 0613). Fraunces is the
-    one serif, for display headlines on the web and the site only; no script fonts. The three token files
-    (`web/src/index.css`, `website/src/styles/tokens.css`,
-    `native/src/global.css`) carry the same names and values; a design that
-    needs a missing token adds it to each surface that uses it and to the
+    one serif, for display headlines on the web and the site only; no script fonts. The token files (`web/src/index.css`,
+    `website/src/styles/tokens.css`, `native/src/global.css`) carry the same
+    names, the first two the same values; a design that needs a missing token adds it to each surface that uses it and to the
     token table in `practices/design-language.md`, never as a one-off class.
 12. Tablet and desktop. Build `web/` at 768px first and verify at 768, 1024,
     and 1440px before calling web work done; phones are served by the
