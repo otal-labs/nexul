@@ -242,7 +242,7 @@ func (h *Handler) createStack(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listStacks(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	stacks, err := h.svc.ListScopedStacks(r.Context(), q.Get("project_id"), q.Get("workspace_id"))
+	stacks, err := h.svc.ListStacksWithDeploy(r.Context(), q.Get("project_id"), q.Get("workspace_id"))
 	httpx.Reply(w, http.StatusOK, stacks, err)
 }
 

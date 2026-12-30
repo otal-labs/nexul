@@ -241,6 +241,7 @@ func (r *ChatRepo) ListConversationsForUser(ctx context.Context, workspaceID, us
 	for _, row := range rows {
 		c := toConversation(row.Conversation)
 		c.DocTitle, c.TicketProjectID = row.DocTitle, row.TicketProject
+		c.TicketKey, c.TicketTitle = ticketKey(row.TicketPrefix, row.TicketNumber), row.TicketTitle
 		out = append(out, c)
 	}
 	if err := r.attachParticipants(ctx, out); err != nil {
@@ -314,13 +315,28 @@ func (r *ChatRepo) PageConversations(ctx context.Context, p chat.ConversationPag
 	out := make([]*chat.Conversation, 0, len(rows))
 	for _, row := range rows {
 		c := toConversation(row.Conversation)
-		c.DocTitle = row.DocTitle
+		c.DocTitle, c.TicketKey, c.TicketTitle = row.DocTitle, ticketKey(row.TicketPrefix, row.TicketNumber), row.TicketTitle
 		out = append(out, c)
 	}
 	if err := r.attachParticipants(ctx, out); err != nil {
 		return nil, 0, fmt.Errorf("attach participants: %w", err)
 	}
 	return inOrder(ids, out, func(c *chat.Conversation) string { return c.ID }), total, nil
+}
+
+func (r *ChatRepo) LastMessages(ctx context.Context, conversationIDs []string) (map[string]*chat.Message, error) {
+	rows, err := r.q.ListLastMessages(ctx, idsJSON(conversationIDs))
+	if err != nil {
+		return nil, fmt.Errorf("last messages of %d conversations: %w", len(conversationIDs), err)
+	}
+	out := make(map[string]*chat.Message, len(rows))
+	for _, row := range rows {
+		out[row.ConversationID] = &chat.Message{
+			ConversationID: row.ConversationID, AuthorID: row.AuthorID, AuthorKind: chat.AuthorKind(row.AuthorKind), AuthorName: row.AuthorName.String,
+			Body: row.Body, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
+		}
+	}
+	return out, nil
 }
 
 func kindsJSON(kinds []chat.Kind) string {

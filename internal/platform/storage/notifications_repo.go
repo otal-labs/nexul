@@ -282,6 +282,7 @@ func toNotifications(rows []sqlcgen.ListNotificationsByIDsRow, projects map[stri
 		n := toNotification(row.Notification)
 		n.FolderID, n.FolderName, n.FolderIsDefault = row.FolderID, row.FolderName, row.FolderIsDefault != 0
 		n.ProjectID = projects[n.ID]
+		n.TicketKey, n.TicketTitle = ticketKey(row.TicketPrefix, row.TicketNumber), row.TicketTitle
 		out = append(out, n)
 	}
 	return out

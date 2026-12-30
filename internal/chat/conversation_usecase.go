@@ -548,7 +548,33 @@ func (s *Service) ListConversations(ctx context.Context, workspaceID, userID str
 	if err != nil {
 		return nil, fmt.Errorf("list conversations for user %s: %w", userID, err)
 	}
-	return s.listed(ctx, userID, cs)
+	readable, err := s.listed(ctx, userID, cs)
+	if err != nil {
+		return nil, err
+	}
+	return readable, s.previewLast(ctx, readable)
+}
+
+// previewLast fills the Last fields of cs, which the caller has been found to read: no other conversation is asked about.
+func (s *Service) previewLast(ctx context.Context, cs []*Conversation) error {
+	if len(cs) == 0 {
+		return nil
+	}
+	ids := make([]string, len(cs))
+	for i, c := range cs {
+		ids[i] = c.ID
+	}
+	last, err := s.repo.LastMessages(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("last messages: %w", err)
+	}
+	for _, c := range cs {
+		if m, ok := last[c.ID]; ok {
+			c.LastMessageAt, c.LastMessage = &m.CreatedAt, previewLine(m.Body)
+			c.LastAuthorID, c.LastAuthorKind, c.LastAuthorName = m.AuthorID, m.AuthorKind, m.AuthorName
+		}
+	}
+	return nil
 }
 
 // lists refuses a list of a workspace's conversations to anyone but its members, and returns the ids trimmed.
@@ -615,6 +641,9 @@ func (s *Service) PageConversations(ctx context.Context, workspaceID, userID str
 	}
 	cs, total, err := s.repo.PageConversations(ctx, p, w.Clamped())
 	if err != nil {
+		return nil, 0, fmt.Errorf("page conversations for user %s: %w", userID, err)
+	}
+	if err := s.previewLast(ctx, cs); err != nil {
 		return nil, 0, fmt.Errorf("page conversations for user %s: %w", userID, err)
 	}
 	return cs, total, nil

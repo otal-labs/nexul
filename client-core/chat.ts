@@ -32,12 +32,14 @@ export interface Conversation {
   doc_id?: string;
   // A doc thread's doc title, set on the conversation list so a doc thread is titled without fetching its doc.
   doc_title?: string;
-  // A ticket thread's ticket by key and title, and any conversation's last message as one plain line; absent from older servers.
+  // A ticket thread's ticket, set on the conversation list for the same reason; no key in a project with no prefix.
   ticket_key?: string;
   ticket_title?: string;
-  last_message?: string;
+  // The newest message that is not deleted, as one plain line or its file's name, set on the conversation list.
   last_message_at?: string;
+  last_message?: string;
   last_author_id?: string;
+  // The Agent posts under a person's id, so the kind says who wrote it; a bot's or an outsider's message has a name.
   last_author_kind?: AuthorKind;
   last_author_name?: string | undefined;
   // Set on an interview thread, and on a stack thread to the stack's project.

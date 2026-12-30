@@ -126,7 +126,7 @@ type stackListIn struct {
 
 func stackListTool(s *Service) mcptool.Tool {
 	return mcptool.New("stack_list", "List stacks",
-		"Lists stacks, the deployable units of a project. Each has its machine, strategy and repository. "+
+		"Lists stacks, the deployable units of a project. Each has its machine, strategy, repository and latest deploy. "+
 			"stack_get has its branch deployments, services and recent deploys.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in stackListIn) (any, error) {
@@ -150,7 +150,18 @@ func stackListTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			return mcptool.PageOf(toStackSummaries(stacks), total, w), nil
+			listed, err := s.withLatestDeploys(ctx, stacks, f)
+			if err != nil {
+				return nil, err
+			}
+			out := toStackSummaries(stacks)
+			for i, st := range listed {
+				if st.LatestDeploy != nil {
+					d := toDeployResult(st.LatestDeploy)
+					out[i].LatestDeploy = &d
+				}
+			}
+			return mcptool.PageOf(out, total, w), nil
 		}).With(mcptool.Only("templates"))
 }
 
@@ -1507,6 +1518,8 @@ type stackSummary struct {
 	Asleep       bool         `json:"asleep,omitempty"`
 	RequireLogin bool         `json:"require_login,omitempty"`
 	Scorecard    *Scorecard   `json:"scorecard,omitempty"`
+	// LatestDeploy is set only by a plain stack_list, for a caller who may read the stack's deploys.
+	LatestDeploy *deployResult `json:"latest_deploy,omitempty"`
 }
 
 func toStackSummary(st *Stack) stackSummary {
