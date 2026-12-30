@@ -32,7 +32,7 @@ afterAll(emptyPhone);
 const keptOf = async (key: string, ...answers: unknown[]): Promise<string[]> => {
   const query = [...liveQueries()].find((q) => q.key === key);
   for (const [i, answer] of answers.entries()) {
-    await queryClient.fetchQuery({ queryKey: [key, String(i)], queryFn: () => answer, meta: { kept: query?.kept } });
+    await queryClient.fetchQuery({ queryKey: [key, String(i)], queryFn: () => answer, meta: { kept: query?.kept, wordKeys: query?.wordKeys } });
   }
   listeners.forEach((change) => change("background"));
   return keptRows().map((row) => row.json);
@@ -46,7 +46,9 @@ test("no kept answer holds a field named like a secret, however the server nests
   };
   const row = { id: "x-1", ...secrets, nested: { deeper: [{ ...secrets }] } };
   const lists = { items: [row], people: [row], meetings: [row], comments: [row], questions: [row], breakers: [row] };
-  const kept = [...liveQueries()].filter((query) => query.kept);
+  // Only an answer keyed by people's own words may skip the net under the names, and its values are colours.
+  expect([...liveQueries()].filter((query) => query.wordKeys).map(({ key }) => key)).toEqual(["getLabelColors"]);
+  const kept = [...liveQueries()].filter((query) => query.kept && !query.wordKeys);
   expect(kept.length).toBeGreaterThan(60);
 
   for (const { key } of kept) {
@@ -74,6 +76,8 @@ test.each<[string, unknown]>([
   ["getAutomations", [{ id: "x-1", name: "Nightly", run_inputs: { properties: { key: { default: LEAK } } } }]],
   ["getStack", { id: "x-1", name: "api", command: ["--token", LEAK], mounts: [LEAK], degraded: [{ id: "d-1", output: LEAK }] }],
   ["getStackChecks", { checks: [{ id: "x-1", name: "web", path: `/health?key=${LEAK}` }] }],
+  ["getStackCatalog", [{ id: "x-1", name: "api", build_source: { repo_owner: "acme", repo_name: "api", railpack: { build_command: `TOKEN=${LEAK} make` } } }]],
+  ["getApplicablePlays", [{ id: "x-1", label: "Fix", inputs: [{ name: "key", type: "text", default: LEAK }] }]],
   ["getImports", [{ id: "x-1", report: { people: [], cursor: LEAK } }]],
   ["getComputers", [{ id: "x-1", name: "laptop", facts: { t3: { state: "ready" }, git_email: LEAK } }]],
 ])("%s leaves out what the phone doesn't show from a restart", async (key, answer) => {
@@ -81,4 +85,19 @@ test.each<[string, unknown]>([
 
   expect(json).toContain("x-1");
   expect(json).not.toContain(LEAK);
+});
+
+test.each<[string, unknown, unknown]>([
+  // Its keys are the project's own labels, which people may call anything.
+  ["getLabelColors", { env: "blue", token: "red", bug: "green" }, { env: "blue", token: "red", bug: "green" }],
+  // Published stays known, or the doc would look private until the server answers.
+  ["getDocFolders", [{ id: "f-1", project_id: "p-1", name: "Help", public: { site: LEAK, url: LEAK, indexable: true } }, { id: "f-2", project_id: "p-1", name: "Notes" }],
+    [{ id: "f-1", project_id: "p-1", name: "Help", public: { site: "", url: "", indexable: true } }, { id: "f-2", project_id: "p-1", name: "Notes" }]],
+  // Run by hand stays known, or its row would read "No events".
+  ["getAutomations", [{ id: "a-1", subscriptions: [], run_inputs: { properties: { key: { default: LEAK } } } }, { id: "a-2", subscriptions: ["ticket.created"], run_inputs: null }],
+    [{ id: "a-1", subscriptions: [], run_inputs: true }, { id: "a-2", subscriptions: ["ticket.created"] }]],
+])("%s keeps what its screen says from a restart", async (key, answer, expected) => {
+  const [json = "null"] = await keptOf(key, answer);
+
+  expect(JSON.parse(json)).toEqual(expected);
 });

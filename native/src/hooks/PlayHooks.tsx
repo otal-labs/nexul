@@ -7,6 +7,7 @@ import { requires } from "@nexul/client-core/requires";
 import { api } from "@/api/client";
 import { runStateChanged } from "@/hooks/TrailHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
+import { useServerAnswered } from "@/lib/keptAnswers";
 import { defineQuery } from "@/lib/liveQuery";
 import { autoPlayRequest, playRequest, type AutoPlay, type ListedPlay, type PlayType, type WorkspacePlay } from "@/models/Play";
 
@@ -49,6 +50,8 @@ const applicablePlaysQuery = defineQuery({
     "play.updated": { key: (p) => p.play.workspace_id },
     "play.deleted": { key: (p) => p.workspace_id },
   },
+  // What an input starts from is a value somebody typed, as an automation's is; the run sheet waits for it.
+  kept: (plays) => plays.map((play) => ({ ...play, ...(play.inputs && { inputs: play.inputs.map(({ default: _default, ...input }) => input) }) })),
 });
 
 export const useFetchApplicablePlays = (projectId: string, type: PlayType, stage: PlayStage | undefined) => {
@@ -58,6 +61,10 @@ export const useFetchApplicablePlays = (projectId: string, type: PlayType, stage
     enabled: workspaceId !== "" && projectId !== "" && (type !== "ticket" || stage !== undefined),
   });
 };
+
+// Whether that list has its inputs' defaults, which a kept one lacks: a run sent without them would start on empty values.
+export const useApplicablePlaysAnswered = (projectId: string, type: PlayType, stage: PlayStage | undefined): boolean =>
+  useServerAnswered(applicablePlaysQuery.options(useCurrentWorkspaceId() ?? "", projectId, type, stage ?? "").queryKey);
 
 // The workspace's Investigate a crash, when the viewer may run it on the project's stacks; read only when asked for.
 export const useInvestigatePlay = (projectId: string, enabled: boolean) => {

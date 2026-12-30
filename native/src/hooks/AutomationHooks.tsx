@@ -17,11 +17,15 @@ const automationParts: Parts<Automation> = {
   id: true, workspace_id: true, name: true, description: true, kind: true, enabled: true, creator_inactive: true, subscriptions: true, run_inputs: false, last_run: true,
 };
 
+const automationPart = only<Automation>(automationParts);
+// That it runs by hand stays known, without the values.
+const keptAutomation = (automation: Automation): Automation => ({ ...automationPart(automation), ...(automation.run_inputs ? { run_inputs: true } : {}) });
+
 const automationsQuery = defineQuery({
   key: getAutomationsKey,
   fetch: (workspaceId: string | undefined) => api.get<Automation[]>(`/api/automations?workspace_id=${encodeURIComponent(workspaceId ?? "")}`),
   refreshes: { "automation.changed": { key: (p) => p.workspace_id } },
-  kept: only<Automation[]>(automationParts),
+  kept: (automations) => automations.map(keptAutomation),
 });
 
 export const useFetchAutomations = () => {
@@ -38,7 +42,7 @@ export const automationQuery = defineQuery({
       patch: (client, p) => void client.invalidateQueries({ queryKey: [getAutomationKey, p.automation_id], exact: true }),
     },
   },
-  kept: only<Automation>(automationParts),
+  kept: keptAutomation,
 });
 
 export const useFetchAutomation = (id: string) => useQuery({ ...automationQuery.options(id), enabled: !!id });

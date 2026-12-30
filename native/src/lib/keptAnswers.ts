@@ -11,6 +11,7 @@ import { ApiError } from "@/api/errors";
 const FILE = "kept-answers.db";
 const QUIET_MS = 2_000;
 const LONGEST_WAIT_MS = 30_000;
+const LARGE_JSON = 200_000;
 const MAX_JSON = 1_500_000;
 const MAX_ALL_JSON = 40_000_000;
 const MAX_ANSWERS = 400;
@@ -29,6 +30,8 @@ interface Unwritten {
   data: unknown;
   updatedAt: number;
   part: Keep<unknown>;
+  // Its keys are words people chose, so one that reads like a secret's name says nothing.
+  wordKeys: boolean;
 }
 
 // Whose answers these are and the code that wrote them; null while signed out, when nothing is read or written.
@@ -107,39 +110,59 @@ const parsed = (json: string): unknown => {
 
 // A net under what each definition leaves out: a field the server adds tomorrow under one of these names never reaches the disk.
 const SECRET_FIELD = /(^|_)(secret|token|password|passphrase|credentials?|private_key|api_key|access_key|dsn|env|overrides|config_values|arguments)$/i;
-const withoutSecrets = (field: string, value: unknown) => (SECRET_FIELD.test(field) ? undefined : value);
+const secretFields = new Map<string, boolean>();
+const isSecretField = (field: string): boolean => {
+  const known = secretFields.get(field);
+  if (known !== undefined) return known;
+  const secret = SECRET_FIELD.test(field);
+  secretFields.set(field, secret);
+  return secret;
+};
+const namesASecret = (value: unknown): boolean => {
+  if (typeof value !== "object" || value === null) return false;
+  if (Array.isArray(value)) return value.some(namesASecret);
+  return Object.entries(value).some(([field, held]) => isSecretField(field) || namesASecret(held));
+};
+
+// Looking first costs half of a replacer, which is called for every field of a board that nearly never has such a name.
+const secretsLeftOut = (value: unknown) => (namesASecret(value) ? (field: string, held: unknown) => (isSecretField(field) ? undefined : held) : undefined);
 
 // One answer that can't be turned into JSON costs only itself.
-const toJSON = ({ data, part }: Unwritten): string | undefined => {
+const toJSON = ({ data, part, wordKeys }: Unwritten): string | undefined => {
   try {
-    return JSON.stringify(part(data), withoutSecrets);
+    const kept = part(data);
+    return JSON.stringify(kept, wordKeys ? undefined : secretsLeftOut(kept));
   } catch (error) {
     console.warn("kept answers: one answer could not be written", error);
     return undefined;
   }
 };
 
-const writeRow = (open: SQLiteDatabase, hash: string, answer: Unwritten) => {
-  if (tooBig.has(hash)) return;
+// Answers with how much JSON it made, which is what writing one costs.
+const writeRow = (open: SQLiteDatabase, hash: string, answer: Unwritten): number => {
+  if (tooBig.has(hash)) return 0;
   const json = toJSON(answer);
   if (json === undefined || json.length > MAX_JSON) {
     open.runSync("DELETE FROM answers WHERE scope = ? AND hash = ?", scope, hash);
     missing.add(hash);
     if (json) tooBig.add(hash);
-    return;
+    return json?.length ?? 0;
   }
   open.runSync(
     "INSERT OR REPLACE INTO answers (scope, hash, updated_at, used_at, size, json) VALUES (?, ?, ?, ?, ?, ?)",
     scope, hash, answer.updatedAt, Date.now(), json.length, json,
   );
   missing.delete(hash);
+  return json.length;
 };
 
 const PRUNE = `DELETE FROM answers WHERE rowid IN (
   SELECT rowid FROM (SELECT rowid, ROW_NUMBER() OVER newest AS place, SUM(size) OVER newest AS total FROM answers WINDOW newest AS (ORDER BY used_at DESC, rowid DESC))
   WHERE place > ? OR total > ?)`;
 
-const write = () => {
+// Turning a large board into JSON holds up everything else, so an idle moment stops after one and leaves the rest to the
+// next; an app on its way to the background may get no next one.
+const write = (all: boolean) => {
   timeoutManager.clearTimeout(quiet);
   waitingSince = undefined;
   if (!scope || (unwritten.size === 0 && used.size === 0)) return;
@@ -147,14 +170,22 @@ const write = () => {
     open.withTransactionSync(() => {
       const now = Date.now();
       for (const hash of used) open.runSync("UPDATE answers SET used_at = ? WHERE scope = ? AND hash = ?", now, scope, hash);
-      for (const [hash, answer] of unwritten) writeRow(open, hash, answer);
+      let made = 0;
+      for (const [hash, answer] of unwritten) {
+        made += writeRow(open, hash, answer);
+        unwritten.delete(hash);
+        if (!all && made > LARGE_JSON) break;
+      }
       open.runSync("DELETE FROM answers WHERE scope <> ? OR used_at < ?", scope, now - MAX_UNUSED_MS);
       open.runSync(PRUNE, MAX_ANSWERS, MAX_ALL_JSON);
     }),
   );
   used.clear();
-  unwritten.clear();
+  secretFields.clear();
+  if (off) unwritten.clear();
+  if (unwritten.size > 0) requestIdleCallback(writeSome);
 };
+const writeSome = () => write(false);
 
 // Each change starts the wait again, so a reply that streams in is written once, after it stops; a cache that never goes
 // quiet is still written every half a minute, and never in the frame that changed it.
@@ -162,7 +193,7 @@ const writeWhenQuiet = () => {
   timeoutManager.clearTimeout(quiet);
   waitingSince ??= Date.now();
   const longest = waitingSince + LONGEST_WAIT_MS - Date.now();
-  quiet = timeoutManager.setTimeout(() => requestIdleCallback(write), Math.max(0, Math.min(QUIET_MS, longest)));
+  quiet = timeoutManager.setTimeout(() => requestIdleCallback(writeSome), Math.max(0, Math.min(QUIET_MS, longest)));
 };
 
 const partOf = (query: Query) => query.meta?.kept as Keep<unknown> | undefined;
@@ -172,7 +203,7 @@ const keep = (query: Query) => {
   const part = partOf(query);
   if (!part || data === undefined || known.get(query) === data) return;
   known.set(query, data);
-  unwritten.set(query.queryHash, { data, updatedAt: dataUpdatedAt, part });
+  unwritten.set(query.queryHash, { data, updatedAt: dataUpdatedAt, part, wordKeys: query.meta?.wordKeys === true });
   writeWhenQuiet();
 };
 
@@ -205,8 +236,8 @@ const read = (hash: string): unknown => {
 };
 
 // What a definition's options carry so its last answer is on screen in the first render, read when the query is made.
-export const keptOptions = <Data>(queryKey: QueryKey, part: Keep<Data>, narrows?: Narrows<Data>) => ({
-  meta: { kept: part, narrows },
+export const keptOptions = <Data>(queryKey: QueryKey, part: Keep<Data>, more: { narrows?: Narrows<Data> | undefined; wordKeys?: true | undefined }) => ({
+  meta: { kept: part, ...more },
   initialData: () => read(hashKey(queryKey)) as Data | undefined,
   initialDataUpdatedAt: () => restored.get(hashKey(queryKey)),
 });
@@ -284,7 +315,7 @@ export const keepAnswers = (client: QueryClient) => {
     held.clear();
   });
   AppState.addEventListener("change", (status) => {
-    if (status === "background") write();
+    if (status === "background") write(true);
   });
 };
 

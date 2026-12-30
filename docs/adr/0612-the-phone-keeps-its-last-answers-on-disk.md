@@ -17,17 +17,20 @@ behind it.
   out of their thread.
 - **Nothing is written per change.** Changed queries are gathered and written in one transaction once the cache has been
   quiet for two seconds, after 30 seconds where it never is, and when the app goes to the background. A frame only notes
-  that a query changed.
+  that a query changed. An idle moment stops after about 200 KB of JSON and leaves the rest to the next, so a large board
+  holds up other work once and not together with everything else; on the way to the background all of it is written.
 - **`kept: false` leaves a query off**: one with a secret or an address that is a credential, a live log or transcript, a
   search, and an answer that is wrong when it is late (who is in a call, an approval, a row an edit sends back whole).
   `hooks/liveTopics.test.ts` lists each with its reason, so a new one is a decision.
 - **What is kept is what the phone shows, not what the server sent.** A server's answer holds more than the phone's type
   names: a stack carries its variables' values for whoever may write it. Where the server's struct has such a field, the
   definition names the ones it keeps (`only`, `lib/keptParts.ts`), and the type makes that list complete. Stacks are cut
-  down as they arrive, so the cache holds no value either. Tool arguments and output, healthcheck output, a meeting's link,
-  a published folder's address and an automation's settings are left out the same way. Under that, the writer drops any
-  field named like a secret (`token`, `env`, `password`…), and `hooks/keptFields.test.ts` gives every kept definition an
-  answer full of them. A secret somebody typed into a message, a doc or a ticket is kept with it.
+  down as they arrive, so the cache holds no value either. Tool arguments and output, healthcheck output, a stack's build
+  commands, a meeting's link, a published folder's address, an automation's settings and what an input starts from are left
+  out the same way. What a screen says must stay true without them: a kept folder is still published, with no address to
+  open, a kept automation still runs by hand, and the run sheet holds Run until the defaults are in. Under that, the writer
+  drops any field named like a secret (`token`, `env`, `password`…), except in an answer keyed by people's own words, such as
+  labels (`wordKeys`), and `hooks/keptFields.test.ts` gives every other kept definition an answer full of them. A secret somebody typed into a message, a doc or a ticket is kept with it.
 - **They belong to one sign-in.** Signing out deletes the rows and then the file before it returns, and signing in does so
   again. Each row also carries the server's address and 64 bits taken from the session's token, so what a failed delete left
   is read by nobody else. The token itself stays in the secure store.

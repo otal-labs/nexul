@@ -10,7 +10,7 @@ import { DocCommentCard } from "@/components/docs/comments/DocCommentCard";
 import { DocCommentsHead } from "@/components/docs/comments/DocCommentsHead";
 import { useDocCommentThreads, type CommentThread } from "@/components/docs/comments/useDocCommentThreads";
 import { DocBody } from "@/components/docs/DocBody";
-import { usePublicDocAddress } from "@/components/docs/DocPublicRow";
+import { usePublicDoc } from "@/components/docs/DocPublicRow";
 import { DocViewSwitch } from "@/components/docs/DocViewSwitch";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { ActiveRunLine } from "@/components/plays/ActiveRunLine";
@@ -43,7 +43,7 @@ const Mark = ({ icon, label }: { icon: Glyph; label: string }) => (
 );
 
 const DocMeta = ({ doc }: { doc: Doc }) => {
-  const isPublic = !!usePublicDocAddress(doc);
+  const isPublic = usePublicDoc(doc).published;
   return (
     <>
       <Text className="text-label tabular-nums text-muted-foreground">

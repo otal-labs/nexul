@@ -11,35 +11,41 @@ import type { Doc } from "@/models/Doc";
 import { publicDocPath } from "@/models/DocFolder";
 import { useSessionStore } from "@/stores/sessionStore";
 
-// The address anyone can read the doc at, while its folder is published.
-export const usePublicDocAddress = (doc: Doc): string | undefined => {
+// Whether anyone can read the doc, because its folder is published, and the address they read it at.
+export const usePublicDoc = (doc: Doc): { published: boolean; address: string | undefined } => {
   const { data: folders } = useFetchDocFolders(doc.project_id);
   const host = useSessionStore((s) => s.host);
   // The public site skips archived docs, so the mark would point at a missing page.
   const site = !doc.archived && folders?.find((f) => f.id === doc.folder_id)?.public;
-  return site ? instanceAddress(publicDocPath(site, doc.id), host) : undefined;
+  if (!site) return { published: false, address: undefined };
+  // A folder kept from an earlier launch has no address until the server answers.
+  return { published: true, address: site.site ? instanceAddress(publicDocPath(site, doc.id), host) : undefined };
 };
 
 // Says that anyone can read the doc, with the address of its public page to open or copy.
 export const DocPublicRow = ({ doc }: { doc: Doc }) => {
-  const address = usePublicDocAddress(doc);
-  if (!address) return null;
+  const { published, address } = usePublicDoc(doc);
+  if (!published) return null;
   return (
     <View className="gap-2.5 rounded-xl bg-popover-card px-4 py-3">
       <View className="flex-row items-center gap-3">
         <Icon as={Globe} className="size-5 text-soft-foreground" />
         <Text className="text-body font-medium">Public</Text>
       </View>
-      <Text selectable className="font-mono text-row text-muted-foreground">
-        {address}
-      </Text>
-      <View className="flex-row flex-wrap gap-2">
-        <Button variant="outline" size="sm" onPress={() => void Linking.openURL(address)}>
-          <Icon as={ExternalLink} className="size-4" />
-          <Text>Open</Text>
-        </Button>
-        <CopyButton value={address} what="public doc" />
-      </View>
+      {address && (
+        <>
+          <Text selectable className="font-mono text-row text-muted-foreground">
+            {address}
+          </Text>
+          <View className="flex-row flex-wrap gap-2">
+            <Button variant="outline" size="sm" onPress={() => void Linking.openURL(address)}>
+              <Icon as={ExternalLink} className="size-4" />
+              <Text>Open</Text>
+            </Button>
+            <CopyButton value={address} what="public doc" />
+          </View>
+        </>
+      )}
     </View>
   );
 };
