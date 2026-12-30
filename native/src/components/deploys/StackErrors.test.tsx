@@ -126,7 +126,7 @@ describe("StackErrors", () => {
 
     await userEvent.press(await screen.findByRole("button", { name: `Ticket of ${group.title}` }));
 
-    expect(mockPush).toHaveBeenCalledWith("/board/ticket/t-1");
+    expect(mockPush).toHaveBeenCalledWith("/board/ticket/t-1", { withAnchor: true });
   });
 
   test("a viewer who can't read tickets gets no Ticket button", async () => {

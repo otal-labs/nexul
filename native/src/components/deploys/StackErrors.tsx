@@ -1,4 +1,3 @@
-import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -13,6 +12,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useFetchStackErrors, useSetErrorGroupStatus } from "@/hooks/ErrorHooks";
+import { useOpenTicket } from "@/hooks/useOpenTicket";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 
 interface RowProps {
@@ -26,8 +26,9 @@ interface RowProps {
 
 // What was raised and where, how often and how lately, the deploy it first showed under, then the one move it offers: resolve or archive an open group, reopen one filed away.
 const ErrorGroupRow = ({ group, stackId, archived, projectId, answer, canReadTickets }: RowProps) => {
-  const router = useRouter();
+  const openTicket = useOpenTicket();
   const setStatus = useSetErrorGroupStatus(stackId, archived);
+  const ticketId = group.ticket_id;
   const isOpen = group.status === ErrorGroupStatus.Open;
   const gate = { permission: "stacks:write" as const, projectId, answer, verb: "change this stack's errors" };
   const move = (status: ErrorGroupStatus) => setStatus.mutate({ id: group.id, status });
@@ -53,8 +54,8 @@ const ErrorGroupRow = ({ group, stackId, archived, projectId, answer, canReadTic
       </View>
       {setStatus.error && <ErrorDisplay error={setStatus.error} className="px-0" />}
       <View className="flex-row flex-wrap justify-end gap-2">
-        {group.ticket_id && canReadTickets && (
-          <Button variant="ghost" size="sm" aria-label={`Ticket of ${group.title}`} onPress={() => router.push(`/board/ticket/${group.ticket_id}`)}>
+        {ticketId && canReadTickets && (
+          <Button variant="ghost" size="sm" aria-label={`Ticket of ${group.title}`} onPress={() => openTicket(ticketId)}>
             <Text>Ticket</Text>
           </Button>
         )}

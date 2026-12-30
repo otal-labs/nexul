@@ -13,6 +13,7 @@ import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
 import { useFetchDoc } from "@/hooks/DocHooks";
 import { useReportDoc } from "@/hooks/TicketHooks";
+import { useOpenTicket } from "@/hooks/useOpenTicket";
 
 // The web's caps, so a report the phone sends is never refused for its length.
 const TEXT_MAX = 4000;
@@ -21,6 +22,7 @@ const QUOTE_MAX = 2000;
 // Reports a problem with a doc: it joins the doc's open feedback ticket, or opens one on the project's board.
 export const ReportDocSheet = () => {
   const router = useRouter();
+  const openTicket = useOpenTicket(true);
   const { docId, projectId } = useLocalSearchParams<{ docId: string; projectId: string }>();
   const [text, setText] = useState("");
   const [quote, setQuote] = useState("");
@@ -37,7 +39,7 @@ export const ReportDocSheet = () => {
         <Text className="text-body text-muted-foreground">
           {report.data.joined ? "This doc already had an open feedback ticket, so your report went on its thread." : "Your report opened a ticket on the project's board."}
         </Text>
-        <Button variant="outline" onPress={() => router.replace(`/board/ticket/${report.data.ticket.id}`)}>
+        <Button variant="outline" onPress={() => openTicket(report.data.ticket.id)}>
           <Text>Open the ticket</Text>
         </Button>
         <Button onPress={() => router.back()}>

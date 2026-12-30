@@ -68,7 +68,7 @@ test("the state, the ticket and the deploy before it read at a glance, and each 
   await userEvent.press(screen.getByRole("link", { name: "Ticket ACME-9" }));
   await userEvent.press(screen.getByRole("link", { name: "Deploy abc1234" }));
 
-  expect(mockPush.mock.calls).toEqual([["/board/ticket/t-1"], ["/deploys/deploy/d-1"]]);
+  expect(mockPush.mock.calls).toEqual([["/board/ticket/t-1", { withAnchor: true }], ["/deploys/deploy/d-1"]]);
 });
 
 test("older lines load only when asked for, from the page's cursor", async () => {
@@ -105,7 +105,7 @@ describe("on a resolved episode", () => {
     await userEvent.press(await screen.findByRole("button", { name: "Write retrospective" }));
 
     expect(api.post).toHaveBeenCalledWith("/api/stacks/s-1/episodes/out-1/retrospective", {});
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/more/docs/doc-9"));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/more/docs/doc-9", { withAnchor: true }));
   });
 
   test("a refused write says why and stays on the episode", async () => {
@@ -125,7 +125,7 @@ describe("on a resolved episode", () => {
 
     await userEvent.press(await screen.findByRole("button", { name: "Open retrospective" }));
 
-    expect(mockPush).toHaveBeenCalledWith("/more/docs/doc-9");
+    expect(mockPush).toHaveBeenCalledWith("/more/docs/doc-9", { withAnchor: true });
     expect(screen.queryByRole("button", { name: "Write retrospective" })).toBeNull();
   });
 
