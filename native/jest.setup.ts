@@ -40,6 +40,29 @@ setUpTests();
 // Screens read the status bar inset; the library's own mock gives every inset as zero.
 jest.mock("react-native-safe-area-context", () => jest.requireActual("react-native-safe-area-context/jest/mock").default);
 
+// A screen's footer asks the navigator whether it has focus, which a screen rendered alone has none of.
+jest.mock("@/components/bar/useHideBar", () => ({ useHideBar: () => undefined }));
+
+// The list draws rows only once it is laid out, which never happens here, so the fake draws its header, every row (or the
+// empty state) and its footer. A test that counts mounted rows brings a fake of its own.
+jest.mock("@legendapp/list/react-native", () => {
+  const { Fragment, createElement, isValidElement } = jest.requireActual("react");
+  const { View } = jest.requireActual("react-native");
+  const part = (it: unknown) => (typeof it === "function" ? createElement(it) : (it ?? null));
+  return {
+    LegendList: (props: Record<string, any>) =>
+      createElement(
+        View,
+        { testID: props.testID, refreshControl: props.refreshControl },
+        isValidElement(props.refreshControl) ? props.refreshControl : null,
+        part(props.ListHeaderComponent),
+        props.data.length === 0 ? part(props.ListEmptyComponent) : null,
+        ...props.data.map((item: unknown, index: number) => createElement(Fragment, { key: props.keyExtractor?.(item, index) ?? index }, props.renderItem({ item, index }))),
+        part(props.ListFooterComponent),
+      ),
+  };
+});
+
 // The WebView is a native view; the fake is a View that keeps its props, so a test reads what the page was given.
 jest.mock("react-native-webview", () => {
   const { createElement } = jest.requireActual("react");

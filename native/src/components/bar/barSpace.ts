@@ -1,5 +1,3 @@
-import { useFocusEffect } from "expo-router";
-import { useCallback } from "react";
 import { create } from "zustand";
 
 export const BAR_HEIGHT = 58;
@@ -19,12 +17,3 @@ export const useBarStore = create<BarStore>((set) => ({
     return () => set((s) => ({ hiders: s.hiders - 1 }));
   },
 }));
-
-// The bar steps aside while a focused screen has a footer of its own.
-export const useHideBar = (hidden: boolean) =>
-  useFocusEffect(
-    useCallback(() => {
-      if (!hidden) return;
-      return useBarStore.getState().hide();
-    }, [hidden]),
-  );

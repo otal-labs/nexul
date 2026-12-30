@@ -30,14 +30,14 @@ describe("Button", () => {
     expect(onPress).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["default", "destructive", "secondary", "outline"] as const)("draws a disabled %s button with no fill and no lower opacity", async (variant) => {
+  it.each(["default", "destructive", "secondary", "outline"] as const)("takes a disabled %s button's own fill away, with no lower opacity", async (variant) => {
     await render(
       <Button variant={variant} disabled>
         <Text>Save</Text>
       </Button>,
     );
     expect(classOf("Save")).not.toMatch(/(^|\s)opacity-/);
-    expect(classOf("Save")).not.toMatch(/(^|\s)bg-(brand|destructive-fill|secondary|card)(\/|\s|$)/);
+    expect(classOf("Save")).not.toMatch(/(^|\s)bg-(brand|destructive-fill|secondary)(\/|\s|$)/);
     expect(screen.getByText("Save").props.className).toMatch(/text-muted-foreground/);
   });
 

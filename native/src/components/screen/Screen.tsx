@@ -1,9 +1,10 @@
-import { useNavigation, useRouter } from "expo-router";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "expo-router";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { BAR_CLEARANCE, BAR_HEIGHT, useHideBar } from "@/components/bar/barSpace";
+import { BAR_CLEARANCE, BAR_HEIGHT } from "@/components/bar/barSpace";
+import { useHideBar } from "@/components/bar/useHideBar";
 import { HeaderTitle } from "@/components/screen/HeaderTitle";
 import { Capsule, CapsuleButton } from "@/components/ui/capsule";
 import { ChevronLeft } from "@/components/ui/glyphs";
@@ -44,7 +45,6 @@ interface ScreenProps {
 export const Screen = ({ title, root = false, leading, trailing, onTitlePress, titleHint, actions, center, footer, children }: ScreenProps) => {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const navigation = useNavigation();
   const [collapsed, setCollapsed] = useState(false);
   const past = useRef(false);
   useHideBar(!!footer);
@@ -60,16 +60,13 @@ export const Screen = ({ title, root = false, leading, trailing, onTitlePress, t
   const bottom = insets.bottom + BAR_CLEARANCE;
   const space = useMemo(() => ({ top, bottom, onScroll }), [top, bottom, onScroll]);
 
-  // The native bar is off, so the screen's name still reaches the platform's own back menu and screen readers.
-  useEffect(() => navigation.setOptions({ title }), [navigation, title]);
-
   return (
     <View className="flex-1 bg-background">
       <ScreenContext value={space}>{children}</ScreenContext>
       <View pointerEvents="box-none" className="absolute inset-x-0 top-0">
         <View pointerEvents="none" style={{ height: top + 14 }} className="absolute inset-x-0 top-0 bg-linear-to-b from-background from-65% to-background/0" />
         <View pointerEvents="box-none" style={{ marginTop: insets.top, height: HEADER_HEIGHT }} className="flex-row items-center gap-2.5 px-4">
-          {!root && router.canGoBack() && (
+          {!root && (
             <Capsule>
               <CapsuleButton icon={ChevronLeft} label="Back" onPress={() => router.back()} />
             </Capsule>

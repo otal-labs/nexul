@@ -44,7 +44,7 @@ const buttonVariants = cva(
         link: '',
       },
       size: {
-        default: cn('min-h-[50px] px-6 py-2', Platform.select({ web: 'has-[>svg]:px-3' })),
+        default: cn('min-h-12.5 px-6 py-2', Platform.select({ web: 'has-[>svg]:px-3' })),
         sm: cn('min-h-10 gap-1.5 px-4 py-1.5', Platform.select({ web: 'has-[>svg]:px-2.5' })),
         lg: cn('min-h-14 px-7 py-2', Platform.select({ web: 'has-[>svg]:px-4' })),
         icon: 'h-11 w-11',
@@ -94,10 +94,10 @@ const buttonTextVariants = cva(
 
 // A disabled button keeps its shape in the neutral fill and takes muted ink; never a lower opacity.
 const disabledFill: Record<NonNullable<VariantProps<typeof buttonVariants>['variant']>, string> = {
-  default: 'bg-secondary active:bg-secondary',
-  destructive: 'bg-secondary active:bg-secondary',
-  secondary: 'bg-secondary active:bg-secondary',
-  outline: 'bg-secondary active:bg-secondary',
+  default: 'bg-card active:bg-card',
+  destructive: 'bg-card active:bg-card',
+  secondary: 'bg-card active:bg-card',
+  outline: 'bg-card active:bg-card',
   ghost: '',
   link: '',
 };

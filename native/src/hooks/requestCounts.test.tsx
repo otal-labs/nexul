@@ -47,16 +47,17 @@ const mockScroll = {
   },
 };
 jest.mock("@legendapp/list/react-native", () => ({
-  LegendList: (props: { data: unknown[]; keyExtractor: (item: unknown) => string; renderItem: (info: { item: unknown }) => unknown }) => {
+  LegendList: (props: { data: unknown[]; keyExtractor: (item: unknown) => string; renderItem: (info: { item: unknown }) => unknown; ListHeaderComponent?: unknown }) => {
     const { Fragment, createElement, useSyncExternalStore } = jest.requireActual<typeof import("react")>("react");
     const subscribe = (listener: () => void) => {
       mockScroll.listeners.add(listener);
       return () => void mockScroll.listeners.delete(listener);
     };
     const start = useSyncExternalStore(subscribe, () => mockScroll.start);
-    return props.data
-      .slice(start, start + mockScroll.size)
-      .map((item) => createElement(Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item }) as never));
+    return [
+      createElement(Fragment, { key: "header" }, props.ListHeaderComponent as never),
+      ...props.data.slice(start, start + mockScroll.size).map((item) => createElement(Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item }) as never)),
+    ];
   },
 }));
 
