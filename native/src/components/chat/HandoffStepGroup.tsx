@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { View } from "react-native";
 
 import { groupHeadline, isFailedStep, isMcpTool, listedAct, stepAct, stepPhrase, type ListedAct, type StepAct, type StepGroup, type AgentStep } from "@nexul/client-core/agentSteps";
@@ -42,7 +43,7 @@ const nameOf = (step: AgentStep, root: string | null): string => {
   return object;
 };
 
-const NameLine = ({ step, root }: { step: AgentStep; root: string | null }) => {
+const NameLineView = ({ step, root }: { step: AgentStep; root: string | null }) => {
   const failed = isFailedStep(step);
   const name = nameOf(step, root);
   return (
@@ -54,6 +55,8 @@ const NameLine = ({ step, root }: { step: AgentStep; root: string | null }) => {
     </View>
   );
 };
+
+const NameLine = memo(NameLineView);
 
 const StepList = ({ act, entries, root, bare }: { act: ListedAct; entries: AgentStep[]; root: string | null; bare: boolean }) => (
   <View className="gap-0.5 py-1">
@@ -86,7 +89,7 @@ const StepLine = ({ step, root, running }: { step: AgentStep; root: string | nul
 
 // One step group of a helper's turn, the web's rows in the phone's type: neighbouring files or commands under a count,
 // one name a line; a lone command or tool as its icon, verb and mono name; the helper's own sentence as text.
-export const HandoffStepGroup = ({ group, root, running, bare = false }: HandoffStepGroupProps) => {
+const HandoffStepGroupView = ({ group, root, running, bare = false }: HandoffStepGroupProps) => {
   const first = group.entries[0];
   const listed = listedAct(group);
   return (
@@ -99,3 +102,14 @@ export const HandoffStepGroup = ({ group, root, running, bare = false }: Handoff
     </>
   );
 };
+
+// A live run hands over new groups with every step, but a step it already had stays the same object.
+const sameGroup = (a: HandoffStepGroupProps, b: HandoffStepGroupProps) =>
+  a.root === b.root &&
+  a.running === b.running &&
+  a.bare === b.bare &&
+  a.group.act === b.group.act &&
+  a.group.entries.length === b.group.entries.length &&
+  a.group.entries.every((step, i) => step === b.group.entries[i]);
+
+export const HandoffStepGroup = memo(HandoffStepGroupView, sameGroup);
