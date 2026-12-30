@@ -16,11 +16,6 @@ jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ id: "d-1" }), u
 
 // dispatch pulls in useLiveEvents' sessionStore import chain, which wires the query client's online manager
 // to expo-network/expo-secure-store; both are stubbed the same way useLiveEvents.test.tsx does it.
-jest.mock("expo-network", () => ({
-  addNetworkStateListener: () => ({ remove: () => undefined }),
-  getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),
-}));
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 
 // Jest has no layout pass, so this stand-in renders every row in data order and keeps the props for the
 // follow-the-tail assertion, same approach as ChatThreadScreen's MessageList mock.

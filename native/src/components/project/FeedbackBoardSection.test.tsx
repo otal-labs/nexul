@@ -10,7 +10,6 @@ import { FeedbackBoardSection } from "@/components/project/FeedbackBoardSection"
 import { dispatch } from "@/hooks/useLiveEvents";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), put: jest.fn(), post: jest.fn() } }));
 

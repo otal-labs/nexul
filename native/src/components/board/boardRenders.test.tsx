@@ -15,11 +15,6 @@ jest.mock("@/api/client", () => ({ api: { get: jest.fn(), patch: jest.fn(), post
 const mockRouter = { push: jest.fn() };
 jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
 
-jest.mock("expo-sqlite/kv-store", () => ({
-  __esModule: true,
-  default: { getItemSync: () => null, setItemSync: jest.fn(), removeItemSync: jest.fn() },
-}));
-
 // Every row body draws its stage once per render, so the glyph's call count is the rows' render count.
 jest.mock("@/components/StatusGlyph", () => ({ StatusGlyph: jest.fn(() => null) }));
 

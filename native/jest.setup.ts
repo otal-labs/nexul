@@ -46,6 +46,8 @@ globalThis.requestIdleCallback ??= (run) => {
   return 0;
 };
 
+jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn(() => Promise.resolve()) }));
+
 jest.mock("expo-network", () => ({
   addNetworkStateListener: () => ({ remove: () => undefined }),
   getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),

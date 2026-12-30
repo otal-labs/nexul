@@ -7,7 +7,6 @@ import { dispatch } from "@/hooks/useLiveEvents";
 import type { Trail } from "@/models/Trail";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 

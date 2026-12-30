@@ -6,7 +6,6 @@ import { PlayScreen } from "@/components/plays/PlayScreen";
 import type { WorkspacePlay } from "@/models/Play";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 const mockRouter = { push: jest.fn(), back: jest.fn() };
 jest.mock("expo-router", () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => ({ id: "pl-1" }) }));

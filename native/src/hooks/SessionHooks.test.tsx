@@ -19,10 +19,6 @@ jest.mock("expo-secure-store", () => {
 });
 
 // sessionStore pulls in the real queryClient, which subscribes to this on mount; unmocked, its subscription lacks .remove() under jest.
-jest.mock("expo-network", () => ({
-  addNetworkStateListener: () => ({ remove: () => undefined }),
-  getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),
-}));
 
 const mockSecureStore = jest.requireMock("expo-secure-store") as { secrets: Map<string, string>; setItem: jest.Mock };
 

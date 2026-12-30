@@ -20,11 +20,6 @@ jest.mock("expo-secure-store", () => {
   };
 });
 
-jest.mock("expo-network", () => ({
-  addNetworkStateListener: () => ({ remove: () => undefined }),
-  getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),
-}));
-
 const mockPush = jest.fn();
 let mockInFront = true;
 let mockParams: Record<string, string> = { id: "c1" };

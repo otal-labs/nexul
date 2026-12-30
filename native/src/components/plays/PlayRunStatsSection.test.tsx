@@ -5,7 +5,6 @@ import { api } from "@/api/client";
 import { PlayRunStatsSection } from "@/components/plays/PlayRunStatsSection";
 import { dispatch } from "@/hooks/useLiveEvents";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 
 notifyManager.setScheduler((callback) => callback());

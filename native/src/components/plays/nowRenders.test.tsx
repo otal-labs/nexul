@@ -6,7 +6,6 @@ import { NowRuns } from "@/components/now/NowRuns";
 import { dispatch } from "@/hooks/useLiveEvents";
 import type { WorkspacePlay } from "@/models/Play";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 // One router for every render, as the real one is, or each row's press handler would change under it.
 const mockRouter = { push: jest.fn(), back: jest.fn() };
