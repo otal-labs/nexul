@@ -315,6 +315,9 @@ as written. In particular:
 - Gradle needs `ANDROID_HOME` and a JDK the Android Gradle plugin supports
   (`JAVA_HOME`). A debug APK comes from `./gradlew assembleDebug` inside
   `android/` and installs with `adb install`.
+- `plugins/withHighRefreshRate.ts` has the generated `MainActivity` ask for the
+  panel's fastest display mode at the current resolution, since some vendors hold
+  an app they don't know at 60 Hz.
 - Before calling native work done: `bun run lint`, `bun run typecheck`,
   `bun run test` are green, and the screen has been opened on an emulator in
   dark and light, at the default and the largest font size, and with Remove

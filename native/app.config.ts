@@ -39,7 +39,7 @@ const fonts = [
   },
 ];
 
-const version = "0.1.12";
+const version = "0.2.0";
 // Android only installs an update with a higher build number, so derive it from the version and every release climbs.
 const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number);
 const buildNumber = major * 10000 + minor * 100 + patch;
@@ -86,6 +86,7 @@ const config: ExpoConfig = {
     "expo-router",
     "./plugins/withReleaseSigning",
     "./plugins/withAndroidShrink",
+    "./plugins/withHighRefreshRate",
     "expo-secure-store",
     "@react-native-community/datetimepicker",
     // Android tints the white silhouette with this color; the muted foreground token reads on both the light and dark shade.
