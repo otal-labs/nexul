@@ -16,7 +16,7 @@ const findingKey = (finding: SecretFinding) => finding.id;
 const renderItem = ({ item }: { item: SecretFinding }) => <FindingRow finding={item} />;
 
 export const FindingsFeed = ({ findings, header, footer }: FindingsFeedProps) => {
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   return (
     <LegendList
       {...list}

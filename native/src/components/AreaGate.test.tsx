@@ -11,6 +11,8 @@ import { MoreScreen } from "@/components/settings/MoreScreen";
 import { Text } from "@/components/ui/text";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
+// It loads screens through import(), which jest can't run.
+jest.mock("@/components/nextScreens", () => ({ loadNextScreens: () => undefined }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 
 let permissions: string[] = [];

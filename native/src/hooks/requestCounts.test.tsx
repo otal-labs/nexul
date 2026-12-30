@@ -13,12 +13,14 @@ import { ChatThreadScreen } from "@/components/chat/ChatThreadScreen";
 import { VersionGate } from "@/components/connect/VersionGate";
 import { DeploysScreen } from "@/components/deploys/DeploysScreen";
 import { InboxScreen } from "@/components/inbox/InboxScreen";
+import { ScreenReads } from "@/components/screen/ScreenReads";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { upsertCachedMessage } from "@/hooks/ChatHooks";
 import { useFetchUnreadCount } from "@/hooks/NotificationHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
 import { useAreaAccess, useEnsureWorkspaceSelected } from "@/hooks/WorkspaceHooks";
 import { keepAnswers } from "@/lib/keptAnswers";
+import { followReturns } from "@/lib/returnReads";
 import { emptyPhone } from "@/lib/sqliteFake";
 import type { Message } from "@/models/Chat";
 import { useBoardStore } from "@/stores/boardStore";
@@ -26,7 +28,6 @@ import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("expo-sqlite", () => jest.requireActual<typeof import("@/lib/sqliteFake")>("@/lib/sqliteFake").sqliteFake);
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 jest.mock("@/api/connect", () => ({ fetchAbout: jest.fn() }));
 
@@ -39,7 +40,6 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => jest.requireActual<typeof import("react")>("react").useContext(mockParams),
   Stack: { Screen: () => null },
 }));
-jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 
 // Jest has no layout pass, so the list renders the slice of rows a scroll position would mount, and scrollTo moves it.
 const mockScroll = {
@@ -141,6 +141,7 @@ const responses: Record<string, unknown> = {
   "/api/permissions/explain?resource_type=channel&resource_id=c1": { effective: [] },
   "/api/pairing/computers": { computers: [] },
   "/api/projects?workspace_id=ws-1": [{ id: "p-1", name: "Nexul", prefix: "NEX" }],
+  "/api/projects/p-1/ticket-counts": { tickets_by_status: { "st-todo": 3 } },
   "/api/projects/p-1": { id: "p-1", name: "Nexul", prefix: "NEX" },
   "/api/statuses?project_id=p-1": [{ id: "st-todo", name: "Todo", position: 0, kind: "backlog" }],
   "/api/ticket-types?project_id=p-1": [],
@@ -185,22 +186,50 @@ const Shell = () => {
   return null;
 };
 
+// Which screen is in front, and the way to bring another one there, as a tab press does.
+const front = { name: "inbox", listeners: new Map<string, () => void>() };
+const show = (name: string) => {
+  front.name = name;
+  front.listeners.get(name)?.();
+};
+const navigationOf = (name: string) => ({
+  isFocused: () => front.name === name,
+  addListener: (_event: "focus", listener: () => void) => {
+    front.listeners.set(name, listener);
+    return () => void front.listeners.delete(name);
+  },
+});
+const navigations = Object.fromEntries(["inbox", "chats", "chat", "board", "ticket", "deploys"].map((name) => [name, navigationOf(name)]));
+const At = ({ name, children }: { name: string; children: ReactNode }) => <ScreenReads navigation={navigations[name] ?? navigationOf(name)}>{children}</ScreenReads>;
+
 const Pushed = ({ id, children }: { id: string; children: ReactNode }) => <mockParams.Provider value={{ id }}>{children}</mockParams.Provider>;
 
 // A session that has visited every tab: each tab's root stays mounted, Chat has a channel open and Board a ticket.
 const Session = () => (
   <VersionGate>
     <Shell />
-    <InboxScreen />
-    <ChatListScreen />
-    <Pushed id="c1">
-      <ChatThreadScreen />
-    </Pushed>
-    <BoardScreen />
-    <Pushed id="t-1">
-      <TicketScreen />
-    </Pushed>
-    <DeploysScreen />
+    <At name="inbox">
+      <InboxScreen />
+    </At>
+    <At name="chats">
+      <ChatListScreen />
+    </At>
+    <At name="chat">
+      <Pushed id="c1">
+        <ChatThreadScreen />
+      </Pushed>
+    </At>
+    <At name="board">
+      <BoardScreen />
+    </At>
+    <At name="ticket">
+      <Pushed id="t-1">
+        <TicketScreen />
+      </Pushed>
+    </At>
+    <At name="deploys">
+      <DeploysScreen />
+    </At>
   </VersionGate>
 );
 
@@ -214,8 +243,20 @@ const requestsDuring = async (client: QueryClient, run: () => Promise<void> | vo
   return get.mock.calls.slice(before).map(([path]) => path);
 };
 
+// The app's own client reads everything again on a return; each screen narrows that to its turn in front.
+const newClient = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: "always", refetchOnReconnect: "always" } } });
+  followReturns(client);
+  return client;
+};
+
+const comeBack = () => {
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+};
+
 const renderSession = async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = newClient();
   await render(
     <QueryClientProvider client={client}>
       <Session />
@@ -227,6 +268,7 @@ const renderSession = async () => {
 
 beforeEach(() => {
   unexpected.length = 0;
+  front.name = "inbox";
   mockScroll.start = 0;
   mockScroll.size = Infinity;
   get.mockReset().mockImplementation(async (path: string) => {
@@ -255,7 +297,7 @@ const ticketFrame = (topic: string, id: string) => ({
 
 // Each session's client is followed only here, so the other tests start from an empty disk and leave none.
 const renderKeptSession = async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = newClient();
   keepAnswers(client);
   const session = await render(
     <QueryClientProvider client={client}>
@@ -290,8 +332,8 @@ describe("a cold start with every answer kept", () => {
     expect(new Set(warm).size).toBe(warm.length);
     expect(warm.filter((path) => !cold.includes(path))).toEqual([]);
     expect(warm.length).toBeLessThanOrEqual(cold.length);
-    // The whole board is on screen, so its open tickets aren't asked for first.
-    expect(warm.filter((path) => path.endsWith("&open=true"))).toEqual([]);
+    // Done is folded, so nothing asks for the tickets in it.
+    expect(warm.filter((path) => path.startsWith("/api/tickets?"))).toEqual(["/api/tickets?project_id=p-1&without=body&open=true"]);
     // Only the server's own answer says which message was last, so the thread isn't marked read yet.
     expect(jest.mocked(api.post).mock.calls.map(([path]) => path).filter((path) => path.endsWith("/read"))).toEqual([]);
   });
@@ -329,34 +371,50 @@ test("a kept thread is marked read by the server's answer alone", async () => {
 });
 
 describe("requests a session sends", () => {
-  // Every query any mounted screen holds refetches once: the socket was closed in the background, so it may be behind.
-  test("coming back to the foreground refetches each open read once", async () => {
+  // The socket was closed in the background, so any open read may be behind; only the screen in front is worth waiting for.
+  test("coming back reads the screen in front alone, and each hidden one once, when it is shown", async () => {
     const client = await renderSession();
     const aboutBefore = jest.mocked(fetchAbout).mock.calls.length;
 
-    const gets = await requestsDuring(client, () => {
-      focusManager.setFocused(false);
-      focusManager.setFocused(true);
-    });
+    const back = await requestsDuring(client, comeBack);
 
-    expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(35);
+    expect(back.sort()).toEqual(
+      [
+        "/api/auth/me",
+        LANE,
+        "/api/notifications?workspace_id=ws-1",
+        "/api/notifications/unread-count?workspace_id=ws-1",
+        "/api/projects?workspace_id=ws-1",
+        "/api/workspaces",
+        "/api/workspaces/ws-1/me",
+      ].sort(),
+    );
     expect(jest.mocked(fetchAbout).mock.calls.length - aboutBefore).toBe(1);
+    const shown: Record<string, string[]> = {};
+    for (const name of ["chats", "chat", "board", "ticket", "deploys"]) shown[name] = await requestsDuring(client, () => show(name));
+    expect(Object.fromEntries(Object.entries(shown).map(([name, gets]) => [name, gets.length]))).toEqual({ chats: 6, chat: 5, board: 8, ticket: 6, deploys: 4 });
+    const every = [...back, ...Object.values(shown).flat()];
+    expect(new Set(every).size).toBe(every.length);
+    expect(every).toHaveLength(36);
+    for (const name of ["inbox", "chats", "chat", "board", "ticket", "deploys"]) expect(await requestsDuring(client, () => show(name))).toEqual([]);
   });
 
-  // The board reads the saved views only while one is open; the foreground case above has none.
-  test("with a saved view open, coming back to the foreground also refetches the views", async () => {
+  // The board reads the saved views only while one is open; the case above has none.
+  test("with a saved view open, coming back to the board also reads the views", async () => {
     useBoardStore.setState({ views: { "p-1": "v-1" } });
     const client = await renderSession();
+    show("board");
 
-    const gets = await requestsDuring(client, () => {
-      focusManager.setFocused(false);
-      focusManager.setFocused(true);
-    });
+    expect(await requestsDuring(client, comeBack)).toContain("/api/ticket-views?project_id=p-1");
+  });
 
-    expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(36);
-    expect(gets).toContain("/api/ticket-views?project_id=p-1");
+  // A message's frame writes into the thread without a read, and what was sent before it is still missing.
+  test("a hidden screen a frame has reached since the return is still read when it is shown", async () => {
+    const client = await renderSession();
+    await requestsDuring(client, comeBack);
+    await act(async () => upsertCachedMessage(client, { ...message(41), author_id: "ana" }));
+
+    expect(await requestsDuring(client, () => show("chat"))).toContain("/api/chat/conversations/c1/messages?limit=100");
   });
 
   // Each row reads the viewer, their role and the workspace's people as it mounts, so these must come from the cache.
@@ -388,7 +446,7 @@ describe("requests a session sends", () => {
       const gets = await requestsDuring(client, () => dispatch(client)(ticketFrame(topic, "t-1")));
 
       expect(gets).toEqual(expected);
-      expect(client.getQueryData<{ title: string }[]>(["getTicketsByProject", "p-1"])?.[0]?.title).toBe("Renamed");
+      expect(client.getQueryData<{ title: string }[]>(["getTicketsByProject", "p-1", "open"])?.[0]?.title).toBe("Renamed");
     },
   );
 
@@ -413,7 +471,7 @@ describe("requests a session sends", () => {
 
     const gets = await requestsDuring(client, () => dispatch(client)(ticketFrame("ticket.status_changed", "t-9")));
 
-    expect(gets.sort()).toEqual([LANE, "/api/tickets?project_id=p-1&without=body"].sort());
+    expect(gets.sort()).toEqual([LANE, "/api/tickets?project_id=p-1&without=body&open=true"].sort());
   });
 
   const runFrame = (trailId: string, summary = "go test ./...") => ({
@@ -510,7 +568,7 @@ describe("requests a session sends", () => {
     const gets = await requestsDuring(client, () => dispatch(client)(roleFrame("r-member")));
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(35);
+    expect(gets).toHaveLength(36);
   });
 
   const unreadPath = "/api/chat/unread?workspace_id=ws-1";

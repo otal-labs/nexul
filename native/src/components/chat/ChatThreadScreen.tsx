@@ -1,4 +1,5 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { useEffect } from "react";
 import { View } from "react-native";
 
 import { isNotFound } from "@/api/errors";
@@ -17,8 +18,11 @@ import { Skeleton } from "@/components/Skeleton";
 import { CapsuleButton, FLOAT } from "@/components/ui/capsule";
 import { Ellipsis, MessagesSquare } from "@/components/ui/glyphs";
 import { messagesQuery, useFetchMessages, useMarkThreadRead } from "@/hooks/ChatHooks";
+import { useOpenTicketThread } from "@/hooks/TicketHooks";
+import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { useServerAnswered } from "@/lib/keptAnswers";
 import { cn } from "@/lib/utils";
+import { NEW_THREAD } from "@/models/Chat";
 import { useMessageEditStore } from "@/stores/messageEditStore";
 
 interface ThreadFootProps {
@@ -41,8 +45,31 @@ const ThreadFoot = ({ conversationId, name, error }: ThreadFootProps) => {
   );
 };
 
+// A ticket's thread is made the first time anyone opens it, which the screen waits for and not the tap.
+const NewTicketThread = ({ ticketId }: { ticketId: string }) => {
+  const navigation = useNavigation();
+  const workspaceId = useCurrentWorkspaceId();
+  const { mutate, error } = useOpenTicketThread();
+  useEffect(() => {
+    if (workspaceId) mutate({ id: ticketId, workspaceId }, { onSuccess: ({ id }) => navigation.setParams({ id } as never) });
+  }, [mutate, navigation, ticketId, workspaceId]);
+  return (
+    <Screen title="Chat">
+      <ScreenFill>
+        {!error && <Skeleton message="Loading messages" mark={30} sub />}
+        {error && <ErrorDisplay error={error} />}
+      </ScreenFill>
+    </Screen>
+  );
+};
+
 export const ChatThreadScreen = () => {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, ticket } = useLocalSearchParams<{ id: string; ticket?: string }>();
+  if (id === NEW_THREAD && ticket) return <NewTicketThread ticketId={ticket} />;
+  return <Thread id={id} />;
+};
+
+const Thread = ({ id }: { id: string }) => {
   const router = useRouter();
   const { data, error, isPending } = useFetchMessages(id);
   const answered = useServerAnswered(messagesQuery.options(id).queryKey);

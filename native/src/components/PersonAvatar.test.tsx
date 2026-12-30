@@ -4,11 +4,6 @@ import { PixelRatio } from "react-native";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { useSessionStore } from "@/stores/sessionStore";
 
-jest.mock("expo-sqlite/kv-store", () => ({
-  __esModule: true,
-  default: { getItemSync: () => null, setItemSync: jest.fn(), removeItemSync: jest.fn() },
-}));
-
 // An uploaded picture may be a 10MB animated GIF, which froze the board drawing one per card on the UI thread.
 test("an uploaded avatar is asked for as a still at the pixels its box takes, never as the upload itself", async () => {
   useSessionStore.setState({ host: "https://nexul.example.com" });

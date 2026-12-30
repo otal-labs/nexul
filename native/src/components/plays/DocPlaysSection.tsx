@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
 
-import type { PlayStage } from "@nexul/client-core/plays";
-
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { BreakerRow } from "@/components/plays/BreakerRow";
 import { PlayStartRow } from "@/components/plays/PlayStartRow";
@@ -15,29 +13,18 @@ import { useFetchApplicablePlays } from "@/hooks/PlayHooks";
 import { useFetchPlayQueue } from "@/hooks/PlayQueueHooks";
 import { useFetchTargetRuns } from "@/hooks/TrailHooks";
 import { useOpenRun } from "@/hooks/useOpenRun";
-import { isQueued, type RunTab } from "@/models/Play";
-
-interface TargetPlaysSectionProps {
-  targetType: "ticket" | "doc";
-  targetId: string;
-  projectId: string;
-  // A ticket's stage picks its plays; a doc has none.
-  stage?: PlayStage | undefined;
-  tab: RunTab;
-  // A ticket's developer may reset its loop breakers.
-  developerId?: string | undefined;
-}
+import { isQueued } from "@/models/Play";
 
 const FIRST = 5;
 const MORE = 20;
 
-// The plays this ticket or doc offers, its tripped loop breakers, the auto runs queued on it, and its runs, newest first; empty parts stay out.
-export const TargetPlaysSection = ({ targetType, targetId, projectId, stage, tab, developerId }: TargetPlaysSectionProps) => {
+// The plays this doc offers, its tripped loop breakers, the auto runs queued on it, and its runs, newest first; empty parts stay out.
+export const DocPlaysSection = ({ docId, projectId }: { docId: string; projectId: string }) => {
   const [shown, setShown] = useState(FIRST);
-  const openRun = useOpenRun(tab);
-  const { data: plays } = useFetchApplicablePlays(projectId, targetType, stage);
-  const { data: queue } = useFetchPlayQueue(targetType, targetId);
-  const { data: runs, error } = useFetchTargetRuns(targetType, targetId);
+  const openRun = useOpenRun("more");
+  const { data: plays } = useFetchApplicablePlays(projectId, "doc", undefined);
+  const { data: queue } = useFetchPlayQueue("doc", docId);
+  const { data: runs, error } = useFetchTargetRuns("doc", docId);
   const runnable = plays?.filter((play) => play.can_run) ?? [];
   const queued = queue?.items.filter(isQueued) ?? [];
   const breakers = queue?.breakers ?? [];
@@ -48,14 +35,14 @@ export const TargetPlaysSection = ({ targetType, targetId, projectId, stage, tab
       {runnable.length > 0 && (
         <Well title="Plays">
           {runnable.map((play) => (
-            <PlayStartRow key={play.id} play={play} targetType={targetType} targetId={targetId} projectId={projectId} stage={stage} tab={tab} />
+            <PlayStartRow key={play.id} play={play} docId={docId} projectId={projectId} />
           ))}
         </Well>
       )}
       {breakers.length > 0 && (
         <Well title="Stopped">
           {breakers.map((breaker) => (
-            <BreakerRow key={breaker.id} breaker={breaker} developerId={developerId} />
+            <BreakerRow key={breaker.id} breaker={breaker} />
           ))}
         </Well>
       )}

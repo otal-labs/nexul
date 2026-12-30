@@ -7,7 +7,6 @@ import { CopyButton } from "@/components/CopyButton";
 import { Dot } from "@/components/Dot";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Row } from "@/components/Row";
-import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { Well } from "@/components/Well";
 import { ShieldCheck } from "@/components/ui/glyphs";
@@ -61,9 +60,8 @@ const Result = ({ report }: { report: ChainReport }) => (
 export const AuditChainScreen = () => {
   const { check, checked } = useCheckAuditChain();
   return (
-    <Screen title="Audit log">
+    <Screen place title="Audit log">
       <ScreenScroll>
-        <RecordTitle eyebrow="Instance" title="Audit log" meta="Every change through the API and over MCP" />
         <View className="gap-3.5 px-4">
           <Text className="px-1 text-body text-soft-foreground">
             Each row&apos;s hash covers the row before it, so an edited or removed row shows. Copy the head somewhere you trust to check against later.

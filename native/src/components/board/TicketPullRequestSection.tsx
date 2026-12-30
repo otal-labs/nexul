@@ -5,7 +5,7 @@ import { pullRequestURL } from "@nexul/client-core/ticketLane";
 
 import { OutLink } from "@/components/board/TicketEvidenceRows";
 import { Row } from "@/components/Row";
-import { CircleCheck, CircleDashed, CircleX, ExternalLink, GitPullRequest, type Glyph } from "@/components/ui/glyphs";
+import { StatusDone, CircleDashed, StatusCancelled, ExternalLink, GitPullRequest, type Glyph } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { Well } from "@/components/Well";
@@ -13,8 +13,8 @@ import { useFetchTicketEvidence } from "@/hooks/TicketEvidenceHooks";
 import { cn } from "@/lib/utils";
 
 const CHECKS: Record<EvidenceCheck["state"], { icon: Glyph; color: string; label: string }> = {
-  passing: { icon: CircleCheck, color: "text-success", label: "Checks passing" },
-  failing: { icon: CircleX, color: "text-destructive", label: "Checks failing" },
+  passing: { icon: StatusDone, color: "text-success", label: "Checks passing" },
+  failing: { icon: StatusCancelled, color: "text-destructive", label: "Checks failing" },
   pending: { icon: CircleDashed, color: "text-info", label: "Checks pending" },
   none: { icon: GitPullRequest, color: "text-muted-foreground", label: "No checks" },
 };

@@ -82,6 +82,17 @@ export type RunTab = "board" | "more";
 
 export const runRoute = (tab: RunTab, trailId: string) => (tab === "board" ? (`/board/run/${trailId}` as const) : (`/more/runs/${trailId}` as const));
 
+// Stands for the viewer's own run that waits on a target, which its screen finds: the notice names the target, not the run.
+export const WAITING_RUN = "waiting";
+
+// Where a run's target opens: a ticket under the Board tab only for whoever has that tab, which is where its runs open too.
+export const runTargetRoute = (tab: RunTab, type: PlayType, id: string) => {
+  if (type === "ticket" && tab === "board") return `/board/ticket/${id}` as const;
+  if (type === "doc") return `/more/docs/${id}` as const;
+  if (type === "stack") return `/deploys/stack/${id}` as const;
+  return undefined;
+};
+
 // The run sheet sits on the root stack, under the URL of the tab it opens from; the stage finds the play in its target's list again.
 export const runSheetRoute = (
   tab: RunTab,

@@ -157,7 +157,7 @@ export const ChatComposer = ({ conversationId, name = "", editing = null }: Chat
           setCaret(e.nativeEvent.selection.end);
           setPinned(undefined);
         }}
-        placeholder={name ? `Message ${name}` : "Message"}
+        placeholder={name && name.length <= 24 ? `Message ${name}` : "Message"}
         aria-label="Message"
         placeholderTextColorClassName="accent-muted-foreground"
       cursorColorClassName="accent-brand"

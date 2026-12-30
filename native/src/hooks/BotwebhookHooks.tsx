@@ -23,9 +23,8 @@ const botwebhooksQuery = defineQuery({
   kept: false,
 });
 
-// The deleted list is for botwebhook:write only, so it is asked for only when the viewer holds it.
-export const useFetchBotwebhooks = (conversationId: string, deleted = false, enabled = true) =>
-  useQuery({ ...botwebhooksQuery.options(conversationId, deleted), enabled: enabled && conversationId !== "" });
+export const useFetchBotwebhooks = (conversationId: string, deleted = false) =>
+  useQuery({ ...botwebhooksQuery.options(conversationId, deleted), enabled: conversationId !== "" });
 
 const useRefetchBots = () => {
   const client = useQueryClient();

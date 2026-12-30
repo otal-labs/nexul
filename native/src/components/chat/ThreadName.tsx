@@ -39,7 +39,7 @@ export const useThreadName = (conversationId: string): { name: string; kind: str
 
 // The middle of a thread's header: its name over what it is.
 export const ThreadName = ({ name, kind }: { name: string; kind: string }) => (
-  <View accessible={name !== ""} role="heading" className="max-w-full items-center">
+  <View accessible={name !== ""} role="heading" className="max-w-full items-start">
     <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className="text-label font-semibold">
       {name}
     </Text>

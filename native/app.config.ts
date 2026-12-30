@@ -7,24 +7,24 @@ const certificate = "./certs/certificate.pem";
 // Firebase's FCM credentials file, path supplied by the build environment; until the owner runs the push setup, builds go without it.
 const googleServicesFile = process.env.NEXUL_GOOGLE_SERVICES_JSON;
 
-const inter = "node_modules/@expo-google-fonts/inter";
-const mono = "node_modules/@expo-google-fonts/jetbrains-mono";
 
 // Android needs the family declared once with its weights; iOS reads the family from the files.
 const fonts = [
   {
+    // Its … is set narrower (scripts/buildFonts.py): Android leaves room for its own font's and cut the last dot off.
     fontFamily: "Inter",
     fontDefinitions: [
-      { path: `./${inter}/400Regular/Inter_400Regular.ttf`, weight: 400 },
-      { path: `./${inter}/500Medium/Inter_500Medium.ttf`, weight: 500 },
-      { path: `./${inter}/600SemiBold/Inter_600SemiBold.ttf`, weight: 600 },
+      { path: "./assets/fonts/Inter-Regular.ttf", weight: 400 },
+      { path: "./assets/fonts/Inter-Medium.ttf", weight: 500 },
+      { path: "./assets/fonts/Inter-SemiBold.ttf", weight: 600 },
     ],
   },
   {
+    // Without its ligatures (scripts/buildFonts.py), so === in a sentence reads as three signs.
     fontFamily: "JetBrains Mono",
     fontDefinitions: [
-      { path: `./${mono}/400Regular/JetBrainsMono_400Regular.ttf`, weight: 400 },
-      { path: `./${mono}/500Medium/JetBrainsMono_500Medium.ttf`, weight: 500 },
+      { path: "./assets/fonts/JetBrains-Mono-Regular.ttf", weight: 400 },
+      { path: "./assets/fonts/JetBrains-Mono-Medium.ttf", weight: 500 },
     ],
   },
   {
@@ -39,7 +39,7 @@ const fonts = [
   },
 ];
 
-const version = "0.2.0";
+const version = "0.2.1";
 // Android only installs an update with a higher build number, so derive it from the version and every release climbs.
 const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number);
 const buildNumber = major * 10000 + minor * 100 + patch;
@@ -90,6 +90,7 @@ const config: ExpoConfig = {
     "./plugins/withReleaseSigning",
     "./plugins/withAndroidShrink",
     "./plugins/withHighRefreshRate",
+    "./plugins/withOpenRequests",
     "expo-secure-store",
     "@react-native-community/datetimepicker",
     // Android tints the white silhouette with this color; the muted foreground token reads on both the light and dark shade.

@@ -1,8 +1,9 @@
-import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import type { CatalogEntry } from "@nexul/client-core/catalog";
 import { answerFor, type EntityAnswer, type EntityExplanation } from "@nexul/client-core/actionState";
 import { latestDeploy } from "@nexul/client-core/deployLog";
+import type { DeployStatus } from "@nexul/client-core/deployStates";
 import { deployPagePath, latestDeployPath, nextDeployOffset, type DeployPage } from "@nexul/client-core/deployPages";
 import type { PermissionAction } from "@nexul/client-core/permissionActions";
 import { requires } from "@nexul/client-core/requires";
@@ -14,7 +15,7 @@ import { ApiError } from "@/api/errors";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { only, type Parts } from "@/lib/keptParts";
 import { defineQuery } from "@/lib/liveQuery";
-import type { Container, Deploy, Stack } from "@/models/Stack";
+import { deployTitle, type Container, type Deploy, type Stack } from "@/models/Stack";
 import type { StackChecks } from "@/models/StackCheck";
 
 export const getStacksKey = "getStacks";
@@ -35,6 +36,7 @@ const stackParts: Parts<Stack> = {
   runbooks: { doc_id: true, title: true, snippet: true },
   outages: { id: true, service: true, container: true, started_at: true, exit_code: true, oom: true, restart_count: true },
   degraded: { id: true, service: true, container: true, started_at: true, output: true, ended_at: true, ended_by: true },
+  latest_deploy: { id: true, image: true, commit: true, status: true, created_at: true },
 };
 const readStack = only<Stack>(stackParts);
 const readStacks = only<Stack[]>(stackParts);
@@ -42,12 +44,33 @@ const readStacks = only<Stack[]>(stackParts);
 // What a healthcheck last printed is a log, which is never kept.
 const withoutOutput = (stack: Stack): Stack => ({ ...stack, ...(stack.degraded && { degraded: stack.degraded.map(({ output: _output, ...episode }) => episode) }) });
 
+type DeployFrame = { id: string; status: DeployStatus; stack_id: string; created_at?: string };
+
+// Newer than the one its row shows; an older server's list shows none, and is left to the reads per stack.
+const isNewDeploy = (stacks: Stack[] | undefined, frame: DeployFrame) => {
+  const stack = stacks?.some((s) => s.latest_deploy) && stacks.find((s) => s.id === frame.stack_id);
+  if (!stack) return false;
+  const latest = stack.latest_deploy;
+  return !latest || (latest.id !== frame.id && !(frame.created_at && frame.created_at < latest.created_at));
+};
+
+// The server sends deploy.updated on every log batch: a status goes into its row, and only a new deploy, whose title the frame lacks, is read.
+const followDeploy = (client: QueryClient, frame: DeployFrame) => {
+  client.setQueriesData<Stack[]>({ queryKey: [getStacksKey] }, (stacks) => {
+    const moved = stacks?.find((stack) => stack.latest_deploy?.id === frame.id);
+    const latest = moved?.latest_deploy;
+    if (!latest || latest.status === frame.status) return stacks;
+    return stacks?.map((stack) => (stack === moved ? { ...stack, latest_deploy: { ...latest, status: frame.status } } : stack));
+  });
+  void client.invalidateQueries({ queryKey: [getStacksKey], predicate: ({ state }) => isNewDeploy(state.data as Stack[] | undefined, frame) });
+};
+
 const stacksQuery = defineQuery({
   key: getStacksKey,
   fetch: async (workspaceId: string | undefined) =>
     readStacks(await api.get<Stack[]>(`/api/stacks?workspace_id=${encodeURIComponent(workspaceId ?? "")}`)),
   // A stack carries its machine by name.
-  refreshes: { "machine.updated": "all", "service.created": "all", "service.updated": "all", "service.deleted": "all" },
+  refreshes: { "machine.updated": "all", "service.created": "all", "service.updated": "all", "service.deleted": "all", "deploy.updated": { patch: followDeploy } },
   kept: (stacks) => readStacks(stacks).map(withoutOutput),
 });
 
@@ -207,34 +230,53 @@ export const useFetchStackDeployHistory = (stackId: string | undefined) =>
     enabled: !!stackId,
   });
 
+// title is unset while only the catalog has said how the deploy went.
+export interface LatestDeploy {
+  status: DeployStatus;
+  created_at: string;
+  title: string | undefined;
+}
+
 export interface StackWithLatestDeploy {
   stack: Stack;
-  latest: Deploy | undefined;
+  latest: LatestDeploy | undefined;
   // Its deploys could not be read, so nothing is said about them.
   unread?: boolean;
 }
 
-// The stack list's status dot and last-deploy time need each stack's latest deploy, which /api/stacks doesn't
-// carry; this fans out one newest-deploy query per stack, the same shape as the web topology canvas's
-// per-stack container fetch (useFetchAllContainers).
+const titled = (deploy: Pick<Deploy, "status" | "created_at" | "image" | "commit"> | undefined): LatestDeploy | undefined =>
+  deploy && { status: deploy.status, created_at: deploy.created_at, title: deployTitle(deploy) };
+
+// An older server's list carries no deploys, so its rows are drawn from the catalog and only the deploys' titles are read per stack, behind them.
 export const useFetchStacksWithLatestDeploy = () => {
   const stacks = useFetchStacks();
-  const stackIds = stacks.data?.map((s) => s.id) ?? [];
+  const catalog = useFetchCatalog();
+  const listed = stacks.data ?? [];
+  const carried = listed.some((stack) => stack.latest_deploy);
+  const entries = new Map(catalog.data?.map((entry) => [entry.id, entry]));
   const results = useQueries({
-    queries: stackIds.map((id) => ({ ...stackDeploysQuery.options(id), enabled: !!stacks.data })),
+    queries: listed.map(({ id }) => {
+      const entry = entries.get(id);
+      return { ...stackDeploysQuery.options(id), enabled: !carried && !catalog.isPending && (!entry || !!entry.last_deploy) };
+    }),
   });
 
-  const isPending = stacks.isPending || results.some((r) => r.isPending);
-  const data: StackWithLatestDeploy[] | undefined =
-    stacks.data && results.every((r) => r.data ?? r.error)
-      ? stacks.data.map((stack, i) => ({ stack, latest: latestDeploy(results[i]?.data?.items), unread: !results[i]?.data }))
-      : undefined;
+  const rowOf = (stack: Stack, i: number): StackWithLatestDeploy | undefined => {
+    const entry = entries.get(stack.id);
+    if (carried) return { stack, latest: titled(stack.latest_deploy), unread: entry?.last_deploy_hidden ?? (catalog.isPending && !stack.latest_deploy) };
+    const read = results[i];
+    if (read?.data) return { stack, latest: titled(latestDeploy(read.data.items)) };
+    if (entry?.last_deploy) return { stack, latest: { status: entry.last_deploy.status as DeployStatus, created_at: entry.last_deploy.at, title: undefined } };
+    if (entry || read?.error) return { stack, latest: undefined, unread: !entry || (entry.last_deploy_hidden ?? false) };
+    return undefined;
+  };
+  const rows = stacks.data?.map(rowOf);
+  const data = rows?.every((row) => row !== undefined) ? rows : undefined;
 
-  return { data, isPending, error: stacks.error };
+  return { data, isPending: !data && !stacks.error, error: stacks.error };
 };
 
-// The runner's pre-built-image path only knows the run strategy: it removes the container and runs the image
-// again. Build-from-ref stays web-only for now (ticket 11: "Redeploy behind a confirm", not a build form).
+// The runner removes the container and runs the image again; building from a ref stays on the web.
 export const useDeployStack = () => {
   const client = useQueryClient();
   return useMutation({
@@ -249,6 +291,7 @@ export const useDeployStack = () => {
       }
     }),
     onSuccess: async (_data, vars) => {
+      void client.invalidateQueries({ queryKey: [getStacksKey] });
       await client.invalidateQueries({ queryKey: [getStackDeploysKey, vars.stackId] });
     },
   });

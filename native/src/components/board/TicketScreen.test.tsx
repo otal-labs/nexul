@@ -9,6 +9,7 @@ import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { StatusPickerScreen } from "@/components/board/StatusPickerScreen";
 import { TicketScreen } from "@/components/board/TicketScreen";
+import { getChatConversationsKey } from "@/hooks/ChatHooks";
 import { getProjectsKey } from "@/hooks/ProjectHooks";
 import { getTicketsByProjectKey } from "@/hooks/TicketHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
@@ -27,6 +28,7 @@ let mockParams: Record<string, string>;
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush, back: mockBack }),
   useLocalSearchParams: () => mockParams,
+  useNavigation: () => ({ isFocused: () => true }),
 }));
 
 const me = { user: { id: "u1", login: "oscar", name: "Oscar" } };
@@ -49,6 +51,7 @@ const ticket = {
   developer: "",
   tester: "",
   labels: null,
+  priority: "high",
 };
 let currentTicket: typeof ticket & { claim?: TicketClaim } = ticket;
 const noEvidence = { heads: [], checks: [], tests: [], reports: [], proven: false };
@@ -70,6 +73,7 @@ const mockGet = (url: string) => {
   if (url.startsWith("/api/projects/")) return Promise.resolve(project);
   if (url.startsWith("/api/statuses")) return Promise.resolve(statuses);
   if (url.startsWith("/api/ticket-types")) return Promise.resolve(ticketTypes);
+  if (url.startsWith("/api/chat/conversations/c-7/messages")) return Promise.resolve([]);
   throw new Error(`unexpected GET ${url}`);
 };
 
@@ -101,6 +105,23 @@ beforeEach(() => {
   mockParams = { id: "t-1" };
 });
 
+describe("Message the thread", () => {
+  // The thread's own screen makes the thread, so the tap posts nothing and moves at once.
+  test.each([
+    ["one the phone knows", [{ id: "c-7", ticket_id: "t-1" }], { id: "c-7" }],
+    ["one it doesn't", [], { id: "new", ticket: "t-1" }],
+  ])("opens %s before the server answers anything", async (_case, conversations, params) => {
+    const client = await renderScreen();
+    await screen.findByText("Fix login");
+    client.setQueryData([getChatConversationsKey, "ws-1"], conversations);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Message the thread" }));
+
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/chat/[id]", params }, { withAnchor: true });
+    expect(api.post).not.toHaveBeenCalled();
+  });
+});
+
 describe("TicketScreen", () => {
   test("renders the ticket's id, title, status, type, and assignees", async () => {
     await renderScreen();
@@ -109,8 +130,7 @@ describe("TicketScreen", () => {
     expect(screen.getByText("NEX-12")).toBeTruthy();
     expect(screen.getByText("Open")).toBeTruthy();
     expect(screen.getByText("bug")).toBeTruthy();
-    expect(screen.getByLabelText("Developer, no one")).toBeTruthy();
-    expect(screen.getByLabelText("Tester, no one")).toBeTruthy();
+    expect(screen.queryByLabelText(/^(Developer|Tester), /)).toBeNull();
   });
 
   test.each([
@@ -131,7 +151,7 @@ describe("TicketScreen", () => {
 
     const status = screen.queryByRole("button", { name: /^Status, Open/ });
     const assign = screen.queryByRole("button", { name: "Assign to me" });
-    const priority = screen.queryByRole("button", { name: /^Priority, No priority/ });
+    const priority = screen.queryByRole("button", { name: /^Priority, High/ });
     expect(status === null).toBe(statusHint === undefined);
     expect(priority === null).toBe(priorityHint === undefined);
     expect(priority?.props.accessibilityHint).toBe(priorityHint);
@@ -140,7 +160,6 @@ describe("TicketScreen", () => {
     expect(assign?.props.accessibilityHint).toBe(assignHint);
     expect(screen.queryByRole("button", { name: "More for this ticket" }) === null).toBe(statusHint === undefined);
     expect(screen.getByLabelText(/^Status, Open/)).toBeTruthy();
-    expect(screen.getByLabelText(/^Priority, No priority/)).toBeTruthy();
   });
 
   test("Assign to me sets the viewer as developer", async () => {

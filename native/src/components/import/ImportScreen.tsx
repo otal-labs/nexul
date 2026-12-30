@@ -6,7 +6,6 @@ import { ImportFailures, ImportStateDot } from "@/components/import/ImportParts"
 import { ImportRunCard } from "@/components/import/ImportRunCard";
 import { StartImportForm } from "@/components/import/StartImportForm";
 import { Row } from "@/components/Row";
-import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/ui/text";
@@ -56,9 +55,8 @@ export const ImportScreen = () => {
   const { data: imports, error, isPending } = useFetchImports();
   const open = imports?.find(importOpen);
   return (
-    <Screen title="Import">
+    <Screen place title="Import">
       <ScreenScroll>
-        <RecordTitle title="Import" meta="Tickets and docs from another tool" />
         {isPending && <Skeleton message="Loading imports" rows={5} />}
         {error && <ErrorDisplay error={error} />}
         <View className="gap-3.5 px-4">

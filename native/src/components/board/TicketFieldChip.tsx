@@ -16,19 +16,18 @@ interface TicketFieldChipProps {
   name: string;
   // The field and its value as a screen reader says them, "Status, In review".
   reads: string;
-  label: string;
+  // Left out where the glyph alone says it.
+  label?: string;
   leading: ReactNode;
-  // Nothing set: the glyph stands alone, and only a screen reader needs the field's name.
-  unset?: boolean;
   onPress: () => void;
 }
 
 // A ticket's field as the chip that opens its picker; a role that can't change it still reads the value.
-export const TicketFieldChip = ({ ticket, permission, verb, name, reads, label, leading, unset = false, onPress }: TicketFieldChipProps) => {
+export const TicketFieldChip = ({ ticket, permission, verb, name, reads, label, leading, onPress }: TicketFieldChipProps) => {
   const { state } = useActionState({ permission, projectId: ticket.project_id });
   return (
     <>
-      {state === "hidden" && <Chip ghost={unset} leading={leading} label={label} aria-label={reads} />}
+      {state === "hidden" && <Chip leading={leading} label={label} aria-label={reads} />}
       {state !== "hidden" && (
         <ActionButton
           permission={permission}
@@ -37,14 +36,14 @@ export const TicketFieldChip = ({ ticket, permission, verb, name, reads, label, 
           name={name}
           variant="outline"
           size="sm"
-          // The touch area reaches 44pt past the chip's 32.
-          hitSlop={{ top: 6, bottom: 6 }}
-          className={cn("min-h-8 max-w-full shrink py-1 pl-2 pr-3", unset && "min-w-8 bg-transparent px-2")}
+          // The touch area reaches 44pt past the chip's 28.
+          hitSlop={{ top: 8, bottom: 8 }}
+          className={cn("min-h-7 max-w-full shrink py-0.5 pl-1.5", label ? "pr-2.5" : "pr-1.5")}
           aria-label={`${reads}${state === "live" ? ". Change" : ""}`}
           onPress={onPress}
         >
           {leading}
-          {!unset && (
+          {!!label && (
             <Text numberOfLines={1} className="shrink text-label font-medium">
               {label}
             </Text>

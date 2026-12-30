@@ -22,10 +22,6 @@ jest.mock("expo-notifications", () => ({
     return { remove: () => undefined };
   },
 }));
-jest.mock("expo-network", () => ({
-  addNetworkStateListener: () => ({ remove: () => undefined }),
-  getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),
-}));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 jest.mock("@/push/questionPush", () => ({ answerFromAction: jest.fn() }));
 

@@ -27,7 +27,7 @@ const DeployRowView = ({ deploy, starter, inset = false, onOpen }: DeployRowProp
       leading={<DeployMark status={deploy.status} />}
       title={deployTitle(deploy)}
       sub={words}
-      trailing={<When iso={deploy.created_at} />}
+      end={<When iso={deploy.created_at} />}
       onPress={() => onOpen(deploy)}
     />
   );

@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 // The one material that floats: a lighter fill, a hairline edge and a soft shadow, always fully round.
 export const FLOAT = "border border-float-edge bg-float shadow-float";
 
-export const Capsule = ({ children, className }: { children: ReactNode; className?: string }) => (
-  <View className={cn("h-11 flex-row items-center rounded-full px-0.5", FLOAT, className)}>{children}</View>
+export const Capsule = ({ children }: { children: ReactNode }) => (
+  <View className={cn("h-11 flex-row items-center rounded-full px-0.5", FLOAT)}>{children}</View>
 );
 
 interface CapsuleButtonProps {
@@ -17,13 +17,11 @@ interface CapsuleButtonProps {
   label: string;
   onPress: () => void;
   disabled?: boolean;
-  // Tinted while it is on: a filter in force.
-  active?: boolean;
+  size?: number;
 }
 
-export const CapsuleButton = ({ icon: Icon, label, onPress, disabled = false, active = false }: CapsuleButtonProps) => {
-  const [foreground, brand, faint] = useCSSVariable(["--color-foreground", "--color-brand", "--color-faint"]);
-  const color = (disabled && faint) || (active && brand) || foreground;
+export const CapsuleButton = ({ icon: Icon, label, onPress, disabled = false, size = 22 }: CapsuleButtonProps) => {
+  const [foreground, faint] = useCSSVariable(["--color-foreground", "--color-faint"]);
   return (
     <Pressable
       role="button"
@@ -34,7 +32,7 @@ export const CapsuleButton = ({ icon: Icon, label, onPress, disabled = false, ac
       hitSlop={{ top: 4, bottom: 4 }}
       className="h-10 w-10 items-center justify-center rounded-full active:bg-accent"
     >
-      <Icon size={21} color={String(color)} />
+      <Icon size={size} color={String(disabled ? faint : foreground)} />
     </Pressable>
   );
 };

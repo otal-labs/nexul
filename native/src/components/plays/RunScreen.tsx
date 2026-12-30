@@ -1,8 +1,10 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 
 import { answeredWait, isTrailActive } from "@nexul/client-core/trail";
 
+import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { RunContinueComposer, RunSteerComposer } from "@/components/plays/RunComposer";
 import { RunQuestionCard } from "@/components/plays/RunQuestionCard";
@@ -13,13 +15,13 @@ import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenFill } from "@/components/screen/Screen";
 import { RecordSkeleton } from "@/components/Skeleton";
 import { CapsuleButton } from "@/components/ui/capsule";
-import { Ellipsis, OctagonPause, TriangleAlert } from "@/components/ui/glyphs";
+import { CircleQuestionMark, Ellipsis, OctagonPause, TriangleAlert } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchMe } from "@/hooks/AuthHooks";
-import { useCanActOnRun, useFetchTrail, useStopRun } from "@/hooks/TrailHooks";
+import { fetchOwnWaitingRun, useCanActOnRun, useFetchTrail, useStopRun } from "@/hooks/TrailHooks";
 import { useRunTarget } from "@/hooks/useRunTarget";
-import type { RunTab } from "@/models/Play";
+import { runTargetRoute, WAITING_RUN, type PlayType, type RunTab } from "@/models/Play";
 import type { Trail } from "@/models/Trail";
 import { useRunNoticeStore } from "@/stores/runNoticeStore";
 
@@ -98,8 +100,7 @@ const RunView = ({ trail, tab, error }: { trail: Trail; tab: RunTab; error: Erro
 };
 
 // One run of a play, followed live: its frames patch the cached run, so the steps, the question and the end land here.
-export const RunScreen = ({ tab }: { tab: RunTab }) => {
-  const { id } = useLocalSearchParams<{ id: string }>();
+const KnownRun = ({ id, tab }: { id: string; tab: RunTab }) => {
   const { data: trail, error, isPending } = useFetchTrail(id);
   return (
     <>
@@ -114,4 +115,59 @@ export const RunScreen = ({ tab }: { tab: RunTab }) => {
       {trail && <RunView key={trail.id} trail={trail} tab={tab} error={error} />}
     </>
   );
+};
+
+interface FindRunProps {
+  tab: RunTab;
+  type: PlayType;
+  target: string;
+}
+
+// Opened by a "Needs your answer" notice; a question answered since, or a run that can't be read, gives way to the target.
+const FindWaitingRun = ({ tab, type, target }: FindRunProps) => {
+  const router = useRouter();
+  const navigation = useNavigation();
+  const [none, setNone] = useState(false);
+  const [failed, setFailed] = useState<Error>();
+  const instead = runTargetRoute(tab, type, target);
+  useEffect(() => {
+    let open = true;
+    void fetchOwnWaitingRun(type, target)
+      .catch((error: Error) => {
+        if (open) setFailed(error);
+        return undefined;
+      })
+      .then((run) => {
+        if (!open) return;
+        if (run) return navigation.setParams({ id: run.id } as never);
+        setNone(true);
+      });
+    return () => {
+      open = false;
+    };
+  }, [navigation, type, target]);
+  // Only while it is in front: someone who moved on meanwhile is not pulled back.
+  useFocusEffect(
+    useCallback(() => {
+      if (!none || !instead) return;
+      if (instead.startsWith(`/${tab}/`)) return router.replace(instead);
+      router.back();
+      router.push(instead, { withAnchor: true });
+    }, [none, instead, tab, router]),
+  );
+  return (
+    <Screen title="Run">
+      <ScreenFill>
+        {(!none || instead) && <RecordSkeleton message="Loading the run" />}
+        {none && !instead && failed && <ErrorDisplay error={failed} />}
+        {none && !instead && !failed && <EmptyState icon={CircleQuestionMark} title="Nothing to answer" message="The question was answered, or its run has ended." />}
+      </ScreenFill>
+    </Screen>
+  );
+};
+
+export const RunScreen = ({ tab }: { tab: RunTab }) => {
+  const { id, type, target } = useLocalSearchParams<{ id: string; type?: PlayType; target?: string }>();
+  if (id === WAITING_RUN && type && target) return <FindWaitingRun tab={tab} type={type} target={target} />;
+  return <KnownRun id={id} tab={tab} />;
 };

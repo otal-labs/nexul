@@ -52,10 +52,11 @@ export const Segments = <T extends string>({ segments, value, onChange, label, c
       aria-label={label}
       showsHorizontalScrollIndicator={false}
       fadingEdgeLength={{ start: 0, end: 28 }}
-      className={cn("grow-0", className)}
-      contentContainerClassName="pb-1.5 pl-3 pr-7 pt-1"
+      className={cn("-mb-8 -mt-8 grow-0", className)}
+      // Room for the pill's shadow, which the scroller would cut; the margins give it back.
+      contentContainerClassName="pb-10 pl-3 pr-7 pt-9"
     >
-      <Animated.View style={[{ position: "absolute", left: 0, top: 8, height: 36 }, pill]} className="rounded-full bg-secondary" />
+      <Animated.View style={[{ position: "absolute", left: 0, top: 40, height: 36 }, pill]} className="rounded-full bg-float shadow-float" />
       {segments.map((segment) => {
         const on = segment.value === value;
         return (

@@ -6,7 +6,6 @@ import { api } from "@/api/client";
 import { usePostMessage } from "@/hooks/ChatHooks";
 import { useSetTicketPriority, useUpdateTicketStatus } from "@/hooks/TicketChangeHooks";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
 
 notifyManager.setScheduler((callback) => callback());

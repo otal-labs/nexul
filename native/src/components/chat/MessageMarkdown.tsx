@@ -36,14 +36,13 @@ const useMarkdownStyle = (prose: Prose): MarkdownStyle => {
     "--color-muted-foreground",
     "--color-border",
     "--color-card",
-    "--color-secondary",
     "--color-brand",
     "--color-brand-foreground",
     "--color-input",
   ]);
   const key = tokens.join("|");
   return useMemo(() => {
-    const [ink = "", soft = "", muted = "", line = "", card = "", chip = "", brand = "", onBrand = "", input = ""] = key.split("|");
+    const [ink = "", soft = "", muted = "", line = "", card = "", brand = "", onBrand = "", input = ""] = key.split("|");
     const reader = prose === "reader";
     const color = prose === "own" ? ink : soft;
     const gap = reader ? 12 : 8;
@@ -65,7 +64,7 @@ const useMarkdownStyle = (prose: Prose): MarkdownStyle => {
       linkVariants: { [`^${MENTION_LINK}`]: { color: brand, underline: false } },
       list: { ...body, bulletColor: muted, markerColor: muted, itemSpacing: reader ? 8 : 4 },
       blockquote: { ...body, color: muted, borderColor: input, borderWidth: 2, gapWidth: 12, backgroundColor: "transparent" },
-      code: { fontFamily: mono, fontSize: 14, color: ink, backgroundColor: prose === "own" ? card : chip, borderColor: "transparent" },
+      code: { fontFamily: mono, fontSize: 14, color, backgroundColor: "transparent", borderColor: "transparent" },
       codeBlock: { ...box, fontFamily: mono, fontSize: 13, lineHeight: 20, color: ink, backgroundColor: card, borderWidth: 0, padding: 14, marginTop: reader ? 16 : 6, marginBottom: reader ? 20 : gap },
       table: {
         ...box,

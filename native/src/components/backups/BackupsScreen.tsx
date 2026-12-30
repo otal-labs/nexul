@@ -8,7 +8,6 @@ import { Dot } from "@/components/Dot";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { Row } from "@/components/Row";
-import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Well } from "@/components/Well";
@@ -49,7 +48,7 @@ const Newest = ({ backup }: { backup: Backup }) => (
       trailing={backup.status === BackupStatus.Completed && formatBytes(backup.size_bytes)}
     />
     {backup.status === BackupStatus.Failed && backup.error && <Text className="px-4 pb-2 pl-[37px] text-label text-destructive">{backup.error}</Text>}
-    <Text selectable numberOfLines={1} className="px-4 pb-2.5 pl-[37px] font-mono text-row text-muted-foreground">
+    <Text selectable className="px-4 pb-2.5 pl-[37px] font-mono text-row text-muted-foreground">
       {backup.name}
     </Text>
   </Well>
@@ -67,7 +66,7 @@ const Status = ({ settings }: { settings: BackupSettings }) => {
             inset
             leading={<Dot className={headline.dot} />}
             title={headline.label}
-            sub={settings.enabled && settings.next_run_at ? `Next ${formatSendTime(settings.next_run_at)}` : undefined}
+            sub={settings.enabled && settings.next_run_at ? `Next: ${formatSendTime(settings.next_run_at)}` : undefined}
           />
         </Well>
       )}
@@ -97,9 +96,8 @@ export const BackupsScreen = () => {
   const notice = useNotification(noticeId).data?.subject_title;
   const { data: settings, error, isPending } = useFetchBackupSettings();
   return (
-    <Screen title="Backups">
+    <Screen place title="Backups">
       <ScreenScroll>
-        <RecordTitle eyebrow="Instance" title="Backups" meta="A copy of the instance database in a bucket you own" />
         {isPending && <Skeleton message="Loading backups" rows={3} mark={9} sub />}
         {error && <ErrorDisplay error={error} notFound="You can't see this instance's backups." />}
         <View className="gap-3.5 px-4">

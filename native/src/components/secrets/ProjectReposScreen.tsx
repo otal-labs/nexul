@@ -7,7 +7,7 @@ import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { Row } from "@/components/Row";
-import { RecordTitle } from "@/components/screen/RecordTitle";
+import { PlaceNote } from "@/components/screen/PlaceNote";
 import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { GitBranch } from "@/components/ui/glyphs";
@@ -67,9 +67,9 @@ export const ProjectReposScreen = () => {
 
   return (
     <ProjectRevokedGate projectId={projectId}>
-      <Screen title="Repositories">
+      <Screen place title="Repositories">
         <ScreenScroll>
-          <RecordTitle eyebrow={project?.name} title="Repositories" meta="Secrets each push adds to the default branch" />
+          <PlaceNote parts={[project?.name, "secrets each push adds to the default branch"]} />
           {repos.isPending && <Skeleton message="Loading repositories" rows={4} />}
           {repos.error && <ErrorDisplay error={repos.error} notFound="This project doesn't exist or you can't open it." />}
           <View className="gap-3.5 px-4">

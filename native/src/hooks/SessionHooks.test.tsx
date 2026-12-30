@@ -8,22 +8,6 @@ import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 
 jest.mock("@/api/client", () => ({ api: {}, requestJSON: jest.fn() }));
 
-jest.mock("expo-secure-store", () => {
-  const secrets = new Map<string, string>();
-  return {
-    secrets,
-    getItem: (key: string) => secrets.get(key) ?? null,
-    setItem: jest.fn((key: string, value: string) => void secrets.set(key, value)),
-    deleteItemAsync: async (key: string) => void secrets.delete(key),
-  };
-});
-
-// sessionStore pulls in the real queryClient, which subscribes to this on mount; unmocked, its subscription lacks .remove() under jest.
-jest.mock("expo-network", () => ({
-  addNetworkStateListener: () => ({ remove: () => undefined }),
-  getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),
-}));
-
 const mockSecureStore = jest.requireMock("expo-secure-store") as { secrets: Map<string, string>; setItem: jest.Mock };
 
 const wrapper = ({ children }: { children: ReactNode }) => {

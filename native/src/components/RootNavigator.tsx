@@ -2,6 +2,7 @@ import { Stack } from "expo-router";
 import { useEffect } from "react";
 
 import { VersionGate } from "@/components/connect/VersionGate";
+import { readsPerScreen } from "@/components/screen/ScreenReads";
 import { useFetchMe, useReportTimezone } from "@/hooks/AuthHooks";
 import { useLiveEvents } from "@/hooks/useLiveEvents";
 import { sheetOptions } from "@/lib/sheetOptions";
@@ -18,7 +19,7 @@ export const RootNavigator = () => {
   return (
     <VersionGate>
       {/* Sheets sit on this stack, above the tabs, so the dimmed backdrop covers the tab bar too. */}
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={{ headerShown: false }} screenLayout={readsPerScreen}>
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="index" />
           <Stack.Screen name="(tabs)" />

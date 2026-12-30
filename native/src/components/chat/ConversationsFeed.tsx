@@ -23,7 +23,7 @@ interface ConversationsFeedProps {
 
 // What waits for the viewer first, then each kind; a long kind shows its first rows and mounts the rest when asked.
 export const ConversationsFeed = ({ workspaceId, conversations, error }: ConversationsFeedProps) => {
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   const { data: me } = useFetchMe(true);
   const { data: unread } = useFetchChatUnread(workspaceId);
   const resolvePerson = usePersonLookup(workspaceId);
@@ -33,16 +33,16 @@ export const ConversationsFeed = ({ workspaceId, conversations, error }: Convers
   const dmCtx = useMemo<DMLabelContext>(() => ({ currentUserId: meId, resolvePerson }), [meId, resolvePerson]);
 
   const renderItem = useCallback(
-    ({ item }: { item: ConversationListRow }) => (
+    ({ item, index }: { item: ConversationListRow; index: number }) => (
       <>
-        {item.kind === "head" && <SectionHead trailing={item.count === undefined ? undefined : String(item.count)}>{item.title}</SectionHead>}
+        {item.kind === "head" && <SectionHead ruled={index > 0} trailing={item.count === undefined ? undefined : String(item.count)}>{item.title}</SectionHead>}
         {item.kind === "conversation" && <ConversationRow conversation={item.conversation} unreadCount={item.unread} dmCtx={dmCtx} />}
         {item.kind === "more" && (
           <Pressable
             role="button"
             aria-label={`${item.hidden} more in ${item.title}`}
             onPress={() => setOpened((now) => [...now, item.title])}
-            className="min-h-12 justify-center pl-16 pr-5 active:bg-accent"
+            className="min-h-12 justify-center pl-[70px] pr-5 active:bg-accent"
           >
             <Text className="text-label font-medium text-muted-foreground">{`${item.hidden} more`}</Text>
           </Pressable>
@@ -59,7 +59,7 @@ export const ConversationsFeed = ({ workspaceId, conversations, error }: Convers
       data={rows}
       keyExtractor={(row) => row.key}
       getItemType={(row) => row.kind}
-      estimatedItemSize={48}
+      estimatedItemSize={56}
       ListHeaderComponent={error ? <ErrorDisplay error={error} /> : null}
       renderItem={renderItem}
     />

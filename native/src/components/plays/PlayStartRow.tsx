@@ -1,23 +1,18 @@
 import { useRouter } from "expo-router";
 
-import type { PlayStage } from "@nexul/client-core/plays";
-
 import { ActionButton } from "@/components/action/ActionButton";
 import { Row } from "@/components/Row";
 import { Text } from "@/components/ui/text";
-import { runSheetRoute, type ListedPlay, type PlayType, type RunTab } from "@/models/Play";
+import { runSheetRoute, type ListedPlay } from "@/models/Play";
 
 interface PlayStartRowProps {
   play: ListedPlay;
-  targetType: PlayType;
-  targetId: string;
+  docId: string;
   projectId: string;
-  stage: PlayStage | undefined;
-  tab: RunTab;
 }
 
-// A play this ticket or doc offers, with Run opening the sheet that asks for this run's inputs and instructions.
-export const PlayStartRow = ({ play, targetType, targetId, projectId, stage, tab }: PlayStartRowProps) => {
+// A play this doc offers, with Run opening the sheet that asks for this run's inputs and instructions.
+export const PlayStartRow = ({ play, docId, projectId }: PlayStartRowProps) => {
   const router = useRouter();
   return (
     <Row
@@ -40,7 +35,7 @@ export const PlayStartRow = ({ play, targetType, targetId, projectId, stage, tab
           variant="outline"
           size="sm"
           hitSlop={4}
-          onPress={() => router.push(runSheetRoute(tab, play, { type: targetType, id: targetId, projectId, stage }))}
+          onPress={() => router.push(runSheetRoute("more", play, { type: "doc", id: docId, projectId, stage: undefined }))}
         >
           <Text>Run</Text>
         </ActionButton>

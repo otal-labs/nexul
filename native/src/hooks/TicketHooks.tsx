@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { createAfterBurst, burstQuietMs } from "@nexul/client-core/afterBurst";
 import { isDone, isOpenTicketsKey, keepDoneOnScreen, openTicketsKey } from "@nexul/client-core/openTickets";
@@ -9,6 +9,7 @@ import { isOlderCopy, keepPlace, moveTicketInList, type TicketMove } from "@nexu
 
 import { api } from "@/api/client";
 import { getProjectStatusesKey } from "@/hooks/StatusHooks";
+import { keptOptions } from "@/lib/keptAnswers";
 import { defineQuery } from "@/lib/liveQuery";
 import { recordQueries } from "@/lib/queryClient";
 import type { BoardStatus } from "@/models/Status";
@@ -16,6 +17,7 @@ import type { Ticket } from "@/models/Ticket";
 
 export const getTicketsByProjectKey = "getTicketsByProject";
 export const getTicketKey = "getTicket";
+export const getTicketCountsKey = "getTicketCounts";
 
 // A frame or a write's answer carries the whole ticket; a payload without one refetches the entries it names, else all.
 const whole = (ticket: Partial<Ticket> | undefined): ticket is Ticket => !!ticket?.id && !!ticket.updated_at;
@@ -130,34 +132,63 @@ const ticketsByProjectQuery = defineQuery({
 export const useFetchTicketsByProject = (projectId: string | undefined) =>
   useQuery({ ...ticketsByProjectQuery.options(projectId), enabled: !!projectId });
 
-// gcTime 0: nothing follows these tickets once no board shows them, so they never come back old.
-const openTicketsQuery = (projectId: string | undefined) =>
-  queryOptions({
-    queryKey: openTicketsKey([getTicketsByProjectKey, projectId]),
-    queryFn: async ({ client, queryKey }) =>
+// Kept on the phone like the whole list, since a board whose done section stays folded never reads that one.
+const openTicketsQuery = (projectId: string | undefined) => {
+  const queryKey = openTicketsKey([getTicketsByProjectKey, projectId]);
+  return queryOptions({
+    queryKey,
+    queryFn: async ({ client }) =>
       keepDoneOnScreen(
         await api.get<Ticket[]>(`/api/tickets?project_id=${encodeURIComponent(projectId ?? "")}&without=body&open=true`),
         client.getQueryData<Ticket[]>(queryKey),
         client.getQueryData<BoardStatus[]>([getProjectStatusesKey, projectId]),
       ),
-    gcTime: 0,
+    ...keptOptions(queryKey, (tickets: Ticket[]) => tickets, {}),
   });
+};
 
-// The board paints from the open tickets and reads the whole list after them; doneIn is false until that one is here.
-export const useFetchBoardTickets = (projectId: string | undefined) => {
+const countDone = (client: QueryClient, projectId: string) => void client.invalidateQueries({ queryKey: [getTicketCountsKey, projectId] });
+
+const ifDone = (client: QueryClient, projectId: string, ...statusIds: string[]) => {
+  const columns = client.getQueryData<BoardStatus[]>([getProjectStatusesKey, projectId]);
+  if (statusIds.some((status) => isDone({ id: "", status }, columns) ?? true)) countDone(client, projectId);
+};
+
+// How many tickets each column holds, asked for the done ones: the rest are on the board to be counted.
+const ticketCountsQuery = defineQuery({
+  key: getTicketCountsKey,
+  fetch: async (projectId: string | undefined) => (await api.get<{ tickets_by_status: Record<string, number> }>(`/api/projects/${encodeURIComponent(projectId ?? "")}/ticket-counts`)).tickets_by_status,
+  refreshes: {
+    "ticket.created": { patch: (client, p) => ifDone(client, p.ticket.project_id, p.ticket.status) },
+    "ticket.status_changed": { patch: (client, p) => ifDone(client, p.ticket.project_id, p.from, p.to) },
+    "ticket.merged": { key: (p) => p.project_id },
+    "ticket.unmerged": { key: (p) => p.project_id },
+    "ticket.deleted": "all",
+    "ticket.project_changed": { patch: (client, p) => [p.project_id, p.previous_project_id].forEach((id) => countDone(client, id)) },
+    "status.updated": { key: (p) => p.status.project_id },
+    "status.deleted": { key: (p) => p.status.project_id },
+  },
+});
+
+// The whole list, four times the open one's size, is read once the done tickets are wanted, and stays from then on; doneIn is false until it is here (ADR 0611).
+export const useFetchBoardTickets = (projectId: string | undefined, wantsDone: boolean) => {
   const client = useQueryClient();
-  const whole = ticketsByProjectQuery.options(projectId);
-  const open = openTicketsQuery(projectId);
-  // Made here, so a list kept from an earlier launch is in before the first render asks for the open tickets.
-  const doneIn = client.getQueryCache().build(client, client.defaultQueryOptions(whole)).state.data !== undefined;
-  const first = useQuery({ ...open, enabled: !!projectId && !doneIn });
-  const all = useQuery({ ...whole, enabled: !!projectId && (doneIn || first.isFetched) });
+  const counts = useQuery({ ...ticketCountsQuery.options(projectId), enabled: !!projectId });
+  const [whole, setWhole] = useState(false);
+  // Without a count, as for a viewer who may not read the project itself, only the tickets say how many are done.
+  if (!whole && (wantsDone || counts.isError)) setWhole(true);
+  // Under no project's key until it is wanted, so nothing reads the kept copy off the disk either.
+  const list = ticketsByProjectQuery.options(whole ? projectId : undefined);
+  const doneIn = whole && client.getQueryCache().build(client, client.defaultQueryOptions(list)).state.data !== undefined;
+  const first = useQuery({ ...openTicketsQuery(projectId), enabled: !!projectId && !doneIn });
+  const all = useQuery({ ...list, enabled: !!projectId && whole && (doneIn || first.isFetched) });
   // From here on only the whole list is followed, so the other must not stay behind as an older copy.
   useEffect(() => {
     if (doneIn) client.removeQueries({ queryKey: openTicketsKey([getTicketsByProjectKey, projectId]), exact: true });
   }, [client, doneIn, projectId]);
   const tickets = all.data ?? first.data;
-  return { tickets, doneIn: all.data !== undefined, error: all.error, isPending: !tickets && all.isPending };
+  const error = whole ? all.error : first.error;
+  return { tickets, doneIn: all.data !== undefined, counts: counts.data, error, isPending: !tickets && !error };
 };
 
 // id may be a key such as WEB-1, which is unique only within a workspace, so a key comes with the workspace's slug.

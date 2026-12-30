@@ -15,11 +15,6 @@ jest.mock("@/api/client", () => ({ api: { get: jest.fn(), patch: jest.fn(), post
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
-jest.mock("expo-sqlite/kv-store", () => ({
-  __esModule: true,
-  default: { getItemSync: () => null, setItemSync: jest.fn(), removeItemSync: jest.fn() },
-}));
-
 const me = { user: { id: "u1", login: "oscar97", name: "Oscar" } };
 const project = { id: "p-1", name: "Nexul", prefix: "NEX" };
 const other = { id: "p-2", name: "Website", prefix: "WEB" };
@@ -87,7 +82,6 @@ beforeEach(() => {
   jest.mocked(api.get).mockReset().mockImplementation(mockGet);
 });
 
-
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
 });
@@ -111,6 +105,56 @@ describe("BoardScreen", () => {
     await act(async () => bringDone());
     expect(await screen.findByRole("button", { name: "Shipped, 1 ticket" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "All open tickets, 2" })).toBeTruthy();
+  });
+
+  describe("where the server counts the tickets", () => {
+    const reads = (path: string) => jest.mocked(api.get).mock.calls.filter(([url]) => url === path).length;
+    const OPEN = "/api/tickets?project_id=p-1&without=body&open=true";
+    const WHOLE = "/api/tickets?project_id=p-1&without=body";
+    const COUNTS = "/api/projects/p-1/ticket-counts";
+    let shipped = 41;
+    beforeEach(() => {
+      shipped = 41;
+      jest.mocked(api.get).mockImplementation(async (url) => {
+        if (url === COUNTS) return { tickets_by_status: { "st-todo": 1, ...(shipped > 0 && { "st-shipped": shipped }) } };
+        if (url === OPEN) return tickets.slice(0, 2);
+        return mockGet(url);
+      });
+    });
+
+    test("a folded done section shows their count, and its tickets are read when it is opened", async () => {
+      await renderScreen();
+
+      expect(await screen.findByRole("button", { name: "Shipped, 41 tickets" })).toBeTruthy();
+      expect(reads(WHOLE)).toBe(0);
+
+      await fireEvent.press(screen.getByRole("button", { name: "Shipped, 41 tickets" }));
+      expect(await screen.findByText("Ship it")).toBeTruthy();
+      expect({ open: reads(OPEN), whole: reads(WHOLE) }).toEqual({ open: 1, whole: 1 });
+    });
+
+    test("a ticket that goes to a done column is counted again, one that moves elsewhere isn't", async () => {
+      const client = await renderScreen();
+      await screen.findByRole("button", { name: "Shipped, 41 tickets" });
+      const moved = (from: string, to: string) => ({ topic: "ticket.status_changed", type: "event", payload: { ticket: { ...tickets[0], status: to, updated_at: "2026-12-30T10:00:00Z" }, from, to } });
+
+      await act(async () => dispatch(client)(moved("st-todo", "st-doing")));
+      expect(reads(COUNTS)).toBe(1);
+      shipped = 42;
+      await act(async () => dispatch(client)(moved("st-doing", "st-shipped")));
+
+      expect(await screen.findByRole("button", { name: "Shipped, 42 tickets" })).toBeTruthy();
+      expect({ counts: reads(COUNTS), open: reads(OPEN), whole: reads(WHOLE) }).toEqual({ counts: 2, open: 1, whole: 0 });
+    });
+
+    test("a project with no ticket at all says so without reading the done ones", async () => {
+      shipped = 0;
+      jest.mocked(api.get).mockImplementation(async (url) => (url === COUNTS ? { tickets_by_status: {} } : url === OPEN ? [] : mockGet(url)));
+      await renderScreen();
+
+      expect(await screen.findByText("No tickets yet")).toBeTruthy();
+      expect(reads(WHOLE)).toBe(0);
+    });
   });
 
   test("a proven ticket's row carries the shield, and says so in its name", async () => {

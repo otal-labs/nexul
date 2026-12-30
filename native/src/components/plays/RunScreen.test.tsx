@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, notifyManager, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
@@ -9,18 +9,22 @@ import { ApiError } from "@/api/errors";
 import { RunDetailsSheet } from "@/components/plays/RunDetailsSheet";
 import { RunScreen } from "@/components/plays/RunScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
-import type { Trail } from "@/models/Trail";
 import { getTrailKey } from "@/hooks/TrailHooks";
+import { queryClient } from "@/lib/queryClient";
+import type { Trail } from "@/models/Trail";
 import { useRunNoticeStore } from "@/stores/runNoticeStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
+const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
+const mockNavigation = { setParams: jest.fn() };
+let mockParams: Record<string, string> = { id: "r-1" };
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
-  useLocalSearchParams: () => ({ id: "r-1" }),
+  useRouter: () => mockRouter,
+  useNavigation: () => mockNavigation,
+  useFocusEffect: (effect: () => void) => jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
+  useLocalSearchParams: () => mockParams,
 }));
-jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 
 // Every step's row reads its words through stepPhrase once per render, so the calls name the steps that were drawn.
 const mockStepsDrawn: string[] = [];
@@ -72,6 +76,59 @@ beforeEach(() => {
     if (url === "/api/workspaces/ws-1/me") return me;
     if (url === "/api/plays/runs/r-1") return trail;
     throw new Error(`unexpected GET ${url}`);
+  });
+});
+
+describe("opened by a notice that asks for an answer", () => {
+  const open = async (params: Record<string, string>, runs: () => Promise<unknown>, tab: "board" | "more" = "board") => {
+    queryClient.clear();
+    mockParams = { id: "waiting", ...params };
+    jest.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === "/api/auth/me") return { user: { id: "alice", login: "alice", name: "Alice" } };
+      if (url.startsWith("/api/plays/runs?")) return runs();
+      throw new Error(`unexpected GET ${url}`);
+    });
+    await render(
+      <QueryClientProvider client={queryClient}>
+        <RunScreen tab={tab} />
+      </QueryClientProvider>,
+    );
+  };
+  beforeEach(() => [...Object.values(mockRouter), ...Object.values(mockNavigation)].forEach((mock) => mock.mockClear()));
+  afterEach(() => {
+    onlineManager.setOnline(true);
+    mockParams = { id: "r-1" };
+  });
+
+  test("it becomes the viewer's own waiting run, past a teammate's", async () => {
+    await open({ type: "ticket", target: "t-1" }, async () => [{ ...trail, id: "r-2", starter_id: "bob" }, trail]);
+
+    await waitFor(() => expect(mockNavigation.setParams).toHaveBeenCalledWith({ id: "r-1" }));
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["its question was answered", async () => [{ ...trail, question: { ...question, answer: { answers: {} } } }]],
+    ["its run ended", async () => [{ ...trail, state: "failed" }]],
+    ["only a teammate's run waits", async () => [{ ...trail, starter_id: "bob" }]],
+    ["the phone is offline", () => (onlineManager.setOnline(false), Promise.reject(new TypeError("Network request failed")))],
+  ])("it gives way to the ticket when %s", async (_case, runs) => {
+    await open({ type: "ticket", target: "t-1" }, runs);
+
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith("/board/ticket/t-1"));
+  });
+
+  test("a stack opens under its own tab, and leaves no run screen behind on this one", async () => {
+    await open({ type: "stack", target: "s-1" }, async () => [], "more");
+
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/deploys/stack/s-1", { withAnchor: true }));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  test("a viewer who can't read tickets is told there is nothing to answer", async () => {
+    await open({ type: "ticket", target: "t-1" }, async () => [], "more");
+
+    expect(await screen.findByText("Nothing to answer")).toBeTruthy();
   });
 });
 

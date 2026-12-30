@@ -3,7 +3,7 @@ import { onCallText, shownWeeks } from "@nexul/client-core/onCall";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { OnCallWeeksFeed } from "@/components/oncall/OnCallWeeksFeed";
-import { RecordTitle } from "@/components/screen/RecordTitle";
+import { PlaceNote } from "@/components/screen/PlaceNote";
 import { Screen, ScreenFill } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Siren } from "@/components/ui/glyphs";
@@ -23,12 +23,12 @@ export const OnCallScreen = ({ projectId }: { projectId: string }) => {
   const weeks = shownWeeks(data?.weeks ?? [], login);
   const header = (
     <>
-      <RecordTitle eyebrow={projects?.find((p) => p.id === projectId)?.name} title="On call" meta={data && onCallText(data, until)} />
+      <PlaceNote parts={[projects?.find((p) => p.id === projectId)?.name, data && onCallText(data, until)]} />
       {error && <ErrorDisplay error={error} notFound="This project is gone or no longer shared with you." className="pb-3.5" />}
     </>
   );
   return (
-    <Screen title="On call">
+    <Screen place title="On call">
       {weeks.length === 0 && (
         <ScreenFill>
           {header}

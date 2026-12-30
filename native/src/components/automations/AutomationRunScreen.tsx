@@ -7,11 +7,11 @@ import { outcomeMark } from "@/components/automations/automationMarks";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { RecordTitle } from "@/components/screen/RecordTitle";
-import { Screen, ScreenFill, ScreenScroll, useScreenSpace } from "@/components/screen/Screen";
+import { Screen, ScreenFill, ScreenScroll } from "@/components/screen/Screen";
 import { RecordSkeleton } from "@/components/Skeleton";
 import { RefreshList } from "@/components/RefreshList";
 import { Well } from "@/components/Well";
-import { CircleCheck, CircleX } from "@/components/ui/glyphs";
+import { StatusDone, StatusCancelled } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchAutomationRun } from "@/hooks/AutomationHooks";
@@ -31,7 +31,7 @@ const StepRow = ({ step, runId }: { step: AutomationRunStep; runId: string }) =>
       aria-label={[step.name, done ? "Done" : "Failed", step.error, stepTiming(step), kept && KEPT_FROM_EARLIER].filter(Boolean).join(", ")}
       className="flex-row items-start gap-3 px-4 py-2"
     >
-      <Icon as={done ? CircleCheck : CircleX} className={cn("mt-px size-[18px]", done ? "text-success" : "text-destructive")} />
+      <Icon as={done ? StatusDone : StatusCancelled} className={cn("mt-px size-[18px]", done ? "text-success" : "text-destructive")} />
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="text-body font-medium tracking-[-0.2px]">{step.name}</Text>
         <Text className="text-row tabular-nums text-muted-foreground">{stepTiming(step)}</Text>
@@ -63,11 +63,10 @@ const StarterCard = ({ startedBy, inputs }: { startedBy: string; inputs: Automat
 
 const RunBody = ({ run, refreshing, onRefresh }: { run: AutomationRun; refreshing: boolean; onRefresh: () => void }) => {
   const now = useClockStore((s) => s.now);
-  const { top } = useScreenSpace();
   const mark = outcomeMark[run.outcome];
   const steps = run.steps ?? [];
   return (
-    <ScreenScroll refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={top} />}>
+    <ScreenScroll refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} />}>
       <RecordTitle
         eyebrow={runStart(run)}
         title={runOutcomeWords[run.outcome].word}

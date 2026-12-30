@@ -6,10 +6,10 @@ import { DeployStrategy } from "@nexul/client-core/deployStates";
 
 import { DeployRow } from "@/components/deploys/DeployRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { Group } from "@/components/Group";
 import { Row } from "@/components/Row";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/ui/text";
-import { Well } from "@/components/Well";
 import { deployQuery, useDeployStarter } from "@/hooks/DeployHooks";
 import { useFetchStackDeployHistory } from "@/hooks/StackHooks";
 import { useReadAhead } from "@/lib/readAhead";
@@ -46,14 +46,13 @@ export const StackDeploys = ({ stack }: { stack: Stack }) => {
   const total = data?.pages.at(-1)?.total ?? 0;
   const note = redeployNote(stack, deploys);
   return (
-    <Well title="Deploys">
-      {isPending && <Skeleton message="Loading deploys" rows={3} sub className="px-4" />}
-      {error && <ErrorDisplay error={error} className="px-4" />}
-      {deploys && deploys.length === 0 && <Text className="px-4 pb-3 pt-1 text-label text-muted-foreground">No deploys yet.</Text>}
-      {deploys?.slice(0, SHOWN).map((d) => <DeployRow key={d.id} inset deploy={d} starter={starterOf(d)} onOpen={open} />)}
+    <Group title="Deploys">
+      {isPending && <Skeleton message="Loading deploys" rows={3} sub />}
+      {error && <ErrorDisplay error={error} />}
+      {deploys && deploys.length === 0 && <Text className="px-5 pb-3 pt-1 text-label text-muted-foreground">No deploys yet.</Text>}
+      {deploys?.slice(0, SHOWN).map((d) => <DeployRow key={d.id} deploy={d} starter={starterOf(d)} onOpen={open} />)}
       {total > SHOWN && (
         <Row
-          inset
           quiet
           chevron
           title="All deploys"
@@ -61,7 +60,7 @@ export const StackDeploys = ({ stack }: { stack: Stack }) => {
           onPress={() => router.push({ pathname: "/deploys/stack/[id]/deploys", params: { id: stack.id } })}
         />
       )}
-      {note && <Text className="px-4 pb-3 pt-1 text-row text-muted-foreground">{note}</Text>}
-    </Well>
+      {note && <Text className="px-5 pb-3 pt-1 text-row text-muted-foreground">{note}</Text>}
+    </Group>
   );
 };

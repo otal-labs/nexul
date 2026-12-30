@@ -4,11 +4,12 @@ import { DocTrashRow } from "@/components/docs/DocTrashRow";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { RefreshList } from "@/components/RefreshList";
-import { RecordTitle } from "@/components/screen/RecordTitle";
+import { PlaceNote } from "@/components/screen/PlaceNote";
 import { Screen, ScreenFill, useScreenList } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Trash2 } from "@/components/ui/glyphs";
 import { useFetchDocTrash } from "@/hooks/DocTrashHooks";
+import { Text } from "@/components/ui/text";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import type { TrashedDoc } from "@/models/Doc";
 
@@ -17,14 +18,15 @@ const keep = "Deleted docs wait here for 30 days, whole, then are deleted for go
 const trashRow = ({ item }: { item: TrashedDoc }) => <DocTrashRow doc={item} />;
 
 const Trash = ({ projectId }: { projectId: string }) => {
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const { data: projects } = useFetchProjects();
   const project = projects?.find((p) => p.id === projectId);
   const { data, error, isPending, isRefetching, refetch } = useFetchDocTrash(projectId);
   const items = data?.items;
   const header = (
     <>
-      <RecordTitle eyebrow={project?.name} title="Trash" meta={keep} />
+      <PlaceNote parts={[project?.name]} />
+      {items && items.length > 0 && <Text className="px-5 pb-3 text-row text-muted-foreground">{keep}</Text>}
       {error && <ErrorDisplay error={error} />}
     </>
   );
@@ -46,7 +48,7 @@ const Trash = ({ projectId }: { projectId: string }) => {
           estimatedItemSize={150}
           ListHeaderComponent={header}
           renderItem={trashRow}
-          refreshControl={<RefreshList refreshing={isRefetching} onRefresh={() => void refetch()} progressViewOffset={progressViewOffset} />}
+          refreshControl={<RefreshList refreshing={isRefetching} onRefresh={() => void refetch()} />}
         />
       )}
     </>
@@ -55,7 +57,7 @@ const Trash = ({ projectId }: { projectId: string }) => {
 
 // A project's deleted docs, newest first, each with Restore and Delete for good.
 export const DocTrashScreen = ({ projectId }: { projectId: string }) => (
-  <Screen title="Trash">
+  <Screen place title="Trash">
     <Trash projectId={projectId} />
   </Screen>
 );

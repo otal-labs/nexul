@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useIsFocused } from "expo-router";
 import { useEffect, useRef } from "react";
 
-import { applyReaction, conversationLabel, dropUnsent, handBack, upsertMessage, type Conversation, type DMLabelContext, type UnreadCounts, type PostMessageInput } from "@nexul/client-core/chat";
+import { applyReaction, conversationLabel, dropUnsent, handBack, upsertMessage, type AuthorKind, type Conversation, type DMLabelContext, type UnreadCounts, type PostMessageInput } from "@nexul/client-core/chat";
 import { linksNewTicket, renameMessageTicket } from "@nexul/client-core/messageTicket";
 import { requires } from "@nexul/client-core/requires";
 import { pauseReads } from "@nexul/client-core/pausedReads";
@@ -14,6 +14,7 @@ import { getProjectsKey, useFetchProject } from "@/hooks/ProjectHooks";
 import { takeTicket, useFetchTicket } from "@/hooks/TicketHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
+import { messageLine } from "@/lib/messageLine";
 import { withoutStepDetail, type Message } from "@/models/Chat";
 import type { Project } from "@/models/Project";
 import { ticketKey, type Ticket } from "@/models/Ticket";
@@ -39,7 +40,32 @@ const conversationsQuery = defineQuery({
     // A private channel the viewer lost drops from the list.
     "chat.conversation.members_changed": { key: (p) => p.workspace_id },
     // The frame carries the new title, so a rename retitles its doc thread in place and the list never downloads again.
-    "doc.updated": { patch: (client, p) => retitleDocThreads(client, p.doc.id, p.doc.title) },
+    "doc.updated": { patch: (client, p) => patchListed(client, (c) => c.doc_id === p.doc.id && c.doc_title !== p.doc.title, () => ({ doc_title: p.doc.title })) },
+    "ticket.updated": {
+      patch: (client, p) =>
+        patchListed(client, (c) => c.ticket_id === p.ticket.id && !!c.ticket_title && !!p.ticket.title && c.ticket_title !== p.ticket.title, () => ({ ticket_title: p.ticket.title })),
+    },
+    // The last line follows its message: an edit or a deletion of it reads the list again, any other leaves it alone.
+    "chat.message.updated": { patch: (client, { message }) => rereadLastLine(client, message.conversation_id, message.created_at) },
+    "chat.message.deleted": {
+      patch: (client, p) => {
+        // Its words go at once, from a list no screen has open and from the phone's disk; the next read brings the line before it.
+        const shown = client.getQueriesData<Conversation[]>({ queryKey: [getChatConversationsKey] }).some(([, list]) => list?.some((c) => c.id === p.conversation_id && !!c.last_message));
+        patchListed(client, (c) => c.id === p.conversation_id, () => ({ last_message: "" }));
+        void client.invalidateQueries({ queryKey: [getChatConversationsKey], predicate: () => shown });
+      },
+    },
+    // The list shows each conversation's last line, which the frame carries.
+    "chat.message.created": {
+      patch: (client, { message }) =>
+        patchListed(client, (c) => c.id === message.conversation_id, () => ({
+          last_message: messageLine(message.body),
+          last_message_at: message.created_at,
+          last_author_id: message.author_id,
+          last_author_kind: message.author_kind as AuthorKind,
+          last_author_name: message.author_name,
+        })),
+    },
     // A ticket's thread follows it into another workspace, so the list showing it and the one gaining it reread.
     "ticket.project_changed": { patch: (client, p) => rereadMovedThread(client, p.ticket_id) },
   },
@@ -52,15 +78,25 @@ const rereadMovedThread = (client: QueryClient, ticketId: string) => {
   void client.invalidateQueries({ queryKey: [getChatConversationsKey], predicate: () => listed });
 };
 
-const retitleDocThreads = (client: QueryClient, docId: string, title: string) =>
-  client.setQueriesData<Conversation[]>({ queryKey: [getChatConversationsKey] }, (list) =>
-    list?.some((c) => c.doc_id === docId && c.doc_title !== title)
-      ? list.map((c) => (c.doc_id === docId ? { ...c, doc_title: title } : c))
-      : list,
-  );
+const rereadLastLine = (client: QueryClient, conversationId: string, at: string) => {
+  const listed = client
+    .getQueriesData<Conversation[]>({ queryKey: [getChatConversationsKey] })
+    .some(([, list]) => list?.some((c) => c.id === conversationId && c.last_message_at === at));
+  void client.invalidateQueries({ queryKey: [getChatConversationsKey], predicate: () => listed });
+};
+
+const patchListed = (client: QueryClient, about: (c: Conversation) => boolean, change: () => Partial<Conversation>) =>
+  client.setQueriesData<Conversation[]>({ queryKey: [getChatConversationsKey] }, (list) => (list?.some(about) ? list.map((c) => (about(c) ? { ...c, ...change() } : c)) : list));
 
 export const useFetchConversations = (workspaceId: string | undefined) =>
   useQuery({ ...conversationsQuery.options(workspaceId), enabled: !!workspaceId });
+
+// The ticket's thread when the list knows it, one kept from an earlier launch included, so opening it asks for nothing first.
+export const knownTicketThread = (client: QueryClient, workspaceId: string | undefined, ticketId: string): string | undefined =>
+  client
+    .getQueryCache()
+    .build(client, client.defaultQueryOptions(conversationsQuery.options(workspaceId)))
+    .state.data?.find((c) => c.ticket_id === ticketId)?.id;
 
 // The thread in front of the person: one left open under another tab, or under a sheet, is mounted and read by nobody.
 let threadInFront: string | undefined;
@@ -127,9 +163,11 @@ export const useFetchMessages = (conversationId: string | undefined) =>
 
 // A ticket thread reads "KEY-N Title" and a doc thread reads the doc's title, like the web; every other kind keeps its own label.
 export const useConversationLabel = (conversation: Conversation, dmCtx: DMLabelContext): string => {
-  const { data: ticket } = useFetchTicket(conversation.kind === "ticket_thread" ? conversation.ticket_id : undefined);
+  // A server that names the ticket in the list spares every row its own read.
+  const { data: ticket } = useFetchTicket(conversation.kind === "ticket_thread" && !conversation.ticket_title ? conversation.ticket_id : undefined);
   const { data: project } = useFetchProject(ticket?.project_id);
   if (ticket) return `${ticketKey(ticket, project?.prefix)} ${ticket.title}`;
+  if (conversation.ticket_title) return conversation.ticket_title;
   if (conversation.doc_title) return conversation.doc_title;
   return conversationLabel(conversation, dmCtx);
 };

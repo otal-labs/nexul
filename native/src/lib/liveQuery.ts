@@ -3,6 +3,7 @@ import { queryOptions, type Query, type QueryClient } from "@tanstack/react-quer
 
 import { isRestored, keptOptions, type Keep, type Narrows } from "@/lib/keptAnswers";
 import { recordQueries } from "@/lib/queryClient";
+import { isBehind } from "@/lib/returnReads";
 import type { RunFrame } from "@/models/Trail";
 
 // Frames the server pushes to the socket itself, outside the event catalog (directLiveTopics in server/cmd).
@@ -52,10 +53,8 @@ interface LiveQuery {
   refreshes: Partial<Record<string, LooseRefresh>>;
 }
 
-const untilPushedOptions = {
-  staleTime: ({ queryHash }: Pick<Query, "queryHash">) => (isRestored(queryHash) ? 0 : Infinity),
-  refetchOnWindowFocus: "always",
-  refetchOnReconnect: "always",
+export const untilPushedOptions = {
+  staleTime: (query: Pick<Query, "queryHash">) => (isRestored(query.queryHash) || isBehind(query) ? 0 : Infinity),
 } as const;
 
 // Filled as each definition's module loads, which is before anything can cache an entry under its key.

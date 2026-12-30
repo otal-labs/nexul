@@ -14,7 +14,6 @@ interface DocRowProps {
 
 const DocRowView = ({ doc, onPress }: DocRowProps) => (
   <Row
-    lines={2}
     leading={<Icon as={FileText} className="size-[18px] text-muted-foreground" />}
     title={doc.title}
     trailing={

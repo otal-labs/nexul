@@ -7,9 +7,9 @@ import { avatarPath, useApiImageSource, useBotMediaSource } from "@/hooks/BotMed
 export const MESSAGE_FACE = 30;
 
 // The app's own mark on a quiet disc: the Agent's face, turning while it works, and the default every bot starts with.
-export const AgentAvatar = ({ live = false }: { live?: boolean }) => (
-  <View style={{ width: MESSAGE_FACE, height: MESSAGE_FACE }} className="items-center justify-center rounded-full bg-secondary">
-    <Orbit size={20} live={live} />
+export const AgentAvatar = ({ live = false, size = MESSAGE_FACE }: { live?: boolean; size?: number }) => (
+  <View style={{ width: size, height: size }} className="items-center justify-center rounded-full bg-secondary">
+    <Orbit size={Math.round(size * 0.66)} live={live} />
   </View>
 );
 

@@ -2,7 +2,6 @@ import { CATALOG_HEALTH_LABEL, type CatalogHealth } from "@nexul/client-core/cat
 import { DeployStatus } from "@nexul/client-core/deployStates";
 
 import type { StackWithLatestDeploy } from "@/hooks/StackHooks";
-import { deployTitle } from "@/models/Stack";
 
 export type Standing = "failing" | "deploying" | "unread" | "healthy" | "undeployed";
 
@@ -22,14 +21,14 @@ export const stackStanding = (row: StackWithLatestDeploy, health: CatalogHealth 
   const { latest } = row;
   const since = latest?.created_at;
   if (latest && (latest.status === DeployStatus.Pending || latest.status === DeployStatus.Running))
-    return { ...row, standing: "deploying", reason: `Deploying ${deployTitle(latest)}`, dot: "bg-info", since };
+    return { ...row, standing: "deploying", reason: ["Deploying", latest.title].filter(Boolean).join(" "), dot: "bg-info", since };
   const ill = health === "down" || health === "degraded" ? health : undefined;
-  const failed = latest?.status === DeployStatus.Failed && `Deploy failed · ${deployTitle(latest)}`;
+  const failed = latest?.status === DeployStatus.Failed && ["Deploy failed", latest.title].filter(Boolean).join(" · ");
   if (ill || failed)
     return {
       ...row,
       standing: "failing",
-      reason: [ill && CATALOG_HEALTH_LABEL[ill], failed || (latest && deployTitle(latest))].filter(Boolean).join(" · "),
+      reason: [ill && CATALOG_HEALTH_LABEL[ill], failed || latest?.title].filter(Boolean).join(" · "),
       dot: ill && !failed ? HEALTH_DOT[ill] : "bg-destructive",
       since: failed ? since : undefined,
     };

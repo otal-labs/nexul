@@ -113,7 +113,7 @@ describe("AgendaScreen", () => {
     await renderScreen();
 
     expect(await screen.findByText("Nothing today")).toBeTruthy();
-    expect(screen.getAllByRole("heading").map((head) => head.props.children)).toEqual(["Calendar", "Today", "Tomorrow"]);
+    expect(screen.getAllByRole("heading").map((head) => [head.props.children].flat()[0])).toEqual(["Today", "Tomorrow", "Calendar"]);
   });
 
   test("a cancelled meeting stays on the agenda marked cancelled", async () => {

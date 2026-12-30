@@ -14,6 +14,12 @@ interface RecordTitleProps {
   className?: string;
 }
 
+// A title written as a whole sentence steps down, so what it is about still shows on the first screen.
+const sizeFor = (length: number) => {
+  if (length > 100) return "text-sheet-title tracking-[-0.1px]";
+  return length > 70 ? "text-record-title-sm tracking-[-0.2px]" : "text-screen-title tracking-[-0.4px]";
+};
+
 // The top of a pushed screen's content; the header takes the title over once it scrolls away.
 export const RecordTitle = ({ title, eyebrow, meta, leading, className }: RecordTitleProps) => (
   <View className={cn("gap-1 px-5 pb-4 pt-2.5", className)}>
@@ -26,8 +32,9 @@ export const RecordTitle = ({ title, eyebrow, meta, leading, className }: Record
       {leading}
       <Text
         role="heading"
+        textBreakStrategy="simple"
         numberOfLines={4}
-        className={cn("shrink font-display tracking-[-0.5px]", title.length > 70 ? "text-record-title-sm" : "text-screen-title")}
+        className={cn("shrink font-display", sizeFor(title.length))}
       >
         {title}
       </Text>

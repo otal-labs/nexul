@@ -1,7 +1,7 @@
 import { usePathname, type Href } from "expo-router";
 
 import {
-  Activity, BellRing, Brain, CalendarDays, DatabaseBackup, FileArchive, FileText, Import, Laptop, Server, ShieldCheck, UserCheck, Workflow, Zap, type Glyph,
+  Activity, AutomationsFilled, BellRing, CalendarFilled, ComputersFilled, DocsFilled, MemoriesFilled, PlaysFilled, RunnersFilled, Brain, CalendarDays, DatabaseBackup, FileArchive, FileText, Import, Laptop, Server, ShieldCheck, UserCheck, Workflow, Zap, type Glyph,
 } from "@/components/ui/glyphs";
 import { useShowAccessReview } from "@/hooks/AccessReviewHooks";
 import { useShowAuditRow } from "@/hooks/AuditChainHooks";
@@ -14,6 +14,8 @@ import { useAreaAccess, useFetchMyRole } from "@/hooks/WorkspaceHooks";
 export interface Destination {
   label: string;
   icon: Glyph;
+  // Its filled twin, for the bar while the place is open.
+  on?: Glyph;
   href: Href & string;
 }
 
@@ -31,13 +33,13 @@ export const useDestinations = (): { work: Destination[]; admin: Destination[] }
   const shown = (rows: (Destination | false | undefined)[]) => rows.filter((row): row is Destination => !!row);
   return {
     work: shown([
-      { label: "Docs", icon: FileText, href: "/more/docs" },
-      { label: "Calendar", icon: CalendarDays, href: "/more/calendar" },
-      can?.("plays") && { label: "Plays", icon: Zap, href: "/more/plays" },
-      can?.("automations") && { label: "Automations", icon: Workflow, href: "/more/automations" },
-      can?.("memories") && { label: "Memories", icon: Brain, href: "/more/memories" },
-      { label: "Computers", icon: Laptop, href: "/more/computers" },
-      showRunners && { label: "Runners", icon: Server, href: "/more/runners" },
+      { label: "Docs", icon: FileText, on: DocsFilled, href: "/more/docs" },
+      { label: "Calendar", icon: CalendarDays, on: CalendarFilled, href: "/more/calendar" },
+      can?.("plays") && { label: "Plays", icon: Zap, on: PlaysFilled, href: "/more/plays" },
+      can?.("automations") && { label: "Automations", icon: Workflow, on: AutomationsFilled, href: "/more/automations" },
+      can?.("memories") && { label: "Memories", icon: Brain, on: MemoriesFilled, href: "/more/memories" },
+      { label: "Computers", icon: Laptop, on: ComputersFilled, href: "/more/computers" },
+      showRunners && { label: "Runners", icon: Server, on: RunnersFilled, href: "/more/runners" },
     ]),
     admin: shown([
       showDestinations && { label: "Notification destinations", icon: BellRing, href: "/more/destinations" },
@@ -51,7 +53,7 @@ export const useDestinations = (): { work: Destination[]; admin: Destination[] }
   };
 };
 
-// The destination the More tab stands on, so the bar can wear its glyph.
+// The destination the Menu tab stands on, so the bar can wear its glyph.
 export const useOpenDestination = (destinations: Destination[]): Destination | undefined => {
   const path = usePathname();
   return destinations.find((d) => path === d.href || path.startsWith(`${d.href}/`));

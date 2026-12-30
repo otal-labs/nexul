@@ -53,7 +53,7 @@ const LaneRow = ({ item, prefix }: { item: LaneItem<LaneTicket>; prefix: string 
         className="flex-1"
         aria-label={`${ticket.title}, ${key}, ${why}`}
         leading={
-          <View className="w-[38px] items-center">
+          <View className="size-[38px] items-center justify-center rounded-full bg-secondary">
             <LaneMark item={item} />
           </View>
         }
@@ -90,12 +90,12 @@ export const LanesSection = () => {
     setLimit(FIRST);
   };
 
+  if (nothing) return null;
   return (
     <View aria-label="Your lanes" className="pb-2">
       {isPending && <Skeleton message="Loading your lanes" rows={3} />}
       {error && <ErrorDisplay error={error} />}
-      {nothing && <Text className="px-5 py-3 text-label text-muted-foreground">Nothing needs you.</Text>}
-      {data && !nothing && (
+      {data && (
         <>
           <Segments
             label="Lane"

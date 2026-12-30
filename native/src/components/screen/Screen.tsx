@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from "react-native";
+import Animated, { FadeInDown, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BAR_CLEARANCE, BAR_HEIGHT } from "@/components/bar/barSpace";
@@ -28,8 +29,14 @@ const ScreenContext = createContext<ScreenSpace>({ top: 0, bottom: 0, onScroll: 
 interface ScreenProps {
   // Named in the header: always on a root, once the record's own title has scrolled under it on a pushed screen.
   title: string;
+  // The small line over a pushed screen's name once it stands in the header: a ticket's key, the project.
+  eyebrow?: string | undefined;
   // A tab's root: the title stands at the left and there is no way back to offer.
   root?: boolean;
+  // A pushed screen that is a place and not a record: its name stands large beside the way back.
+  place?: boolean;
+  // Whose place it is, quiet after its name: the project, the stack.
+  note?: string | undefined;
   // Beside a root's title: the board's project mark and its switcher.
   leading?: ReactNode;
   trailing?: ReactNode;
@@ -45,7 +52,7 @@ interface ScreenProps {
 }
 
 // Every screen: content from edge to edge, a header and a footer that float over it, and the room both need.
-export const Screen = ({ title, root = false, leading, trailing, onTitlePress, titleHint, actions, center, footer, children }: ScreenProps) => {
+export const Screen = ({ title, eyebrow, root = false, place = false, note, leading, trailing, onTitlePress, titleHint, actions, center, footer, children }: ScreenProps) => {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -69,24 +76,31 @@ export const Screen = ({ title, root = false, leading, trailing, onTitlePress, t
     <View className="flex-1 bg-background">
       <ScreenContext value={space}>{children}</ScreenContext>
       <View pointerEvents="box-none" className="absolute inset-x-0 top-0">
-        <View pointerEvents="none" style={{ height: top - 8 }} className="absolute inset-x-0 top-0 bg-background" />
-        <View pointerEvents="none" style={{ top: top - 8 }} className="absolute inset-x-0 h-4 bg-linear-to-b from-background to-background/0" />
+        <View pointerEvents="none" style={{ height: top - 4 }} className="absolute inset-x-0 top-0 bg-background" />
+        <View pointerEvents="none" style={{ top: top - 4 }} className="absolute inset-x-0 h-3 bg-linear-to-b from-background to-background/0" />
         <View pointerEvents="box-none" style={{ marginTop: insets.top, height: HEADER_HEIGHT }} className="flex-row items-center gap-2.5 px-4">
           {!root && (
             <Capsule>
-              <CapsuleButton icon={ChevronLeft} label="Back" onPress={() => router.back()} />
+              <CapsuleButton icon={ChevronLeft} size={27} label="Back" onPress={() => router.back()} />
             </Capsule>
           )}
-          {root && (
-            <HeaderTitle title={title} leading={leading} trailing={trailing} onPress={onTitlePress} hint={titleHint} />
+          {(root || place) && (
+            <HeaderTitle title={title} note={note} leading={leading} trailing={trailing} onPress={onTitlePress} hint={titleHint} />
           )}
-          {!root && (
-            <View pointerEvents="box-none" className="min-w-0 flex-1 items-center">
+          {!root && !place && (
+            <View pointerEvents="box-none" className="min-w-0 flex-1 pl-1">
               {center}
               {!center && collapsed && (
-                <Text numberOfLines={1} className="text-body font-semibold">
-                  {title}
-                </Text>
+                <Animated.View entering={FadeInDown.duration(180).withInitialValues({ opacity: 0, transform: [{ translateY: 6 }] })} exiting={FadeOut.duration(90)}>
+                  {!!eyebrow && (
+                    <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className="text-micro text-muted-foreground">
+                      {eyebrow}
+                    </Text>
+                  )}
+                  <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className="text-label font-semibold">
+                    {title}
+                  </Text>
+                </Animated.View>
               )}
             </View>
           )}
@@ -95,7 +109,7 @@ export const Screen = ({ title, root = false, leading, trailing, onTitlePress, t
       </View>
       {!!footer && (
         <View pointerEvents="box-none" className="absolute inset-x-0 bottom-0">
-          <View pointerEvents="none" style={{ height: bottom + 14 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-65% to-background/0" />
+          <View pointerEvents="none" style={{ height: bottom + 36 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-72% to-background/0" />
           <View
             pointerEvents="box-none"
             onLayout={(e: LayoutChangeEvent) => setFooterHeight(Math.round(e.nativeEvent.layout.height))}
@@ -126,8 +140,6 @@ export const useScreenList = () => {
       scrollIndicatorInsets: { top, bottom },
       onScroll,
       scrollEventThrottle: 32,
-      // A pull shows its spinner under the header, not behind it.
-      progressViewOffset: top,
     }),
     [top, bottom, onScroll],
   );

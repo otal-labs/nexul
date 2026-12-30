@@ -24,5 +24,5 @@ export const useCheckAuditChain = () => {
   return { check, checked };
 };
 
-// The More row is for whoever may read the audit log; the server still answers the check for everyone else with a 403.
+// The menu lists it for whoever may read the audit log; the server still answers the check for everyone else with a 403.
 export const useShowAuditRow = (): boolean => useHasInstancePermission("audit:read");

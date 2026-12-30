@@ -1,4 +1,4 @@
-import { Linking } from "react-native";
+import { Linking, View } from "react-native";
 
 import { TestTargetKind, noTestTargetLine, targetRunsLine, type TestTarget } from "@nexul/client-core/ticketEvidence";
 
@@ -23,11 +23,14 @@ export const TestTargetSection = ({ ticketId }: { ticketId: string }) => {
   const note = target && targetNote(target);
   if (target?.url === "") {
     return (
-      <Well title="Where to test">
-        <Text role="status" className="px-4 pb-3 text-row text-muted-foreground">
+      <View className="gap-1 px-2.5 pb-1">
+        <Text role="heading" className="text-label font-medium text-muted-foreground">
+          Where to test
+        </Text>
+        <Text role="status" className="text-row text-muted-foreground">
           {noTestTargetLine} in the web app.
         </Text>
-      </Well>
+      </View>
     );
   }
   return (

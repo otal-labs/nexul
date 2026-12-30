@@ -5,7 +5,6 @@ import { DocsFeed } from "@/components/docs/DocsFeed";
 import { DocTrashLink } from "@/components/docs/DocTrashLink";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenFill } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { CapsuleButton } from "@/components/ui/capsule";
@@ -17,8 +16,6 @@ import { useReadAhead } from "@/lib/readAhead";
 import type { DocListItem } from "@/models/Doc";
 import { effectiveProject } from "@/models/Project";
 import { useDocsProjectStore } from "@/stores/docsProjectStore";
-
-const countLine = (n: number) => `${n} ${n === 1 ? "doc" : "docs"}`;
 
 export const DocsListScreen = () => {
   const router = useRouter();
@@ -42,14 +39,15 @@ export const DocsListScreen = () => {
   const listed = activeProjectId && docs && docs.length > 0;
   const header = (
     <>
-      <RecordTitle title="Docs" eyebrow={activeProject?.name} meta={listed ? countLine(docs.length) : undefined} />
       {error && <ErrorDisplay error={error} />}
     </>
   );
 
   return (
     <Screen
-      title={activeProject ? `${activeProject.name} docs` : "Docs"}
+      place
+      title="Docs"
+      note={activeProject?.name}
       actions={projects && projects.length > 1 && <CapsuleButton icon={ChevronsUpDown} label="Change project" onPress={() => router.push("/more/docs/pick-project")} />}
     >
       {!listed && (

@@ -33,3 +33,10 @@ Rejected: reading only the done tickets second, for the reason above; loading Do
 the search and the saved views need it.
 
 Decided 2026-12-28.
+
+Amended 2026-12-30: the phone's board has no search and shows no saved view's number, so it reads the whole list only once
+its done tickets are wanted: a done section opened, or the board looked at by Mine, a cycle or a view. Until then it
+follows the open tickets alone, keeps those on the phone (ADR 0612), and takes the count beside a folded Done from
+`GET /api/projects/{id}/ticket-counts`, read again when a ticket enters or leaves a done column. On the 1,400-ticket seed
+that is 219 KB a read instead of 801. Once read, the whole list stays for as long as the board is mounted, as above. A
+viewer the count is refused to gets the whole list as before. The web is unchanged.

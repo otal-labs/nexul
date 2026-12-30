@@ -28,15 +28,12 @@
     },
     "native": {
       "ignoreIssues": {
-        // react-native-reusables primitives keep the parts the CLI generates, so an update from the registry stays a clean diff.
-        "src/components/ui/**": ["exports", "types"]
+        // scripts/buildGlyphs.py writes one export per glyph in the font, and dropping one means a new font and app version.
+        "src/components/ui/glyphs.tsx": ["exports"]
       },
       "ignoreDependencies": [
         // The scripts call its tsc by path (node_modules/@typescript/native/bin/tsc), which knip cannot follow.
-        "@typescript/native",
-        // app.config.ts embeds their font files by path.
-        "@expo-google-fonts/inter",
-        "@expo-google-fonts/jetbrains-mono"
+        "@typescript/native"
       ]
     },
     "client-core": {

@@ -117,7 +117,7 @@ in the three token files; this table holds the roles.
 | `destructive` | `#f26074` | `#c41945` | errors, danger zone, closed pull requests; crimson, 20° off the `brand` ember's hue | web: a palette whose card would hold it under 4.5:1, or whose accent sits on its hue, sets its own (Clay dark, Brutalism) |
 | `destructive-fill` | `oklch(0.55 0.2 15)` | `#a80f39` | the fill behind a destructive button's white label, deeper than the text hue so it never reads as the ember | site: none, it has no destructive button |
 | `border` / `input` | white at 8% / 12% | ink at 10% / 16% | hairlines, the same on every surface | |
-| `ring` | `brand` | `brand` | canvas selection | site: none; Fumadocs' `fd-ring` is `focus` |
+| `ring` | `brand` | `brand` | canvas selection | site: none, Fumadocs' `fd-ring` is `focus`; phone: none |
 | `focus` | `foreground` at 80% | `foreground` at 80% | the one focus indicator, see [Focus](#focus) | phone: a colour token, `--color-focus` |
 | `panel-ring` / `panel-highlight` | white at 7% / 5% | ink at 8% / white at 90% | a panel's hairline and its inner top edge | web and site only |
 | `field-warm` / `field-mid` / `field-low` | warm: `brand`'s hue, L 0.5, 70% chroma, 40% alpha; mid: `card` at 55%; low: `brand`'s hue, L 0.45, 50% chroma, 30% alpha | warm: `brand`'s hue, L 0.93, 50% chroma, 40% alpha; mid: `card` at 55%; low: `brand`'s hue, L 0.93, 40% chroma, 28% alpha | the light field's glows, each a relative colour or a mix of palette tokens, never a literal hue; a grey brand adds no stain. The still field behind the app draws warm and low only: `field-mid` lit the middle, under the panels, whose flat fill turned its falloff into a disc, so it stays for the showcase surfaces' live field | web only; the site ships the one palette, with `field-warm`, `field-pink` and `field-cool` at fixed values; the phone has no field |
@@ -3160,7 +3160,8 @@ its own (ADR 0613). Its mechanics (Uniwind, `useCSSVariable`, Reanimated worklet
 
 It shares the token names, the accent's roles, the status hues, the glyphs and the web's curves. It differs in these:
 
-- No outlines. A group is a filled well on a flat ground; rows inside it have no rule between them.
+- No outlines. A list stands on the open ground, its groups told apart by one full-width hairline; a filled well holds facts
+  about one thing. Rows have no rule between them.
 - No serif, no capitals, no letter-spaced labels. Mono is only for code, logs, diffs, commands, hashes, image tags and
   hostnames people copy.
 - Every control is a pill, and the ones that stay put float over the content.
@@ -3177,11 +3178,11 @@ It shares the token names, the accent's roles, the status hues, the glyphs and t
 | `faint` | a chevron, a mark nobody has to read; never text |
 | `float`, `float-selected`, `float-edge` | the floating material, the pill of what is selected on it, its hairline edge |
 | `popover-card` | a well on a sheet, where `card` would sink into it |
-| `scrim` | what dims the screen behind the menu |
+| `scrim` | the ground laid over the screen behind the menu |
 | `shadow-float` | the one shadow: only what floats has it |
 
-`card` is the well, `secondary` the quiet fill of a chip or a second button, `brand-tint` the ember under a question that
-waits for the viewer.
+`card` is the well, `secondary` the quiet fill of a chip or a second button, `brand-tint` the ember under a question in a
+run's transcript that waits for the viewer.
 
 Type. Inter, and `Inter Display`, a static cut at optical size 32 and weight 600, through `font-display` for titles alone.
 
@@ -3191,7 +3192,7 @@ Type. Inter, and `Inter Display`, a static cut at optical size 32 and weight 600
 | `text-row` | 13 / 18pt | the second line of a row, a time, a value |
 | `text-label` | 14 / 20pt | a group's name, a chip, a segment, a small button |
 | `text-body` | 16 / 22pt | a row's title (medium), prose (regular), a button (semibold) |
-| `text-sheet-title` | 19 / 24pt | a sheet's title, an empty screen's |
+| `text-sheet-title` | 19 / 24pt | a sheet's title, an empty screen's, a record's title past 100 characters |
 | `text-record-title-sm` | 20 / 25pt | a record's title past 70 characters |
 | `text-screen-title` | 25 / 30pt | a tab's name, a record's title |
 | `text-connect-headline` | 36 / 40pt | the connect screen |
@@ -3200,30 +3201,42 @@ Type. Inter, and `Inter Display`, a static cut at optical size 32 and weight 600
 
 - **Screen.** Content runs under the status bar and to the bottom edge. The header is 56pt: a tab's name large at the
   left, or a back capsule; actions in one capsule at the right, two and then `…`. The ground fades in behind the header
-  and the bar, so nothing is cut by a line; it is solid behind a control, since a row half seen between two of them reads as a fault. A pushed screen's title stands in its content, and the header takes it over
-  once it has scrolled away.
+  and the bar, so nothing is cut by a line; it is solid behind a control, since a row half seen between two of them reads as a fault. A place (Settings, Docs, Plays) is named large beside the way back, as
+  a tab is. A record's title stands in its content, and the header takes it over
+  once it has scrolled away: at the left, with its small line (a ticket's key, the project) over it.
 - **The bar.** A 58pt pill with Inbox, Chat, Board, Deploys and the switch, 8pt over the phone's own inset; the current
   place is a lighter pill and a filled glyph, and the switch wears the glyph of the place opened from the menu. A screen with a footer of its own (a composer, a record's main acts) puts it
   where the bar was, and the bar steps aside.
-- **The menu.** The bar grown up: the workspace, search and settings, the four places by name, then what a team works in,
-  in two columns that end in All, a screen that adds what runs the instance. It opens on the switch or by holding any tab.
-- **Now.** The mark in a circle beside the bar. Grey and still, or ink with an ember satellite and turning while a play
+- **The menu.** The bar grown up, one surface: its four places stay where they are at the foot, and over them stand the
+  workspace, search and settings, then what a team works in, in one column that ends in All, a screen that adds what runs
+  the instance. The place that is open has the pill and its filled glyph. The page behind steps back into its own ground
+  (`scrim`), not into the dark. It opens on the switch or by holding any tab, and goes when the page under it changes.
+- **Now.** The mark in a circle beside the bar. Ink, still at rest, with an ember satellite and turning while a play
   runs, with an ember count of the questions only the viewer can answer.
 - **Sheets.** A panel 8pt in from the edges with a 32pt corner; a choice in it is a 50pt row, checked in ember.
 - **Wells** have a 20pt corner and stand 14pt apart, 16pt from the edge. A record's properties are chips in one well under
-  its title, reaching 8pt past the text; a person, priority or agent that
-  isn't set is its glyph alone, named only for a screen reader, and a type or release that isn't set is left out.
+  its title, reaching 8pt past the text; what the viewer
+  could still set is behind one plus at the end, and anything else that isn't set is left out.
 
 ### Phone lists and chat
 
 - A row is 48pt: a mark, one line, and at the right only what changes what the reader would do. A second line where it
   does. Keys, types and labels live on the record, and in the row's accessibility label.
+- A row says what it is about before what happened: a notice, a thread and a run are named by their ticket's title, with the
+  key and the event on the second line. Plain news about one thing is one row, at its newest word; whatever asks
+  something of its reader (a question, an approval, a mention) keeps a row of its own, so nothing newer covers it.
+- Lists of things that happened are newest first, under Today, This week and Earlier in the Inbox. A thread leads with the
+  face of whoever spoke last.
+- When something happened stands at the right end of the second line, in every list.
+- How something ended is a filled check or cross, the same mark everywhere; on a disc it is a small badge. The disc keeps its colour for what waits or warns.
+- A switch belongs on the page of the thing it switches. A list says "Off" and never shows a column of switches.
 - A ticket's stage is a ring that fills: dashed, half, three quarters, a dot in its middle, then a solid disc with a check.
 - The board leads with what is under way: progress, review, testing, then the backlog, and done last.
 - Titles share one left edge down a screen, whatever mark stands before them, and take a second line once the reader's text size passes 1.25.
 - An unread count is ember where something was sent to the viewer, and the quiet fill in a channel.
 - A state that needs a word is a glyph on a disc tinted with its own hue at 15%.
-- Ways to look at one list are segments over it, with a count where it tells something; the pill slides to the one in force.
+- Ways to look at one list are segments over it, with a count where it tells something; a pill of the
+  floating material slides to the one in force.
 - The first answer on its way is a skeleton in the list's own shape, still, held back 300ms. The mark turning is the only
   spinner but a pull's own.
 - Chat: other people's text runs plain beside a 30pt avatar; the viewer's own is a quiet bubble at the right; a mention is
@@ -3240,19 +3253,20 @@ segment's pill and a mark that changes; a dragged ticket keeps the finger's own 
 | Tab switch | none; the selection pill slides in the bar |
 | Menu | grows from the bar's bottom edge on the spring while the ground dims; goes back in 150ms |
 | Segments | the pill slides and takes the new width |
-| Title into the header | appears at once when the record's own has scrolled 44pt |
+| Title into the header | rises 6pt over 180ms when the record's own has scrolled 44pt |
 | Press | a tint on rows, a dim on chips; a button also presses to 0.97 |
 | Sending a message | rises 12pt from 0.96 out of the bubble's corner over 240ms |
 | Moving a ticket | hold 280ms, lifts at 1.03, follows the finger, glides onto the target |
 | A stage, a reply or a run's state changes | its mark pops once from 0.8, never as the screen opens |
 | A fold opens | its content fades in over 180ms, on a stack dropping 6pt into place |
 | Someone else's message | rises 8pt over 200ms |
-| Unread | the dot shrinks to 0.6 as it fades over 150ms |
 | Late content | rises 6pt over 200ms where the skeleton stood; nothing already kept on the phone animates in |
 | The mark while a play runs | one eased turn of 1.1s every 7s, then rest; only a loader turns without a stop, since a mark that never rested had the phone draw every frame |
 | Reduced motion | springs jump, the mark holds still, everything else is a fade of 150ms at most |
 
-An answer to a question wears the question's own tint, and the field beside it the ground, so a choice never looks like an input.
+A question's answers are rows of one quiet group on the open sheet; the ember stays on the mark over them. Inline code is
+mono in the text's own colour without a fill, since a fill behind wrapped code paints ragged slabs through the text, and the
+mono face has its ligatures taken out.
 
 Rejected: a crossfade between tabs (paid on every switch, says nothing), rows arriving one after another, a shimmer over
 the skeleton, blur behind the floating controls.

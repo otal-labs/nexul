@@ -11,11 +11,6 @@ jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 const mockBack = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ back: mockBack }) }));
 
-jest.mock("expo-sqlite/kv-store", () => ({
-  __esModule: true,
-  default: { getItemSync: () => null, setItemSync: jest.fn(), removeItemSync: jest.fn() },
-}));
-
 const none = { category_id: null, status_ids: [], labels: [], type_id: "", developers: [], unblocked: false, search: "", priorities: [] };
 const views = [
   { id: "v-mine", project_id: "p-1", name: "My bugs", filter: { ...none, search: "login" }, mine: true, shared: false },

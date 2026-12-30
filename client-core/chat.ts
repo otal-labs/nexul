@@ -41,7 +41,7 @@ export interface Conversation {
   last_author_id?: string;
   // The Agent posts under a person's id, so the kind says who wrote it; a bot's or an outsider's message has a name.
   last_author_kind?: AuthorKind;
-  last_author_name?: string;
+  last_author_name?: string | undefined;
   // Set on an interview thread, and on a stack thread to the stack's project.
   project_id?: string;
   // Only set on a stack thread.

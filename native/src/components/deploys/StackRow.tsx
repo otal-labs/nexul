@@ -6,13 +6,14 @@ import { Dot } from "@/components/Dot";
 import { Row } from "@/components/Row";
 import { Text } from "@/components/ui/text";
 import { When } from "@/components/When";
+import type { LatestDeploy } from "@/hooks/StackHooks";
 import { formatCalendarTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { deployTitle, type Deploy, type Stack } from "@/models/Stack";
+import type { Stack } from "@/models/Stack";
 
 interface StackRowProps {
   stack: Stack;
-  latest: Deploy | undefined;
+  latest: LatestDeploy | undefined;
   dot: string;
   onOpen: (id: string) => void;
 }
@@ -22,11 +23,11 @@ const spoken = (stack: Stack, state: string, since: string | undefined) => [stac
 
 // A stack that is as it should be: its name with the version that runs, and since when.
 const StackRowView = ({ stack, latest, dot, onOpen }: StackRowProps) => (
-  <Pressable role="button" aria-label={spoken(stack, latest ? `${deployOutcome(latest.status)} ${deployTitle(latest)}` : "No deploys", latest?.created_at)} onPress={() => onOpen(stack.id)} className="min-h-12 flex-row items-center gap-3 px-6 pr-5 active:bg-accent">
+  <Pressable role="button" aria-label={spoken(stack, latest ? `${deployOutcome(latest.status)} ${latest.title ?? ""}`.trim() : "No deploys", latest?.created_at)} onPress={() => onOpen(stack.id)} className="min-h-12 flex-row items-center gap-3 px-6 pr-5 active:bg-accent">
     <Dot className={dot} />
     <Text numberOfLines={1} className="min-w-0 flex-1 text-body font-medium tracking-[-0.2px]">
       {stack.name}
-      {latest && <Text className="text-label font-normal text-muted-foreground">{`  ${deployTitle(latest)}`}</Text>}
+      {latest?.title && <Text className="text-label font-normal text-muted-foreground">{`  ${latest.title}`}</Text>}
     </Text>
     {latest && <When iso={latest.created_at} />}
   </Pressable>
@@ -46,12 +47,12 @@ const AttentionRowView = ({ stack, dot, reason, since, first, last, onOpen }: At
   <Row
     inset
     aria-label={spoken(stack, reason, since)}
-    leading={<Dot className={cn("mt-[7px]", dot)} />}
+    leading={<Dot className={dot} />}
     title={stack.name}
     sub={reason}
-    trailing={since && <When iso={since} />}
+    end={since && <When iso={since} />}
     onPress={() => onOpen(stack.id)}
-    className={cn("mx-4 items-start bg-card", first && "rounded-t-xl pt-3", last && "mb-2 rounded-b-xl pb-3")}
+    className={cn("mx-4 bg-card", first && "rounded-t-xl pt-3", last && "mb-2 rounded-b-xl pb-3")}
   />
 );
 

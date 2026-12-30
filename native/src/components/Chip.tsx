@@ -9,19 +9,17 @@ interface ChipProps extends Omit<PressableProps, "children" | "style" | "classNa
   label?: string | undefined;
   leading?: ReactNode;
   children?: ReactNode;
-  // Nothing set yet: its glyph alone, named for a screen reader by aria-label.
-  ghost?: boolean;
   className?: string;
 }
 
-// One property of a record. Pressable where it can be changed, with the touch area reaching past its 32pt.
-export const Chip = ({ label, leading, children, ghost = false, className, onPress, ...press }: ChipProps) => {
-  const frame = cn("min-h-8 max-w-full flex-row items-center gap-1.5 rounded-full px-3 py-1", leading && "pl-2", ghost ? "px-2" : "bg-secondary", className);
+// One property of a record. Pressable where it can be changed, with the touch area reaching past its 28pt.
+export const Chip = ({ label, leading, children, className, onPress, ...press }: ChipProps) => {
+  const frame = cn("min-h-7 max-w-full flex-row items-center gap-1.5 rounded-full bg-secondary px-2.5 py-0.5", leading && "pl-1.5", className);
   const body = (
     <>
       {leading}
-      {!!label && !(ghost && leading) && (
-        <Text numberOfLines={1} className={cn("shrink text-label font-medium", ghost && "text-muted-foreground")}>
+      {!!label && (
+        <Text numberOfLines={1} className="shrink text-label font-medium">
           {label}
         </Text>
       )}
@@ -36,13 +34,16 @@ export const Chip = ({ label, leading, children, ghost = false, className, onPre
       </View>
     );
   return (
-    <Pressable role="button" onPress={onPress} hitSlop={{ top: 6, bottom: 6 }} className={cn(frame, "active:opacity-60")} {...press}>
+    <Pressable role="button" onPress={onPress} hitSlop={{ top: 8, bottom: 8 }} className={cn(frame, "active:opacity-60")} {...press}>
       {body}
     </Pressable>
   );
 };
 
-// The properties of a record together, under its title, reaching 8pt past the text column.
-export const ChipWell = ({ children, className }: { children: ReactNode; className?: string }) => (
-  <View className={cn("mx-4 flex-row flex-wrap gap-2 rounded-xl bg-card p-2.5", className)}>{children}</View>
+// The properties of a record together, under its title, starting on its text's edge; action keeps the top right corner.
+export const ChipWell = ({ children, action, className }: { children: ReactNode; action?: ReactNode; className?: string }) => (
+  <View className={cn("mx-2.5 flex-row items-start gap-1.5 rounded-xl bg-card p-2.5", className)}>
+    <View className="min-w-0 flex-1 flex-row flex-wrap gap-1.5">{children}</View>
+    {action}
+  </View>
 );

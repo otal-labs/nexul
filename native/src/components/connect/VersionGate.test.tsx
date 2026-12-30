@@ -13,15 +13,6 @@ jest.mock("expo-sqlite", () => jest.requireActual<typeof import("@/lib/sqliteFak
 jest.mock("@/api/client", () => ({ api: { delete: jest.fn() } }));
 jest.mock("@/api/connect", () => ({ fetchAbout: jest.fn() }));
 
-jest.mock("expo-secure-store", () => {
-  const secrets = new Map<string, string>();
-  return {
-    getItem: (key: string) => secrets.get(key) ?? null,
-    setItem: (key: string, value: string) => void secrets.set(key, value),
-    deleteItemAsync: async (key: string) => void secrets.delete(key),
-  };
-});
-
 beforeEach(() => {
   jest.mocked(fetchAbout).mockResolvedValue({ product: "nexul", version: "v0.1.0" });
   jest.mocked(api.delete).mockRejectedValue(new Error("offline"));

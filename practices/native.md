@@ -13,7 +13,7 @@ documentation disagree on an API, the documentation wins.
 | Router | Expo Router | File routes under `src/app`; typed routes on |
 | Language | TypeScript strict | Same flag set as `web/`: `strict`, `verbatimModuleSyntax`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` |
 | Styling | Uniwind on Tailwind v4 | `className` on React Native views; tokens in `src/global.css` |
-| UI primitives | react-native-reusables, Uniwind flavour | Installed through the shadcn CLI into `src/components/ui/` |
+| UI primitives | react-native-reusables, Uniwind flavour | Installed through the shadcn CLI into `src/components/ui/`, then cut to the variants and props the app uses |
 | Icons | `Nexul Glyphs`, our own font | The web's lucide icons and our own marks (the stages, the priorities, the bar's filled icons), one glyph each, imported from `src/components/ui/glyphs.tsx`; built by `scripts/buildGlyphs.py`. `react-native-svg` draws only what isn't an icon: a sparkline, a provider's mark |
 | Lists | `@legendapp/list` | `LegendList` for anything that can outgrow a screen, with `keyExtractor`, `estimatedItemSize`, a `useCallback` `renderItem` and `memo` rows fed stable props |
 | Server state | TanStack Query | Online manager on `expo-network`, focus manager on `AppState`, wired once in `src/lib/queryClient.ts` and the root layout |
@@ -22,7 +22,7 @@ documentation disagree on an API, the documentation wins.
 | Fonts | expo-font config plugin | Inter and JetBrains Mono embedded at build time, one family each with its weights; the display face is `assets/fonts/Inter-Display.ttf`, a static cut of Inter (opsz 32, wght 600; Latin, Greek, Cyrillic and Vietnamese) made with fontTools' instancer and subsetter from the Google Fonts variable file, because Android does not apply variable axes reliably |
 | Motion | react-native-reanimated with react-native-worklets | Every animation runs on the UI thread from shared values; the curves and the reduced-motion hook are in `src/lib/motion.ts` |
 | Haptics | expo-haptics | Only through `src/lib/haptics.ts`, a no-op on the web: a selection tick for a new choice in a picker or toggle group, a light tap for a switch, checkbox or task tick, Warning on a destructive button's confirm and on a declined change, Success on an accepted one; never on scroll or a plain navigation tap |
-| Gestures | react-native-gesture-handler | The board's hold-and-drag and the Inbox's swipe to mark read or unread; `GestureHandlerRootView` wraps the app in the root layout |
+| Gestures | react-native-gesture-handler | The board's hold-and-drag and the Inbox's swipe to mark read or unread, one gesture per list; `GestureHandlerRootView` wraps the app in the root layout |
 | App icon, splash, notification icon | PNGs in `native/assets/`, generated | The master is `native/assets/mark.svg`; after changing it run `bun scripts/generateIcons.ts` in `web/` (headless Chromium through playwright) and commit the PNGs, including the web favicons and touch icons in `web/public/` |
 | Updates | expo-updates | Runtime version policy `appVersion`; `updates.url` comes from the environment at build time |
 | Web content | react-native-webview | Only an HTML page in a doc, a ticket or a chat message (ADR 0180, ADR 0290): `HtmlPageView`, never a screen of the web app; a link from the page opens only right after the reader touches it |
@@ -72,8 +72,7 @@ as written. In particular:
   `src/app/`, because every file there is a route.
 - Every routed screen past sign-in, bar the full-screen image viewer, is a `Screen` (`src/components/screen/Screen.tsx`). It draws the header, so the native one is off
   in every stack (`stackOptions`), while the push, the back gesture and the back button stay the platform's. Content runs
-  from edge to edge under what floats, so it goes in `ScreenScroll`, a `LegendList` spread with `useScreenList()` (take
-  `progressViewOffset` out and hand it to `RefreshList`), or `ScreenFill` for a state that fills the screen; those hold
+  from edge to edge under what floats, so it goes in `ScreenScroll`, a `LegendList` spread with `useScreenList()`, or `ScreenFill` for a state that fills the screen; those hold
   the room the header and the foot need. A tab's root passes `root` and shows its title large, `onTitlePress` making the
   whole title a switch; a pushed screen opens on a `RecordTitle` in its content, which the header takes over once it has
   scrolled away. `actions` are `CapsuleButton`s, two at most, then an `Ellipsis` one that opens a sheet with the rest.
@@ -182,8 +181,8 @@ as written. In particular:
   `font-display` (Inter Display) is for screen, record, sheet and empty-state titles only, which `Screen`,
   `RecordTitle`, `SheetTitle` and `EmptyState` set themselves. A list waits as a `Skeleton` in its own shape and a record as a
   `RecordSkeleton`, both held back 300ms; `LoadingDisplay` (the mark turning) is for a wait with no shape. An empty
-  list inside a section is one `EmptyRow`. What React Navigation paints itself takes the same tokens
-  through `useNavigationTheme`, never a second color table.
+  list inside a section is one `EmptyRow`. The ground React Navigation paints behind a screen takes
+  its token through `useNavigationTheme`.
 - The theme follows the system by default; the Appearance setting calls
   `Uniwind.setTheme`. Both themes define every token.
 - Offline is a state, not an error: `OfflineBanner` floats over the bar, or over a screen's own footer,
@@ -195,7 +194,7 @@ as written. In particular:
   connection.
 - One API client for the connected instance; components never call it
   directly, only typed hooks do.
-  A request has no deadline unless its hook chooses one: a ticket move passes
+  A request has 60 seconds, a file 15 minutes, unless its hook chooses fewer: a ticket move passes
   15 seconds to `api.patch`, so a stalled connection fails the move, the board
   puts the ticket back and shows "The server didn't answer in time, so this
   wasn't saved. Try again."
@@ -263,6 +262,8 @@ as written. In particular:
 - A row that opens a record starts its read on the press: `useReadAhead()` with the
   definition's options, before `router.push`, and the screen joins that request. On
   the press and not the touch, since a touch also starts every scroll.
+- No tap waits for the server before the screen moves. Where the tap doesn't know the record yet, the screen it opens finds
+  it and shows its own wait: `/board/run/waiting` finds the run that asks, `/chat/new` makes a ticket's thread.
 - A change that a refusal can simply put back shows on the tap: `shownAtOnce` (`src/lib/shownAtOnce.ts`) for one cached
   answer, `shownOnTicket` in `TicketChangeHooks.tsx` for a ticket, which stands in the board's list and in its own record.
   Both stop the reads still out, so an older answer can't flip it back, and the screen says why it was refused
@@ -270,8 +271,8 @@ as written. In particular:
 - A list's pull-to-refresh spinner is `RefreshList`, which shows it for a pull alone:
   reading a kept list again is nothing to wait for.
 - A reference query (the viewer, their workspaces and role, a workspace's
-  people) sets `untilPushed: true`: `staleTime: Infinity`, refetched on
-  foreground and on reconnect, since the socket is closed in the background, and on
+  people) sets `untilPushed: true`: `staleTime: Infinity`, read again after a
+  return to the front and a reconnect, since the socket is closed in the background, and on
   every mount until the server has answered once when it was kept from an earlier launch.
   With the default `staleTime` of 0, every row that mounts during a chat scroll
   refetches them, dozens of requests per scroll. `untilPushed` with no topic is
@@ -280,7 +281,8 @@ as written. In particular:
 - The socket is `LiveEventsClient` from `@nexul/client-core/liveSocket`, open
   while the app is in front. After it reconnects, or opens only after a failed
   try, every open read refetches, since frames sent while it was down are lost;
-  a return to the foreground is caught up by the focus manager, and by the
+  a return to the foreground is caught up by the focus manager for the screen in
+  front (`ScreenReads`; a hidden one reads what it missed once, when it is shown), and by the
   server, which first sends a new socket what was published since its ticket
   (ADR 0136). So the ticket is asked for before the reads. A 4xx is never
   retried.
@@ -316,9 +318,9 @@ as written. In particular:
 - What a list costs is what each row mounts, measured on a release build at a heavy user's size (1,400 tickets, a
   400-message thread): a hook that opens a query in a row opens it a hundred times, so the list looks people and access
   up once and hands them down (`MessageList`, `areaAccessNow` for a press); a gesture belongs to the list, which asks the
-  touched row what it is (`useBoardGesture`); rows with no state of their own are recycled (`recycleItems`,
+  touched row what it is (`useBoardGesture`, `useInboxSwipe`); rows with no state of their own are recycled (`recycleItems`,
   `getItemType`); and text with nothing to mark up skips the markdown view (`MARKED` in `MessageMarkdown`). A list the
-  server caps at a screen or two whose rows swipe, the Inbox, is a `FlatList` that keeps every row.
+  server caps at a screen or two, the Inbox, is a `FlatList` that keeps every row.
 - Nothing on a screen moves without a stop while nobody touches it: a mark that turned as long as a play ran had the phone
   draw 77 frames a second. `Orbit` turns once every 7 seconds; only a loader spins (`Orbit.test.tsx`).
 - Compare two builds by CPU time per thread (`/proc/<pid>/task/*/stat`) over the same flings, not by frame times: the
@@ -370,7 +372,9 @@ as written. In particular:
   `android/` and installs with `adb install`.
 - `plugins/withHighRefreshRate.ts` has the generated `MainActivity` ask for the
   panel's fastest display mode at the current resolution, since some vendors hold
-  an app they don't know at 60 Hz.
+  an app they don't know at 60 Hz. `plugins/withOpenRequests.ts` lets 64 requests to a
+  server out at once instead of OkHttp's five, which counts requests over HTTP/2 too, with a
+  connection pool as large, or a server without HTTP/2 is dialled again for each burst.
 - Before calling native work done: `bun run lint`, `bun run typecheck`,
   `bun run test` are green, and the screen has been opened on an emulator in
   dark and light, at the default and the largest font size, and with Remove
@@ -385,7 +389,7 @@ as written. In particular:
   version. A published update never reaches a build with a different version.
 - Adding a primitive: `bunx shadcn@latest add` with the Uniwind item from the
   react-native-reusables registry. Registry files execute in this project's
-  tokens; a customised primitive is diffed, never overwritten wholesale.
+  tokens; a customised primitive is diffed, never overwritten wholesale. Its web classes and unused variants go.
 
 ## 7. Releasing the app and publishing updates
 

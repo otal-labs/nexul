@@ -4,16 +4,6 @@ import { registerPushToken } from "@/push/pushToken";
 import { usePushRegistration } from "@/push/usePushRegistration";
 import { useSessionStore } from "@/stores/sessionStore";
 
-jest.mock("expo-secure-store", () => {
-  const secrets = new Map<string, string>();
-  return {
-    secrets,
-    getItem: (key: string) => secrets.get(key) ?? null,
-    setItem: (key: string, value: string) => void secrets.set(key, value),
-    deleteItemAsync: async (key: string) => void secrets.delete(key),
-  };
-});
-
 jest.mock("@/push/questionPushTask", () => ({ registerQuestionPushTask: jest.fn(async () => null) }));
 
 jest.mock("@/push/pushToken", () => ({

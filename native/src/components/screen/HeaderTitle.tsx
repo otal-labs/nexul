@@ -5,6 +5,7 @@ import { Text } from "@/components/ui/text";
 
 interface HeaderTitleProps {
   title: string;
+  note?: string | undefined;
   leading?: ReactNode;
   trailing?: ReactNode;
   onPress?: (() => void) | undefined;
@@ -12,12 +13,13 @@ interface HeaderTitleProps {
 }
 
 // A tab root's name, large at the left; the whole of it is the switch where the screen has one.
-export const HeaderTitle = ({ title, leading, trailing, onPress, hint }: HeaderTitleProps) => {
+export const HeaderTitle = ({ title, note, leading, trailing, onPress, hint }: HeaderTitleProps) => {
   const name = (
     <>
       {leading}
-      <Text role="heading" numberOfLines={1} maxFontSizeMultiplier={1.3} className="shrink font-display text-screen-title tracking-[-0.6px]">
+      <Text role="heading" numberOfLines={1} maxFontSizeMultiplier={1.3} className="shrink font-display text-screen-title tracking-[-0.4px]">
         {title}
+        {!!note && <Text className="font-display text-screen-title text-muted-foreground">{`\u2004\u2009${note}`}</Text>}
       </Text>
       {trailing}
     </>

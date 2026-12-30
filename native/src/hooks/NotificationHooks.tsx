@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { replaceEqualDeep, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import { burstQuietMs, createAfterBurst } from "@nexul/client-core/afterBurst";
 import { requires } from "@nexul/client-core/requires";
@@ -7,7 +8,7 @@ import { api } from "@/api/client";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
 import { shownAtOnce } from "@/lib/shownAtOnce";
-import type { Notification, UnreadCount } from "@/models/Notification";
+import { noticesAbout, type Notification, type UnreadCount } from "@/models/Notification";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 export const getNotificationsKey = "getNotifications";
@@ -42,15 +43,23 @@ const unreadCountQuery = defineQuery({
   refreshes: { "notification.created": "all", "notification.read_changed": readElsewhere(getUnreadCountKey), ...subjectGone(getUnreadCountKey) },
 });
 
+// By default an item is compared with the one that stood in its place, so a new notice on top would make every other one new.
+const sameById = (before: unknown, now: unknown) => {
+  const old = (before ?? []) as Notification[];
+  const held = new Map(old.map((notice) => [notice.id, notice]));
+  const shared = (now as Notification[]).map((notice) => replaceEqualDeep(held.get(notice.id), notice));
+  return shared.length === old.length && shared.every((notice, i) => notice === old[i]) ? before : shared;
+};
+
 // The Inbox and its tab badge follow the selected workspace, like every other tab.
 export const useFetchNotifications = () => {
   const workspaceId = useCurrentWorkspaceId();
-  return useQuery({ ...notificationsQuery.options(workspaceId), enabled: !!workspaceId });
+  return useQuery({ ...notificationsQuery.options(workspaceId), enabled: !!workspaceId, structuralSharing: sameById });
 };
 
-export const useFetchUnreadCount = (enabled = true) => {
+export const useFetchUnreadCount = () => {
   const workspaceId = useCurrentWorkspaceId();
-  return useQuery({ ...unreadCountQuery.options(workspaceId), enabled: enabled && !!workspaceId });
+  return useQuery({ ...unreadCountQuery.options(workspaceId), enabled: !!workspaceId });
 };
 
 // The Inbox caches one list per workspace and a push can come from any of them; the unscoped list holds them all.
@@ -89,6 +98,19 @@ export const useMarkNotificationRead = () => {
   });
 };
 
+// Reads every notice about the subject, looked up on the press: a function that closed over the list would change with each notice and render every row again.
+export const useMarkSubjectRead = () => {
+  const client = useQueryClient();
+  const workspaceId = useCurrentWorkspaceId();
+  const { mutate } = useMarkNotificationRead();
+  return useCallback(
+    (notice: Notification) => {
+      for (const about of noticesAbout(client.getQueryData(notificationsQuery.options(workspaceId).queryKey) ?? [], notice)) if (!about.read) mutate(about.id);
+    },
+    [client, workspaceId, mutate],
+  );
+};
+
 export const useMarkNotificationUnread = () => {
   const client = useQueryClient();
   const workspaceId = useCurrentWorkspaceId();
@@ -103,7 +125,7 @@ export const useMarkAllNotificationsRead = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: requires("none", () =>
-      api.post(`/api/notifications/read-all?workspace_id=${encodeURIComponent(useWorkspaceStore.getState().selectedWorkspaceId ?? "")}`)),
+      api.post(`/api/notifications/read-all?workspace_id=${encodeURIComponent(useWorkspaceStore.getState().selectedWorkspaceId)}`)),
     onSuccess: () => refreshNotifications(client),
   });
 };

@@ -1,6 +1,9 @@
 import type { ChatMessage, Conversation, UnreadCounts } from "@nexul/client-core/chat";
 import type { HandoffState } from "@nexul/client-core/handoffs";
 
+// Stands for a ticket's thread the phone doesn't know yet, which its screen opens.
+export const NEW_THREAD = "new";
+
 export interface Message extends ChatMessage {
   // Only an Agent reply that handed work to other agents carries it (ADR 0116).
   handoffs?: Handoff[];
@@ -58,14 +61,18 @@ export interface ConversationGroup {
   conversations: Conversation[];
 }
 
+// Newest first; an older server says only when a conversation began.
+export const lastActive = (c: Conversation) => c.last_message_at ?? c.created_at;
+const byActivity = (a: Conversation, b: Conversation) => lastActive(b).localeCompare(lastActive(a));
+
 // Voice needs a call UI the phone does not have, and interview and channel threads are reached from their parent on the web.
 export const groupConversations = (conversations: Conversation[]): ConversationGroup[] =>
   [
     { title: "Channels", conversations: conversations.filter((c) => c.kind === "channel") },
-    { title: "Direct messages", conversations: conversations.filter((c) => c.kind === "dm") },
+    { title: "Direct messages", conversations: conversations.filter((c) => c.kind === "dm").sort(byActivity) },
     {
       title: "Threads",
-      conversations: conversations.filter((c) => c.kind === "ticket_thread" || c.kind === "doc_thread"),
+      conversations: conversations.filter((c) => c.kind === "ticket_thread" || c.kind === "doc_thread").sort(byActivity),
     },
   ].filter((group) => group.conversations.length > 0);
 

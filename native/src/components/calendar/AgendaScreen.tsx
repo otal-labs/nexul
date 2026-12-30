@@ -4,7 +4,6 @@ import { useMemo } from "react";
 import { AgendaFeed } from "@/components/calendar/AgendaFeed";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenFill } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { CapsuleButton } from "@/components/ui/capsule";
@@ -25,13 +24,11 @@ export const AgendaScreen = () => {
   );
   const error = meetings.error ?? due.error;
   const listed = !!days && days.length > 0;
-  const title = <RecordTitle title="Calendar" meta="Next 30 days" className="pb-0" />;
 
   return (
-    <Screen title="Calendar" actions={<CapsuleButton icon={Rss} label="Subscribe" onPress={() => router.push("/more/calendar/subscribe")} />}>
+    <Screen place title="Calendar" actions={<CapsuleButton icon={Rss} label="Subscribe" onPress={() => router.push("/more/calendar/subscribe")} />}>
       {!listed && (
         <ScreenFill>
-          {title}
           {!days && !error && <Skeleton message="Loading the calendar" className="pt-4" />}
           {error && <ErrorDisplay error={error} className="pt-4" />}
           {days && <EmptyState icon={CalendarDays} title="Nothing coming up" message="Meetings you're in and tickets due in the next 30 days show here." />}
@@ -43,7 +40,6 @@ export const AgendaScreen = () => {
           today={today}
           header={
             <>
-              {title}
               {error && <ErrorDisplay error={error} className="pt-4" />}
             </>
           }

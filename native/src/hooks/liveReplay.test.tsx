@@ -12,7 +12,6 @@ import { useLiveEvents } from "@/hooks/useLiveEvents";
 import { myRoleQuery } from "@/hooks/WorkspaceHooks";
 import { useSessionStore } from "@/stores/sessionStore";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 
 class FakeSocket {

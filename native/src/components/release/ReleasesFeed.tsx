@@ -24,7 +24,7 @@ const releaseKey = (release: Release) => release.id;
 
 export const ReleasesFeed = ({ releases, header }: { releases: Release[]; header: ReactElement }) => {
   const router = useRouter();
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   const open = useCallback((id: string) => router.push(`/board/release/${id}`), [router]);
   const renderItem = useCallback(({ item }: { item: Release }) => <ReleaseRow release={item} onOpen={open} />, [open]);
   return <LegendList {...list} className="flex-1" data={releases} keyExtractor={releaseKey} renderItem={renderItem} estimatedItemSize={48} ListHeaderComponent={header} />;

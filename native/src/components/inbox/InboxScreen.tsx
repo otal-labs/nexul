@@ -1,5 +1,5 @@
-import { useNavigation, useRouter, type Href } from "expo-router";
-import { useCallback, useRef } from "react";
+import { type Href, useNavigation, useRouter } from "expo-router";
+import { useCallback } from "react";
 
 import { NotificationKind, SubjectType } from "@nexul/client-core/notifications";
 
@@ -12,11 +12,12 @@ import { Screen, ScreenFill } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { CapsuleButton } from "@/components/ui/capsule";
 import { CheckCheck, Inbox, Search } from "@/components/ui/glyphs";
-import { useFetchNotifications, useMarkAllNotificationsRead, useMarkNotificationRead, useMarkNotificationUnread } from "@/hooks/NotificationHooks";
-import { fetchOwnWaitingRun } from "@/hooks/TrailHooks";
+import { useFetchNotifications, useMarkAllNotificationsRead, useMarkNotificationUnread, useMarkSubjectRead } from "@/hooks/NotificationHooks";
+import { ticketQuery } from "@/hooks/TicketHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
+import { useReadAhead } from "@/lib/readAhead";
 import type { Notification } from "@/models/Notification";
-import { runRoute, type PlayType } from "@/models/Play";
+import { WAITING_RUN } from "@/models/Play";
 
 // A notice about a doc's questions opens the doc on them.
 const isQuestionsNotice = (notification: Notification) =>
@@ -69,37 +70,44 @@ export const subjectRoute = (notification: Notification, canReadTickets: boolean
   return null;
 };
 
-// A run whose question was answered, or that can't be read, leaves the tap on its target as before; the push and the row agree.
-export const waitingRunRoute = async (notification: Notification, ticketsReadable: boolean): Promise<Href | null> => {
-  if (notification.kind !== NotificationKind.PlayRunWaiting) return null;
-  const runId = (await fetchOwnWaitingRun(notification.subject_type as PlayType, notification.subject_id).catch(() => undefined))?.id;
-  if (!runId) return null;
-  return runRoute(notification.subject_type === SubjectType.Ticket && ticketsReadable ? "board" : "more", runId) as Href;
+// Known without a read, so a tapped push and a tapped row both move at once: a question opens on its run's screen, which finds the run.
+export const noticeRoute = (notification: Notification, ticketsReadable: boolean): Href | null => {
+  if (notification.kind !== NotificationKind.PlayRunWaiting) return subjectRoute(notification, ticketsReadable);
+  const params = { id: WAITING_RUN, type: notification.subject_type, target: notification.subject_id };
+  if (notification.subject_type === SubjectType.Ticket && ticketsReadable) return { pathname: "/board/run/[id]", params };
+  return { pathname: "/more/runs/[id]", params };
 };
+
+// The ticket a notice opens, whose text is asked for before the screen asks for everything around it.
+export const noticeTicket = (notification: Notification): string | undefined =>
+  notification.subject_type === SubjectType.Ticket && notification.kind !== NotificationKind.PlayRunWaiting ? notification.subject_id : undefined;
 
 const emptyMessage = "Assignments, mentions and play runs waiting on you land here.";
 
 export const InboxScreen = () => {
   const router = useRouter();
   const navigation = useNavigation();
-  const taps = useRef(0);
+  const readAhead = useReadAhead();
   const { data, error, isPending, isRefetching, refetch } = useFetchNotifications();
-  const { mutate: markRead } = useMarkNotificationRead();
+  const readAll = useMarkSubjectRead();
   const { mutate: markUnread } = useMarkNotificationUnread();
   const markAllRead = useMarkAllNotificationsRead();
   const canReadTickets = useAreaAccess()?.("tickets") ?? false;
   const waited = useLoaderShown(isPending);
   const unread = data?.some((n) => !n.read) ?? false;
 
+  const unreadAgain = useCallback((notification: Notification) => markUnread(notification.id), [markUnread]);
   const onSelect = useCallback(
-    async (notification: Notification) => {
-      const tap = ++taps.current;
-      if (!notification.read) markRead(notification.id);
-      const target = (await waitingRunRoute(notification, canReadTickets)) ?? subjectRoute(notification, canReadTickets);
-      // The lookup can take seconds: only the newest tap opens anything, and only while the inbox is still in front.
-      if (target && tap === taps.current && navigation.isFocused()) router.push(target, { withAnchor: true });
+    (notification: Notification) => {
+      // A second tap can land before the first one's screen covers the list.
+      if (!navigation.isFocused()) return;
+      const target = noticeRoute(notification, canReadTickets);
+      const ticket = noticeTicket(notification);
+      if (target && ticket) readAhead(ticketQuery.options(ticket, ""));
+      if (target) router.push(target, { withAnchor: true });
+      readAll(notification);
     },
-    [markRead, canReadTickets, router, navigation],
+    [readAll, canReadTickets, router, navigation, readAhead],
   );
 
   return (
@@ -134,8 +142,8 @@ export const InboxScreen = () => {
             refreshing={isRefetching}
             onRefresh={() => void refetch()}
             onSelect={onSelect}
-            onMarkRead={(notification) => markRead(notification.id)}
-            onMarkUnread={(notification) => markUnread(notification.id)}
+            onMarkRead={readAll}
+            onMarkUnread={unreadAgain}
           />
         </HandOff>
       )}

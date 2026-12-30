@@ -39,7 +39,7 @@ export const TicketRecord = ({ ticket, bodyPending }: { ticket: Ticket; bodyPend
         {bodyPending && <TicketDescriptionSkeleton />}
         {!bodyPending && <TicketDescription ticket={ticket} />}
       </View>
-      <View className="gap-3.5 px-4">
+      <View className="gap-3.5 px-2.5">
         <TicketWorkSection ticket={ticket} />
         <TicketSubTicketsSection ticketId={ticket.id} projectId={ticket.project_id} />
         <TicketMergeSection ticketId={ticket.id} projectId={ticket.project_id} />

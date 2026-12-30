@@ -22,7 +22,7 @@ const targetName = (run: PlayRun) => run.target_title || run.target_key || run.p
 
 // A question only the viewer can answer, answered where it stands; its head opens the run behind it.
 const AskingRun = ({ run, onOpen }: { run: PlayRun; onOpen: (run: PlayRun) => void }) => (
-  <View className="rounded-xl bg-brand-tint px-4 pb-4 pt-1.5">
+  <View className="pb-2">
     <Pressable
       role="button"
       aria-label={`${run.play_label}, ${targetName(run)}`}

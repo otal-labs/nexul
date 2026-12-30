@@ -98,6 +98,7 @@ export const StackScreen = () => {
   return (
     <Screen
       title={stack?.name ?? "Stack"}
+      eyebrow={project}
       footer={stack && footer}
       actions={runsPlays && <CapsuleButton icon={Zap} label="Run a play" onPress={() => router.push({ pathname: "/deploys/stack-actions", params: { stackId: id } })} />}
     >
@@ -115,8 +116,12 @@ export const StackScreen = () => {
           <View className="gap-3.5 px-4 pt-3.5">
             {changed.length > 0 && <StackSecretsChangedNotice names={changed} />}
             <StackFigures stackId={stack.id} />
+          </View>
+          <View className="pt-3.5">
             <StackServices stack={stack} canReadLogs={canReadLogs} />
             <StackDeploys stack={stack} />
+          </View>
+          <View className="px-4 pt-2">
             <Well>
               {canReadLogs && (
                 <Fold title="Errors">

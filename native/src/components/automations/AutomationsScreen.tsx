@@ -8,7 +8,6 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { RefreshList } from "@/components/RefreshList";
 import { Row } from "@/components/Row";
-import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenFill, useScreenList } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Workflow } from "@/components/ui/glyphs";
@@ -48,7 +47,7 @@ const AutomationRow = memo(AutomationRowView);
 const AutomationFeed = ({ automations, refreshing, onRefresh }: { automations: Automation[]; refreshing: boolean; onRefresh: () => void }) => {
   const router = useRouter();
   const readAhead = useReadAhead();
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const open = useCallback(
     (id: string) => {
       readAhead(automationQuery.options(id));
@@ -64,10 +63,9 @@ const AutomationFeed = ({ automations, refreshing, onRefresh }: { automations: A
       data={automations}
       keyExtractor={(a) => a.id}
       estimatedItemSize={56}
-      ListHeaderComponent={<RecordTitle title="Automations" meta="Code that runs on the workspace's events" />}
       ListFooterComponent={<Text className="px-5 py-3 text-row text-muted-foreground">Creating, editing and switching automations on or off stay on the web.</Text>}
       renderItem={renderItem}
-      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={progressViewOffset} />}
+      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} />}
     />
   );
 };
@@ -77,10 +75,9 @@ export const AutomationsScreen = () => {
   const { data, error, isPending, isRefetching, refetch } = useFetchAutomations();
   const listed = !!data && data.length > 0;
   return (
-    <Screen title="Automations">
+    <Screen place title="Automations">
       {!listed && (
         <ScreenFill>
-          <RecordTitle title="Automations" meta="Code that runs on the workspace's events" />
           {isPending && <Skeleton message="Loading automations" mark={9} sub />}
           {error && <ErrorDisplay error={error} notFound="You can't see this workspace's automations." />}
           {data && !error && <EmptyState icon={Workflow} title="No automations yet" message="Add one on the web, under Automations." />}

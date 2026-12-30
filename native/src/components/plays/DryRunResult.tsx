@@ -5,16 +5,16 @@ import { Pressable, View } from "react-native";
 import { DRY_OUTCOME_WORDS, dryRunDetail, dryRunSummary, type DryOutcome, type DryRun, type DryRunLine } from "@nexul/client-core/dryRun";
 
 import { FoldBar } from "@/components/chat/FoldBar";
-import { CircleCheck, CircleDashed, CircleMinus, CircleX, Clock, type Glyph } from "@/components/ui/glyphs";
+import { StatusDone, CircleDashed, CircleMinus, StatusCancelled, Clock, type Glyph } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
 // What the queue would do with a ticket, in the web's icons and hues.
 const LOOKS: Record<DryOutcome, { icon: Glyph; tone: string }> = {
-  start: { icon: CircleCheck, tone: "text-success" },
+  start: { icon: StatusDone, tone: "text-success" },
   wait: { icon: Clock, tone: "text-muted-foreground" },
-  not_run: { icon: CircleX, tone: "text-warning" },
+  not_run: { icon: StatusCancelled, tone: "text-warning" },
   not_tried: { icon: CircleDashed, tone: "text-muted-foreground" },
   skip: { icon: CircleMinus, tone: "text-muted-foreground" },
   "": { icon: CircleMinus, tone: "text-muted-foreground" },

@@ -33,7 +33,7 @@ const deliveriesQuery = defineQuery({
 
 export const useFetchDeliveries = (destinationId: string) => useQuery({ ...deliveriesQuery.options(destinationId), enabled: !!destinationId });
 
-// The More row is for whoever may read the workspace's destinations; a deep link for anyone else gets the server's 403.
+// The menu lists them for whoever may read the workspace's destinations; a deep link for anyone else gets the server's 403.
 export const useShowDestinationsRow = (): boolean => hasPermission(useFetchMyRole().data?.permissions, "destinations:read");
 
 // Pending until the list rereads, so a switch showing the value it sent never flicks back to the old one.
