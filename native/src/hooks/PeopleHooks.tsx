@@ -38,7 +38,7 @@ export const useMentionName = (workspaceId: string | undefined): MentionName => 
 
 export const usePersonLookup = (workspaceId: string | undefined) => {
   const { data } = useWorkspacePeople(workspaceId);
-  return (key: string): Person => findPerson(data?.people, key);
+  return useCallback((key: string): Person => findPerson(data?.people, key), [data]);
 };
 
 // A person's name by id or login; someone outside the viewer's People stays unnamed.

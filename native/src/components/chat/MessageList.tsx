@@ -9,7 +9,9 @@ import { MessageArrival, type Arrival } from "@/components/chat/MessageArrival";
 import { MessageRow } from "@/components/chat/MessageRow";
 import { useScreenSpace } from "@/components/screen/Screen";
 import { useFetchMe } from "@/hooks/AuthHooks";
+import { usePersonLookup } from "@/hooks/PeopleHooks";
 import { useTicketProjects } from "@/hooks/useTicketProjects";
+import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { formatDayLabel } from "@/lib/time";
 import type { Message } from "@/models/Chat";
 
@@ -59,6 +61,7 @@ export const MessageList = ({ messages, answered }: MessageListProps) => {
   const { data: me } = useFetchMe(true);
   const meId = me?.user.id;
   const mayFile = useTicketProjects().length > 0;
+  const personOf = usePersonLookup(useCurrentWorkspaceId());
   // What the thread opened with, and what the first answer adds to it, never animates.
   const [seen, setSeen] = useState<Set<string> | null>(null);
   if (answered && !seen) setSeen(new Set(messages.map((m) => m.id)));
@@ -75,11 +78,11 @@ export const MessageList = ({ messages, answered }: MessageListProps) => {
       };
       return (
         <MessageArrival arrival={arrivalOf()}>
-          <MessageRow message={item.message} own={item.own} continuation={item.continuation} mayFile={mayFile} />
+          <MessageRow message={item.message} author={personOf(item.message.author_id)} own={item.own} continuation={item.continuation} mayFile={mayFile} />
         </MessageArrival>
       );
     },
-    [seen, mayFile],
+    [seen, mayFile, personOf],
   );
 
   return (

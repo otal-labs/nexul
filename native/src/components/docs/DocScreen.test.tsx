@@ -21,7 +21,7 @@ jest.mock("@/components/plays/ActiveRunLine", () => ({ ActiveRunLine: () => null
 let mockCanWrite = true;
 jest.mock("@/hooks/WorkspaceHooks", () => ({
   ...jest.requireActual("@/hooks/WorkspaceHooks"),
-  useAreaAccess: () => (area: string) => area === "editDocs" && mockCanWrite,
+  useAreaAccess: () => (area: string) => area === "editDocs" && mockCanWrite, areaAccessNow: () => (area: string) => area === "editDocs" && mockCanWrite,
 }));
 
 const doc = {

@@ -9,6 +9,8 @@ jest.mock("@/lib/motion", () => {
   return { ...actual, useEntrance: jest.fn(actual.useEntrance) };
 });
 jest.mock("@/hooks/AuthHooks", () => ({ useFetchMe: () => ({ data: { user: { id: "me" } } }) }));
+jest.mock("@/hooks/WorkspaceHooks", () => ({ useCurrentWorkspaceId: () => "ws-1" }));
+jest.mock("@/hooks/PeopleHooks", () => ({ usePersonLookup: () => () => ({ user_id: "u", login: "alice", display_name: "Alice", avatar_url: "" }) }));
 jest.mock("@/hooks/useTicketProjects", () => ({ useTicketProjects: () => [] }));
 jest.mock("@/components/chat/MessageRow", () => {
   const { createElement } = jest.requireActual("react");

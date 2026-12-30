@@ -5,14 +5,13 @@ import type { Message } from "@/models/Chat";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, useRouter: () => ({ push: mockPush }) }));
-jest.mock("@/hooks/WorkspaceHooks", () => ({ useCurrentWorkspaceId: () => "ws-1", useAreaAccess: () => () => true }));
-jest.mock("@/hooks/PeopleHooks", () => ({
-  usePersonLookup: () => (id: string) => ({ user_id: id, login: "alice", display_name: "Alice", avatar_url: "" }),
-}));
+jest.mock("@/hooks/WorkspaceHooks", () => ({ useCurrentWorkspaceId: () => "ws-1", useAreaAccess: () => () => true , areaAccessNow: () => () => true }));
 jest.mock("react-native-enriched-markdown", () => {
   const { Text } = jest.requireActual("react-native");
   return { EnrichedMarkdownText: ({ markdown }: { markdown: string }) => <Text>{markdown}</Text> };
 });
+
+const alice = { user_id: "u-2", login: "alice", display_name: "Alice", avatar_url: "" };
 
 const page = "<p>Total: <b id=t></b></p><script>t.textContent = 42</script>";
 const body = `Here is the chart:\n\n\`\`\`html-page\n${page}\n\`\`\``;
@@ -36,14 +35,14 @@ describe("a chat message's html-page fence", () => {
     ["an external author's post", { author_kind: "external" as const }],
     ["an agent's ask of another member's agent", { author_kind: "agent" as const, via: "ask" }],
   ])("%s keeps the fence as code", async (_name, over) => {
-    await render(<MessageRow message={message(over)} own={false} />);
+    await render(<MessageRow author={alice} message={message(over)} own={false} />);
 
     expect(screen.getByText(page)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Run page" })).toBeNull();
   });
 
   test("a member's post names its author and runs nothing until Run, its source a tap away", async () => {
-    await render(<MessageRow message={message({})} own={false} />);
+    await render(<MessageRow author={alice} message={message({})} own={false} />);
 
     expect(screen.getByText("Page from Alice")).toBeTruthy();
     expect(screen.queryByTestId("webview")).toBeNull();
@@ -60,7 +59,7 @@ describe("a chat message's html-page fence", () => {
     ["the Agent's reply", { author_kind: "agent" as const }, false, "Page from the Agent"],
     ["your own post, under your name as the web shows it", {}, true, "Page from Alice"],
   ])("%s offers its page", async (_name, over, own, label) => {
-    await render(<MessageRow message={message(over)} own={own} />);
+    await render(<MessageRow author={alice} message={message(over)} own={own} />);
 
     expect(screen.getByText(label)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Run page" })).toBeTruthy();
@@ -73,14 +72,14 @@ describe("a chat message's image", () => {
     ["your own post", {}, true],
     ["the Agent's reply", { author_kind: "agent" as const }, false],
   ])("in %s waits for a tap when it is on another site", async (_name, over, own) => {
-    await render(<MessageRow message={message({ body: "see ![chart](https://example.com/pixel.png)", ...over })} own={own} />);
+    await render(<MessageRow author={alice} message={message({ body: "see ![chart](https://example.com/pixel.png)", ...over })} own={own} />);
 
     expect(screen.getByText("see [Show image from example.com](https://example.com/pixel.png)")).toBeTruthy();
   });
 
   test("shows at once when it is the instance's own attachment", async () => {
     const body = "see ![chart](/api/attachments/a-1) here";
-    await render(<MessageRow message={message({ body })} own={false} />);
+    await render(<MessageRow author={alice} message={message({ body })} own={false} />);
 
     expect(screen.getByText(body)).toBeTruthy();
   });
@@ -92,7 +91,7 @@ describe("holding someone else's message", () => {
 
   test("with no ticket to offer, it is plain text: no disabled control and a hold opens nothing", async () => {
     mockPush.mockReset();
-    await render(<MessageRow message={message({ body: "Login times out after a minute" })} own={false} mayFile={false} />);
+    await render(<MessageRow author={alice} message={message({ body: "Login times out after a minute" })} own={false} mayFile={false} />);
     const text = screen.getByText("Login times out after a minute");
 
     fireEvent(text, "longPress");
@@ -103,7 +102,7 @@ describe("holding someone else's message", () => {
 
   test("where the viewer may file a ticket, a hold opens the message's actions", async () => {
     mockPush.mockReset();
-    await render(<MessageRow message={message({ body: "Login times out after a minute" })} own={false} mayFile />);
+    await render(<MessageRow author={alice} message={message({ body: "Login times out after a minute" })} own={false} mayFile />);
 
     fireEvent(screen.getByText("Login times out after a minute"), "longPress");
 

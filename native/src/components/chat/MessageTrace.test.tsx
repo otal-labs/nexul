@@ -6,7 +6,7 @@ import { useSessionStore } from "@/stores/sessionStore";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }), router: { push: jest.fn() } }));
-jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => () => true }));
+jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => () => true , areaAccessNow: () => () => true }));
 
 test("a zip in a thread opens its steps and shares a link to the zip, while any other file stays a plain link", async () => {
   const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" });

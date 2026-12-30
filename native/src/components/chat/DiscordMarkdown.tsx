@@ -6,7 +6,6 @@ import { formatDiscordTime, type DiscordTime } from "@nexul/client-core/discordT
 import { DiscordTimePopover, type OpenTime } from "@/components/chat/DiscordTimePopover";
 import { openLink } from "@/components/chat/MessageMarkdown";
 import { Text } from "@/components/ui/text";
-import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { useClockStore } from "@/stores/clockStore";
 import { parseDiscordMarkdown, type InlinePart, type MarkdownLine } from "@nexul/client-core/discordMarkdown";
 import { rtlRow, rtlText } from "@/lib/rtl";
@@ -27,9 +26,8 @@ const TimeText = ({ time }: { time: DiscordTime }) => {
 };
 
 const LinkText = ({ url, children }: { url: string; children: ReactNode }) => {
-  const canRead = useAreaAccess();
   return (
-    <Span role="link" onPress={() => openLink(url, canRead)} className="underline">
+    <Span role="link" onPress={() => openLink(url)} className="underline">
       {children}
     </Span>
   );

@@ -9,8 +9,10 @@ import { tokenizeMessageText } from "@nexul/client-core/messageText";
 import type { Area } from "@nexul/client-core/permissions";
 
 import { DiscordTimePopover, type OpenTime } from "@/components/chat/DiscordTimePopover";
-import { useAreaAccess } from "@/hooks/WorkspaceHooks";
+import { Text } from "@/components/ui/text";
+import { areaAccessNow } from "@/hooks/WorkspaceHooks";
 import { haptics } from "@/lib/haptics";
+import { cn } from "@/lib/utils";
 import { useClockStore } from "@/stores/clockStore";
 import { useSessionStore } from "@/stores/sessionStore";
 
@@ -104,10 +106,10 @@ const inAppRoute = (path: string, canRead: AreaCheck): Href | null => {
   return `/board/ticket/${ticket[2]}`;
 };
 
-export const openLink = (url: string, canRead: AreaCheck) => {
+export const openLink = (url: string) => {
   const host = useSessionStore.getState().host ?? "";
   const path = host && url.startsWith(`${host}/`) ? url.slice(host.length) : url;
-  const route = inAppRoute(path, canRead);
+  const route = inAppRoute(path, areaAccessNow());
   if (route) {
     router.push(route, { withAnchor: true });
     return;
@@ -178,25 +180,36 @@ interface MessageMarkdownProps {
 
 const nobody: string[] = [];
 
+// Anything markdown could read as more than words, an address the renderer would link, or a second paragraph.
+const MARKED = /[\\`*_~#<>[\]|&^$]|https?:|www\.|\S@\S|\n|^\s*(?:[-+]|\d+[.)])\s|^ {4}/;
+
 export const MessageMarkdown = ({ markdown, onTaskPress, prose = "message", mentions = nobody }: MessageMarkdownProps) => {
-  const canRead = useAreaAccess();
   const live = useMemo(() => hasRelativeTime(markdown), [markdown]);
   // Only a message with a relative time follows the clock, so the minute tick leaves every other one alone.
   const now = useClockStore((s) => (live ? s.now : 0));
   const timed = useMemo(() => withTimeLinks(withMentionLinks(markdown, mentions), now), [markdown, mentions, now]);
   const [open, setOpen] = useState<OpenTime | null>(null);
+  const markdownStyle = useMarkdownStyle(prose);
   const onLinkPress = ({ url }: { url: string }) => {
     if (url.startsWith(MENTION_LINK)) return;
     const time = timeAt(url);
     if (time) return setOpen(time);
-    openLink(url, canRead);
+    openLink(url);
   };
+  // Most of a thread is a plain sentence, and the platform's own text measures one far faster than a markdown view does.
+  if (prose !== "reader" && !MARKED.test(timed)) {
+    return (
+      <Text selectable className={cn("leading-[23px]", prose === "message" && "text-soft-foreground")}>
+        {timed}
+      </Text>
+    );
+  }
   return (
     <>
       <EnrichedMarkdownText
         markdown={timed}
         flavor="github"
-        markdownStyle={useMarkdownStyle(prose)}
+        markdownStyle={markdownStyle}
         onLinkPress={onLinkPress}
         enableTaskListItemToggle={!!onTaskPress}
         onTaskListItemPress={({ index, text }) => {

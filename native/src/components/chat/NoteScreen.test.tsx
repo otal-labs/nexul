@@ -14,7 +14,7 @@ jest.mock("@/stores/sessionStore", () => ({
   useSessionStore: Object.assign(() => "https://nexul.example.com", { getState: () => ({ host: "https://nexul.example.com" }) }),
   readSessionToken: () => "ses_abc",
 }));
-jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => () => true }));
+jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => () => true , areaAccessNow: () => () => true }));
 jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 
