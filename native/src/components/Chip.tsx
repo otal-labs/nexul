@@ -42,7 +42,7 @@ export const Chip = ({ label, leading, children, className, onPress, ...press }:
 
 // The properties of a record together, under its title, starting on its text's edge; action keeps the top right corner.
 export const ChipWell = ({ children, action, className }: { children: ReactNode; action?: ReactNode; className?: string }) => (
-  <View className={cn("mx-2.5 flex-row gap-1.5 rounded-xl bg-card p-2.5", className)}>
+  <View className={cn("mx-2.5 flex-row items-start gap-1.5 rounded-xl bg-card p-2.5", className)}>
     <View className="min-w-0 flex-1 flex-row flex-wrap gap-1.5">{children}</View>
     {action}
   </View>
