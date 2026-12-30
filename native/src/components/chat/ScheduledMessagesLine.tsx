@@ -1,8 +1,8 @@
 import { useRouter } from "expo-router";
-import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import { Pressable } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { CalendarClock } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchScheduledMessages } from "@/hooks/ScheduledMessageHooks";
 

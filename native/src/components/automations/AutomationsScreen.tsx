@@ -1,6 +1,5 @@
 import { automationTrigger } from "@nexul/client-core/automationRun";
 import { Stack, useRouter } from "expo-router";
-import Workflow from "lucide-react-native/icons/workflow";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { EmptyRow } from "@/components/EmptyRow";
@@ -10,6 +9,7 @@ import { RefreshList } from "@/components/RefreshList";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Well } from "@/components/Well";
 import { StatusTile } from "@/components/StatusTile";
+import { Workflow } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchAutomations } from "@/hooks/AutomationHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";

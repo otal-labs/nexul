@@ -45,7 +45,7 @@ export const StatusPageSection = ({ projectId }: { projectId: string }) => {
 
 const PageCard = ({ page }: { page: StatusPage | null }) => (
   <View className="overflow-hidden rounded-xl border border-border bg-card">
-    <FactRow first label="Public">
+    <FactRow label="Public">
       <View className={cn("size-2 rounded-full", page?.public ? "bg-success" : "bg-muted-foreground")} />
       <Text className="text-row">{page?.public ? "Public" : "Off"}</Text>
     </FactRow>

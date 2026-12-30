@@ -1,7 +1,7 @@
 import { clarificationStatus, type Clarification, type ClarificationStatus } from "@nexul/client-core/clarification";
-import CircleCheck from "lucide-react-native/icons/circle-check";
 import { View } from "react-native";
 
+import { CircleCheck } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";

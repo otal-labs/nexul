@@ -1,9 +1,8 @@
 import { setStringAsync } from "expo-clipboard";
-import Check from "lucide-react-native/icons/check";
-import Copy from "lucide-react-native/icons/copy";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Check, Copy } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 

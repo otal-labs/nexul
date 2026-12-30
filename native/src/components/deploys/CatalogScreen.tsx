@@ -1,6 +1,5 @@
 import { filterCatalog, SCORECARD_RULE_LABEL, SCORECARD_RULES, type ScorecardRule } from "@nexul/client-core/catalog";
 import { useRouter } from "expo-router";
-import ClipboardCheck from "lucide-react-native/icons/clipboard-check";
 import { useState } from "react";
 import { FlatList, ScrollView, View } from "react-native";
 
@@ -12,6 +11,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RefreshList } from "@/components/RefreshList";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SwitchChip } from "@/components/SwitchChip";
+import { ClipboardCheck } from "@/components/ui/glyphs";
 import { useFetchCatalog } from "@/hooks/StackHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 

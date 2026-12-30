@@ -1,9 +1,9 @@
 import { useLocalSearchParams } from "expo-router";
-import Gauge from "lucide-react-native/icons/gauge";
 import { View } from "react-native";
 
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { Gauge } from "@/components/ui/glyphs";
 import { useNotification } from "@/hooks/NotificationHooks";
 
 // A cap notice opens on what happened and where the cap is lifted; the limits are set in the web app alone.

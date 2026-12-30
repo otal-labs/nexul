@@ -1,10 +1,10 @@
 import { useRouter } from "expo-router";
-import FileText from "lucide-react-native/icons/file-text";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { formatBytes } from "@nexul/client-core/fileSize";
 
+import { FileText } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchConversationFiles } from "@/hooks/AttachmentHooks";
 

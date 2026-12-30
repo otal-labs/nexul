@@ -1,11 +1,11 @@
-import type { LucideIcon } from "lucide-react-native";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { type Glyph } from "@/components/ui/glyphs";
 import { cn } from "@/lib/utils";
 
 interface StatusTileProps {
-  icon: LucideIcon;
+  icon: Glyph;
   // A status dot class (bg-success, bg-warning-mark…); the dot sits on the tile's corner, cut out by a canvas ring.
   dot?: string | undefined;
   dashed?: boolean;

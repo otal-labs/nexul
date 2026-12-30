@@ -1,10 +1,10 @@
-import MessageCircleQuestion from "lucide-react-native/icons/message-circle-question-mark";
 import { View } from "react-native";
 
 import { agentAskStatusText, type AgentAsk } from "@nexul/client-core/chat";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Button } from "@/components/ui/button";
+import { MessageCircleQuestionMark } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchMe } from "@/hooks/AuthHooks";
@@ -24,7 +24,7 @@ export const AgentAskLine = ({ conversationId, messageId, ask }: { conversationI
   return (
     <View className="gap-2">
       <View className="flex-row items-start gap-1.5">
-        <Icon as={MessageCircleQuestion} className="mt-0.5 size-3.5 text-muted-foreground" />
+        <Icon as={MessageCircleQuestionMark} className="mt-0.5 size-3.5 text-muted-foreground" />
         <Text className="shrink text-row text-muted-foreground">{status}</Text>
       </View>
       {mine && ask.status === "asked" && (

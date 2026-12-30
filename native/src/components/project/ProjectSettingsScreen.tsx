@@ -1,6 +1,4 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import GitBranch from "lucide-react-native/icons/git-branch";
-import Package from "lucide-react-native/icons/package";
 import { ScrollView, View } from "react-native";
 
 import type { Area } from "@nexul/client-core/permissions";
@@ -18,6 +16,7 @@ import { StatusPageSection } from "@/components/project/StatusPageSection";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Well } from "@/components/Well";
 import { SettingsRow } from "@/components/settings/SettingsRow";
+import { GitBranch, Package } from "@/components/ui/glyphs";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchSecretScans } from "@/hooks/SecretScanHooks";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
@@ -48,7 +47,6 @@ const ReposRow = ({ projectId, first }: { projectId: string; first: boolean }) =
   const open = useFetchSecretScans(projectId).data?.reduce((sum, scan) => sum + (scan.open ?? 0), 0);
   return (
     <SettingsRow
-      first={first}
       icon={GitBranch}
       label="Repositories"
       {...(open ? { meta: `${open} open` } : {})}
@@ -78,7 +76,7 @@ export const ProjectSettingsScreen = () => {
           <View className="gap-6 px-4">
             {(sections?.includes("releases") || sections?.includes("repositories")) && (
               <Well>
-                {sections.includes("releases") && <SettingsRow first icon={Package} label="Releases" onPress={() => router.push(`/board/releases/${project.id}`)} />}
+                {sections.includes("releases") && <SettingsRow icon={Package} label="Releases" onPress={() => router.push(`/board/releases/${project.id}`)} />}
                 {sections.includes("repositories") && <ReposRow projectId={project.id} first={!sections.includes("releases")} />}
               </Well>
             )}

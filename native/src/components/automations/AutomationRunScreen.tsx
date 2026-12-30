@@ -1,8 +1,6 @@
 import { KEPT_FROM_EARLIER, keptFromEarlier, runOutcomeWords, runStart, stepTiming, type AutomationRun, type AutomationRunStep } from "@nexul/client-core/automationRun";
 import { formatDurationMs } from "@nexul/client-core/duration";
 import { Stack, useLocalSearchParams } from "expo-router";
-import CircleCheck from "lucide-react-native/icons/circle-check";
-import CircleX from "lucide-react-native/icons/circle-x";
 import { ScrollView, View } from "react-native";
 
 import { outcomeMark } from "@/components/automations/automationMarks";
@@ -13,6 +11,7 @@ import { SectionHead } from "@/components/SectionHead";
 import { RefreshList } from "@/components/RefreshList";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Well } from "@/components/Well";
+import { CircleCheck, CircleX } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchAutomationRun } from "@/hooks/AutomationHooks";
@@ -32,7 +31,7 @@ const StepRow = ({ step, runId, first }: { step: AutomationRunStep; runId: strin
       aria-label={[step.name, done ? "Done" : "Failed", step.error, stepTiming(step), kept && KEPT_FROM_EARLIER].filter(Boolean).join(", ")}
       className={cn("flex-row items-start gap-3 px-4 py-3", !first && "border-t border-border")}
     >
-      <Icon as={done ? CircleCheck : CircleX} className={cn("mt-0.5 size-4", done ? "text-success" : "text-destructive")} aria-hidden />
+      <Icon as={done ? CircleCheck : CircleX} className={cn("mt-0.5 size-4", done ? "text-success" : "text-destructive")} />
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="font-mono text-row">{step.name}</Text>
         <Text className="font-mono text-xs text-muted-foreground">{stepTiming(step)}</Text>
@@ -48,7 +47,7 @@ const StarterCard = ({ startedBy, inputs }: { startedBy: string; inputs: Automat
   const nameOf = useMemberNamer(useCurrentWorkspaceId());
   return (
     <Well title="Started by hand">
-      <FactRow label="By" first>
+      <FactRow label="By">
         <Text className="text-right text-row">{nameOf(startedBy)}</Text>
       </FactRow>
       {Object.entries(inputs ?? {}).map(([name, value]) => (
@@ -82,7 +81,7 @@ export const AutomationRunScreen = () => {
           eyebrow={runStart(run)}
           title={runOutcomeWords[run.outcome].word}
           meta={`${formatDurationMs(run.duration_ms)} · ${formatCalendarTime(run.started_at, now)}`}
-          leading={<Icon as={outcomeMark[run.outcome].icon} className={cn("size-5", outcomeMark[run.outcome].className)} aria-hidden />}
+          leading={<Icon as={outcomeMark[run.outcome].icon} className={cn("size-5", outcomeMark[run.outcome].className)} />}
           className="pt-2"
         />
       )}

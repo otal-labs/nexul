@@ -1,7 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import Bot from "lucide-react-native/icons/bot";
-import MessagesSquare from "lucide-react-native/icons/messages-square";
 import { KeyboardAvoidingView, Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
@@ -15,6 +13,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { HandOff, useLoaderShown } from "@/components/HandOff";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { Bot, MessagesSquare } from "@/components/ui/glyphs";
 import { useFetchMessages, useMarkThreadRead } from "@/hooks/ChatHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { useMessageEditStore } from "@/stores/messageEditStore";

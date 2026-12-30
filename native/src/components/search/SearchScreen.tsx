@@ -1,5 +1,4 @@
 import { useRouter, type Href } from "expo-router";
-import SearchIcon from "lucide-react-native/icons/search";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -10,6 +9,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { SearchFeed } from "@/components/search/SearchFeed";
 import { phoneSearchKinds } from "@/components/search/SearchRow";
+import { Search as SearchIcon } from "@/components/ui/glyphs";
 import { Input } from "@/components/ui/input";
 import { useSearchWorkspace } from "@/hooks/SearchHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";

@@ -1,8 +1,8 @@
-import ExternalLink from "lucide-react-native/icons/external-link";
 import { Linking, View } from "react-native";
 
 import { CopyButton } from "@/components/CopyButton";
 import { Button } from "@/components/ui/button";
+import { ExternalLink } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { instanceAddress } from "@/lib/instanceAddress";

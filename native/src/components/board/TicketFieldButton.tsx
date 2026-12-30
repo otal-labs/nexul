@@ -1,4 +1,3 @@
-import ChevronDown from "lucide-react-native/icons/chevron-down";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
@@ -6,6 +5,7 @@ import { useCSSVariable } from "uniwind";
 import type { PermissionAction } from "@nexul/client-core/permissionActions";
 
 import { ActionButton } from "@/components/action/ActionButton";
+import { ChevronDown } from "@/components/ui/glyphs";
 import { useActionState } from "@/hooks/useActionState";
 import { cn } from "@/lib/utils";
 import type { Ticket } from "@/models/Ticket";

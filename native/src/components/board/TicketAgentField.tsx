@@ -1,8 +1,8 @@
 import { useRouter } from "expo-router";
-import Bot from "lucide-react-native/icons/bot";
 import { useCSSVariable } from "uniwind";
 
 import { TicketFieldButton } from "@/components/board/TicketFieldButton";
+import { Bot } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 import type { Ticket } from "@/models/Ticket";

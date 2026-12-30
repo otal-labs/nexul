@@ -39,7 +39,7 @@ export const ShareLinkCreate = ({ docId, projectId, archived }: ShareLinkCreateP
         className="w-full"
       >
         {SHARE_LINK_DAYS.map((d, i) => (
-          <ToggleGroupItem key={d} value={String(d)} isFirst={i === 0} isLast={i === SHARE_LINK_DAYS.length - 1} className="min-h-11 flex-1" aria-label={d === 1 ? "1 day" : `${d} days`}>
+          <ToggleGroupItem key={d} value={String(d)} className="min-h-11 flex-1" aria-label={d === 1 ? "1 day" : `${d} days`}>
             <Text>{d}</Text>
           </ToggleGroupItem>
         ))}

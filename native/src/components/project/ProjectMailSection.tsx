@@ -40,7 +40,7 @@ interface MailCardProps {
 
 const MailCard = ({ projectId, mail, busy, onSet }: MailCardProps) => (
   <View className="overflow-hidden rounded-xl border border-border bg-card">
-    <FactRow first label="File mail as tickets">
+    <FactRow label="File mail as tickets">
       <View className={cn("size-2 rounded-full", mail.enabled ? "bg-success" : "bg-muted-foreground")} />
       <Text className="text-row">{mail.enabled ? "On" : "Off"}</Text>
     </FactRow>

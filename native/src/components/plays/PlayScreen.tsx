@@ -42,7 +42,7 @@ export const PlayScreen = () => {
           <View className="gap-5 px-4">
             {play.description !== "" && <Text className="text-body text-muted-foreground">{play.description}</Text>}
             <View className="overflow-hidden rounded-xl border border-border bg-card">
-              <FactRow label="Enabled" first>
+              <FactRow label="Enabled">
                 <PlayEnabledSwitch play={play} />
               </FactRow>
               <FactRow label="Runs">

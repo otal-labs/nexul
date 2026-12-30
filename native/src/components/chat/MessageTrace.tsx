@@ -1,10 +1,9 @@
 import { useRouter } from "expo-router";
-import ListOrdered from "lucide-react-native/icons/list-ordered";
-import Share2 from "lucide-react-native/icons/share-2";
 import type { ReactNode } from "react";
 import { Pressable, Share, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { ListOrdered, Share2 } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useSessionStore } from "@/stores/sessionStore";
 

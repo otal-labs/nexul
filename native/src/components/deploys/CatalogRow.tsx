@@ -1,9 +1,9 @@
 import { CATALOG_HEALTH_LABEL, SCORECARD_RULE_LABEL, type CatalogEntry, type CatalogHealth } from "@nexul/client-core/catalog";
-import Layers from "lucide-react-native/icons/layers";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { StatusTile } from "@/components/StatusTile";
+import { Layers } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 

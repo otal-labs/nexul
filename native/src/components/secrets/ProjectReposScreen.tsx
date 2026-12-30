@@ -1,5 +1,4 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { secretScanOf, type SecretScan } from "@nexul/client-core/secretFindings";
@@ -9,6 +8,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { ChevronRight } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useNotification } from "@/hooks/NotificationHooks";

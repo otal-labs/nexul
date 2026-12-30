@@ -1,9 +1,9 @@
-import CircleCheckBig from "lucide-react-native/icons/circle-check-big";
 import { Pressable, View } from "react-native";
 
 import { pullRequestsPhrase, type ShippedTicket } from "@nexul/client-core/shipped";
 
 import { RelativeTime } from "@/components/RelativeTime";
+import { CircleCheckBig } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";

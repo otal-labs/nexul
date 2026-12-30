@@ -40,7 +40,7 @@ const restoreLine = (restore: RestoreState): string => {
 
 const Newest = ({ backup }: { backup: Backup }) => (
   <Well title="Newest backup">
-    <FactRow first label="Status">
+    <FactRow label="Status">
       <Dot className={STATUS[backup.status].dot} />
       <Text className="text-row">{STATUS[backup.status].label}</Text>
     </FactRow>
@@ -75,7 +75,7 @@ const Status = ({ settings }: { settings: BackupSettings }) => {
       )}
       {settings.restore && <Text className="rounded-xl border border-border bg-card px-4 py-3 text-row">{restoreLine(settings.restore)}</Text>}
       <Well title="Schedule">
-        <FactRow first label="Bucket">
+        <FactRow label="Bucket">
           <Text numberOfLines={1} className="min-w-0 shrink font-mono text-xs">
             {settings.bucket}
           </Text>

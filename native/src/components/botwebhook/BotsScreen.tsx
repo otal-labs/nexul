@@ -1,7 +1,4 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import Bot from "lucide-react-native/icons/bot";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
-import Plus from "lucide-react-native/icons/plus";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { BOT_CAP, capNote, type Botwebhook } from "@nexul/client-core/botwebhook";
@@ -14,6 +11,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { SectionHead } from "@/components/SectionHead";
 import { Button } from "@/components/ui/button";
+import { Bot, ChevronRight, Plus } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchBotwebhooks, useUpdateBotwebhook } from "@/hooks/BotwebhookHooks";

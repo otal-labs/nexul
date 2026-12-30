@@ -1,4 +1,3 @@
-import Siren from "lucide-react-native/icons/siren";
 import { FlatList, View } from "react-native";
 
 import { onCallText, shownWeeks } from "@nexul/client-core/onCall";
@@ -9,6 +8,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { OnCallWeekCard } from "@/components/oncall/OnCallWeekCard";
 import { RefreshList } from "@/components/RefreshList";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { Siren } from "@/components/ui/glyphs";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchOnCall } from "@/hooks/OnCallHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";

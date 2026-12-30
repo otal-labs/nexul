@@ -27,7 +27,7 @@ export const DocViewSwitch = ({ view, questions, waiting, changes, onChange }: D
       aria-label="Doc sides"
       className="w-full"
     >
-      <ToggleGroupItem value="doc" isFirst className="min-h-12 flex-1" aria-label="Doc">
+      <ToggleGroupItem value="doc" className="min-h-12 flex-1" aria-label="Doc">
         <Text>Doc</Text>
       </ToggleGroupItem>
       {questions && (
@@ -41,7 +41,7 @@ export const DocViewSwitch = ({ view, questions, waiting, changes, onChange }: D
         </ToggleGroupItem>
       )}
       {changes > 0 && (
-        <ToggleGroupItem value="changes" isLast className="min-h-12 flex-1" aria-label={`Changes, ${changes} waiting`}>
+        <ToggleGroupItem value="changes" className="min-h-12 flex-1" aria-label={`Changes, ${changes} waiting`}>
           <Text>Changes</Text>
           <Count n={changes} />
         </ToggleGroupItem>

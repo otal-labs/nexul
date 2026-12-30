@@ -1,11 +1,11 @@
 import { Stack, useRouter } from "expo-router";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { ChevronRight } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchMemories } from "@/hooks/MemoryHooks";

@@ -1,6 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { Pressable, ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
@@ -15,6 +14,7 @@ import { SectionHead } from "@/components/SectionHead";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Well } from "@/components/Well";
 import { Button } from "@/components/ui/button";
+import { ChevronRight } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchEpisode, useWriteRetrospective, type EpisodeTimeline } from "@/hooks/EpisodeHooks";
 import { usePersonNamer } from "@/hooks/PeopleHooks";
@@ -53,7 +53,7 @@ const Facts = ({ timeline, name }: { timeline: EpisodeTimeline; name: (id: strin
   const { ticket, suspect } = timeline;
   return (
     <Well>
-      <FactRow label="State" first>
+      <FactRow label="State">
         <View className="min-w-0 shrink items-end gap-0.5">
           <View className="flex-row items-start gap-2">
             <View className={cn("mt-2 size-2 rounded-full", endedAt ? "bg-success" : timeline.episode.degraded ? "bg-warning-mark" : "bg-destructive")} />

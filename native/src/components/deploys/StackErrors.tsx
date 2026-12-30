@@ -91,10 +91,10 @@ export const StackErrors = ({ stackId, projectId, answer }: { stackId: string; p
       <View className="flex-row items-center justify-between px-1">
         <SectionHead>Errors</SectionHead>
         <ToggleGroup type="single" variant="outline" value={archived ? "archived" : "current"} onValueChange={(next) => next && setArchived(next === "archived")} aria-label="Show">
-          <ToggleGroupItem value="current" isFirst className="min-h-11 px-3">
+          <ToggleGroupItem value="current" className="min-h-11 px-3">
             <Text>Current</Text>
           </ToggleGroupItem>
-          <ToggleGroupItem value="archived" isLast className="min-h-11 px-3">
+          <ToggleGroupItem value="archived" className="min-h-11 px-3">
             <Text>Archived</Text>
           </ToggleGroupItem>
         </ToggleGroup>

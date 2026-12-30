@@ -1,5 +1,4 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import Bot from "lucide-react-native/icons/bot";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 
@@ -12,6 +11,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Button } from "@/components/ui/button";
+import { Bot } from "@/components/ui/glyphs";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -196,10 +196,10 @@ const NewBot = ({ conversationId }: { conversationId: string }) => {
   return (
     <View className="gap-5">
       <ToggleGroup type="single" variant="outline" value={kind} onValueChange={(next) => next && setKind(next as BotKind)} aria-label="Posts from">
-        <ToggleGroupItem value="email" isFirst className="min-h-11 flex-1" aria-label="Email address">
+        <ToggleGroupItem value="email" className="min-h-11 flex-1" aria-label="Email address">
           <Text>Email address</Text>
         </ToggleGroupItem>
-        <ToggleGroupItem value="webhook" isLast className="min-h-11 flex-1" aria-label="Webhook URL">
+        <ToggleGroupItem value="webhook" className="min-h-11 flex-1" aria-label="Webhook URL">
           <Text>Webhook URL</Text>
         </ToggleGroupItem>
       </ToggleGroup>

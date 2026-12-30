@@ -1,6 +1,5 @@
 import { LegendList } from "@legendapp/list/react-native";
 import { useRouter } from "expo-router";
-import SquareKanban from "lucide-react-native/icons/square-kanban";
 import { useCallback, useMemo, useState } from "react";
 import { View, type ScrollViewProps } from "react-native";
 import { ScrollView } from "react-native-gesture-handler";
@@ -27,6 +26,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ProjectRevokedState } from "@/components/project/ProjectRevokedState";
 import { FieldScreen } from "@/components/FieldScreen";
 import { Button } from "@/components/ui/button";
+import { SquareKanban } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useActionState } from "@/hooks/useActionState";
 import { useFetchMe } from "@/hooks/AuthHooks";

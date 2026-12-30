@@ -1,6 +1,4 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import ImageOff from "lucide-react-native/icons/image-off";
-import X from "lucide-react-native/icons/x";
 import { useState } from "react";
 import { Image, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -9,8 +7,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { isAttachmentPath } from "@nexul/client-core/chat";
 
-import { Orbit } from "@/components/LoadingDisplay";
+import { Orbit } from "@/components/Orbit";
 import { Button } from "@/components/ui/button";
+import { ImageOff, X } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ease, useReducedMotion } from "@/lib/motion";
@@ -96,7 +95,7 @@ export const ImageViewerScreen = () => {
             </Animated.View>
             {!aspect && (
               <View accessibilityLabel="Loading image" className="absolute">
-                <Orbit />
+                <Orbit size={18} live />
               </View>
             )}
           </View>

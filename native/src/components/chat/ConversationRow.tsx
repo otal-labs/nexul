@@ -1,15 +1,11 @@
 import { useRouter } from "expo-router";
-import FileText from "lucide-react-native/icons/file-text";
-import Hash from "lucide-react-native/icons/hash";
-import Lock from "lucide-react-native/icons/lock";
-import SquareKanban from "lucide-react-native/icons/square-kanban";
-import Users from "lucide-react-native/icons/users";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import type { Conversation, DMLabelContext } from "@nexul/client-core/chat";
 
 import { PersonAvatar } from "@/components/PersonAvatar";
+import { FileText, Hash, Lock, SquareKanban, Users } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { UnreadBadge } from "@/components/UnreadBadge";
 import { useConversationLabel } from "@/hooks/ChatHooks";

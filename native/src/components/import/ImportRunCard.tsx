@@ -22,7 +22,7 @@ const ScanSummary = ({ imp }: { imp: Import }) => {
       {statuses.length > 0 && (
         <Well title="Statuses">
           {statuses.map((s, i) => (
-            <FactRow key={`${s.kind}:${s.name}`} first={i === 0} label={s.name || KIND_NAME[s.kind] || s.kind}>
+            <FactRow key={`${s.kind}:${s.name}`} label={s.name || KIND_NAME[s.kind] || s.kind}>
               <Text className="shrink text-right text-row">{`→ ${s.column}${s.new ? " · new column" : ""}`}</Text>
             </FactRow>
           ))}
@@ -31,7 +31,7 @@ const ScanSummary = ({ imp }: { imp: Import }) => {
       {people.length > 0 && (
         <Well title="People">
           {people.map((p, i) => (
-            <FactRow key={p.login ?? p.email ?? p.username ?? p.name} first={i === 0} label={p.login ?? p.email ?? p.username ?? p.name}>
+            <FactRow key={p.login ?? p.email ?? p.username ?? p.name} label={p.login ?? p.email ?? p.username ?? p.name}>
               <Text className={p.member ? "shrink text-right text-row" : "text-row text-muted-foreground"}>{p.member ? `→ ${nameOf(p.member)}` : "Unmatched"}</Text>
             </FactRow>
           ))}
@@ -56,7 +56,7 @@ export const ImportRunCard = ({ imp }: { imp: Import }) => {
   return (
     <View className="gap-6">
       <Well title="Running">
-        <FactRow first label="Source">
+        <FactRow label="Source">
           <Text className="shrink text-right text-row">{importSourceLabel(imp.source)}</Text>
         </FactRow>
         {from !== "" && (

@@ -1,7 +1,4 @@
 import { Stack, useRouter } from "expo-router";
-import Flag from "lucide-react-native/icons/flag";
-import Link2 from "lucide-react-native/icons/link-2";
-import Lock from "lucide-react-native/icons/lock";
 import { ScrollView, View } from "react-native";
 
 import { ActionButton } from "@/components/action/ActionButton";
@@ -20,6 +17,7 @@ import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { RelativeTime } from "@/components/RelativeTime";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Button } from "@/components/ui/button";
+import { Flag, Link2, Lock } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchDoc } from "@/hooks/DocHooks";

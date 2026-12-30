@@ -1,4 +1,3 @@
-import Server from "lucide-react-native/icons/server";
 import { View } from "react-native";
 
 import { EmptyState } from "@/components/EmptyState";
@@ -6,6 +5,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RunnerFeed } from "@/components/runners/RunnerFeed";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { Server } from "@/components/ui/glyphs";
 import { useFetchRunners } from "@/hooks/RunnerHooks";
 
 export const RunnersScreen = () => {

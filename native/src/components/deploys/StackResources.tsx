@@ -64,7 +64,7 @@ export const StackResources = ({ stackId }: { stackId: string }) => {
         <SectionHead>Resources</SectionHead>
         <ToggleGroup type="single" variant="outline" value={String(hours)} onValueChange={(next) => next && setHours(Number(next))} aria-label="Range">
           {RANGES.map((r, i) => (
-            <ToggleGroupItem key={r.hours} value={String(r.hours)} isFirst={i === 0} isLast={i === RANGES.length - 1} className="min-h-11 min-w-12" aria-label={`Last ${r.words}`}>
+            <ToggleGroupItem key={r.hours} value={String(r.hours)} className="min-h-11 min-w-12" aria-label={`Last ${r.words}`}>
               <Text className="font-mono">{r.label}</Text>
             </ToggleGroupItem>
           ))}
@@ -81,7 +81,7 @@ export const StackResources = ({ stackId }: { stackId: string }) => {
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <ToggleGroup type="single" variant="outline" value={picked || "all"} onValueChange={(next) => next && setService(next === "all" ? ALL_SERVICES : next)} aria-label="Service">
                 {choices.map((choice, i) => (
-                  <ToggleGroupItem key={choice} value={choice || "all"} isFirst={i === 0} isLast={i === choices.length - 1} className="min-h-11" aria-label={choice || "All services"}>
+                  <ToggleGroupItem key={choice} value={choice || "all"} className="min-h-11" aria-label={choice || "All services"}>
                     <Text className="font-mono" numberOfLines={1}>
                       {choice || "All services"}
                     </Text>

@@ -49,7 +49,7 @@ const ownerLabel = (view: OwnershipView) => view.owner || (view.owner_role ? rol
 
 const OwnershipCard = ({ view }: { view: OwnershipView }) => (
   <View className="overflow-hidden rounded-xl border border-border bg-card">
-    <FactRow first label="Owner">
+    <FactRow label="Owner">
       <Text className={cn("shrink text-right text-row", !ownerLabel(view) && "text-muted-foreground")}>{ownerLabel(view) || "Nobody"}</Text>
     </FactRow>
     <FactRow label="CODEOWNERS">

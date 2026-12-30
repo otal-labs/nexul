@@ -30,7 +30,7 @@ interface DiscProps {
   icon: Glyph;
   tone?: Tone;
   size?: number;
-  className?: string;
+  className?: string | undefined;
 }
 
 // What a row is about, as a glyph on a round tint of its own hue; grey when it says nothing about how things stand.

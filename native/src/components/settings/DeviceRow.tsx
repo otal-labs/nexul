@@ -1,10 +1,8 @@
-import Monitor from "lucide-react-native/icons/monitor";
-import Smartphone from "lucide-react-native/icons/smartphone";
-import X from "lucide-react-native/icons/x";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { RelativeTime } from "@/components/RelativeTime";
+import { Monitor, Smartphone, X } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 import type { Session } from "@/models/User";

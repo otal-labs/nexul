@@ -46,7 +46,7 @@ const PlayTracesBody = ({ traces }: { traces: PlayTraces }) => {
       {traces.enabled && (
         <View className="gap-2">
           <Well>
-            <FactRow first label={PLAY_TRACES_SINCE}>
+            <FactRow label={PLAY_TRACES_SINCE}>
               <Text className="text-right font-mono text-row">{playTracesCounts(traces)}</Text>
             </FactRow>
           </Well>

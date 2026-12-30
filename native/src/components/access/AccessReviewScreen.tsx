@@ -30,7 +30,7 @@ export const AccessReviewScreen = () => {
         </Text>
         <ToggleGroup type="single" variant="outline" value={String(staleDays)} onValueChange={(next) => next && setStaleDays(Number(next))} aria-label="Unused for">
           {STALE_DAYS.map((days, i) => (
-            <ToggleGroupItem key={days} value={String(days)} isFirst={i === 0} isLast={i === STALE_DAYS.length - 1} className="min-h-11 flex-1">
+            <ToggleGroupItem key={days} value={String(days)} className="min-h-11 flex-1">
               <Text>{days} days</Text>
             </ToggleGroupItem>
           ))}

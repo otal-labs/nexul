@@ -1,7 +1,7 @@
-import Server from "lucide-react-native/icons/server";
 import { View } from "react-native";
 
 import { StatusTile } from "@/components/StatusTile";
+import { Server } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { runnerStatusDot, type Runner } from "@/models/Runner";
 

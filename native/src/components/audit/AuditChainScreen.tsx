@@ -1,5 +1,4 @@
 import { Stack } from "expo-router";
-import ShieldCheck from "lucide-react-native/icons/shield-check";
 import { ScrollView, View } from "react-native";
 
 import { CHAIN_BREAK_REASONS, chainHead, chainProgress, chainRows, type ChainReport } from "@nexul/client-core/auditChain";
@@ -9,6 +8,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Well } from "@/components/Well";
+import { ShieldCheck } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useCheckAuditChain } from "@/hooks/AuditChainHooks";

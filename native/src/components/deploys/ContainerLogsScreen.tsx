@@ -1,8 +1,5 @@
 import { LegendList, type LegendListRef, type NativeScrollEvent, type NativeSyntheticEvent } from "@legendapp/list/react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
-import ArrowDown from "lucide-react-native/icons/arrow-down";
-import ScrollText from "lucide-react-native/icons/scroll-text";
-import WifiOff from "lucide-react-native/icons/wifi-off";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
@@ -11,6 +8,7 @@ import { ContainerLogLineRow } from "@/components/deploys/ContainerLogLineRow";
 import { LogsStatusBar } from "@/components/deploys/LogsStatusBar";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { EmptyState } from "@/components/EmptyState";
+import { ArrowDown, ScrollText, WifiOff } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useContainerLogs } from "@/hooks/ContainerLogHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";

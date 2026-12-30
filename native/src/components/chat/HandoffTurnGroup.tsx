@@ -1,7 +1,3 @@
-import ChevronRight from "lucide-react-native/icons/chevron-right";
-import CircleCheck from "lucide-react-native/icons/circle-check";
-import CircleDashed from "lucide-react-native/icons/circle-dashed";
-import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { interpolate, useAnimatedStyle } from "react-native-reanimated";
@@ -10,7 +6,8 @@ import { useCSSVariable } from "uniwind";
 import { formatElapsed, groupSteps, listedAct, liveStepLabel, runDirectory, turnOutcome, turnPhrase, turnSpanSeconds, type TurnOutcome, type AgentStep } from "@nexul/client-core/agentSteps";
 
 import { HandoffStepGroup } from "@/components/chat/HandoffStepGroup";
-import { Orbit } from "@/components/LoadingDisplay";
+import { Orbit } from "@/components/Orbit";
+import { ChevronRight, CircleCheck, CircleDashed, TriangleAlert } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useEntrance, useReducedMotion } from "@/lib/motion";
@@ -29,7 +26,7 @@ const sentence = (phrase: string): string => `${phrase.charAt(0).toUpperCase()}$
 // The web's outcome mark: only a failed step takes a status hue.
 const TurnGlyph = ({ outcome }: { outcome: TurnOutcome }) => (
   <>
-    {outcome === "running" && <Orbit />}
+    {outcome === "running" && <Orbit size={18} live />}
     {outcome === "failed" && <Icon as={TriangleAlert} aria-label="A step failed" className="size-4 text-destructive" />}
     {outcome === "unfinished" && <Icon as={CircleDashed} aria-label="Unfinished" className="size-4 text-muted-foreground" />}
     {outcome === "done" && <Icon as={CircleCheck} aria-label="Done" className="size-4 text-muted-foreground" />}

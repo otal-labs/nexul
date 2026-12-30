@@ -45,10 +45,10 @@ export const AddComputerPanel = ({ enrollment, computer, renewing, renewError, o
     <View className="gap-4 rounded-xl border border-border bg-card p-4">
       <Text className="text-row text-muted-foreground">{ADD_COMPUTER_LEAD}</Text>
       <ToggleGroup type="single" variant="outline" value={os} onValueChange={(next) => next && setOs(next as CommandOs)} aria-label="System">
-        <ToggleGroupItem value={CommandOs.Unix} isFirst className="min-h-11 px-3">
+        <ToggleGroupItem value={CommandOs.Unix} className="min-h-11 px-3">
           <Text>{COMMAND_OS_LABELS[CommandOs.Unix]}</Text>
         </ToggleGroupItem>
-        <ToggleGroupItem value={CommandOs.Windows} isLast className="min-h-11 px-3">
+        <ToggleGroupItem value={CommandOs.Windows} className="min-h-11 px-3">
           <Text>{COMMAND_OS_LABELS[CommandOs.Windows]}</Text>
         </ToggleGroupItem>
       </ToggleGroup>

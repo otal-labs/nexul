@@ -1,15 +1,12 @@
-import GitMerge from "lucide-react-native/icons/git-merge";
-import GitPullRequest from "lucide-react-native/icons/git-pull-request";
-import GitPullRequestClosed from "lucide-react-native/icons/git-pull-request-closed";
-import type { LucideIcon } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
+import { GitMerge, GitPullRequest, GitPullRequestClosed, type Glyph } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 import type { ReleaseEntry, ReleasePullRequest } from "@/models/Release";
 
-const prIcon: Record<ReleasePullRequest["state"], LucideIcon> = { open: GitPullRequest, merged: GitMerge, closed: GitPullRequestClosed };
+const prIcon: Record<ReleasePullRequest["state"], Glyph> = { open: GitPullRequest, merged: GitMerge, closed: GitPullRequestClosed };
 const prHue: Record<ReleasePullRequest["state"], string> = { open: "text-success", merged: "text-merged", closed: "text-destructive" };
 
 interface ReleaseTicketRowProps {

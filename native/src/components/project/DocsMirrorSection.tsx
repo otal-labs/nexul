@@ -53,7 +53,7 @@ const lastPush = (m: DocsMirror) => {
 
 const MirrorCard = ({ mirror }: { mirror: DocsMirror }) => (
   <View className="overflow-hidden rounded-xl border border-border bg-card">
-    <FactRow first label="Mirror">
+    <FactRow label="Mirror">
       <View className={cn("size-2 rounded-full", !mirror.enabled ? "bg-muted-foreground" : mirror.error ? "bg-destructive" : "bg-success")} />
       <Text className="text-row">{mirror.enabled ? "On" : "Off"}</Text>
     </FactRow>

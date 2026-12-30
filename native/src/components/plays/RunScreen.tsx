@@ -39,7 +39,7 @@ const RunStatus = ({ trail }: { trail: Trail }) => (
 const RunInputs = ({ inputs }: { inputs: Record<string, string> }) => (
   <Well title="Inputs">
     {Object.entries(inputs).map(([name, value], i) => (
-      <FactRow key={name} label={name} first={i === 0}>
+      <FactRow key={name} label={name}>
         <Text selectable className="shrink font-mono text-row">
           {value}
         </Text>
@@ -55,7 +55,7 @@ const RunFacts = ({ trail }: { trail: Trail }) => {
   return (
     <View className="gap-2">
       <View className="overflow-hidden rounded-xl border border-border bg-card">
-        <FactRow label="Nexul tools" first>
+        <FactRow label="Nexul tools">
           <Text className="text-row">{PLAY_TOOLSET_LABELS[toolset]}</Text>
         </FactRow>
         {trail.usage && (

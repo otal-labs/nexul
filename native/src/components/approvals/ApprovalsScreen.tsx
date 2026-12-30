@@ -1,4 +1,3 @@
-import ShieldQuestion from "lucide-react-native/icons/shield-question-mark";
 import { FlatList, View } from "react-native";
 
 import { statusAt } from "@nexul/client-core/approval";
@@ -9,6 +8,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RefreshList } from "@/components/RefreshList";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { ShieldQuestionMark } from "@/components/ui/glyphs";
 import { useFetchTokenApprovals } from "@/hooks/ApprovalHooks";
 import { useClockStore } from "@/stores/clockStore";
 
@@ -30,7 +30,7 @@ export const ApprovalsScreen = ({ tokenId }: { tokenId: string }) => {
       {!listed && header}
       {isPending && <LoadingDisplay message="Loading the calls" />}
       {error && <ErrorDisplay error={error} notFound="This token is gone or isn't yours." />}
-      {data && data.length === 0 && <EmptyState icon={ShieldQuestion} title="No calls from this token" message="A call it asks before shows here while it waits." />}
+      {data && data.length === 0 && <EmptyState icon={ShieldQuestionMark} title="No calls from this token" message="A call it asks before shows here while it waits." />}
       {listed && (
         <FlatList
           data={data}

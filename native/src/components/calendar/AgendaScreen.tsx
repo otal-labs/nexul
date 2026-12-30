@@ -1,5 +1,3 @@
-import CalendarDays from "lucide-react-native/icons/calendar-days";
-import Rss from "lucide-react-native/icons/rss";
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
 import { View } from "react-native";
@@ -10,6 +8,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Button } from "@/components/ui/button";
+import { CalendarDays, Rss } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchDueTickets, useFetchMeetings } from "@/hooks/CalendarHooks";

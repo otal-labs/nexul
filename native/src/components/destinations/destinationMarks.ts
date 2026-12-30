@@ -1,13 +1,10 @@
 import type { DeliveryTone, DestinationKind, NotificationDestination } from "@nexul/client-core/notificationDestinations";
 import { deliveryTone, lastSendWord } from "@nexul/client-core/notificationDestinations";
-import type { LucideIcon } from "lucide-react-native";
-import Hash from "lucide-react-native/icons/hash";
-import MessagesSquare from "lucide-react-native/icons/messages-square";
-import Webhook from "lucide-react-native/icons/webhook";
 
+import { type Glyph, Hash, MessagesSquare, Webhook } from "@/components/ui/glyphs";
 import { formatRelativeTime } from "@/lib/time";
 
-export const kindIcon: Record<DestinationKind, LucideIcon> = { slack: Hash, discord: MessagesSquare, webhook: Webhook };
+export const kindIcon: Record<DestinationKind, Glyph> = { slack: Hash, discord: MessagesSquare, webhook: Webhook };
 
 export const toneDot: Record<DeliveryTone, string> = {
   info: "bg-info",

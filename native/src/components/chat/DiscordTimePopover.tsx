@@ -1,5 +1,4 @@
 import { createEventInCalendarAsync } from "expo-calendar/legacy";
-import CalendarPlus from "lucide-react-native/icons/calendar-plus";
 import { useContext } from "react";
 import { Modal, Pressable, useWindowDimensions, View } from "react-native";
 
@@ -8,6 +7,7 @@ import { fullDiscordTime, type DiscordTime } from "@nexul/client-core/discordTim
 import { CalendarTitleContext } from "@/components/chat/calendarTitle";
 import { CopyButton } from "@/components/CopyButton";
 import { Button } from "@/components/ui/button";
+import { CalendarPlus } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { popoverPlace } from "@/lib/popoverPlace";

@@ -138,7 +138,7 @@ export const StartImportForm = () => {
       {asksRepository && repos.data?.length === 0 && <EmptyRow message="This project has no repository. Attach one in its settings first." />}
       {asksRepository && repos.data?.length === 1 && (
         <Well>
-          <FactRow first label="Repository">
+          <FactRow label="Repository">
             <Text className="shrink text-right font-mono text-xs">{repos.data[0]!.full_name}</Text>
           </FactRow>
         </Well>

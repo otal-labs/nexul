@@ -71,7 +71,7 @@ const Destination = ({ destination: d }: { destination: NotificationDestination 
   return (
     <View className="gap-6">
       <Well>
-        <FactRow first label="Type">
+        <FactRow label="Type">
           <Text className="text-row">{destinationKindLabel[d.kind]}</Text>
         </FactRow>
         <FactRow label="Host">

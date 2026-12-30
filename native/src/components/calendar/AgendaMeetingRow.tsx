@@ -1,11 +1,10 @@
 import { useRouter } from "expo-router";
-import CalendarClock from "lucide-react-native/icons/calendar-clock";
-import CalendarX from "lucide-react-native/icons/calendar-x";
 import { Pressable, View } from "react-native";
 
 import { isCancelled, type Meeting, type Occurrence } from "@nexul/client-core/calendar";
 
 import { StatusTile } from "@/components/StatusTile";
+import { CalendarClock, CalendarX } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useMeetingPlace } from "@/hooks/CalendarHooks";
 import { timeRange } from "@/lib/meetingTime";

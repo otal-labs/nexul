@@ -1,5 +1,3 @@
-import Check from "lucide-react-native/icons/check";
-import X from "lucide-react-native/icons/x";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
@@ -7,6 +5,7 @@ import { myReply, type Meeting, type Reply } from "@nexul/client-core/calendar";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Button } from "@/components/ui/button";
+import { Check, X } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useReplyToMeeting } from "@/hooks/CalendarHooks";

@@ -1,4 +1,3 @@
-import ExternalLink from "lucide-react-native/icons/external-link";
 import { Linking, Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
@@ -6,6 +5,7 @@ import { isCancelled, lastRepeatDay, REPEAT_LABELS, type Meeting } from "@nexul/
 
 import { MeetingPerson } from "@/components/calendar/MeetingPerson";
 import { FactRow } from "@/components/FactRow";
+import { ExternalLink } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useMeetingPlace } from "@/hooks/CalendarHooks";
 import { formatDayLabel } from "@/lib/time";
@@ -45,12 +45,12 @@ export const MeetingFacts = ({ meeting }: { meeting: Meeting }) => {
   return (
     <View className="overflow-hidden rounded-xl border border-border bg-card">
       {cancelled && (
-        <FactRow label="Status" first>
+        <FactRow label="Status">
           <View className="size-2 rounded-full bg-destructive" />
           <Text className="text-sm">Cancelled</Text>
         </FactRow>
       )}
-      <FactRow label="Repeats" first={!cancelled}>
+      <FactRow label="Repeats">
         <Text className="text-sm">{repeatText(meeting)}</Text>
       </FactRow>
       <FactRow label="Where">

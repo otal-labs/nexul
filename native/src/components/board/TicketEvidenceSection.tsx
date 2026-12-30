@@ -1,14 +1,3 @@
-import ChevronDown from "lucide-react-native/icons/chevron-down";
-import CircleAlert from "lucide-react-native/icons/circle-alert";
-import CircleCheck from "lucide-react-native/icons/circle-check";
-import CircleDashed from "lucide-react-native/icons/circle-dashed";
-import CircleX from "lucide-react-native/icons/circle-x";
-import FileText from "lucide-react-native/icons/file-text";
-import GitPullRequest from "lucide-react-native/icons/git-pull-request";
-import History from "lucide-react-native/icons/history";
-import ListChecks from "lucide-react-native/icons/list-checks";
-import ShieldCheck from "lucide-react-native/icons/shield-check";
-import type { LucideIcon } from "lucide-react-native";
 import { Children, type ReactNode } from "react";
 import { useRouter } from "expo-router";
 import { Linking, Pressable, View } from "react-native";
@@ -34,6 +23,7 @@ import { MessageImage } from "@/components/chat/MessageImage";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { SectionHead } from "@/components/SectionHead";
 import { RelativeTime } from "@/components/RelativeTime";
+import { ChevronDown, CircleAlert, CircleCheck, CircleDashed, CircleX, FileText, GitPullRequest, type Glyph, History, ListChecks, ShieldCheck } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchTicketEvidence } from "@/hooks/TicketEvidenceHooks";
@@ -44,7 +34,7 @@ import { attachmentPath } from "@/models/Attachment";
 const shownFailures = 5;
 
 // The web's evidence row: the icon in the status hue, the words plain; a stale row says so in words, never faded.
-const Row = ({ icon, iconClass, children }: { icon: LucideIcon; iconClass: string; children: ReactNode }) => (
+const Row = ({ icon, iconClass, children }: { icon: Glyph; iconClass: string; children: ReactNode }) => (
   <View className="flex-row gap-3 px-4 py-3">
     <Icon as={icon} className={cn("mt-0.5 size-4", iconClass)} />
     <View className="min-w-0 flex-1 gap-1">{children}</View>
@@ -68,7 +58,7 @@ const OutLink = ({ url, label }: { url: string; label: string }) => (
   </Pressable>
 );
 
-const checkMark: Record<EvidenceCheck["state"], { icon: LucideIcon; iconClass: string; label: string }> = {
+const checkMark: Record<EvidenceCheck["state"], { icon: Glyph; iconClass: string; label: string }> = {
   passing: { icon: CircleCheck, iconClass: "text-success", label: "checks passing" },
   failing: { icon: CircleX, iconClass: "text-destructive", label: "checks failing" },
   pending: { icon: CircleDashed, iconClass: "text-info", label: "checks pending" },

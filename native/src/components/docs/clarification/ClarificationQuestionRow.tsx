@@ -1,10 +1,9 @@
 import { questionRow, type ClarificationQuestion } from "@nexul/client-core/clarification";
 import { answerLine, rowStatus, type ChecklistRowStatus } from "@nexul/client-core/questionChecklist";
-import Check from "lucide-react-native/icons/check";
-import Minus from "lucide-react-native/icons/minus";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
+import { CheckBold, MinusBold } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
@@ -29,8 +28,8 @@ const Marker = ({ status, open, number }: { status: ChecklistRowStatus; open: bo
       !open && status === "pending" && "border border-border",
     )}
   >
-    {!open && status === "answered" && <Icon as={Check} size={14} strokeWidth={3} className="text-background" />}
-    {!open && status === "skipped" && <Icon as={Minus} size={14} strokeWidth={3} className="text-muted-foreground" />}
+    {!open && status === "answered" && <Icon as={CheckBold} size={14} className="text-background" />}
+    {!open && status === "skipped" && <Icon as={MinusBold} size={14} className="text-muted-foreground" />}
     {(open || status === "pending") && <Text className={cn("font-mono text-micro", open ? "text-background" : "text-muted-foreground")}>{number}</Text>}
   </View>
 );

@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
-import TicketIcon from "lucide-react-native/icons/ticket";
 import { Pressable } from "react-native";
 
+import { Ticket as TicketIcon } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
