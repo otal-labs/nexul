@@ -22,7 +22,7 @@ documentation disagree on an API, the documentation wins.
 | Fonts | expo-font config plugin | Inter and JetBrains Mono embedded at build time, one family each with its weights; the display face is `assets/fonts/Inter-Display.ttf`, a static cut of Inter (opsz 32, wght 600; Latin, Greek, Cyrillic and Vietnamese) made with fontTools' instancer and subsetter from the Google Fonts variable file, because Android does not apply variable axes reliably |
 | Motion | react-native-reanimated with react-native-worklets | Every animation runs on the UI thread from shared values; the curves and the reduced-motion hook are in `src/lib/motion.ts` |
 | Haptics | expo-haptics | Only through `src/lib/haptics.ts`, a no-op on the web: a selection tick for a new choice in a picker or toggle group, a light tap for a switch, checkbox or task tick, Warning on a destructive button's confirm and on a declined change, Success on an accepted one; never on scroll or a plain navigation tap |
-| Gestures | react-native-gesture-handler | The board's hold-and-drag and the Inbox's swipe to mark read or unread; `GestureHandlerRootView` wraps the app in the root layout |
+| Gestures | react-native-gesture-handler | The board's hold-and-drag and the Inbox's swipe to mark read or unread, one gesture per list; `GestureHandlerRootView` wraps the app in the root layout |
 | App icon, splash, notification icon | PNGs in `native/assets/`, generated | The master is `native/assets/mark.svg`; after changing it run `bun scripts/generateIcons.ts` in `web/` (headless Chromium through playwright) and commit the PNGs, including the web favicons and touch icons in `web/public/` |
 | Updates | expo-updates | Runtime version policy `appVersion`; `updates.url` comes from the environment at build time |
 | Web content | react-native-webview | Only an HTML page in a doc, a ticket or a chat message (ADR 0180, ADR 0290): `HtmlPageView`, never a screen of the web app; a link from the page opens only right after the reader touches it |
@@ -319,9 +319,9 @@ as written. In particular:
 - What a list costs is what each row mounts, measured on a release build at a heavy user's size (1,400 tickets, a
   400-message thread): a hook that opens a query in a row opens it a hundred times, so the list looks people and access
   up once and hands them down (`MessageList`, `areaAccessNow` for a press); a gesture belongs to the list, which asks the
-  touched row what it is (`useBoardGesture`); rows with no state of their own are recycled (`recycleItems`,
+  touched row what it is (`useBoardGesture`, `useInboxSwipe`); rows with no state of their own are recycled (`recycleItems`,
   `getItemType`); and text with nothing to mark up skips the markdown view (`MARKED` in `MessageMarkdown`). A list the
-  server caps at a screen or two whose rows swipe, the Inbox, is a `FlatList` that keeps every row.
+  server caps at a screen or two, the Inbox, is a `FlatList` that keeps every row.
 - Nothing on a screen moves without a stop while nobody touches it: a mark that turned as long as a play ran had the phone
   draw 77 frames a second. `Orbit` turns once every 7 seconds; only a loader spins (`Orbit.test.tsx`).
 - Compare two builds by CPU time per thread (`/proc/<pid>/task/*/stat`) over the same flings, not by frame times: the

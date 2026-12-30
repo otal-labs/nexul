@@ -1,6 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
+import { State, type PanGesture } from "react-native-gesture-handler";
+import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
+
 import { api } from "@/api/client";
 import { InboxScreen, subjectRoute } from "@/components/inbox/InboxScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
@@ -381,6 +384,28 @@ describe("InboxScreen", () => {
 
     expect(await screen.findByText("Brand new")).toBeTruthy();
     expect(mockDiscs.drawn).toBe(1);
+  });
+
+  // The list holds one gesture for every row, so it has to find the row the finger landed on.
+  test("a row pulled aside is marked read, one let go early isn't, and a pull on a section's head does nothing", async () => {
+    mockInbox([ticketNotification, { ...ticketNotification, id: "n4", subject_id: "t-4", subject_title: "Add board" }]);
+    jest.mocked(api.post).mockResolvedValue(undefined);
+    await renderScreen();
+    const row = await screen.findByRole("button", { name: /Add board/ });
+    const pull = async (from: Parameters<typeof fireEvent>[0], translationX: number) => {
+      await fireEvent(screen.getByTestId("inbox-list"), "startShouldSetResponderCapture");
+      await fireEvent(from, "pressIn");
+      await act(async () =>
+        fireGestureHandler<PanGesture>(getByGestureTestId("inbox-swipe"), [{ state: State.BEGAN }, { state: State.ACTIVE }, { translationX }, { state: State.END, translationX, velocityX: 0 }]),
+      );
+    };
+
+    await pull(row, -30);
+    expect(api.post).not.toHaveBeenCalled();
+    await pull(screen.getByTestId("inbox-list"), -120);
+    expect(api.post).not.toHaveBeenCalled();
+    await pull(screen.getByRole("button", { name: /Write migrations/ }), -120);
+    expect(jest.mocked(api.post).mock.calls).toEqual([["/api/notifications/n1/read"]]);
   });
 
   test("mark all read marks only the selected workspace read", async () => {

@@ -1,6 +1,8 @@
 import { useCallback, useMemo, type ReactElement } from "react";
-import { FlatList } from "react-native";
+import { FlatList, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 
+import { InboxSwipeContext, useInboxSwipe } from "@/components/inbox/inboxSwipe";
 import { LanesSection } from "@/components/inbox/LanesSection";
 import { NotificationRow } from "@/components/inbox/NotificationRow";
 import { RefreshList } from "@/components/RefreshList";
@@ -35,19 +37,26 @@ export const NotificationFeed = ({ notifications, lanes, empty, refreshing, onRe
     ),
     [onSelect, onMarkRead, onMarkUnread],
   );
+  const { swipe, gesture, forget } = useInboxSwipe();
   return (
-    <FlatList
-      {...list}
-      className="flex-1"
-      data={rows}
-      keyExtractor={(row) => (row.kind === "head" ? row.title : `${row.latest.subject_type}:${row.latest.subject_id}`)}
-      // The server sends fifty at most, so every row stays mounted: rebuilding one with its swipe mid-fling cost more than keeping it.
-      initialNumToRender={8}
-      removeClippedSubviews={false}
-      ListHeaderComponent={lanes ? <LanesSection /> : null}
-      ListEmptyComponent={empty}
-      renderItem={renderItem}
-      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={progressViewOffset} />}
-    />
+    <InboxSwipeContext value={swipe}>
+      <GestureDetector gesture={gesture}>
+        <View testID="inbox-list" className="flex-1" onStartShouldSetResponderCapture={forget}>
+          <FlatList
+            {...list}
+            className="flex-1"
+            data={rows}
+            keyExtractor={(row) => (row.kind === "head" ? row.title : `${row.latest.subject_type}:${row.latest.subject_id}`)}
+            // The server sends fifty at most, so every row stays mounted: rebuilding one mid-fling cost more than keeping it.
+            initialNumToRender={8}
+            removeClippedSubviews={false}
+            ListHeaderComponent={lanes ? <LanesSection /> : null}
+            ListEmptyComponent={empty}
+            renderItem={renderItem}
+            refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={progressViewOffset} />}
+          />
+        </View>
+      </GestureDetector>
+    </InboxSwipeContext>
   );
 };
