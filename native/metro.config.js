@@ -13,6 +13,14 @@ config.maxWorkers = Math.min(config.maxWorkers, 8);
 const { constructor: FileStore } = config.cacheStores[0];
 config.cacheStores = [new FileStore({ root: path.join(__dirname, ".expo/metro-cache") })];
 
+// expo-router's own Android toolbar brings Jetpack Compose: 80 modules, and a native one that names a hundred views, at every start.
+const noExpoUi = require.resolve("./scripts/noExpoUi.js");
+const { resolveRequest } = config.resolver;
+config.resolver.resolveRequest = (context, name, platform) => {
+  if (platform === "android" && /^@expo\/ui(\/|$)/.test(name)) return { type: "sourceFile", filePath: noExpoUi };
+  return (resolveRequest ?? context.resolveRequest)(context, name, platform);
+};
+
 module.exports = withUniwindConfig(config, {
   cssEntryFile: "./src/global.css",
   dtsFile: "./src/uniwind-types.d.ts",

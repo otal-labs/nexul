@@ -70,11 +70,24 @@
     "knip": "^6.58.0",
     "typescript": "~6.0.3"
   },
+  "expo": {
+    "autolinking": {
+      "android": {
+        "exclude": ["@livekit/react-native-expo-plugin", "@expo/ui"]
+      }
+    }
+  },
+  "reanimated": {
+    "staticFeatureFlags": {
+      "ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS": true
+    }
+  },
   "enriched-markdown": {
     "enableCodeHighlight": false,
     "enableMath": false
   },
   "patchedDependencies": {
-    "react-native-enriched-markdown@1.0.2": "patches/react-native-enriched-markdown@1.0.2.patch"
+    "react-native-enriched-markdown@1.0.2": "patches/react-native-enriched-markdown@1.0.2.patch",
+    "expo-router@57.0.23": "patches/expo-router@57.0.23.patch"
   }
 }

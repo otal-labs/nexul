@@ -10,6 +10,7 @@ import { meQuery, useFetchMe } from "@/hooks/AuthHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { only, type Parts } from "@/lib/keptParts";
 import { defineQuery } from "@/lib/liveQuery";
+import { ascending } from "@/lib/order";
 import { queryClient } from "@/lib/queryClient";
 import { shownAtOnce } from "@/lib/shownAtOnce";
 import type { PlayType, WorkspacePlay } from "@/models/Play";
@@ -142,7 +143,7 @@ export const useFetchPlayRunStats = (workspaceId: string, playId: string) => use
 // shortcut: a running run older than the newest 20 of its play is left out; a workspace-wide active-runs route would lift it.
 const NOW_PAGE = 20;
 
-const byNewest = (a: PlayRun, b: PlayRun) => b.started_at.localeCompare(a.started_at);
+const byNewest = (a: PlayRun, b: PlayRun) => ascending(b.started_at, a.started_at);
 
 // What runs across the workspace now: each busy play's newest runs and those waiting on an answer, only the ones still going.
 export const useNowRuns = (plays: WorkspacePlay[]) =>

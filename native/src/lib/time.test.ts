@@ -1,4 +1,4 @@
-import { formatCalendarTime, formatDayLabel, formatRelativeTime } from "@/lib/time";
+import { formatCalendarTime, formatDayLabel, formatRelativeTime, formatShortDay } from "@/lib/time";
 
 const now = Date.parse("2026-09-28T12:00:00Z");
 
@@ -23,6 +23,21 @@ describe("formatCalendarTime", () => {
   test("ten minutes earlier across midnight is yesterday", () => {
     expect(formatCalendarTime("2026-10-06T23:50:00", justAfterMidnight)).toBe("Yesterday at 23:50");
   });
+});
+
+// A list dates every row it draws, and on the phone each formatter made is a call into Java.
+test("an older day reads as the phone writes dates, by one formatter however many rows ask", () => {
+  const DateTimeFormat = Intl.DateTimeFormat;
+  const made = jest.spyOn(Intl, "DateTimeFormat").mockImplementation((...args) => new DateTimeFormat(...args));
+  const morning = Date.parse("2026-10-07T09:00:00");
+  const days = Array.from({ length: 14 }, (_, i) => new Date(2026, 8, i + 1, 21, 5));
+
+  const labels = days.map((day) => formatCalendarTime(day.toISOString(), morning));
+
+  expect(made.mock.calls.length).toBeLessThanOrEqual(1);
+  made.mockRestore();
+  expect(labels).toEqual(days.map((day) => `${new Intl.DateTimeFormat().format(day)} 21:05`));
+  expect(formatShortDay("2026-12-01")).toBe(new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(new Date(2026, 11, 1)));
 });
 
 describe("formatDayLabel", () => {

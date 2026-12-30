@@ -9,6 +9,7 @@ import { useScreenList } from "@/components/screen/Screen";
 import { Text } from "@/components/ui/text";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { dateOf, type AgendaDay, type AgendaItem } from "@/lib/agenda";
+import { ascending } from "@/lib/order";
 import { formatDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import type { Project } from "@/models/Project";
@@ -22,7 +23,7 @@ const itemKey = (item: AgendaItem) => (item.kind === "due" ? `due:${item.ticket.
 
 // Today always stands in the list, so an empty one reads as free and not as missing.
 const agendaRows = (days: AgendaDay[], today: string): AgendaListRow[] => {
-  const all = days.some((day) => day.key === today) ? days : [{ key: today, label: "Today", items: [] }, ...days].sort((a, b) => a.key.localeCompare(b.key));
+  const all = days.some((day) => day.key === today) ? days : [{ key: today, label: "Today", items: [] }, ...days].sort((a, b) => ascending(a.key, b.key));
   return all.flatMap((day): AgendaListRow[] => [
     { kind: "day", key: day.key, label: day.label, date: day.key === today ? formatDate(dateOf(today).toISOString()) : undefined },
     ...(day.items.length === 0 ? [{ kind: "free", key: `free:${day.key}` } as const] : []),

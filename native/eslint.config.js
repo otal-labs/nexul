@@ -5,6 +5,10 @@ const expoConfig = require("eslint-config-expo/flat");
 const sdkTypesOnly = { name: "@otal-labs/nexul-sdk/events", message: "Import the event catalog with `import type`.", allowTypeImports: true };
 const noElse = { selector: "IfStatement[alternate]", message: "Early return, no else." };
 const noBarrel = { selector: "ExportAllDeclaration", message: "No barrels. Import by full path." };
+const javaLocale = {
+  selector: "MemberExpression[property.name=/^(localeCompare|toLocaleDateString|toLocaleTimeString)$/]",
+  message: "Hermes on Android makes a Java collator or formatter for every call: ascending() in @/lib/order, or a format in @/lib/time.",
+};
 const arbitraryTextSize = String.raw`/(^|[\s"'\x60:])text-\[\d+(\.\d+)?(px|rem)\]/`;
 const typeScaleMessage = "Use a step of the type scale in global.css (text-micro, text-row, text-body…), not an arbitrary text size.";
 const buttonClassName = String.raw`JSXOpeningElement[name.name=/^(Button|ActionButton|LockedActionButton)$/] > JSXAttribute[name.name="className"]`;
@@ -52,7 +56,7 @@ module.exports = defineConfig([
   {
     files: ["src/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-syntax": ["error", noElse, noBarrel, ...colourSyntax,
+      "no-restricted-syntax": ["error", noElse, noBarrel, javaLocale, ...colourSyntax,
         { selector: `Literal[value=${arbitraryTextSize}]`, message: typeScaleMessage },
         { selector: `TemplateElement[value.raw=${arbitraryTextSize}]`, message: typeScaleMessage },
         { selector: `${buttonClassName} Literal[value=${opacityClass}]`, message: opacityMessage },

@@ -2,7 +2,7 @@ import { queryClient } from "@/lib/queryClient";
 import { useChatDraftStore } from "@/stores/chatDraftStore";
 import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 
-const mockSecureStore = jest.requireMock("expo-secure-store") as { secrets: Map<string, string>; getItem: jest.Mock };
+const mockSecureStore = jest.requireMock("expo-secure-store") as { secrets: Map<string, string>; getItem: jest.Mock; setItem: jest.Mock };
 const mockSecrets = mockSecureStore.secrets;
 
 const relaunch = () => {
@@ -54,6 +54,20 @@ describe("sessionStore", () => {
     mockSecrets.set("session_token", "ses_saved");
 
     expect(relaunch()).toMatchObject({ host: "https://nexul.example.com", signedIn: true, token: "ses_saved" });
+  });
+
+  test("a sign-in that fails on its token leaves the last server's token beside no other address", () => {
+    useSessionStore.getState().signIn("https://one.example.com", "ses_one");
+    const write = mockSecureStore.setItem.getMockImplementation() as (key: string, value: string) => void;
+    mockSecureStore.setItem.mockImplementation((key: string, value: string) => {
+      if (value === "ses_two") throw new Error("keystore");
+      write(key, value);
+    });
+
+    expect(() => useSessionStore.getState().signIn("https://two.example.com", "ses_two")).toThrow("keystore");
+    mockSecureStore.setItem.mockImplementation(write);
+
+    expect(relaunch()).toMatchObject({ signedIn: false, token: null });
   });
 
   test("an app closed right after signing out opens signed out", () => {
