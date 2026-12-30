@@ -3178,7 +3178,7 @@ It shares the token names, the accent's roles, the status hues, the glyphs and t
 | `faint` | a chevron, a mark nobody has to read; never text |
 | `float`, `float-selected`, `float-edge` | the floating material, the pill of what is selected on it, its hairline edge |
 | `popover-card` | a well on a sheet, where `card` would sink into it |
-| `scrim` | what dims the screen behind the menu |
+| `scrim` | the ground laid over the screen behind the menu |
 | `shadow-float` | the one shadow: only what floats has it |
 
 `card` is the well, `secondary` the quiet fill of a chip or a second button, `brand-tint` the ember under a question in a
@@ -3207,10 +3207,11 @@ Type. Inter, and `Inter Display`, a static cut at optical size 32 and weight 600
 - **The bar.** A 58pt pill with Inbox, Chat, Board, Deploys and the switch, 8pt over the phone's own inset; the current
   place is a lighter pill and a filled glyph, and the switch wears the glyph of the place opened from the menu. A screen with a footer of its own (a composer, a record's main acts) puts it
   where the bar was, and the bar steps aside.
-- **The menu.** What the bar has no room for, standing over a bar that stays in reach: the workspace, search and settings,
-  then what a team works in, in one column that ends in All, a screen that adds what runs the instance. It opens on the
-  switch or by holding any tab, and goes when the page under it changes.
-- **Now.** The mark in a circle beside the bar. Grey and still, or ink with an ember satellite and turning while a play
+- **The menu.** The bar grown up, one surface: its four places stay where they are at the foot, and over them stand the
+  workspace, search and settings, then what a team works in, in one column that ends in All, a screen that adds what runs
+  the instance. The place that is open has the pill and its filled glyph. The page behind steps back into its own ground
+  (`scrim`), not into the dark. It opens on the switch or by holding any tab, and goes when the page under it changes.
+- **Now.** The mark in a circle beside the bar. Ink, still at rest, with an ember satellite and turning while a play
   runs, with an ember count of the questions only the viewer can answer.
 - **Sheets.** A panel 8pt in from the edges with a 32pt corner; a choice in it is a 50pt row, checked in ember.
 - **Wells** have a 20pt corner and stand 14pt apart, 16pt from the edge. A record's properties are chips in one well under
@@ -3222,10 +3223,12 @@ Type. Inter, and `Inter Display`, a static cut at optical size 32 and weight 600
 - A row is 48pt: a mark, one line, and at the right only what changes what the reader would do. A second line where it
   does. Keys, types and labels live on the record, and in the row's accessibility label.
 - A row says what it is about before what happened: a notice, a thread and a run are named by their ticket's title, with the
-  key and the event on the second line. Everything that happened to one thing is one row, at its newest word.
+  key and the event on the second line. Plain news about one thing is one row, at its newest word; whatever asks
+  something of its reader (a question, an approval, a mention) keeps a row of its own, so nothing newer covers it.
 - Lists of things that happened are newest first, under Today, This week and Earlier in the Inbox. A thread leads with the
   face of whoever spoke last.
-- How something ended is a small badge on its disc: a check or a cross. The disc keeps its colour for what waits or warns.
+- When something happened stands at the right end of the second line, in every list.
+- How something ended is a filled check or cross, the same mark everywhere; on a disc it is a small badge. The disc keeps its colour for what waits or warns.
 - A switch belongs on the page of the thing it switches. A list says "Off" and never shows a column of switches.
 - A ticket's stage is a ring that fills: dashed, half, three quarters, a dot in its middle, then a solid disc with a check.
 - The board leads with what is under way: progress, review, testing, then the backlog, and done last.

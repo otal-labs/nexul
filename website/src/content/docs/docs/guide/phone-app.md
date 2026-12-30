@@ -37,7 +37,7 @@ The phone stays signed in for 90 days after you last used it. It shows under **D
 
 ### Getting around
 
-The bar at the bottom has **Inbox**, **Chat**, **Board** and **Deploys**, then the menu button. Press it, or hold any of the four, and the menu opens over the bar:
+The bar at the bottom has **Inbox**, **Chat**, **Board** and **Deploys**, then the menu button. Press it, or hold any of the four, and the bar opens into the menu, the four still at its foot:
 
 - your workspace's name, which switches to another workspace;
 - **Search** and **Your settings**, as icons beside it;
@@ -54,7 +54,7 @@ The mark in the circle beside the bar opens **Now**, for whoever may read plays.
 
 Your [lanes](/docs/guide/docs-tickets-and-board/#needs-you) are on top, side by side: **Needs you**, **Working**, **In review** and **To merge**, each with its count. Tap one to see its tickets. Each row says why the ticket is there and opens it. A play waiting on your answer opens its run, and the pull request icon opens the pull request. With nothing in any lane, they aren't shown.
 
-Your notifications are below them, under **Today**, **This week** and **Earlier**. Everything about one ticket, doc or stack is one row: its title, then the last thing that happened and when. Opening it marks all of them read. The check marks at the top are **Mark all read**. Swipe one to the left to mark just that one read without opening it, or swipe a read one to put it back as unread. A screen reader gets the same as **Mark read** and **Mark unread** actions on the row. Tapping a push notification from another workspace switches the app to that workspace and opens it there.
+Your notifications are below them, under **Today**, **This week** and **Earlier**. News about one ticket or doc is one row: its title, then the last thing that happened and when. Opening it marks that news read. A question, an approval or a mention always has a row of its own. The check marks at the top are **Mark all read**. Swipe one to the left to mark just that one read without opening it, or swipe a read one to put it back as unread. A screen reader gets the same as **Mark read** and **Mark unread** actions on the row. Tapping a push notification from another workspace switches the app to that workspace and opens it there.
 
 Some notices open the thing to decide:
 
