@@ -72,7 +72,7 @@ const ConversationRowView = ({ conversation, unreadCount, dmCtx }: ConversationR
     >
       <ConversationMark conversation={conversation} dmCtx={dmCtx} />
       <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className={cn("text-body pr-0.5 tracking-[-0.2px]", unread ? "font-medium" : "text-soft-foreground")}>
+        <Text numberOfLines={1} className={cn("text-body", unread ? "font-medium" : "text-soft-foreground")}>
           {label}
         </Text>
         {!!last && (

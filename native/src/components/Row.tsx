@@ -32,7 +32,7 @@ export const Row = ({ title, sub, leading, trailing, chevron = false, inset = fa
     <>
       {leading}
       <View className="min-w-0 flex-1">
-        <Text numberOfLines={lines} className={cn("text-body font-medium pr-0.5 tracking-[-0.2px]", quiet && "text-muted-foreground")}>
+        <Text numberOfLines={lines} className={cn("text-body font-medium", quiet && "text-muted-foreground")}>
           {title}
         </Text>
         {typeof sub === "string" && (

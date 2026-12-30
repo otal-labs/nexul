@@ -33,7 +33,7 @@ const StepRow = ({ step, runId }: { step: AutomationRunStep; runId: string }) =>
     >
       <Icon as={done ? CircleCheck : CircleX} className={cn("mt-px size-[18px]", done ? "text-success" : "text-destructive")} />
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-body font-medium pr-0.5 tracking-[-0.2px]">{step.name}</Text>
+        <Text className="text-body font-medium">{step.name}</Text>
         <Text className="text-row tabular-nums text-muted-foreground">{stepTiming(step)}</Text>
         {step.error && <Text className="font-mono text-row text-destructive">{step.error}</Text>}
         {kept && <Text className="text-row text-muted-foreground">{KEPT_FROM_EARLIER}</Text>}

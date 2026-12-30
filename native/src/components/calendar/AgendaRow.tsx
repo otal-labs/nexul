@@ -18,7 +18,7 @@ export const AgendaRow = ({ time, title, sub, off = false, onPress }: AgendaRowP
   <Pressable role="button" onPress={onPress} className="min-h-12 flex-row items-center gap-3 px-5 py-2 active:bg-accent">
     <Text className="min-w-[84px] text-row tabular-nums text-muted-foreground">{time}</Text>
     <View className="min-w-0 flex-1">
-      <Text numberOfLines={1} className={cn("text-body font-medium pr-0.5 tracking-[-0.2px]", off && "text-muted-foreground line-through")}>
+      <Text numberOfLines={1} className={cn("text-body font-medium", off && "text-muted-foreground line-through")}>
         {title}
       </Text>
       {!!sub && (
