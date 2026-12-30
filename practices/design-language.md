@@ -250,7 +250,7 @@ and no fourth family.
 - JetBrains Mono for technical data: ids, repositories, targets, counts,
   timestamps, code, terminal output. Use `.technical` or `font-mono`.
 
-The web app and the site load Fraunces the way its platform renders it best, at the same
+The web app and the site load Fraunces the way each platform renders it best, at the same
 axis settings:
 
 | Surface | File | Axes |

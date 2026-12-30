@@ -28,9 +28,9 @@ MARKER = "// Written by scripts/buildGlyphs.py: everything below this line is re
 
 LUCIDE = """
 activity app-window arrow-down arrow-left arrow-right-left arrow-up at-sign bell bell-off bell-ring book-open bookmark
-bot box brain bug building-complex calendar-clock calendar-days calendar-plus calendar-x check check-check chevron-down
+bot box brain bug building-complex calendar-clock calendar-days calendar-plus calendar-x check check-check chevron-down chevron-left
 chevron-right chevron-up chevrons-up chevrons-up-down circle circle-alert circle-check circle-check-big circle-dashed
-circle-dot circle-minus circle-pause circle-play circle-question-mark circle-user circle-x clipboard-check cloud-upload
+circle-dot circle-minus circle-pause circle-play circle-question-mark circle-user circle-x clipboard-check clock cloud-upload
 code copy corner-down-right database-backup ellipsis equal external-link eye file-archive file-pen file-pen-line
 file-plus file-search file-text flag flask-conical folder folder-lock gauge git-branch git-merge git-pull-request
 git-pull-request-arrow git-pull-request-closed globe hand hash headphones history image-off import inbox key-round
