@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent } from "@testing-library/react-native";
+import { act, render, screen, userEvent } from "@testing-library/react-native";
 import { Linking } from "react-native";
+
+import { laneEmptyLine } from "@nexul/client-core/ticketLane";
 
 import { api } from "@/api/client";
 import { LanesSection } from "@/components/inbox/LanesSection";
@@ -33,7 +35,7 @@ const lanePath = (lane: string, limit = 5) => `/api/tickets/lanes?workspace_id=w
 
 const serve = (lanes: Record<string, unknown>) =>
   jest.mocked(api.get).mockImplementation(async (path: string) => {
-    if (path === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
+    if (path === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }, { id: "ws-2", name: "Globex" }];
     if (path === "/api/projects?workspace_id=ws-1") return [{ id: "p-1", name: "Acme", prefix: "ACME" }];
     if (path in lanes) return lanes[path];
     throw new Error(`unexpected GET ${path}`);
@@ -58,6 +60,35 @@ describe("LanesSection", () => {
     await renderSection();
 
     expect(await screen.findByText(`unexpected GET ${lanePath("needs_you")}`)).toBeTruthy();
+  });
+
+  test("a lane being read keeps the counts and shows none of the last lane's tickets", async () => {
+    serve({ [lanePath("needs_you")]: needsYou, [lanePath("working")]: new Promise(() => undefined), [lanePath("in_review")]: new Promise(() => undefined) });
+    await renderSection();
+    await screen.findByText("Write migrations");
+    const user = userEvent.setup();
+
+    await user.press(screen.getByRole("tab", { name: /^Working/ }));
+    expect(screen.queryByText("Write migrations")).toBeNull();
+    expect(screen.getByLabelText("Needs you, 3")).toBeTruthy();
+    expect(screen.getByLabelText("Loading your lanes")).toBeTruthy();
+    expect(screen.queryByText(/more$/)).toBeNull();
+
+    // The counts already say there is nothing here.
+    await user.press(screen.getByRole("tab", { name: /^In review/ }));
+    expect(screen.queryByLabelText("Loading your lanes")).toBeNull();
+    expect(screen.getByText(laneEmptyLine.in_review)).toBeTruthy();
+  });
+
+  test("another workspace's lanes never stand under this one's name", async () => {
+    serve({ [lanePath("needs_you")]: needsYou });
+    await renderSection();
+    await screen.findByText("Write migrations");
+    jest.mocked(api.get).mockReturnValue(new Promise(() => undefined));
+
+    await act(async () => useWorkspaceStore.setState({ selectedWorkspaceId: "ws-2" }));
+
+    expect(screen.queryByText("Write migrations")).toBeNull();
   });
 
   test("each row says why it is in its lane and opens the ticket, a question its run, a pull request the pull request", async () => {

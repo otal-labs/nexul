@@ -20,7 +20,8 @@ behind it.
   that a query changed. An idle moment stops after about 200 KB of JSON and leaves the rest to the next, so a large board
   holds up other work once and not together with everything else; on the way to the background all of it is written.
 - **`kept: false` leaves a query off**: one with a secret or an address that is a credential, a live log or transcript, a
-  search, and an answer that is wrong when it is late (who is in a call, an approval, a row an edit sends back whole).
+  search, and an answer that is wrong when it is late (who is in a call, an approval, which play works on a ticket, a play's
+  runs, a row an edit sends back whole). A ticket's or doc's runs are kept without those still going.
   `hooks/liveTopics.test.ts` lists each with its reason, so a new one is a decision.
 - **What is kept is what the phone shows, not what the server sent.** A server's answer holds more than the phone's type
   names: a stack carries its variables' values for whoever may write it. Where the server's struct has such a field, the

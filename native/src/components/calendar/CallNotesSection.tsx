@@ -16,11 +16,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Well } from "@/components/Well";
 import { callNotesConflict, useSaveCallNotes } from "@/hooks/CalendarHooks";
 import { useResolveMentions } from "@/hooks/MentionHooks";
+import { useOpenTicket } from "@/hooks/useOpenTicket";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 
 // The tickets and docs the notes link, each opening where the viewer may read it; linking them stays on the web.
 const CallNoteLinks = ({ links }: { links: MentionRef[] }) => {
   const router = useRouter();
+  const openTicket = useOpenTicket();
   const workspace = useSelectedWorkspace();
   const canReadTickets = useAreaAccess()?.("tickets") ?? false;
   const { data: chips } = useResolveMentions(workspace?.id, links);
@@ -41,7 +43,7 @@ const CallNoteLinks = ({ links }: { links: MentionRef[] }) => {
             title={text}
             {...(opens && {
               role: "link" as const,
-              onPress: () => router.push(link.type === "ticket" ? `/board/ticket/${link.id}` : `/more/docs/${link.id}`),
+              onPress: () => (link.type === "ticket" ? openTicket(link.id) : router.push(`/more/docs/${link.id}`)),
             })}
           />
         );

@@ -224,7 +224,7 @@ describe("StackScreen runbooks", () => {
     await unfold("Runbooks");
     await userEvent.press(await screen.findByRole("button", { name: "Runbook Restart acme-web safely" }));
 
-    expect(mockPush).toHaveBeenCalledWith("/more/docs/doc-1");
+    expect(mockPush).toHaveBeenCalledWith("/more/docs/doc-1", { withAnchor: true });
   });
 
   test("a runbooks frame rereads only the stack it names", async () => {

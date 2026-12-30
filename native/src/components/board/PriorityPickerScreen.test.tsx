@@ -61,7 +61,7 @@ describe("PriorityPickerScreen", () => {
 
     await userEvent.setup().press(screen.getByRole("radio", { name: "No priority" }));
 
-    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/priority", { priority: "" });
+    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/priority", { priority: "" }, 15_000);
     expect(mockBack).toHaveBeenCalled();
     expect(client.getQueryData<{ priority: string }>([getTicketKey, "t-1", ""])?.priority).toBe("");
   });

@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
 
 import { MessageList } from "@/components/chat/MessageList";
 import { useEntrance } from "@/lib/motion";
 import type { Message } from "@/models/Chat";
+import { useClockStore } from "@/stores/clockStore";
 
 jest.mock("@/lib/motion", () => {
   const actual = jest.requireActual<typeof import("@/lib/motion")>("@/lib/motion");
@@ -42,4 +43,18 @@ test("what the first answer adds to the kept messages stands still, and only a l
   await rerender(<MessageList messages={[kept, missed, live]} answered />);
   expect(screen.getByText("live")).toBeTruthy();
   expect(moved()).toBe(1);
+});
+
+test("a thread left open past midnight stops calling yesterday Today", async () => {
+  jest.useFakeTimers({ now: new Date(2026, 8, 28, 23, 50) });
+  useClockStore.getState().tick();
+  await render(<MessageList messages={[{ ...message("late"), created_at: new Date(2026, 8, 28, 23, 40).toISOString() }]} answered />);
+  expect(screen.getByText("Today")).toBeTruthy();
+
+  jest.setSystemTime(new Date(2026, 8, 29, 8, 0));
+  await act(async () => useClockStore.getState().tick());
+
+  expect(screen.queryByText("Today")).toBeNull();
+  expect(screen.getByText("Yesterday")).toBeTruthy();
+  jest.useRealTimers();
 });

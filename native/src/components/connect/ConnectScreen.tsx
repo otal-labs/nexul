@@ -1,4 +1,5 @@
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -19,9 +20,13 @@ export const ConnectScreen = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
+  // Pushed and not redirected to, so Back from a code that fails leads here, to the scanner.
+  useEffect(() => {
+    if (host && code) router.push({ pathname: "/connect/manual", params: { host, code, auto: "1" } });
+  }, [router, host, code]);
+
   return (
     <View style={{ paddingTop: insets.top, paddingBottom: insets.bottom + 16 }} className="flex-1 bg-background">
-      {host && code && <Redirect href={{ pathname: "/connect/manual", params: { host, code, auto: "1" } }} />}
       <View className="flex-1 items-center justify-center">
         <Orbit size={196} live />
       </View>

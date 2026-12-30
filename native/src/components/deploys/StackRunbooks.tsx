@@ -26,7 +26,7 @@ export const StackRunbooks = ({ runbooks }: { runbooks: Runbook[] }) => {
           </Text>
         )
       }
-      onPress={() => router.push(`/more/docs/${runbook.doc_id}`)}
+      onPress={() => router.push(`/more/docs/${runbook.doc_id}`, { withAnchor: true })}
     />
   ));
 };

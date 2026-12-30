@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { ErrorGroup, ErrorGroupStatus, ErrorTracking } from "@nexul/client-core/errorGroups";
 import { requires } from "@nexul/client-core/requires";
@@ -22,7 +22,7 @@ const stackErrorsQuery = defineQuery({
 });
 
 export const useFetchStackErrors = (stackId: string | undefined, archived: boolean) =>
-  useQuery({ ...stackErrorsQuery.options(stackId, archived), enabled: !!stackId, placeholderData: keepPreviousData });
+  useQuery({ ...stackErrorsQuery.options(stackId, archived), enabled: !!stackId });
 
 // The move shows on the tap, in the list it was made from; the reread then files the group where it belongs.
 export const useSetErrorGroupStatus = (stackId: string, archived: boolean) => {

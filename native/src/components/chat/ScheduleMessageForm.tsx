@@ -20,8 +20,10 @@ interface ScheduleMessageFormProps {
   editing: ScheduledMessage | undefined;
 }
 
-export const ScheduleMessageForm = ({ conversationId, body: draft, editing }: ScheduleMessageFormProps) => {
+export const ScheduleMessageForm = ({ conversationId, body: draft, editing: latest }: ScheduleMessageFormProps) => {
   const router = useRouter();
+  // The fields are filled once, so what changed is told from the copy they were filled from.
+  const [editing] = useState(latest);
   const [body, setBody] = useState(editing?.body ?? draft);
   const [at, setAt] = useState(() => (editing ? new Date(editing.send_at) : nextScheduleSlot()));
   const [repeats, setRepeats] = useState(editing?.repeats ?? "none");

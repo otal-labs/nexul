@@ -80,7 +80,7 @@ describe("RunPlaySheet", () => {
 
     await userEvent.setup().press(await screen.findByRole("button", { name: "Run" }));
 
-    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/board/run/r-7"));
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/board/run/r-7", { withAnchor: true }));
     expect(useRunNoticeStore.getState().notices["r-7"]).toBe(notice);
   });
 
@@ -92,7 +92,7 @@ describe("RunPlaySheet", () => {
     await user.type(await screen.findByLabelText("Instructions for this run"), "  Docs only.  ");
     await user.press(screen.getByRole("button", { name: "Run" }));
 
-    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/board/run/r-9"));
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/board/run/r-9", { withAnchor: true }));
     expect(api.post).toHaveBeenCalledWith("/api/plays/pl-1/run", {
       target_type: "ticket",
       target_id: "t-1",
@@ -185,7 +185,7 @@ describe("RunPlaySheet", () => {
 
     await userEvent.setup().press(await screen.findByRole("button", { name: "Run" }));
 
-    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/more/runs/r-7"));
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/more/runs/r-7", { withAnchor: true }));
     expect(api.post).toHaveBeenCalledWith("/api/plays/pl-9/run", expect.objectContaining({ target_type: "stack", target_id: "s-1", deploy_id: "d-1" }));
   });
 });

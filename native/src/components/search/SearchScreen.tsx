@@ -7,7 +7,6 @@ import { groupSearchHits, searchCut, type SearchHit } from "@nexul/client-core/s
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { SearchFeed } from "@/components/search/SearchFeed";
-import { phoneSearchKinds } from "@/components/search/SearchRow";
 import { Search as SearchIcon, X } from "@/components/ui/glyphs";
 import { Screen, ScreenFill } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
@@ -17,7 +16,7 @@ import { useSearchWorkspace } from "@/hooks/SearchHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { cn } from "@/lib/utils";
 
-// Every hit the phone shows has a screen: a pull request opens the ticket it is linked to.
+// Every hit has a screen here: a pull request opens the ticket it is linked to.
 export const searchHitRoute = (hit: SearchHit): Href => {
   if (hit.type === "ticket") return `/board/ticket/${hit.id}`;
   if (hit.type === "pull_request") return `/board/ticket/${hit.ticket_id ?? ""}`;
@@ -25,6 +24,8 @@ export const searchHitRoute = (hit: SearchHit): Href => {
   if (hit.type === "channel") return `/chat/${hit.id}`;
   if (hit.type === "release") return `/board/release/${hit.id}`;
   if (hit.type === "memory") return `/more/memories/${hit.id}`;
+  if (hit.type === "meeting") return `/more/calendar/${hit.id}`;
+  if (hit.type === "automation") return `/more/automations/${hit.id}`;
   return `/more/docs/${hit.id}`;
 };
 
@@ -34,7 +35,7 @@ export const SearchScreen = () => {
   const [text, setText] = useState("");
   const { data, error, isFetching, settled } = useSearchWorkspace(workspace?.id, text);
   const typed = text.trim().length >= 2;
-  const groups = typed && data ? groupSearchHits(data.hits, phoneSearchKinds) : [];
+  const groups = typed && data ? groupSearchHits(data.hits) : [];
   const waiting = typed && (!settled || isFetching);
 
   return (
@@ -67,13 +68,13 @@ export const SearchScreen = () => {
     >
       {groups.length === 0 && (
         <ScreenFill>
-          {!typed && <EmptyState icon={SearchIcon} title="Search this workspace" message="Tickets, docs, pull requests, stacks, channels and releases you can open." />}
+          {!typed && <EmptyState icon={SearchIcon} title="Search this workspace" message="Tickets, docs, pull requests, stacks, automations, channels, memories, meetings and releases you can open." />}
           {waiting && <Skeleton message="Searching" rows={6} />}
           {typed && error && <ErrorDisplay error={error} />}
           {typed && !waiting && data && <EmptyState icon={SearchIcon} title="No results" message={`Nothing you can open here matches “${text.trim()}”. Try other words.`} />}
         </ScreenFill>
       )}
-      {groups.length > 0 && <SearchFeed groups={groups} cut={searchCut(data, phoneSearchKinds)} error={error} onSelect={(hit) => router.push(searchHitRoute(hit), { withAnchor: true })} />}
+      {groups.length > 0 && <SearchFeed groups={groups} cut={searchCut(data)} error={error} onSelect={(hit) => router.push(searchHitRoute(hit), { withAnchor: true })} />}
     </Screen>
   );
 };
