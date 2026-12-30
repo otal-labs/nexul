@@ -7,7 +7,7 @@ import type { BoardStatus } from "@/models/Status";
 export const getProjectStatusesKey = "getProjectStatuses";
 
 // Already ordered by kind then position (internal/platform/storage/queries/statuses.sql), the board's column order.
-const statusesQuery = defineQuery({
+export const statusesQuery = defineQuery({
   key: getProjectStatusesKey,
   fetch: (projectId: string | undefined) =>
     api.get<BoardStatus[]>(`/api/statuses?project_id=${encodeURIComponent(projectId ?? "")}`),

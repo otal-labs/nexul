@@ -162,7 +162,7 @@ export const useFetchBoardTickets = (projectId: string | undefined) => {
 };
 
 // id may be a key such as WEB-1, which is unique only within a workspace, so a key comes with the workspace's slug.
-const ticketQuery = defineQuery({
+export const ticketQuery = defineQuery({
   key: getTicketKey,
   fetch: (id: string | undefined, workspace: string) =>
     api.get<Ticket>(`/api/tickets/${encodeURIComponent(id ?? "")}${workspace ? `?workspace=${encodeURIComponent(workspace)}` : ""}`),

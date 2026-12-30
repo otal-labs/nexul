@@ -1,4 +1,4 @@
-import type { ChatMessage, Conversation } from "@nexul/client-core/chat";
+import type { ChatMessage, Conversation, UnreadCounts } from "@nexul/client-core/chat";
 import type { HandoffState } from "@nexul/client-core/handoffs";
 
 export interface Message extends ChatMessage {
@@ -64,3 +64,33 @@ export const groupConversations = (conversations: Conversation[]): ConversationG
       conversations: conversations.filter((c) => c.kind === "ticket_thread" || c.kind === "doc_thread"),
     },
   ].filter((group) => group.conversations.length > 0);
+
+export type ConversationListRow =
+  | { kind: "head"; key: string; title: string; count?: number }
+  | { kind: "conversation"; key: string; conversation: Conversation; unread: number }
+  | { kind: "more"; key: string; title: string; hidden: number };
+
+// Past this many a kind folds; every thread row past it would fetch its ticket to be named.
+const FOLD_AFTER = 8;
+
+// The list as rows: what is unread under its own head, first, and each kind after it without them.
+export const conversationRows = (conversations: Conversation[], unread: UnreadCounts | undefined, opened: string[]): ConversationListRow[] => {
+  const countOf = (c: Conversation) => unread?.[c.id] ?? 0;
+  const rowOf = (c: Conversation): ConversationListRow => ({ kind: "conversation", key: c.id, conversation: c, unread: countOf(c) });
+  const groups = groupConversations(conversations);
+  const waiting = groups.flatMap((g) => g.conversations).filter((c) => countOf(c) > 0);
+  const head: ConversationListRow[] = waiting.length > 0 ? [{ kind: "head", key: "head-Unread", title: "Unread", count: waiting.length }, ...waiting.map(rowOf)] : [];
+  return head.concat(
+    groups.flatMap(({ title, conversations: all }): ConversationListRow[] => {
+      const read = all.filter((c) => countOf(c) === 0);
+      if (read.length === 0) return [];
+      const shown = opened.includes(title) || read.length <= FOLD_AFTER ? read : read.slice(0, FOLD_AFTER);
+      const hidden = read.length - shown.length;
+      return [
+        { kind: "head", key: `head-${title}`, title },
+        ...shown.map(rowOf),
+        ...(hidden > 0 ? [{ kind: "more" as const, key: `more-${title}`, title, hidden }] : []),
+      ];
+    }),
+  );
+};

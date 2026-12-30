@@ -1,10 +1,11 @@
 import { useRouter } from "expo-router";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from "react-native";
+import { ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BAR_CLEARANCE, BAR_HEIGHT } from "@/components/bar/barSpace";
 import { useHideBar } from "@/components/bar/useHideBar";
+import { OfflineBanner } from "@/components/OfflineBanner";
 import { HeaderTitle } from "@/components/screen/HeaderTitle";
 import { Capsule, CapsuleButton } from "@/components/ui/capsule";
 import { ChevronLeft } from "@/components/ui/glyphs";
@@ -13,6 +14,7 @@ import { Text } from "@/components/ui/text";
 export const HEADER_HEIGHT = 56;
 // How far a record's own title scrolls before the header takes it over.
 const COLLAPSE_AT = 44;
+const FOOTER_GAP = BAR_CLEARANCE - BAR_HEIGHT;
 
 interface ScreenSpace {
   top: number;
@@ -46,6 +48,7 @@ export const Screen = ({ title, root = false, leading, trailing, onTitlePress, t
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
+  const [footerHeight, setFooterHeight] = useState(BAR_HEIGHT);
   const past = useRef(false);
   useHideBar(!!footer);
 
@@ -57,7 +60,8 @@ export const Screen = ({ title, root = false, leading, trailing, onTitlePress, t
   }, []);
 
   const top = insets.top + HEADER_HEIGHT;
-  const bottom = insets.bottom + BAR_CLEARANCE;
+  // A composer grows with its text, and what scrolls behind it makes the same room.
+  const bottom = insets.bottom + (footer ? footerHeight + FOOTER_GAP : BAR_CLEARANCE);
   const space = useMemo(() => ({ top, bottom, onScroll }), [top, bottom, onScroll]);
 
   return (
@@ -90,8 +94,16 @@ export const Screen = ({ title, root = false, leading, trailing, onTitlePress, t
       {!!footer && (
         <View pointerEvents="box-none" className="absolute inset-x-0 bottom-0">
           <View pointerEvents="none" style={{ height: bottom + 24 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-30% to-background/0" />
-          <View pointerEvents="box-none" style={{ marginBottom: insets.bottom + 8, minHeight: BAR_HEIGHT }} className="flex-row items-center gap-2.5 px-4">
-            {footer}
+          <View
+            pointerEvents="box-none"
+            onLayout={(e: LayoutChangeEvent) => setFooterHeight(Math.round(e.nativeEvent.layout.height))}
+            style={{ marginBottom: insets.bottom + 8 }}
+            className="gap-2 px-4"
+          >
+            <OfflineBanner />
+            <View pointerEvents="box-none" style={{ minHeight: BAR_HEIGHT }} className="flex-row items-center gap-2.5">
+              {footer}
+            </View>
           </View>
         </View>
       )}
