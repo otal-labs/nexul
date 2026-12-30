@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Image, Pressable, View } from "react-native";
 
 import { Text } from "@/components/ui/text";
-import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
+import { useApiImageSource } from "@/hooks/BotMediaHooks";
 
 interface MessageImageProps {
   src: string;
@@ -13,9 +13,8 @@ interface MessageImageProps {
 const maxWidth = 320;
 const maxHeight = 360;
 
-// The attachment route needs the bearer token; Android's Image only sends headers from an array source.
 export const MessageImage = ({ src, alt }: MessageImageProps) => {
-  const host = useSessionStore((s) => s.host);
+  const image = useApiImageSource(src);
   const router = useRouter();
   const [failed, setFailed] = useState(false);
   const [aspectRatio, setAspectRatio] = useState(4 / 3);
@@ -41,7 +40,7 @@ export const MessageImage = ({ src, alt }: MessageImageProps) => {
         >
           <Image
             accessibilityLabel={alt || "Image"}
-            source={[{ uri: `${host ?? ""}${src}`, headers: { Authorization: `Bearer ${readSessionToken() ?? ""}` } }]}
+            source={image}
             resizeMode="cover"
             onError={() => setFailed(true)}
             onLoad={({ nativeEvent: { source } }) => source.height > 0 && setAspectRatio(source.width / source.height)}
