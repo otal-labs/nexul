@@ -37,7 +37,7 @@ The phone stays signed in for 90 days after you last used it. It shows under **D
 
 ### Getting around
 
-The bar at the bottom has **Inbox**, **Chat**, **Board** and **Deploys**, then the menu button. Press it, or hold any of the four, and the bar opens into the menu:
+The bar at the bottom has **Inbox**, **Chat**, **Board** and **Deploys**, then the menu button. Press it, or hold any of the four, and the menu opens over the bar:
 
 - your workspace's name, which switches to another workspace;
 - **Search** and **Your settings**, as icons beside it;
@@ -94,9 +94,9 @@ A project's tickets by status. The project's name at the top switches to another
 
 ### A ticket
 
-Under the key and title are the ticket's status, priority, developer, agent, tester, type, release, claim, reporter and labels, then its text. Tap the status, the priority or the [agent](/docs/guide/running-plays/#on-the-phone) to change it, or the release to open it. A priority or agent that isn't set is a plus at the end, with its name. What you pick shows at once; if the server refuses it, the old value comes back and the ticket says why.
+Under the key and title are the ticket's status, priority, developer, agent, tester, type, release, claim, reporter and labels, then its text. Tap the status, the priority or the [agent](/docs/guide/running-plays/#on-the-phone) to change it, or the release to open it. The plus at the end sets a priority or an agent it doesn't have. What you pick shows at once; if the server refuses it, the old value comes back and the ticket says why.
 
-**Message the thread**, at the foot, opens the ticket's thread, and **Assign to me** sits beside it while the ticket has no developer. **…** at the top has **Assign to me**, **Merge into…** and **Release claim**, each when it applies. The rest shows under the text only when there is something in it:
+**Message the thread**, at the foot, opens the ticket's thread, and **Assign to me** sits beside it while the ticket has no developer. **…** at the top has **Assign to me**, **Set priority**, **Assign an agent**, **Merge into…** and **Release claim**, each when it applies. The rest shows under the text only when there is something in it:
 
 - **Working now.** Each play running on the ticket, with **Answer**, **Steer** or **Open**. Automatic runs waiting their turn are under **Queued**, and a play its [loop breaker](/docs/guide/auto-plays/#limits-on-automatic-runs) stopped under **Stopped**.
 - **Sub-tickets.** The parent, and the sub-tickets with how many are done. A tap opens one. They are linked and unlinked on the web.
