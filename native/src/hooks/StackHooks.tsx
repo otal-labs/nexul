@@ -79,6 +79,11 @@ const catalogQuery = defineQuery({
     "deploy.status_changed": "all",
   },
   untilPushed: true,
+  // How a repository is built can have a token typed into its command.
+  kept: only<CatalogEntry[]>({
+    id: true, project_id: true, name: true, machine: true, owner: true, health: true, last_deploy: true, last_deploy_hidden: true, open_tickets: true, runbooks: true, scorecard: true,
+    build_source: { repo_owner: true, repo_name: true },
+  }),
 });
 
 export const useFetchCatalog = () => {

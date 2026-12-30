@@ -4,6 +4,7 @@ import { act, render, screen, userEvent, waitFor } from "@testing-library/react-
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { DocPublicRow } from "@/components/docs/DocPublicRow";
+import { getDocFoldersKey } from "@/hooks/DocFolderHooks";
 import { getDocKey } from "@/hooks/DocHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
 import type { Doc } from "@/models/Doc";
@@ -74,6 +75,20 @@ describe("DocPublicRow", () => {
     await act(async () => dispatch(client)({ topic: "doc.folder.updated", payload: { folder: folder(false), previous_name: "Help", previous_parent_id: "" } } as never));
 
     await waitFor(() => expect(screen.queryByText("Public")).toBeNull());
+  });
+
+  test("a folder kept from an earlier launch says Public without an address to open or copy, until the server gives it", async () => {
+    let answer: (folders: DocFolder[]) => void = () => undefined;
+    jest.mocked(api.get).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const client = newClient();
+    client.setQueryData([getDocFoldersKey, "p-1"], [{ ...folder(true), public: { ...site, site: "" } }]);
+    await renderRow(client);
+
+    expect(screen.getByText("Public")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+
+    await act(async () => answer([folder(true)]));
+    expect(await screen.findByText("https://nexul.example.com/pub/acme-help/doc-1")).toBeTruthy();
   });
 
   test("a deleted folder re-reads only the open docs that were in it, since their move sends no frame of its own", () => {

@@ -19,24 +19,29 @@ export const DocPublicRow = ({ doc }: { doc: Doc }) => {
   // The public site skips archived docs, so the mark would point at a missing page.
   const site = !doc.archived && folders?.find((f) => f.id === doc.folder_id)?.public;
   if (!site) return null;
-  return <PublicAddress address={instanceAddress(publicDocPath(site, doc.id), host)} />;
+  // A folder kept from an earlier launch has no address until the server answers.
+  return <PublicMark address={site.site ? instanceAddress(publicDocPath(site, doc.id), host) : undefined} />;
 };
 
-const PublicAddress = ({ address }: { address: string }) => (
+const PublicMark = ({ address }: { address: string | undefined }) => (
   <View className="mx-3 mb-3 gap-2.5 rounded-xl border border-border px-4 py-3">
     <View className="flex-row items-center gap-2">
       <Icon as={Globe} size={14} className="text-foreground" />
       <Text className="text-row font-medium">Public</Text>
     </View>
-    <Text selectable className="font-mono text-xs text-muted-foreground">
-      {address}
-    </Text>
-    <View className="flex-row flex-wrap gap-2">
-      <Button variant="outline" size="sm" onPress={() => void Linking.openURL(address)}>
-        <Icon as={ExternalLink} size={14} className="text-foreground" />
-        <Text>Open</Text>
-      </Button>
-      <CopyButton value={address} what="public doc" />
-    </View>
+    {address && (
+      <>
+        <Text selectable className="font-mono text-xs text-muted-foreground">
+          {address}
+        </Text>
+        <View className="flex-row flex-wrap gap-2">
+          <Button variant="outline" size="sm" onPress={() => void Linking.openURL(address)}>
+            <Icon as={ExternalLink} size={14} className="text-foreground" />
+            <Text>Open</Text>
+          </Button>
+          <CopyButton value={address} what="public doc" />
+        </View>
+      </>
+    )}
   </View>
 );
