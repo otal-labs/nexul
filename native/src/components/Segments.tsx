@@ -51,9 +51,9 @@ export const Segments = <T extends string>({ segments, value, onChange, label, c
       role="tablist"
       aria-label={label}
       showsHorizontalScrollIndicator={false}
-      fadingEdgeLength={28}
+      fadingEdgeLength={{ start: 0, end: 28 }}
       className={cn("grow-0", className)}
-      contentContainerClassName="px-3 pb-1.5 pt-1"
+      contentContainerClassName="pb-1.5 pl-3 pr-7 pt-1"
     >
       <Animated.View style={[{ position: "absolute", left: 0, top: 8, height: 36 }, pill]} className="rounded-full bg-secondary" />
       {segments.map((segment) => {
