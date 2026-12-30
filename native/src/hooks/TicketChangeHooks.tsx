@@ -60,14 +60,14 @@ export const useTicketRefusal = (id: string | undefined): Error | null => {
   return changes.at(-1) ?? null;
 };
 
-// A move answers in milliseconds; one still open after this is stuck, so it fails and the board puts the ticket back.
-const ticketMoveTimeoutMs = 15_000;
+// A change answers in milliseconds; one still open after this is stuck, so it fails, the ticket goes back and the changes behind it leave.
+const ticketChangeTimeoutMs = 15_000;
 
 export const useUpdateTicketStatus = () =>
   useMutation({
     ...shownOnTicket<{ id: string; status: string }>(useQueryClient(), ({ status }) => ({ status })),
     mutationFn: requires("tickets:write", ({ id, status }: { id: string; status: string }) =>
-      api.patch<Ticket>(`/api/tickets/${id}/status`, { status }, ticketMoveTimeoutMs)),
+      api.patch<Ticket>(`/api/tickets/${id}/status`, { status }, ticketChangeTimeoutMs)),
   });
 
 export const useSetTicketPerson = () =>
@@ -75,19 +75,19 @@ export const useSetTicketPerson = () =>
     // The id is the server's to name; until then the login finds the person.
     ...shownOnTicket<{ id: string; role: TicketRole; login: string }>(useQueryClient(), ({ role, login }) => ({ [role]: login, [`${role}_id`]: undefined })),
     mutationFn: requires("tickets:write", ({ id, role, login }: { id: string; role: TicketRole; login: string }) =>
-      api.patch<Ticket>(`/api/tickets/${id}/${role}`, { login })),
+      api.patch<Ticket>(`/api/tickets/${id}/${role}`, { login }, ticketChangeTimeoutMs)),
   });
 
 export const useSetTicketPriority = () =>
   useMutation({
     ...shownOnTicket<{ id: string; priority: TicketPriority }>(useQueryClient(), ({ priority }) => ({ priority })),
     mutationFn: requires("tickets:write", ({ id, priority }: { id: string; priority: TicketPriority }) =>
-      api.patch<Ticket>(`/api/tickets/${id}/priority`, { priority })),
+      api.patch<Ticket>(`/api/tickets/${id}/priority`, { priority }, ticketChangeTimeoutMs)),
   });
 
 // Frees the ticket from its claim, whoever holds it, so a stopped agent's ticket can be picked up again.
 export const useReleaseTicketClaim = () =>
   useMutation({
     ...shownOnTicket<{ id: string }>(useQueryClient(), () => ({ claim: undefined })),
-    mutationFn: requires("tickets:write", ({ id }: { id: string }) => api.delete<Ticket>(`/api/tickets/${id}/claim`)),
+    mutationFn: requires("tickets:write", ({ id }: { id: string }) => api.delete<Ticket>(`/api/tickets/${id}/claim`, ticketChangeTimeoutMs)),
   });

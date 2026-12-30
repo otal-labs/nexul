@@ -42,7 +42,7 @@ describe("ticket mutations", () => {
     [
       "assigning a ticket",
       "/api/tickets/t-1/developer",
-      [],
+      [15_000],
       () => {
         const { mutateAsync } = useSetTicketPerson();
         return () => mutateAsync({ id: "t-1", role: TicketRole.Developer, login: "lena" });
@@ -85,7 +85,7 @@ test("releasing a claim clears it from the open ticket and the board", async () 
     await result.current.mutateAsync({ id: "t-1" });
   });
 
-  expect(remove).toHaveBeenCalledWith("/api/tickets/t-1/claim");
+  expect(remove).toHaveBeenCalledWith("/api/tickets/t-1/claim", 15_000);
   expect(client.getQueryData<{ claim?: unknown }>([getTicketKey, "t-1", ""])?.claim).toBeUndefined();
   expect(client.getQueryData<{ claim?: unknown }[]>([getTicketsByProjectKey, "p-1"])?.[0]?.claim).toBeUndefined();
 });
