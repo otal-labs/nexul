@@ -186,6 +186,28 @@ describe("what is written", () => {
     stringify.mockRestore();
   });
 
+  test("large answers are written one per idle moment, and all at once when the app goes away", async () => {
+    const idle: (() => void)[] = [];
+    const whenIdle = jest.spyOn(globalThis, "requestIdleCallback").mockImplementation((run) => idle.push(() => run({ didTimeout: false, timeRemaining: () => 0 })));
+    const app = launch();
+    app.fetch.mockImplementation(async (id) => rows(id + "x".repeat(id.startsWith("big") ? 300_000 : 10)));
+    const open = async (...ids: string[]) => {
+      ids.forEach((id) => app.open(app.plain.options(id)));
+      await settle();
+    };
+    const written = () => keptRows().map((row) => JSON.parse(row.hash)[1] as string);
+
+    await open("small1", "big1", "big2", "small2", "big3", "big4");
+    await jest.advanceTimersByTimeAsync(2_000);
+    idle.shift()?.();
+    expect(written()).toEqual(["big1", "small1"]);
+    idle.shift()?.();
+    expect(written()).toEqual(["big1", "big2", "small1"]);
+    app.background();
+    expect(written()).toEqual(["big1", "big2", "big3", "big4", "small1", "small2"]);
+    whenIdle.mockRestore();
+  });
+
   test("an answer that was over the limit is not turned into JSON again after every change", async () => {
     const app = launch();
     app.fetch.mockResolvedValue(rows("x".repeat(1_600_000)));
