@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
-interface RowProps extends Omit<PressableProps, "children" | "style"> {
+interface RowProps extends Omit<PressableProps, "children" | "style" | "className"> {
   title: string;
   // A second, quieter line.
   sub?: ReactNode;

@@ -4,7 +4,7 @@ import { Pressable, View, type PressableProps } from "react-native";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
-interface ChipProps extends Omit<PressableProps, "children" | "style"> {
+interface ChipProps extends Omit<PressableProps, "children" | "style" | "className"> {
   // What it shows; pass children for anything other than one line of text.
   label?: string | undefined;
   leading?: ReactNode;
