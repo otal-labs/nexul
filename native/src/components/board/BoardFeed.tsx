@@ -1,11 +1,11 @@
 import { LegendList } from "@legendapp/list/react-native";
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, type ReactElement } from "react";
-import type { ScrollViewProps } from "react-native";
-import { ScrollView } from "react-native-gesture-handler";
+import { View, type ScrollViewProps } from "react-native";
+import { GestureDetector, ScrollView } from "react-native-gesture-handler";
 
 import { useHideBar } from "@/components/bar/useHideBar";
-import { BoardDragContext, useBoardDragState, useLifted } from "@/components/board/boardDrag";
+import { BoardDragContext, useBoardDragState, useBoardGesture, useLifted } from "@/components/board/boardDrag";
 import { BoardDragLayer } from "@/components/board/BoardDragLayer";
 import { buildBoardRows, StatusHeadRow, type BoardRow } from "@/components/board/BoardRows";
 import { TicketRow } from "@/components/board/TicketRow";
@@ -39,6 +39,7 @@ interface BoardFeedProps {
 const GestureScrollView = (props: ScrollViewProps) => <ScrollView {...props} />;
 
 const rowKey = (row: BoardRow) => row.key;
+const rowKind = (row: BoardRow) => row.kind;
 
 // Every status's section in one list, and the layer a held row is dragged on over it.
 export const BoardFeed = ({ project, statuses, tickets, ticketTypes, doneIn, header, onMove }: BoardFeedProps) => {
@@ -69,6 +70,8 @@ export const BoardFeed = ({ project, statuses, tickets, ticketTypes, doneIn, hea
   useHideBar(holding);
   // Without tickets:write a row can't be held or moved, so the drag context is simply absent.
   const canMove = useActionState({ permission: "tickets:write", projectId: project.id }).state === "live";
+  const hold = useBoardGesture(drag);
+  const gesture = useMemo(() => hold.enabled(canMove), [hold, canMove]);
 
   const renderItem = useCallback(
     ({ item }: { item: BoardRow }) => {
@@ -92,6 +95,8 @@ export const BoardFeed = ({ project, statuses, tickets, ticketTypes, doneIn, hea
 
   return (
     <BoardDragContext value={canMove ? drag : null}>
+      <GestureDetector gesture={gesture}>
+        <View className="flex-1">
       <LegendList
         {...list}
         className="flex-1"
@@ -100,10 +105,13 @@ export const BoardFeed = ({ project, statuses, tickets, ticketTypes, doneIn, hea
         renderItem={renderItem}
         renderScrollComponent={GestureScrollView}
         estimatedItemSize={48}
-        recycleItems={false}
+        getItemType={rowKind}
+        recycleItems
         scrollEnabled={!holding}
         ListHeaderComponent={header}
       />
+        </View>
+      </GestureDetector>
       <BoardDragLayer personOf={personOf} />
     </BoardDragContext>
   );

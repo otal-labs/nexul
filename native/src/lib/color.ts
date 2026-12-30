@@ -6,5 +6,14 @@ export const oklch = (l: number, c: number, h: number): string => {
   return `rgb(${r}, ${g}, ${b})`;
 };
 
+// One entry per person or project seen, so a list that scrolls does the colour maths once for each.
+const fills = new Map<string, string>();
+
 // The web's flat avatar fill, drawn from the same shared seeded colour.
-export const avatarFill = (seed: string): string => oklch(...avatarOklch(seed));
+export const avatarFill = (seed: string): string => {
+  const known = fills.get(seed);
+  if (known) return known;
+  const fill = oklch(...avatarOklch(seed));
+  fills.set(seed, fill);
+  return fill;
+};

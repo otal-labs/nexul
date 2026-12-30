@@ -55,3 +55,40 @@ test("picking up, dropping and settling a row re-renders that row alone, not the
   // The held row dims on lift and comes back on clear; the other 19 never render again.
   expect(renders.mock.calls.length - mounted).toBeLessThanOrEqual(2);
 });
+
+describe("a hold on the list picks up the row under the finger", () => {
+  const rowAt = (measured: { report?: () => void }) => ({
+    measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => {
+      measured.report = () => callback(0, 200, 360, 48);
+    },
+  });
+  const held = (drag: BoardDrag | null) => drag?.liftedStore.getState().lifted;
+
+  test("and none when the finger is elsewhere, on a section head", async () => {
+    const drag = createRef<BoardDrag>();
+    await render(<Board ref={drag} />);
+    const measured: { report?: () => void } = {};
+    drag.current?.touch(tickets[3]!, rowAt(measured));
+
+    drag.current?.pick(40, 600);
+    measured.report?.();
+    expect(held(drag.current)).toBeNull();
+
+    drag.current?.pick(40, 220);
+    await act(async () => measured.report?.());
+    expect(held(drag.current)?.ticket.id).toBe("t-3");
+  });
+
+  test("and leaves nothing held when the finger let go before the row was measured", async () => {
+    const drag = createRef<BoardDrag>();
+    await render(<Board ref={drag} />);
+    const measured: { report?: () => void } = {};
+    drag.current?.touch(tickets[3]!, rowAt(measured));
+
+    drag.current?.pick(40, 220);
+    drag.current?.release(-1);
+    measured.report?.();
+
+    expect(held(drag.current)).toBeNull();
+  });
+});
