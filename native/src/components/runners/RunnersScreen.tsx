@@ -13,7 +13,7 @@ import type { Runner } from "@/models/Runner";
 const renderRunner = ({ item }: { item: Runner }) => <RunnerRow runner={item} />;
 
 const RunnerFeed = ({ runners }: { runners: Runner[] }) => {
-  const { progressViewOffset: _pull, ...list } = useScreenList();
+  const list = useScreenList();
   const online = runners.filter((r) => r.connected).length;
   return (
     <LegendList

@@ -59,7 +59,7 @@ const noThreads: CommentThread[] = [];
 
 // One list for every side, so the switch stays put while what is under it changes: the comments are its rows.
 const DocSides = ({ doc, openedOn, error }: { doc: Doc; openedOn: DocView; error: Error | null }) => {
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   const { switchable, view, setView, ...sides } = useDocView(doc.id, openedOn);
   const [withResolved, setWithResolved] = useState(false);
   const { threads, resolved, docText, ...comments } = useDocCommentThreads(doc, withResolved);

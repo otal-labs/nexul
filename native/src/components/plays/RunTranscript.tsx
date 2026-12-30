@@ -66,7 +66,7 @@ interface RunTranscriptProps {
 // The run as a conversation: the starter's bubbles, the Agent's turns folded, the question where it was asked, the reply as
 // prose, and the runner's own lines muted.
 export const RunTranscript = ({ trail, header, asks }: RunTranscriptProps) => {
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   // Once seen working it is followed through its end, whose reply lands as it stops; a run opened finished holds still as its folds open.
   const [followed, setFollowed] = useState(false);
   if (!followed && isTrailActive(trail.state)) setFollowed(true);

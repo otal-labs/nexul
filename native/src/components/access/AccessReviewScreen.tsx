@@ -13,7 +13,7 @@ import { Text } from "@/components/ui/text";
 import { useFetchAccessReview } from "@/hooks/AccessReviewHooks";
 
 const Review = () => {
-  const { progressViewOffset: _pull, ...list } = useScreenList();
+  const list = useScreenList();
   const [staleDays, setStaleDays] = useState<number>(STALE_DAYS[0]);
   const [openId, setOpenId] = useState("");
   const { data, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useFetchAccessReview(staleDays);

@@ -26,7 +26,7 @@ const PlayRunRow = ({ run, inset, onOpen }: { run: PlayRun; inset: boolean; onOp
 
 // The runs waiting on an answer, oldest first, over every run newest first; a waiting run is in both, as on the web.
 export const PlayRunsFeed = ({ playId, header }: { playId: string; header: ReactNode }) => {
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   const openRun = useOpenRun("more");
   const [limit, setLimit] = useState(RECENT_PAGE);
   const { data: waiting } = useFetchPlayRuns(playId, true, WAITING_SHOWN);

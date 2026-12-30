@@ -33,7 +33,7 @@ const stepRow = ({ item: step, index }: { item: TraceStep; index: number }) => (
 );
 
 const TraceSteps = ({ trace, name }: { trace: AttachmentTrace; name: string }) => {
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   const failed = trace.steps.filter((step) => step.error).length;
   const count = `${trace.steps.length} ${trace.steps.length === 1 ? "step" : "steps"}`;
   return (

@@ -22,7 +22,7 @@ const entryKey = (entry: ReleaseEntry) => entry.id;
 
 export const ReleaseFeed = ({ release, error }: { release: Release; error: Error | null }) => {
   const router = useRouter();
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   const tickets = useFetchReleaseTickets(release.id);
   const { data: projects } = useFetchProjects();
   const project = projects?.find((p) => p.id === release.project_id);

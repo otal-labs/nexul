@@ -142,8 +142,6 @@ export const useScreenList = () => {
       scrollIndicatorInsets: { top, bottom },
       onScroll,
       scrollEventThrottle: 32,
-      // A pull shows its spinner under the header, not behind it.
-      progressViewOffset: top,
     }),
     [top, bottom, onScroll],
   );

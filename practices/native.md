@@ -72,8 +72,7 @@ as written. In particular:
   `src/app/`, because every file there is a route.
 - Every routed screen past sign-in, bar the full-screen image viewer, is a `Screen` (`src/components/screen/Screen.tsx`). It draws the header, so the native one is off
   in every stack (`stackOptions`), while the push, the back gesture and the back button stay the platform's. Content runs
-  from edge to edge under what floats, so it goes in `ScreenScroll`, a `LegendList` spread with `useScreenList()` (take
-  `progressViewOffset` out and hand it to `RefreshList`), or `ScreenFill` for a state that fills the screen; those hold
+  from edge to edge under what floats, so it goes in `ScreenScroll`, a `LegendList` spread with `useScreenList()`, or `ScreenFill` for a state that fills the screen; those hold
   the room the header and the foot need. A tab's root passes `root` and shows its title large, `onTitlePress` making the
   whole title a switch; a pushed screen opens on a `RecordTitle` in its content, which the header takes over once it has
   scrolled away. `actions` are `CapsuleButton`s, two at most, then an `Ellipsis` one that opens a sheet with the rest.

@@ -60,7 +60,7 @@ const AutomationHead = ({ automation: a }: { automation: Automation }) => (
 
 const AutomationRuns = ({ automation, onRefresh }: { automation: Automation; onRefresh: () => void }) => {
   const router = useRouter();
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const { data, error, isPending, isRefetching, refetch } = useFetchAutomationRuns(automation.id);
   const open = useCallback((run: AutomationRun) => router.push(`/more/automations/${automation.id}/runs/${run.id}`), [router, automation.id]);
   const renderItem = useCallback(({ item }: { item: AutomationRun }) => <RunRow run={item} onOpen={open} />, [open]);
@@ -87,7 +87,6 @@ const AutomationRuns = ({ automation, onRefresh }: { automation: Automation; onR
             onRefresh();
             void refetch();
           }}
-          progressViewOffset={progressViewOffset}
         />
       }
     />

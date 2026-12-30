@@ -23,7 +23,7 @@ interface PlaysFeedProps {
 
 // What runs now, when anything does, then a row per play.
 export const PlaysFeed = ({ plays, header, refreshing, onRefresh }: PlaysFeedProps) => {
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const { runs } = useNowRuns(plays);
   const busy = runs.length + useFetchWorkspaceQueued(plays).length > 0;
   return (
@@ -47,7 +47,7 @@ export const PlaysFeed = ({ plays, header, refreshing, onRefresh }: PlaysFeedPro
         </>
       }
       ListFooterComponent={<Text className="px-5 pt-4 text-row text-muted-foreground">New plays and their auto plays are set up on the web.</Text>}
-      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={progressViewOffset} />}
+      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} />}
     />
   );
 };

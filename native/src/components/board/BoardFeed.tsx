@@ -45,7 +45,7 @@ const rowKind = (row: BoardRow) => row.kind;
 // Every status's section in one list, and the layer a held row is dragged on over it.
 export const BoardFeed = ({ project, statuses, tickets, ticketTypes, doneIn, doneCounts, header, onMove }: BoardFeedProps) => {
   const router = useRouter();
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   const personOf = useTicketPersonLookup(useCurrentWorkspaceId());
   const folds = useBoardStore((s) => s.folds[project.id]);
   const setFolded = useBoardStore((s) => s.setFolded);

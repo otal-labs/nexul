@@ -7,7 +7,7 @@ import { outcomeMark } from "@/components/automations/automationMarks";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { RecordTitle } from "@/components/screen/RecordTitle";
-import { Screen, ScreenFill, ScreenScroll, useScreenSpace } from "@/components/screen/Screen";
+import { Screen, ScreenFill, ScreenScroll } from "@/components/screen/Screen";
 import { RecordSkeleton } from "@/components/Skeleton";
 import { RefreshList } from "@/components/RefreshList";
 import { Well } from "@/components/Well";
@@ -63,11 +63,10 @@ const StarterCard = ({ startedBy, inputs }: { startedBy: string; inputs: Automat
 
 const RunBody = ({ run, refreshing, onRefresh }: { run: AutomationRun; refreshing: boolean; onRefresh: () => void }) => {
   const now = useClockStore((s) => s.now);
-  const { top } = useScreenSpace();
   const mark = outcomeMark[run.outcome];
   const steps = run.steps ?? [];
   return (
-    <ScreenScroll refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={top} />}>
+    <ScreenScroll refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} />}>
       <RecordTitle
         eyebrow={runStart(run)}
         title={runOutcomeWords[run.outcome].word}

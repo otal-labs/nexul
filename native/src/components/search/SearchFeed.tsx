@@ -20,7 +20,7 @@ type FeedRow = { key: string; heading: string } | { key: string; hit: SearchHit 
 
 // Each kind's heading, then its hits, as one flat list.
 export const SearchFeed = ({ groups, cut, error, onSelect }: SearchFeedProps) => {
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   const rows = useMemo(
     () =>
       groups.flatMap((group): FeedRow[] => [

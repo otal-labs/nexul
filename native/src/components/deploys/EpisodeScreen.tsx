@@ -148,7 +148,7 @@ const LineRow = ({ line, degraded, name, now }: LineRowProps) => {
 };
 
 const Story = ({ stackId, episodeId }: { stackId: string; episodeId: string }) => {
-  const { progressViewOffset: _pull, ...list } = useScreenList();
+  const list = useScreenList();
   const { data, error, isPending, hasNextPage, isFetchingNextPage, fetchNextPage } = useFetchEpisode(stackId, episodeId);
   const namer = usePersonNamer(useCurrentWorkspaceId());
   const name = (actor: string | undefined) => (actor ? namer(actor) : undefined);

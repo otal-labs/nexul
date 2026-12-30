@@ -17,7 +17,7 @@ interface ApprovalsFeedProps {
 }
 
 export const ApprovalsFeed = ({ approvals, leadId, header, refreshing, onRefresh }: ApprovalsFeedProps) => {
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const renderItem = useCallback(({ item }: { item: Approval }) => <ApprovalCard approval={item} lead={item.id === leadId} />, [leadId]);
   return (
     <LegendList
@@ -31,7 +31,7 @@ export const ApprovalsFeed = ({ approvals, leadId, header, refreshing, onRefresh
       recycleItems={false}
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={header}
-      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={progressViewOffset} />}
+      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} />}
     />
   );
 };

@@ -18,7 +18,7 @@ interface OnCallWeeksFeedProps {
 }
 
 export const OnCallWeeksFeed = ({ projectId, weeks, me, people, header, refreshing, onRefresh }: OnCallWeeksFeedProps) => {
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const renderWeek = useCallback(({ item }: { item: OnCallWeek }) => <OnCallWeekRow projectId={projectId} week={item} me={me} people={people} />, [projectId, me, people]);
   return (
     <LegendList
@@ -31,7 +31,7 @@ export const OnCallWeeksFeed = ({ projectId, weeks, me, people, header, refreshi
       // Whom to ask is being picked inside a row.
       recycleItems={false}
       ListHeaderComponent={header}
-      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={progressViewOffset} />}
+      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} />}
     />
   );
 };

@@ -55,7 +55,7 @@ const memoryRows = (memories: Memory[], projects: Project[] | undefined): Memory
 
 const MemoriesFeed = ({ memories, error }: { memories: Memory[]; error: Error | null }) => {
   const router = useRouter();
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   const { data: projects } = useFetchProjects();
   const rows = useMemo(() => memoryRows(memories, projects), [memories, projects]);
   const open = useCallback((id: string) => router.push(`/more/memories/${id}`), [router]);

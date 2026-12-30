@@ -18,7 +18,7 @@ const keep = "Deleted docs wait here for 30 days, whole, then are deleted for go
 const trashRow = ({ item }: { item: TrashedDoc }) => <DocTrashRow doc={item} />;
 
 const Trash = ({ projectId }: { projectId: string }) => {
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const { data: projects } = useFetchProjects();
   const project = projects?.find((p) => p.id === projectId);
   const { data, error, isPending, isRefetching, refetch } = useFetchDocTrash(projectId);
@@ -48,7 +48,7 @@ const Trash = ({ projectId }: { projectId: string }) => {
           estimatedItemSize={150}
           ListHeaderComponent={header}
           renderItem={trashRow}
-          refreshControl={<RefreshList refreshing={isRefetching} onRefresh={() => void refetch()} progressViewOffset={progressViewOffset} />}
+          refreshControl={<RefreshList refreshing={isRefetching} onRefresh={() => void refetch()} />}
         />
       )}
     </>
