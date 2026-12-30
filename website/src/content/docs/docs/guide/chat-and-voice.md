@@ -53,7 +53,7 @@ You need to be able to read the message and create tickets in the project you pi
 
 Write the message, then click the calendar clock beside the emoji button and pick a day and time. Choose **Daily**, **Weekly** or **Monthly** to post it again on that schedule, such as a standup prompt every Monday at 09:00; a repeat keeps its clock time across daylight saving, and a monthly one on the 31st skips months without that day. It posts as you, and only you see it until it does.
 
-While you have messages waiting in a conversation, a line above the composer counts them. Open it to edit one, post it now, or cancel it. A repeating one posted early still keeps its next time. If you can no longer post in that conversation when the time comes, the message is dropped, not posted. On the phone, the same clock sits beside **Send**.
+While you have messages waiting in a conversation, a line above the composer counts them. Open it to edit one, post it now, or cancel it. A repeating one posted early still keeps its next time. If you can no longer post in that conversation when the time comes, the message is dropped, not posted. On the phone, the same clock sits under the text field, and **Scheduled messages** is also in the conversation's **…**.
 
 While your account is disabled, or the workspace is archived, nothing you scheduled is sent. Once it is active again, or the workspace restored, a repeat goes on with its next time, and a message whose one time passed stays in your list as not sent until you pick a new time or send it.
 

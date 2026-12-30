@@ -221,7 +221,7 @@ automation.on("deploy.status_changed", async (payload, ctx) => {
 
 ## On the phone
 
-The [phone app](/docs/guide/phone-app/) lists the workspace's automations under **More → Automations**, for whoever may read them, each with whether it's on and the event it hears. Open one for its newest 50 runs, each with how it ended, how long it took and when; open a run for who started it by hand and with what, its error, its event's [durable steps](#durable-steps) as the web's run dialog lists them, and its logs. Pull down to read them again. Creating, editing, running and switching automations on or off stay on the web.
+The [phone app](/docs/guide/phone-app/) lists the workspace's automations under **Automations** in the menu, for whoever may read them, each with a dot for whether it's on, the event it hears, and a word when it's off, stopped or failed last time. Open one for its newest 50 runs, each with how it ended, how long it took and when; open a run for who started it by hand and with what, its error, its event's [durable steps](#durable-steps) as the web's run dialog lists them, and its logs. Pull down to read them again. Creating, editing, running and switching automations on or off stay on the web.
 
 ## Versions
 

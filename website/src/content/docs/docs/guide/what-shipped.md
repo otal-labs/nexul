@@ -28,7 +28,7 @@ Turn the switch off to stop it. Nothing else is kept about you: the items themse
 
 ## On the phone
 
-In the phone app, **More → Your settings → Notifications** has the same **Weekly digest** switch. Tapping a digest in the **Inbox** opens its week: the tickets with their keys and pull requests, then the deploys with how each ended and its commit. Tap a line to open its ticket or deploy. The home page's **Shipped this week** list stays in the web app.
+In the phone app, **Your settings**, in the menu, has the same **Weekly digest** switch. Tapping a digest in the **Inbox** opens its week: the tickets with their keys and pull requests, then the deploys with how each ended and its commit. Tap a line to open its ticket or deploy. The home page's **Shipped this week** list stays in the web app.
 
 ## Over MCP
 

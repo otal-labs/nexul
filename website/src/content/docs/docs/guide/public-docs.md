@@ -19,7 +19,7 @@ Putting a doc in a published folder publishes it, so that takes the permission t
 
 A share link opens one doc, read-only, for anyone who has it, without an account. It shows that doc and nothing else.
 
-1. Open the doc, then its **⋯** menu, and choose **Share link…**. On the phone, **Share link** is at the foot of the doc.
+1. Open the doc, then its **⋯** menu, and choose **Share link…**. On the phone, **Share link** is in the doc's **…** at the top.
 2. Pick how long the link lasts (1 day to a year; 30 days unless you change it) and choose **Create link**.
 3. Copy the link and send it. It shows **once**: Nexul keeps only a fingerprint of it, so nobody, you included, can see it again. Lost it? Revoke it and make another.
 
@@ -41,7 +41,7 @@ Not built yet: a link to a folder, a board or a ticket, a password on a link, sh
 
 The dialog then shows the site's address, `https://nexul.example.com/pub/<site>/`. The project's default folder can't be published, since every new doc lands there; make a folder for what you want to share.
 
-While a folder is published, a globe marks it in the docs list, and each of its docs shows **Public** next to its title. That mark opens the doc's public page. On the phone the doc shows a **Public** row under its title with the page's address; tap it to open the page. Publishing and unpublishing a folder stay on the web.
+While a folder is published, a globe marks it in the docs list, and each of its docs shows **Public** next to its title. That mark opens the doc's public page. On the phone the doc shows **Public** under its title, and its **…** has the page's address, with **Open** and **Copy**. Publishing and unpublishing a folder stay on the web.
 
 A doc you move into a published folder, or create there, is published with it; Nexul says so and shows its public address before it does. An archived doc, or one in the trash, is left out until it is restored.
 

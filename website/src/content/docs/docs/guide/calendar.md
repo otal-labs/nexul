@@ -72,7 +72,7 @@ Only you can make your link, from the web or phone app while you're signed in. A
 
 ## On the phone
 
-The [phone app](/docs/guide/phone-app/) lists your meetings and due tickets for the next 30 days, day by day. Open a meeting to see its details and accept or decline it. **Subscribe** at the top makes, resets or turns off your [calendar link](#subscribe-from-another-calendar), as on the web. Planning and editing meetings stays on the web.
+The [phone app](/docs/guide/phone-app/) lists your meetings and due tickets for the next 30 days, day by day, starting with today. Open a meeting to see its details, with **Accept** and **Decline** at its foot. **Subscribe** at the top of the calendar makes, resets or turns off your [calendar link](#subscribe-from-another-calendar), as on the web. Planning and editing meetings stays on the web.
 
 ## Booking page
 

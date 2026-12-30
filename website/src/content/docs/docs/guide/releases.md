@@ -44,7 +44,7 @@ A release that isn't listed in a doc yet is listed first. While the run works, t
 
 ## On the phone
 
-In the phone app, the gear beside the project's name on the **Board** opens **Project settings**, and its **Releases** row lists the project's releases with their dates and whether each is planned or shipped. Open one to see its tickets you can open, each with its key, who built it and its pull requests; tap a ticket to open it. A ticket's screen names its release, and search finds releases too. The lists follow changes as they happen. Making and deleting releases, adding tickets, listing them in a doc and drafting notes stay in the web app.
+In the phone app, **…** at the top of the **Board** opens **Project settings**, and its **Releases** row lists the project's releases with their dates and whether each is planned or shipped. Open one to see its tickets you can open, each with its key, who built it and its pull requests; tap a ticket to open it. A ticket's screen names its release, and search finds releases too. The lists follow changes as they happen. Making and deleting releases, adding tickets, listing them in a doc and drafting notes stay in the web app.
 
 ## Who can do what
 

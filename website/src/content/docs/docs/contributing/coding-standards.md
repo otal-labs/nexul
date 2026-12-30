@@ -123,7 +123,8 @@ typed against the event catalog, and the live dispatcher and stale times are
 derived from those declarations; a query cached until pushed with no topic
 fails typecheck. Chat frames patch the cached thread; record queries are
 matched by id or key through one helper; the session token is read once at
-launch; and icons import by path, which a lint rule enforces.
+launch; every screen is a `Screen`, which draws its header and makes room for
+the floating bar; and an icon is a glyph of the app's own font.
 
 ## TypeScript outside the browser
 
@@ -163,7 +164,8 @@ unless the owner agrees.
 Full text: [`practices/design-language.md`](https://github.com/otal-labs/nexul/blob/master/practices/design-language.md).
 
 One design language covers the web app, the public site and the phone app:
-the file opens with a shared core and has a section per surface. In the web
+the file opens with a shared core and has a section per surface, which wins
+where the two differ. In the web
 app every page's content floats in a raised, frosted panel over a near-black
 canvas that carries a soft light field; light mode is its own soft grey
 canvas with white panels. One ember accent, the `brand` token, marks the
@@ -173,8 +175,10 @@ status keeps its own hues as a dot or icon beside plain text. Page titles are
 set in Fraunces, technical data (ids, repos, timestamps) in JetBrains Mono,
 everything else in Inter. The public site uses the same tokens and roles:
 `website/src/styles/tokens.css` maps the app's values onto the docs theme, and
-reading pages keep their text on the canvas. The phone app carries the same
-tokens in `native/src/global.css`, on solid surfaces with no blur. When a
+reading pages keep their text on the canvas. The phone app keeps the token
+names, the accent's meaning and the status hues in `native/src/global.css`,
+with values, type and a structure of its own: filled wells without outlines,
+one sans, and controls that float over the content. When a
 design needs a new token, add it to every surface's token file that uses it
 (`web/src/index.css`, `website/src/styles/tokens.css`, `native/src/global.css`);
 never a one-off colour.
