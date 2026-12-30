@@ -22,7 +22,7 @@ const spoken = (stack: Stack, state: string, since: string | undefined) => [stac
 
 // A stack that is as it should be: its name with the version that runs, and since when.
 const StackRowView = ({ stack, latest, dot, onOpen }: StackRowProps) => (
-  <Pressable role="button" aria-label={spoken(stack, latest ? `${deployOutcome(latest.status)} ${deployTitle(latest)}` : "No deploys", latest?.created_at)} onPress={() => onOpen(stack.id)} className="h-12 flex-row items-center gap-3 px-6 pr-5 active:bg-accent">
+  <Pressable role="button" aria-label={spoken(stack, latest ? `${deployOutcome(latest.status)} ${deployTitle(latest)}` : "No deploys", latest?.created_at)} onPress={() => onOpen(stack.id)} className="min-h-12 flex-row items-center gap-3 px-6 pr-5 active:bg-accent">
     <Dot className={dot} />
     <Text numberOfLines={1} className="min-w-0 flex-1 text-body font-medium tracking-[-0.2px]">
       {stack.name}
