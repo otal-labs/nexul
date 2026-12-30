@@ -11,6 +11,7 @@ import { api } from "@/api/client";
 import { getMeKey } from "@/hooks/AuthHooks";
 import { getAutomationKey, getAutomationsKey } from "@/hooks/AutomationHooks";
 import { getDueTicketsKey, getMeetingKey, getMeetingsKey } from "@/hooks/CalendarHooks";
+import type { Conversation } from "@nexul/client-core/chat";
 import { getChatConversationsKey, getChatMessagesKey, getChatUnreadKey } from "@/hooks/ChatHooks";
 import { getComputersKey } from "@/hooks/ComputerHooks";
 import { getDeployKey, getDeployLogKey } from "@/hooks/DeployHooks";
@@ -170,6 +171,23 @@ describe("dispatch", () => {
 
     expect(client.getQueryData([getChatMessagesKey, "c1"])).toEqual(want);
     expect(invalidate.mock.calls.flatMap(([filters]) => filters?.queryKey ?? [])).not.toContain(getChatMessagesKey);
+  });
+
+  test("a message becomes its conversation's last line in the cached list, which is not downloaded again", () => {
+    const client = new QueryClient();
+    const quiet = { id: "c1", workspace_id: "ws-1", kind: "channel", created_by: "u1", created_at: "", updated_at: "" };
+    client.setQueryData([getChatConversationsKey, "ws-1"], [quiet, { ...quiet, id: "c2" }]);
+
+    dispatch(client)({
+      topic: "chat.message.created",
+      type: "event",
+      payload: { workspace_id: "ws-1", message: { id: "m1", conversation_id: "c1", body: "**Deployed** to staging", author_id: "u2", author_kind: "user", created_at: "2026-09-28T10:00:00Z" } },
+    });
+
+    const [spoken, other] = client.getQueryData<Conversation[]>([getChatConversationsKey, "ws-1"]) ?? [];
+    expect(spoken).toMatchObject({ last_message: "Deployed to staging", last_message_at: "2026-09-28T10:00:00Z", last_author_id: "u2", last_author_kind: "user" });
+    expect(other).toEqual({ ...quiet, id: "c2" });
+    expect(client.getQueryState([getChatConversationsKey, "ws-1"])?.isInvalidated).toBe(false);
   });
 
   test("doc.updated retitles the doc's thread in the cached conversation list instead of refetching it", () => {
