@@ -28,7 +28,7 @@ const mockFocus = new Set<{ run: () => void; stop: () => void }>();
 jest.mock("expo-router", () => {
   const { useEffect } = jest.requireActual<typeof import("react")>("react");
   return {
-    Stack: { Screen: () => null },
+    useRouter: () => ({ back: jest.fn() }),
     useLocalSearchParams: () => ({ id: "s-1", service: "web" }),
     useFocusEffect: (effect: () => void | (() => void)) =>
       useEffect(() => {
@@ -221,19 +221,19 @@ describe("ContainerLogsScreen", () => {
     expect(FakeSocket.all).toHaveLength(1);
   });
 
-  test("scrolling up pauses following and Jump to live resumes it", async () => {
+  test("scrolling up pauses following and Jump to newest resumes it", async () => {
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     await render(<ContainerLogsScreen />);
     await openSocket();
     await emit([line(1)]);
-    expect(screen.queryByText("Jump to live")).toBeNull();
+    expect(screen.queryByText("Jump to newest")).toBeNull();
 
     await scroll(400);
     expect(screen.getByText("Paused")).toBeTruthy();
-    await user.press(screen.getByRole("button", { name: "Jump to live" }));
+    await user.press(screen.getByRole("button", { name: "Jump to newest" }));
 
     expect(mockList.scrollToEnd).toHaveBeenCalled();
-    expect(screen.queryByText("Jump to live")).toBeNull();
+    expect(screen.queryByText("Jump to newest")).toBeNull();
     expect(screen.getByText("Live")).toBeTruthy();
   });
 

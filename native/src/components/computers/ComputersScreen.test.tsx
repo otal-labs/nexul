@@ -9,6 +9,7 @@ import { dispatch } from "@/hooks/useLiveEvents";
 import type { Computer, ComputerEnrollment } from "@/models/Computer";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn() }) }));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
 
 const NEVER = "0001-01-01T00:00:00Z";

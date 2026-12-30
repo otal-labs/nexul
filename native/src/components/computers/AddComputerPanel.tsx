@@ -4,11 +4,13 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { CopyButton } from "@/components/CopyButton";
+import { Dot } from "@/components/Dot";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { SectionHead } from "@/components/SectionHead";
+import { Row } from "@/components/Row";
+import { Segments } from "@/components/Segments";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Well } from "@/components/Well";
 import { formatMessageTime, formatShortDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import type { Computer, ComputerEnrollment } from "@/models/Computer";
@@ -19,6 +21,13 @@ const CHECK_TONE: Record<CheckState, string> = {
   passed: "text-success",
   warning: "text-warning",
   failed: "text-destructive",
+};
+
+const CHECK_DOT: Record<CheckState, string> = {
+  waiting: "bg-faint",
+  passed: "bg-success",
+  warning: "bg-warning-mark",
+  failed: "bg-destructive",
 };
 
 interface AddComputerPanelProps {
@@ -42,69 +51,71 @@ export const AddComputerPanel = ({ enrollment, computer, renewing, renewError, o
   const expired = !paired && !computer.runner && Date.parse(enrollment.expires_at) <= now;
 
   return (
-    <View className="gap-4 rounded-xl border border-border bg-card p-4">
-      <Text className="text-row text-muted-foreground">{ADD_COMPUTER_LEAD}</Text>
-      <ToggleGroup type="single" variant="outline" value={os} onValueChange={(next) => next && setOs(next as CommandOs)} aria-label="System">
-        <ToggleGroupItem value={CommandOs.Unix} className="min-h-11 px-3">
-          <Text>{COMMAND_OS_LABELS[CommandOs.Unix]}</Text>
-        </ToggleGroupItem>
-        <ToggleGroupItem value={CommandOs.Windows} className="min-h-11 px-3">
-          <Text>{COMMAND_OS_LABELS[CommandOs.Windows]}</Text>
-        </ToggleGroupItem>
-      </ToggleGroup>
-      <View className="gap-2">
-        <Text selectable aria-label="Install command" className="rounded-lg bg-muted px-3 py-2.5 font-mono text-xs">
-          {command.lines.join("\n")}
-        </Text>
-        <View className="flex-row flex-wrap items-center gap-x-3 gap-y-2">
-          <CopyButton value={command.lines.join("\n")} what="install command" />
-          <Text className="shrink text-xs text-muted-foreground">{command.note}</Text>
+    <>
+      <Text className="px-1 text-label text-muted-foreground">{ADD_COMPUTER_LEAD}</Text>
+      <Well>
+        <Segments
+          label="System"
+          value={os}
+          onChange={setOs}
+          segments={[
+            { value: CommandOs.Unix, label: COMMAND_OS_LABELS[CommandOs.Unix] },
+            { value: CommandOs.Windows, label: COMMAND_OS_LABELS[CommandOs.Windows] },
+          ]}
+        />
+        <View className="gap-2.5 px-4 pb-3">
+          <Text selectable aria-label="Install command" className="font-mono text-row">
+            {command.lines.join("\n")}
+          </Text>
+          <View className="flex-row flex-wrap items-center gap-x-3 gap-y-2">
+            <CopyButton value={command.lines.join("\n")} what="install command" />
+            <Text className="shrink text-row text-muted-foreground">{command.note}</Text>
+          </View>
+          <Text className="text-row text-muted-foreground">
+            {expired ? "This command expired before the computer used it." : "It works once, until "}
+            {!expired && <Text className="text-row tabular-nums">{formatMessageTime(enrollment.expires_at)}</Text>}
+            {!expired && ". T3 Code is installed too when the computer has none."}
+          </Text>
+          {expired && (
+            <Button variant="outline" size="sm" className="self-start" aria-busy={renewing} disabled={renewing} onPress={onRenew}>
+              <Text>{renewing ? "Making…" : "Make a new command"}</Text>
+            </Button>
+          )}
+          {renewError && <ErrorDisplay error={renewError} className="px-0" />}
         </View>
-        <Text className="text-xs text-muted-foreground">
-          {expired ? "This command expired before the computer used it." : "It works once, until "}
-          {!expired && <Text className="font-mono text-xs tabular-nums text-foreground">{formatMessageTime(enrollment.expires_at)}</Text>}
-          {!expired && ". T3 Code is installed too when the computer has none."}
-        </Text>
-        {expired && (
-          <Button variant="outline" size="sm" className="self-start" aria-busy={renewing} disabled={renewing} onPress={onRenew}>
-            <Text>{renewing ? "Making…" : "Make a new command"}</Text>
-          </Button>
-        )}
-        {renewError && <ErrorDisplay error={renewError} className="px-0" />}
-      </View>
+      </Well>
       {enrollment.agent_prompt && !expired && (
-        <View className="gap-2">
-          <Text className="text-xs">
-            <Text className="text-xs font-medium">{AGENT_LINE_TITLE}</Text>
-            <Text className="text-xs text-muted-foreground">{` · ${AGENT_LINE_HINT}`}</Text>
-          </Text>
-          <Text selectable aria-label="Line for an agent on the computer" className="rounded-lg bg-muted px-3 py-2.5 font-mono text-xs">
-            {enrollment.agent_prompt}
-          </Text>
-          <View className="self-start">
-            <CopyButton value={enrollment.agent_prompt} what="line for your agent" />
-          </View>
-        </View>
-      )}
-      <View accessibilityLiveRegion="polite" className="gap-2">
-        <View className="flex-row items-center justify-between">
-          <SectionHead>Checks</SectionHead>
-          <Text className="font-mono text-xs tabular-nums text-muted-foreground">{checksSummary(checks)}</Text>
-        </View>
-        {checks.map((check) => (
-          <View key={check.name} accessible aria-label={`${check.name}: ${check.label}, ${check.detail}`} className="gap-0.5">
-            <View className="flex-row items-baseline justify-between gap-3">
-              <Text className="shrink text-row">{check.name}</Text>
-              <Text className={cn("font-mono text-xs", CHECK_TONE[check.state])}>{check.label}</Text>
+        <Well title={AGENT_LINE_TITLE}>
+          <View className="gap-2.5 px-4 pb-3">
+            <Text className="text-row text-muted-foreground">{AGENT_LINE_HINT}</Text>
+            <Text selectable aria-label="Line for an agent on the computer" className="font-mono text-row">
+              {enrollment.agent_prompt}
+            </Text>
+            <View className="self-start">
+              <CopyButton value={enrollment.agent_prompt} what="line for your agent" />
             </View>
-            <Text className="font-mono text-xs text-muted-foreground">{check.detail}</Text>
           </View>
-        ))}
-      </View>
-      {paired && <Text className="text-xs text-muted-foreground">Paired. Pick its providers and folders under Computers on the web.</Text>}
+        </Well>
+      )}
+      <Well title="Checks" trailing={checksSummary(checks)}>
+        <View accessibilityLiveRegion="polite">
+          {checks.map((check) => (
+            <View key={check.name} accessible aria-label={`${check.name}: ${check.label}, ${check.detail}`}>
+              <Row
+                inset
+                leading={<Dot className={CHECK_DOT[check.state]} />}
+                title={check.name}
+                sub={<Text className="text-row text-muted-foreground">{check.detail}</Text>}
+                trailing={<Text className={cn("text-row", CHECK_TONE[check.state])}>{check.label}</Text>}
+              />
+            </View>
+          ))}
+        </View>
+      </Well>
+      {paired && <Text className="px-1 text-label text-muted-foreground">Paired. Pick its providers and folders under Computers on the web.</Text>}
       <Button variant={paired ? "default" : "outline"} onPress={onDone}>
         <Text>Done</Text>
       </Button>
-    </View>
+    </>
   );
 };

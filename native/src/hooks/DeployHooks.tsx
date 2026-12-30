@@ -4,6 +4,8 @@ import { appendLogLines, lastLogSeq, type DeployLogLine } from "@nexul/client-co
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
+import { usePersonNamer } from "@/hooks/PeopleHooks";
+import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
 import { recordQueries } from "@/lib/queryClient";
 import type { Deploy } from "@/models/Stack";
@@ -12,7 +14,7 @@ export const getDeployKey = "getDeploy";
 export const getDeployLogKey = "getDeployLog";
 const getDeployLogTailKey = "getDeployLogTail";
 
-const deployQuery = defineQuery({
+export const deployQuery = defineQuery({
   key: getDeployKey,
   fetch: (id: string | undefined) => api.get<Deploy>(`/api/deploys/${id}`),
   refreshes: {
@@ -62,4 +64,13 @@ export const useCancelDeploy = () => {
     mutationFn: requires("deploys:write", (id: string) => api.post<null>(`/api/deploys/${id}/cancel`)),
     onSuccess: (_result, id) => client.invalidateQueries({ queryKey: [getDeployKey, id] }),
   });
+};
+
+// Who or what started a deploy, in the web's words: a person, the rule or the pull request behind it.
+export const useDeployStarter = () => {
+  const nameOf = usePersonNamer(useCurrentWorkspaceId());
+  return ({ triggered_by: by, pr_number: pr, rule_name: rule }: Deploy): string => {
+    const person = by && `${nameOf(by.replace(/:mcp$/, ""))}${by.endsWith(":mcp") ? " via MCP" : ""}`;
+    return [person, pr && `#${pr}`, rule && `rule ${rule}`].filter(Boolean).join(" · ");
+  };
 };

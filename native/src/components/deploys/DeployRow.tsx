@@ -1,30 +1,36 @@
 import { deployOutcome } from "@nexul/client-core/deployOutcome";
-import { Pressable, View } from "react-native";
+import { DeployStatus } from "@nexul/client-core/deployStates";
+import { memo } from "react";
 
-import { RelativeTime } from "@/components/RelativeTime";
-import { Text } from "@/components/ui/text";
-import { cn } from "@/lib/utils";
-import { deployStatusDot, deployTitle, type Deploy } from "@/models/Stack";
+import { DeployMark } from "@/components/deploys/DeployMark";
+import { Row } from "@/components/Row";
+import { When } from "@/components/When";
+import { formatCalendarTime } from "@/lib/time";
+import { deployTitle, type Deploy } from "@/models/Stack";
 
 interface DeployRowProps {
   deploy: Deploy;
-  first: boolean;
-  onPress: () => void;
+  // The person, rule or pull request that started it; empty when nothing says.
+  starter: string;
+  inset?: boolean;
+  onOpen: (deploy: Deploy) => void;
 }
 
-export const DeployRow = ({ deploy, first, onPress }: DeployRowProps) => (
-  <Pressable
-    role="button"
-    onPress={onPress}
-    className={cn("min-h-12 flex-row items-center gap-3 px-4 py-2.5 active:bg-accent", !first && "border-t border-border")}
-  >
-    <View className={cn("size-2 rounded-full", deployStatusDot(deploy.status))} />
-    <Text className="w-20 text-row">{deployOutcome(deploy.status)}</Text>
-    <Text className="min-w-0 flex-1 font-mono text-xs text-muted-foreground" numberOfLines={1}>
-      {deployTitle(deploy)}
-    </Text>
-    <Text className="font-mono text-xs text-muted-foreground">
-      <RelativeTime iso={deploy.created_at} />
-    </Text>
-  </Pressable>
-);
+// A deploy by its version. Its mark says it went well, so the words go to who started it, or to what went wrong.
+const DeployRowView = ({ deploy, starter, inset = false, onOpen }: DeployRowProps) => {
+  const outcome = deployOutcome(deploy.status);
+  const words = [(deploy.status !== DeployStatus.Healthy || !starter) && outcome, starter].filter(Boolean).join(" · ");
+  return (
+    <Row
+      inset={inset}
+      aria-label={[deployTitle(deploy), outcome, starter, formatCalendarTime(deploy.created_at)].filter(Boolean).join(", ")}
+      leading={<DeployMark status={deploy.status} />}
+      title={deployTitle(deploy)}
+      sub={words}
+      trailing={<When iso={deploy.created_at} />}
+      onPress={() => onOpen(deploy)}
+    />
+  );
+};
+
+export const DeployRow = memo(DeployRowView);
