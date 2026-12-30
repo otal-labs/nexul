@@ -23,7 +23,7 @@ export const TestTargetSection = ({ ticketId }: { ticketId: string }) => {
   const note = target && targetNote(target);
   if (target?.url === "") {
     return (
-      <View className="gap-1 px-1 pb-1">
+      <View className="gap-1 px-2.5 pb-1">
         <Text role="heading" className="text-label font-medium text-muted-foreground">
           Where to test
         </Text>

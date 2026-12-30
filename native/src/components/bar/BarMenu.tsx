@@ -95,7 +95,7 @@ export const BarMenu = ({ bottom, inset, work, admin, onClose }: BarMenuProps) =
         <ScrollView bounces={false} contentContainerClassName="p-2">
           <View className="flex-row items-center pb-1.5">
             <Pressable role="button" aria-label={`${workspace?.name ?? "Workspace"}, switch workspace`} onPress={go("/more/settings/workspace")} className="min-h-12 min-w-0 flex-1 flex-row items-center gap-3 rounded-full px-3.5 active:bg-accent">
-              <SeededTile seed={workspace?.id ?? ""} className="size-[21px] rounded-sm">
+              <SeededTile seed={workspace?.id ?? ""} className="size-[23px] rounded-sm">
                 <Text maxFontSizeMultiplier={1} className="text-micro font-semibold text-white">
                   {(workspace?.name ?? "").slice(0, 1).toUpperCase()}
                 </Text>

@@ -91,7 +91,7 @@
 
     @variant light {
       --color-background: oklch(1 0 0);
-      --color-foreground: oklch(0.2 0.006 285);
+      --color-foreground: oklch(0.225 0.006 285);
       --color-soft-foreground: oklch(0.34 0.008 285);
       --color-muted-foreground: oklch(0.53 0.01 285);
       --color-faint: oklch(0.66 0.008 285);
