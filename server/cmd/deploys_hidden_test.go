@@ -25,9 +25,9 @@ var deploysOnTickets = []string{"GET /api/tickets/{id}/evidence", "GET /api/tick
 
 // deploysOnStacks are the reads that show a stack's deploys to whoever may read them.
 var deploysOnStacks = []string{
-	"GET /api/deploys", "GET /api/deploys/{id}", "GET /api/projects/{id}/shipped", "GET /api/stacks/catalog", "GET /api/stacks/{id}/deploys",
+	"GET /api/deploys", "GET /api/deploys/{id}", "GET /api/projects/{id}/shipped", "GET /api/stacks", "GET /api/stacks/catalog", "GET /api/stacks/{id}/deploys",
 	"GET /api/stacks/{id}/episodes/{episode_id}", "GET /api/stacks/{id}/errors", "GET /api/stacks/{id}/nexul-access", "GET /api/stacks/{id}/stats",
-	"tool deploy_list:id", "tool deploy_list:stack", "tool error_group_list", "tool stack_get", "tool stack_get:episode",
+	"tool deploy_list:id", "tool deploy_list:stack", "tool error_group_list", "tool stack_get", "tool stack_get:episode", "tool stack_list",
 }
 
 // TestReads_AStacksDeploysOnlyShowToWhoeverMayReadThem asks every GET route and read-only tool as two people who hold

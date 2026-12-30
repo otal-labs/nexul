@@ -24,6 +24,8 @@ type Repo interface {
 	ListByStackID(ctx context.Context, stackID string) ([]*Deploy, error)
 	// ListRecentByStackID returns the stack's newest limit deploys, newest first.
 	ListRecentByStackID(ctx context.Context, stackID string, limit int) ([]*Deploy, error)
+	// LatestByStackIDs is each stack's newest deploy by its stack's id, in one read; a stack never deployed is left out.
+	LatestByStackIDs(ctx context.Context, stackIDs []string) (map[string]*Deploy, error)
 	ListByStatus(ctx context.Context, status Status) ([]*Deploy, error)
 	// Page reads one window of the deploys f and scope keep, newest first, and how many they keep in all.
 	Page(ctx context.Context, f DeployFilter, scope DeployScope, w paging.Window) ([]*Deploy, int, error)

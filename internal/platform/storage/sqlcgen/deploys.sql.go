@@ -498,6 +498,62 @@ func (q *Queries) ListDeploysByStatus(ctx context.Context, status string) ([]Dep
 	return items, nil
 }
 
+const listLatestDeploys = `-- name: ListLatestDeploys :many
+SELECT d.id, d.service, d.target, d.image, d.status, d.strategy, d.created_at, d.updated_at, d.stack_id, d.service_id, d.triggered_by, d.rule_id, d.rule_name, d.ticket_id, d.pr_number, d.kind, d.address, d.ref, d.commit_sha, d.old_serves, d.repository, d.built_with FROM json_each(?1) AS asked
+CROSS JOIN deploys AS d ON d.id = (SELECT l.id FROM deploys AS l WHERE l.stack_id = asked.value ORDER BY l.created_at DESC, l.id DESC LIMIT 1)
+`
+
+type ListLatestDeploysRow struct {
+	Deploy Deploy
+}
+
+// One step back on idx_deploys_stack_created per stack, however long its history.
+func (q *Queries) ListLatestDeploys(ctx context.Context, stacks any) ([]ListLatestDeploysRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLatestDeploys, stacks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLatestDeploysRow
+	for rows.Next() {
+		var i ListLatestDeploysRow
+		if err := rows.Scan(
+			&i.Deploy.ID,
+			&i.Deploy.Service,
+			&i.Deploy.Target,
+			&i.Deploy.Image,
+			&i.Deploy.Status,
+			&i.Deploy.Strategy,
+			&i.Deploy.CreatedAt,
+			&i.Deploy.UpdatedAt,
+			&i.Deploy.StackID,
+			&i.Deploy.ServiceID,
+			&i.Deploy.TriggeredBy,
+			&i.Deploy.RuleID,
+			&i.Deploy.RuleName,
+			&i.Deploy.TicketID,
+			&i.Deploy.PrNumber,
+			&i.Deploy.Kind,
+			&i.Deploy.Address,
+			&i.Deploy.Ref,
+			&i.Deploy.CommitSha,
+			&i.Deploy.OldServes,
+			&i.Deploy.Repository,
+			&i.Deploy.BuiltWith,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrphanedDeploys = `-- name: ListOrphanedDeploys :many
 SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves, repository, built_with FROM deploys AS d
 WHERE d.status IN ('pending', 'running')
