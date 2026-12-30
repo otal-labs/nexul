@@ -390,7 +390,9 @@ as written. In particular:
 ## 7. Releasing the app and publishing updates
 
 Releases and updates happen by hand only (`workflow_dispatch`), never on push
-or on a schedule.
+or on a schedule. A pull request compiles neither app: a change to the native build
+only has both projects generated, `nightly.yml` builds the iPhone app from master, and
+nothing builds Android before a hand run, so run one with `release` unticked after a risky dependency change.
 
 - `native-release.yml` builds both platforms at the version in
   `app.config.ts`, and a hand run must name that version. The Android job runs
@@ -398,8 +400,8 @@ or on a schedule.
   phone we target is arm64, emulator builds are made locally, and each extra
   ABI doubles the native compile) with the signing key from the repository
   secrets. Gradle's user home and build cache are restored with setup-gradle on
-  Android, and the pods with their downloaded prebuilds on iOS; hand runs and
-  master write those caches, everything else only reads them. The iOS job runs
+  Android, with ccache for the C++ Gradle can't cache, and the pods with their downloaded
+  prebuilds on iOS, where Xcode passes ccache by. The iOS job runs
   on a macOS runner: `expo prebuild --platform ios`, `pod install`, then an unsigned
   `xcodebuild archive` packed as an IPA. There is no Apple Developer account;
   SideStore signs the IPA on the phone with the owner's free Apple ID, which
@@ -414,7 +416,8 @@ or on a schedule.
   `android-v*` releases included), so a phone release never becomes the
   server's latest. A pull request that changes what the native build is made
   from (`app.config.ts`, the dependencies, `plugins/`, `assets/`, `certs/` or
-  the workflow) builds the IPA only, as an artifact, and releases nothing.
+  the workflow) runs `expo prebuild` for both platforms, which fails on a broken
+  config or plugin, and compiles nothing.
 - `native-update.yml` publishes the JavaScript and assets of the current
   commit, for both platforms, to the update server's `production` branch with
   `npx eoas@<server version> publish`. The CLI version is pinned to the

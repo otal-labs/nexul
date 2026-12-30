@@ -7,7 +7,7 @@
     "start": "expo start --port 8095",
     "android": "expo run:android --port 8095",
     "prebuild": "expo prebuild --platform android --clean",
-    "lint": "eslint .",
+    "lint": "eslint . --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
     "typecheck": "rm -rf .expo/types && expo customize tsconfig.json && node_modules/@typescript/native/bin/tsc --noEmit",
     "test": "jest"
   },

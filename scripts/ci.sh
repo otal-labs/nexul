@@ -458,7 +458,10 @@ job_sdk() { js_job sdk "bun run test" "typecheck=bun run typecheck"; }
 job_automations() { js_job automations "bun run test" "typecheck=bun run typecheck"; }
 # What every change must pass whatever it touches; scripts/public-text.sh takes under a second.
 job_repo() { step repo-public-text scripts/public-text.sh; wait_steps; }
-job_native() { js_job native "bun run test -- $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "$(knip_from web)"; }
+# Its tests run beside the other steps, which a kept lint cache makes short; the workflow keeps node_modules/.cache.
+job_native() {
+  js_job native '' "test=bun run test -- --cacheDirectory=node_modules/.cache/jest $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "$(knip_from web)"
+}
 
 # The crawl gate (web/e2e/crawl.ts): the built app on a fresh seeded database at every width, theme and pointer, failing
 # on a deterministic finding web/e2e/crawl-baseline.txt lacks. Budget: 15 minutes for a full crawl; a change that only
