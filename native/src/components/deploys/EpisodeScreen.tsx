@@ -137,7 +137,7 @@ const LineRow = ({ line, degraded, name, now }: LineRowProps) => {
     <View className="flex-row gap-3 px-5 py-2.5">
       <Dot className={cn("mt-[7px]", lineDot(line, degraded))} />
       <View className="min-w-0 flex-1">
-        <Text className="text-body font-medium tracking-[-0.2px]">{lead}</Text>
+        <Text className="text-body font-medium pr-0.5 tracking-[-0.2px]">{lead}</Text>
         {!!body && <Text className={cn("text-label text-soft-foreground", (line.kind === "deploy" || line.kind === "suspect") && "font-mono text-row")}>{body}</Text>}
         <Text className="text-row text-muted-foreground">{formatCalendarTime(line.at, now)}</Text>
       </View>

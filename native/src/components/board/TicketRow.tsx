@@ -38,7 +38,7 @@ const HELD = `${ticketRowClass} opacity-35`;
 export const TicketRowBody = ({ ticket, stage, person, proven, agent }: TicketRowBodyProps) => (
   <>
     <StatusGlyph kind={stage} size={20} />
-    <Text numberOfLines={titleLines()} className="min-w-0 flex-1 text-body font-medium tracking-[-0.2px]">
+    <Text numberOfLines={titleLines()} className="min-w-0 flex-1 text-body font-medium pr-0.5 tracking-[-0.2px]">
       {ticket.title}
     </Text>
     {agent && <Orbit size={18} live />}

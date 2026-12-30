@@ -26,7 +26,7 @@ export const Fold = ({ title, trailing, children }: FoldProps) => {
   return (
     <View>
       <Pressable role="button" aria-label={title} aria-expanded={open} onPress={() => setOpen((v) => !v)} className="min-h-12 flex-row items-center gap-3 px-4 active:bg-accent">
-        <Text className="min-w-0 flex-1 text-body font-medium tracking-[-0.2px]">{title}</Text>
+        <Text className="min-w-0 flex-1 text-body font-medium pr-0.5 tracking-[-0.2px]">{title}</Text>
         {!!trailing && <Text className="text-row tabular-nums text-muted-foreground">{trailing}</Text>}
         <Icon as={open ? ChevronUp : ChevronDown} className="size-4 text-faint" />
       </Pressable>

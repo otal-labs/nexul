@@ -87,7 +87,7 @@ export const RunQuestionCard = ({ trail, bare = false }: { trail: Trail; bare?: 
               placeholder="Something else…"
               value={drafts[item.id]?.text ?? ""}
               onChangeText={(text) => draft(item, { text })}
-              className="mt-1 h-auto min-h-12 bg-background/70"
+              className="mt-1 h-auto min-h-12 bg-foreground/5"
             />
           )}
           {open && !tapped && <ClarificationOptions item={item} pickOnly={!mayType} draft={drafts[item.id]} onDraft={(value) => draft(item, value)} />}
