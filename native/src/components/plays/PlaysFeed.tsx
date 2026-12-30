@@ -43,6 +43,8 @@ export const PlaysFeed = ({ plays, header, refreshing, onRefresh }: PlaysFeedPro
               <NowRuns plays={plays} />
             </View>
           )}
+          {/* The discs would stand against the way back right over them. */}
+          {!busy && <View className="h-2.5" />}
           {busy && <SectionHead trailing={String(plays.length)}>Plays</SectionHead>}
         </>
       }

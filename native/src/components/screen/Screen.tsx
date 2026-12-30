@@ -67,9 +67,7 @@ export const Screen = ({ title, eyebrow, root = false, place = false, note, lead
     setCollapsed(now);
   }, []);
 
-  const header = insets.top + HEADER_HEIGHT;
-  // A place starts on rows, with no title of its own to stand between them and the header.
-  const top = header + (place ? 8 : 0);
+  const top = insets.top + HEADER_HEIGHT;
   // A composer grows with its text, and what scrolls behind it makes the same room.
   const bottom = insets.bottom + (footer ? footerHeight + FOOTER_GAP : BAR_CLEARANCE);
   const space = useMemo(() => ({ top, bottom, onScroll }), [top, bottom, onScroll]);
@@ -78,8 +76,8 @@ export const Screen = ({ title, eyebrow, root = false, place = false, note, lead
     <View className="flex-1 bg-background">
       <ScreenContext value={space}>{children}</ScreenContext>
       <View pointerEvents="box-none" className="absolute inset-x-0 top-0">
-        <View pointerEvents="none" style={{ height: header - 4 }} className="absolute inset-x-0 top-0 bg-background" />
-        <View pointerEvents="none" style={{ top: header - 4 }} className="absolute inset-x-0 h-3 bg-linear-to-b from-background to-background/0" />
+        <View pointerEvents="none" style={{ height: top - 4 }} className="absolute inset-x-0 top-0 bg-background" />
+        <View pointerEvents="none" style={{ top: top - 4 }} className="absolute inset-x-0 h-3 bg-linear-to-b from-background to-background/0" />
         <View pointerEvents="box-none" style={{ marginTop: insets.top, height: HEADER_HEIGHT }} className="flex-row items-center gap-2.5 px-4">
           {!root && (
             <Capsule>

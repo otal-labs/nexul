@@ -19,7 +19,7 @@ export const HeaderTitle = ({ title, note, leading, trailing, onPress, hint }: H
       {leading}
       <Text role="heading" numberOfLines={1} maxFontSizeMultiplier={1.3} className="shrink font-display text-screen-title tracking-[-0.4px]">
         {title}
-        {!!note && <Text className="font-display text-screen-title text-muted-foreground">{` ${note}`}</Text>}
+        {!!note && <Text className="font-display text-screen-title text-muted-foreground">{`\u2004\u2009${note}`}</Text>}
       </Text>
       {trailing}
     </>
