@@ -1067,6 +1067,46 @@ func (s *Service) ListScopedStacks(ctx context.Context, projectID, workspaceID s
 	return readable, nil
 }
 
+// ListedStack is a stack with its newest deploy, nil for a stack never deployed and for a caller who may not read its deploys.
+type ListedStack struct {
+	*Stack
+	LatestDeploy *Deploy `json:"latest_deploy,omitempty"`
+}
+
+// ListStacksWithDeploy is ListScopedStacks with each stack's newest deploy, for the stacks whose deploys the caller reads.
+func (s *Service) ListStacksWithDeploy(ctx context.Context, projectID, workspaceID string) ([]ListedStack, error) {
+	stacks, err := s.ListScopedStacks(ctx, projectID, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	return s.withLatestDeploys(ctx, stacks, stackFilter(projectID, workspaceID))
+}
+
+// withLatestDeploys adds the newest deploy to each of the stacks a list in f answers, where the caller may read its deploys.
+func (s *Service) withLatestDeploys(ctx context.Context, stacks []*Stack, f StackFilter) ([]ListedStack, error) {
+	scope, err := s.stackScope(ctx, f, permissions.DeploysRead)
+	if err != nil && !permissions.Refused(err) {
+		return nil, fmt.Errorf("list stacks: %w", err)
+	}
+	var shown []string
+	for _, stack := range stacks {
+		if err == nil && scope.covers(stack) {
+			shown = append(shown, stack.ID)
+		}
+	}
+	latest := map[string]*Deploy{}
+	if len(shown) > 0 {
+		if latest, err = s.repo.LatestByStackIDs(ctx, shown); err != nil {
+			return nil, fmt.Errorf("list stacks: %w", err)
+		}
+	}
+	out := make([]ListedStack, len(stacks))
+	for i, stack := range stacks {
+		out[i] = ListedStack{Stack: stack, LatestDeploy: latest[stack.ID]}
+	}
+	return out, nil
+}
+
 // PageStacks reads one window of the base stacks the caller reads in f, filtered and paged in SQL (ADR 0140).
 func (s *Service) PageStacks(ctx context.Context, f StackFilter, w paging.Window) ([]*Stack, int, error) {
 	scope, err := s.stackScope(ctx, f, permissions.StacksRead)

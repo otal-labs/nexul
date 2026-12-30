@@ -22,6 +22,7 @@ import { Well } from "@/components/Well";
 import { useFetchEpisode, useWriteRetrospective, type EpisodeTimeline } from "@/hooks/EpisodeHooks";
 import { usePersonNamer } from "@/hooks/PeopleHooks";
 import { useFetchStack } from "@/hooks/StackHooks";
+import { useOpenTicket } from "@/hooks/useOpenTicket";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { formatCalendarTime, formatMessageTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,7 @@ const lineDot = (line: EpisodeLine, degraded: boolean): string => {
 
 const Facts = ({ timeline, name }: { timeline: EpisodeTimeline; name: (id: string | undefined) => string | undefined }) => {
   const router = useRouter();
+  const openTicket = useOpenTicket();
   const ack = timeline.episode.acknowledged?.live ? timeline.episode.acknowledged : undefined;
   const now = useClockStore((s) => s.now);
   const { startedAt, endedAt } = episodeSpan(timeline.episode);
@@ -69,7 +71,7 @@ const Facts = ({ timeline, name }: { timeline: EpisodeTimeline; name: (id: strin
           title={ticket.title}
           lines={2}
           sub={`${ticket.key} · ${ticket.done ? "done" : "open"}`}
-          onPress={() => router.push(`/board/ticket/${ticket.id}`)}
+          onPress={() => openTicket(ticket.id)}
         />
       )}
       {!ticket && <Row inset quiet title="Ticket" trailing={episode.degraded ? "None is opened" : "None you can open"} />}
@@ -102,7 +104,7 @@ const Retrospective = ({ timeline, projectId }: { timeline: EpisodeTimeline; pro
   return (
     <View className="gap-2">
       {docId && (
-        <Button variant="outline" onPress={() => router.push(`/more/docs/${docId}`)}>
+        <Button variant="outline" onPress={() => router.push(`/more/docs/${docId}`, { withAnchor: true })}>
           <Text>Open retrospective</Text>
         </Button>
       )}
@@ -114,7 +116,7 @@ const Retrospective = ({ timeline, projectId }: { timeline: EpisodeTimeline; pro
           name="Write retrospective"
           variant="outline"
           disabled={write.isPending}
-          onPress={() => write.mutate(undefined, { onSuccess: (retro) => router.push(`/more/docs/${retro.doc_id}`) })}
+          onPress={() => write.mutate(undefined, { onSuccess: (retro) => router.push(`/more/docs/${retro.doc_id}`, { withAnchor: true }) })}
         >
           <Text>{write.isPending ? "Writing…" : "Write retrospective"}</Text>
         </ActionButton>

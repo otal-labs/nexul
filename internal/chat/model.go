@@ -54,6 +54,16 @@ type Conversation struct {
 	DocID string `json:"doc_id,omitempty"`
 	// DocTitle is the doc's title, filled only on a conversation list so a doc thread is titled without fetching its doc.
 	DocTitle string `json:"doc_title,omitempty" jsonschema:"A doc thread's doc title, set only on the conversation list."`
+	// TicketKey and TicketTitle name a ticket thread's ticket, filled only on a conversation list, for the same reason.
+	TicketKey   string `json:"ticket_key,omitempty" jsonschema:"A ticket thread's ticket key, set only on the conversation list."`
+	TicketTitle string `json:"ticket_title,omitempty" jsonschema:"A ticket thread's ticket title, set only on the conversation list."`
+	// The Last fields describe the newest message that is not deleted, filled only on a conversation list.
+	LastMessageAt *time.Time `json:"last_message_at,omitempty" jsonschema:"When the newest message was posted, set only on the conversation list."`
+	LastMessage   string     `json:"last_message,omitempty" jsonschema:"The newest message as one plain line, set only on the conversation list."`
+	LastAuthorID  string     `json:"last_author_id,omitempty" jsonschema:"Who posted the newest message, set only on the conversation list."`
+	// LastAuthorKind says whose LastAuthorID is, since the Agent posts under the id of the person it answers for.
+	LastAuthorKind AuthorKind `json:"last_author_kind,omitempty" jsonschema:"The newest message's author_kind, set only on the conversation list."`
+	LastAuthorName string     `json:"last_author_name,omitempty" jsonschema:"The name a bot's or an outsider's newest message shows, set only on the conversation list."`
 	// ProjectID is set for KindInterviewThread, where the unique index on it enforces one interview thread per project,
 	// and for KindStackThread, to the stack's project.
 	ProjectID string `json:"project_id,omitempty"`

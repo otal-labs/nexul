@@ -56,12 +56,15 @@ const runParts: Parts<Trail> = {
   inputs: false,
 };
 
+const endedRuns = only<Trail[]>(runParts);
+
 // A ticket's or doc's runs, newest first, each with its newest step.
 export const targetRunsQuery = defineQuery({
   key: getTrailsKey,
   fetch: (targetType: PlayType, targetId: string) => api.get<Trail[]>(`/api/plays/runs?target_type=${targetType}&target_id=${targetId}&steps=last`),
   refreshes: { "play.run": { patch: patchTargetRuns } },
-  kept: only<Trail[]>(runParts),
+  // One still going would be said to be working long after it ended.
+  kept: (runs) => endedRuns(runs.filter((run) => !isTrailActive(run.state))),
 });
 
 // A waiting notice names the run's target and goes to its starter alone; offline or failing it gives up at once, unretried.
@@ -109,7 +112,7 @@ const playRunsQuery = defineQuery({
   fetch: (playId: string, waiting: boolean, limit: number) =>
     api.get<PlayRunsPage>(`/api/plays/runs?play_id=${playId}&limit=${limit}${waiting ? "&state=waiting" : ""}`),
   refreshes: { "play.run": { patch: patchPlayRuns } },
-  kept: only<PlayRunsPage>({ total: true, items: { ...runParts, target_key: true, target_title: true, auto_play_id: true } }),
+  kept: false,
 });
 
 // A longer page keeps the rows it already shows while it is on its way.

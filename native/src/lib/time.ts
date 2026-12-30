@@ -11,6 +11,12 @@ export const formatRelativeTime = (iso: string, now: number = Date.now()): strin
   return `${Math.floor(diffMs / DAY_MS)}d`;
 };
 
+// The same age in a sentence; now has no default, since one read in render would freeze.
+export const formatAgo = (iso: string, now: number): string => {
+  const since = formatRelativeTime(iso, now);
+  return since === "now" ? "just now" : `${since} ago`;
+};
+
 const pad = (n: number): string => String(n).padStart(2, "0");
 
 // 24-hour wall clock, the minute a bot embed's footer names.

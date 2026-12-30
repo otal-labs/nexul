@@ -1373,13 +1373,17 @@ func refsOf(ctx context.Context, q *sqlcgen.Queries, ids []string) (map[string]t
 	}
 	out := make(map[string]tickets.Ref, len(rows))
 	for _, row := range rows {
-		ref := tickets.Ref{Title: row.Title}
-		if row.Prefix != "" {
-			ref.Key = fmt.Sprintf("%s-%d", row.Prefix, row.Number)
-		}
-		out[row.ID] = ref
+		out[row.ID] = tickets.Ref{Key: ticketKey(row.Prefix, row.Number), Title: row.Title}
 	}
 	return out, nil
+}
+
+// ticketKey is PREFIX-NUMBER, empty for no ticket and in a project with no prefix.
+func ticketKey(prefix string, number int64) string {
+	if prefix == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s-%d", prefix, number)
 }
 
 func ticketIDs(ts []*tickets.Ticket) []string {

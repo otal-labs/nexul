@@ -66,10 +66,10 @@ test("a ticket someone else holds can be taken, and its lapsed claim released", 
   const user = userEvent.setup();
 
   await user.press(screen.getByRole("button", { name: "Assign to me" }));
-  expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/developer", { login: "carol" });
+  expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/developer", { login: "carol" }, 15_000);
 
   await user.press(screen.getByRole("button", { name: "Release claim" }));
-  expect(api.delete).toHaveBeenCalledWith("/api/tickets/t-1/claim");
+  expect(api.delete).toHaveBeenCalledWith("/api/tickets/t-1/claim", 15_000);
   expect(mockBack).toHaveBeenCalledTimes(2);
 });
 

@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import type { Lane, LanePage } from "@nexul/client-core/ticketLane";
 
@@ -50,8 +50,15 @@ const laneQuery = defineQuery({
   untilPushed: true,
 });
 
-// One request reads a window of one lane and every lane's count; a longer window keeps the rows shown while the rest load.
+// One request reads a window of one lane and every lane's count; a longer window keeps the rows shown while the rest load, and another lane keeps the counts alone.
 export const useFetchLane = (lane: Lane, limit: number) => {
   const workspaceId = useCurrentWorkspaceId() ?? "";
-  return useQuery({ ...laneQuery.options(workspaceId, lane, limit), enabled: workspaceId !== "", placeholderData: keepPreviousData });
+  return useQuery({
+    ...laneQuery.options(workspaceId, lane, limit),
+    enabled: workspaceId !== "",
+    placeholderData: (page, query) => {
+      if (!page || query?.queryKey[1] !== workspaceId) return undefined;
+      return query.queryKey[2] === lane ? page : { ...page, items: [], total: page.counts[lane] };
+    },
+  });
 };

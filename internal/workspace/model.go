@@ -430,6 +430,9 @@ type Notification struct {
 	FolderID        string `json:"folder_id,omitempty"`
 	FolderName      string `json:"folder_name,omitempty"`
 	FolderIsDefault bool   `json:"folder_is_default,omitempty"`
+	// TicketKey and TicketTitle name a ticket subject as it is now, read at list time because SubjectTitle can word a run instead.
+	TicketKey   string `json:"ticket_key,omitempty"`
+	TicketTitle string `json:"ticket_title,omitempty"`
 	// ProjectID is the subject's project as it is now, read at list time so a hidden project's notices drop out.
 	ProjectID string `json:"-"`
 }

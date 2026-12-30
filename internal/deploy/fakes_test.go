@@ -143,6 +143,20 @@ func (f *fakeRepo) ListRecentByStackID(ctx context.Context, stackID string, limi
 	return all[:min(len(all), limit)], nil
 }
 
+func (f *fakeRepo) LatestByStackIDs(ctx context.Context, stackIDs []string) (map[string]*Deploy, error) {
+	out := map[string]*Deploy{}
+	for _, id := range stackIDs {
+		recent, err := f.ListRecentByStackID(ctx, id, 1)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range recent {
+			out[id] = d
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeRepo) ListByStatus(_ context.Context, status Status) ([]*Deploy, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

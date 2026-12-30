@@ -1,11 +1,8 @@
-import { useRouter } from "expo-router";
-
 import { Row } from "@/components/Row";
 import { Ticket as TicketIcon } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Well } from "@/components/Well";
-import { ticketQuery } from "@/hooks/TicketHooks";
-import { useReadAhead } from "@/lib/readAhead";
+import { useOpenTicket } from "@/hooks/useOpenTicket";
 import { cn } from "@/lib/utils";
 import type { Message } from "@/models/Chat";
 
@@ -15,12 +12,7 @@ interface MessageTicketLinkProps {
 }
 
 const TicketRow = ({ id, ticketKey, title, className }: { id: string; ticketKey: string; title: string; className?: string | undefined }) => {
-  const router = useRouter();
-  const readAhead = useReadAhead();
-  const open = () => {
-    readAhead(ticketQuery.options(id, ""));
-    router.push(`/board/ticket/${id}`, { withAnchor: true });
-  };
+  const openTicket = useOpenTicket();
   return (
     <Well className={cn("mt-1 py-0", className)}>
       <Row
@@ -31,7 +23,7 @@ const TicketRow = ({ id, ticketKey, title, className }: { id: string; ticketKey:
         leading={<Icon as={TicketIcon} className="size-[18px] text-muted-foreground" />}
         title={title}
         sub={ticketKey}
-        onPress={open}
+        onPress={() => openTicket(id)}
       />
     </Well>
   );

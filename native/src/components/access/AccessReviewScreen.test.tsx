@@ -8,6 +8,7 @@ import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { AccessReviewScreen } from "@/components/access/AccessReviewScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
+import { useClockStore } from "@/stores/clockStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
@@ -169,4 +170,17 @@ test("a refused Disable says why and keeps the question open", async () => {
 
   expect(await screen.findByText("the last owner can't be disabled")).toBeTruthy();
   expect(screen.getByText("Disable account?")).toBeTruthy();
+});
+
+test("when an account last signed in moves with the clock", async () => {
+  const now = jest.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-30T10:05:00Z"));
+  useClockStore.getState().tick();
+  await renderScreen([{ ...alice, signed_in_at: "2026-12-30T10:00:00Z" }]);
+  expect(await screen.findByRole("button", { name: /Signed in 5m ago/ })).toBeTruthy();
+
+  now.mockReturnValue(Date.parse("2026-12-30T12:05:00Z"));
+  await act(async () => useClockStore.getState().tick());
+
+  expect(screen.getByRole("button", { name: /Signed in 2h ago/ })).toBeTruthy();
+  now.mockRestore();
 });

@@ -81,6 +81,8 @@ type Repo interface {
 	ListMemberConversationsForUser(ctx context.Context, workspaceID, userID string) ([]*Conversation, error)
 	// PageConversations reads one window of the conversations p lets through, oldest first, and how many there are.
 	PageConversations(ctx context.Context, p ConversationPage, w paging.Window) ([]*Conversation, int, error)
+	// LastMessages is each conversation's newest live message by its id, a long body cut; a conversation with none is left out.
+	LastMessages(ctx context.Context, conversationIDs []string) (map[string]*Message, error)
 
 	// SetAgentThread is set on the first agent turn, and again if the backend transparently recreates a gone thread.
 	SetAgentThread(ctx context.Context, conversationID, threadID string) error

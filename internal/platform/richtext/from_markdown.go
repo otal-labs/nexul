@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -18,11 +19,15 @@ import (
 
 var brTag = regexp.MustCompile(`(?i)^<br\s*/?>$`)
 
+// bodyReader is built once, since building it costs more than reading a chat message does and what a read keeps is in its context.
+var bodyReader = sync.OnceValue(func() goldmark.Markdown {
+	return newReader(extension.Linkify, Tables, strikethrough{}, checkboxes{})
+})
+
 // MarkdownToDoc parses CommonMark/GFM into a Tiptap document; unmappable content flattens to text, never dropped.
 func MarkdownToDoc(md string) *Doc {
 	source := []byte(strings.ReplaceAll(md, "\r\n", "\n"))
-	gm := newReader(extension.Linkify, Tables, strikethrough{}, checkboxes{})
-	doc := gm.Parser().Parse(text.NewReader(source))
+	doc := bodyReader().Parser().Parse(text.NewReader(source))
 
 	content := blocks(doc, source)
 	if len(content) == 0 {

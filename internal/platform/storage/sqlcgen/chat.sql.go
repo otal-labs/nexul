@@ -741,14 +741,21 @@ func (q *Queries) ListChannelsInWorkspace(ctx context.Context, workspaceID strin
 }
 
 const listConversationsByIDs = `-- name: ListConversationsByIDs :many
-SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id, COALESCE(d.title, '') AS doc_title FROM conversations c
+SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id, COALESCE(d.title, '') AS doc_title, COALESCE(t.title, '') AS ticket_title, COALESCE(p.prefix, '') AS ticket_prefix,
+       COALESCE(t.number, 0) AS ticket_number
+FROM conversations c
 LEFT JOIN docs d ON d.id = c.doc_id AND d.deleted_at IS NULL
+LEFT JOIN tickets t ON t.id = c.ticket_id
+LEFT JOIN projects p ON p.id = t.project_id
 WHERE c.id IN (/*SLICE:ids*/?)
 `
 
 type ListConversationsByIDsRow struct {
 	Conversation Conversation
 	DocTitle     string
+	TicketTitle  string
+	TicketPrefix string
+	TicketNumber int64
 }
 
 func (q *Queries) ListConversationsByIDs(ctx context.Context, ids []string) ([]ListConversationsByIDsRow, error) {
@@ -789,6 +796,9 @@ func (q *Queries) ListConversationsByIDs(ctx context.Context, ids []string) ([]L
 			&i.Conversation.AgentSeen,
 			&i.Conversation.StackID,
 			&i.DocTitle,
+			&i.TicketTitle,
+			&i.TicketPrefix,
+			&i.TicketNumber,
 		); err != nil {
 			return nil, err
 		}
@@ -815,9 +825,12 @@ WITH listed AS (
         WHERE o.conversation_id = c.id AND NOT EXISTS (
             SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = ?1)))
 )
-SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id, COALESCE(d.title, '') AS doc_title, COALESCE(t.project_id, '') AS ticket_project FROM conversations c JOIN listed l ON l.id = c.id
+SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id, COALESCE(d.title, '') AS doc_title, COALESCE(t.project_id, '') AS ticket_project, COALESCE(t.title, '') AS ticket_title,
+       COALESCE(p.prefix, '') AS ticket_prefix, COALESCE(t.number, 0) AS ticket_number
+FROM conversations c JOIN listed l ON l.id = c.id
 LEFT JOIN docs d ON d.id = c.doc_id AND d.deleted_at IS NULL
 LEFT JOIN tickets t ON t.id = c.ticket_id
+LEFT JOIN projects p ON p.id = t.project_id
 WHERE ?3 OR c.kind IN (SELECT value FROM json_each(?4))
 ORDER BY c.created_at
 `
@@ -833,6 +846,9 @@ type ListConversationsForUserRow struct {
 	Conversation  Conversation
 	DocTitle      string
 	TicketProject string
+	TicketTitle   string
+	TicketPrefix  string
+	TicketNumber  int64
 }
 
 // every_kind lists all of them; otherwise only kinds, so a client that shows channels never reads the ticket threads.
@@ -871,6 +887,9 @@ func (q *Queries) ListConversationsForUser(ctx context.Context, arg ListConversa
 			&i.Conversation.StackID,
 			&i.DocTitle,
 			&i.TicketProject,
+			&i.TicketTitle,
+			&i.TicketPrefix,
+			&i.TicketNumber,
 		); err != nil {
 			return nil, err
 		}
@@ -971,6 +990,53 @@ func (q *Queries) ListDocComments(ctx context.Context, arg ListDocCommentsParams
 			&i.AskDecidedAt,
 			&i.AskReplyID,
 			&i.DiffLine,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLastMessages = `-- name: ListLastMessages :many
+SELECT m.conversation_id, m.author_id, m.author_kind, m.author_name, m.created_at, CAST(substr(m.body, 1, 4000) AS TEXT) AS body
+FROM json_each(?1) AS asked
+CROSS JOIN messages AS m ON m.rowid = (
+    SELECT l.rowid FROM messages AS l WHERE l.conversation_id = asked.value AND l.deleted_at IS NULL ORDER BY l.created_at DESC, l.rowid DESC LIMIT 1)
+`
+
+type ListLastMessagesRow struct {
+	ConversationID string
+	AuthorID       string
+	AuthorKind     string
+	AuthorName     sql.NullString
+	CreatedAt      int64
+	Body           string
+}
+
+// One step back on idx_messages_conversation per conversation, the newest as ListLiveMessagesNewestFirst orders them; a preview needs no more of a long body.
+func (q *Queries) ListLastMessages(ctx context.Context, conversations any) ([]ListLastMessagesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLastMessages, conversations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLastMessagesRow
+	for rows.Next() {
+		var i ListLastMessagesRow
+		if err := rows.Scan(
+			&i.ConversationID,
+			&i.AuthorID,
+			&i.AuthorKind,
+			&i.AuthorName,
+			&i.CreatedAt,
+			&i.Body,
 		); err != nil {
 			return nil, err
 		}
