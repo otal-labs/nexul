@@ -24,7 +24,7 @@ export const AgentAskLine = ({ conversationId, messageId, ask }: { conversationI
   return (
     <View className="gap-2">
       <View className="flex-row items-start gap-1.5">
-        <Icon as={MessageCircleQuestionMark} className="mt-0.5 size-3.5 text-muted-foreground" />
+        <Icon as={MessageCircleQuestionMark} className="mt-px size-4 text-muted-foreground" />
         <Text className="shrink text-row text-muted-foreground">{status}</Text>
       </View>
       {mine && ask.status === "asked" && (

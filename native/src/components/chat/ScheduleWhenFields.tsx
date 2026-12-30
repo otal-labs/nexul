@@ -16,7 +16,7 @@ export const ScheduleWhenFields = ({ at, onChange }: ScheduleWhenFieldsProps) =>
     DateTimePickerAndroid.open({ value: at, mode, is24Hour: true, minimumDate: new Date(), onValueChange: (_e, date) => onChange(date) });
   return (
     <View className="flex-row items-center justify-between gap-3">
-      {Platform.OS === "ios" && <Text className="text-row font-medium">When</Text>}
+      {Platform.OS === "ios" && <Text className="text-body font-medium">When</Text>}
       {Platform.OS === "ios" && (
         <DateTimePicker value={at} mode="datetime" display="compact" minimumDate={new Date()} onValueChange={(_e, date) => onChange(date)} />
       )}
@@ -31,9 +31,9 @@ const WhenRow = ({ label, value, onPress }: { label: string; value: string; onPr
     role="button"
     aria-label={`${label}, ${value}`}
     onPress={onPress}
-    className="min-h-12 flex-1 justify-center gap-0.5 rounded-md border border-input bg-card px-3 py-2 active:bg-accent"
+    className="min-h-12 flex-1 justify-center gap-0.5 rounded-lg bg-secondary px-4 py-2 active:opacity-60"
   >
-    <Text className="text-micro text-muted-foreground">{label}</Text>
-    <Text className="text-body">{value}</Text>
+    <Text className="text-row text-muted-foreground">{label}</Text>
+    <Text className="text-body font-medium">{value}</Text>
   </Pressable>
 );

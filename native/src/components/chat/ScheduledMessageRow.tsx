@@ -22,9 +22,9 @@ export const ScheduledMessageRow = ({ scheduled }: { scheduled: ScheduledMessage
   const edit = () => router.push({ pathname: "/chat/schedule", params: { conversationId: scheduled.conversation_id, id: scheduled.id } });
 
   return (
-    <View className="gap-2 rounded-md bg-surface-2 px-3 py-2.5">
-      <Text className="font-mono text-micro text-muted-foreground">{scheduled.missed ? SCHEDULE_MISSED : `${formatSendTime(scheduled.send_at)}${repeat}`}</Text>
-      <Text className="text-body leading-[22px]" numberOfLines={4}>{scheduled.body}</Text>
+    <View className="gap-2 rounded-xl bg-popover-card px-4 py-3">
+      <Text className="text-row tabular-nums text-muted-foreground">{scheduled.missed ? SCHEDULE_MISSED : `${formatSendTime(scheduled.send_at)}${repeat}`}</Text>
+      <Text className="text-body text-soft-foreground" numberOfLines={4}>{scheduled.body}</Text>
       {error && <ErrorDisplay error={error} className="px-0" />}
       {!confirming && (
         <View className="flex-row gap-2">

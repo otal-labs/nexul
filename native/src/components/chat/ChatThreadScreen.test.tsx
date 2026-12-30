@@ -31,9 +31,7 @@ jest.mock("expo-router", () => ({
   useIsFocused: () => mockInFront,
   useLocalSearchParams: () => ({ id: "c1" }),
   useRouter: () => ({ push: mockPush }),
-  Stack: { Screen: () => null },
 }));
-jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
 jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 
 // Jest has no layout pass, so this stand-in renders every row in data order and keeps the props for the anchoring checks.
@@ -251,7 +249,7 @@ describe("ChatThreadScreen", () => {
     await renderThread();
 
     expect((await screen.findByLabelText("Avatar of GitHub")).props.source).toEqual([
-      { uri: `${host}/api/botwebhooks/bw_7f3a/avatar?v=2&size=${Math.ceil(32 * PixelRatio.get())}`, headers: { Authorization: "Bearer ses_abc" } },
+      { uri: `${host}/api/botwebhooks/bw_7f3a/avatar?v=2&size=${Math.ceil(30 * PixelRatio.get())}`, headers: { Authorization: "Bearer ses_abc" } },
     ]);
   });
 

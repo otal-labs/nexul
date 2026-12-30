@@ -6,6 +6,8 @@ import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
 import { api } from "@/api/client";
 import { ActionButton } from "@/components/action/ActionButton";
+import { ActionRow } from "@/components/action/ActionRow";
+import { Trash2 } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -81,5 +83,18 @@ test("a tap on a locked button opens a popover that says why", async () => {
   await userEvent.press(await screen.findByRole("button", { name: "Delete role" }));
 
   expect(await screen.findByText("Delete role is locked")).toBeOnTheScreen();
+  expect(screen.getByText(REASON)).toBeOnTheScreen();
+});
+
+test("a locked row of a sheet shows its reason and offers nothing to press", async () => {
+  me = { role_name: "Junior Developer", permissions: [], show_locked_actions: true };
+  const onPress = jest.fn();
+  await renderControl(<ActionRow permission="roles:delete" icon={Trash2} label="Delete role" onPress={onPress} />);
+
+  const row = await screen.findByRole("button", { name: "Delete role" });
+  await userEvent.press(row);
+
+  expect(onPress).not.toHaveBeenCalled();
+  expect(row).toBeDisabled();
   expect(screen.getByText(REASON)).toBeOnTheScreen();
 });

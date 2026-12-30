@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { useCSSVariable } from "uniwind";
 
 import { formatElapsed } from "@nexul/client-core/agentSteps";
 import { handoffsSpanSeconds, handoffTally, subAgentCount } from "@nexul/client-core/handoffs";
 
 import { HandoffRow } from "@/components/chat/HandoffRow";
-import { HarnessProviderMark } from "@/components/chat/HarnessProviderMark";
-import { ChevronRight } from "@/components/ui/glyphs";
+import { Check, ChevronRight, CircleDashed, TriangleAlert } from "@/components/ui/glyphs";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { cn } from "@/lib/utils";
+import { Well } from "@/components/Well";
 import type { Handoff, Message } from "@/models/Chat";
 
 interface HandoffGroupProps {
@@ -17,44 +16,41 @@ interface HandoffGroupProps {
   handoffs: Handoff[];
 }
 
-const MAX_MARKS = 4;
-
-// The agents an Agent reply handed work to as one fold, opening to a row per agent; the time shows once none runs.
+// The agents an Agent reply handed work to: one quiet line, opening to a row per agent; the time shows once none runs.
 export const HandoffGroup = ({ message, handoffs }: HandoffGroupProps) => {
   const [open, setOpen] = useState(false);
-  const [muted] = useCSSVariable(["--color-muted-foreground"]);
   const running = handoffs.some((h) => h.state === "running");
+  const failed = handoffs.some((h) => h.state === "failed");
+  const clean = handoffs.every((h) => h.state === "done");
   const seconds = running ? null : handoffsSpanSeconds(handoffs);
   const count = subAgentCount(handoffs.length);
   const tally = handoffTally(handoffs);
+  const line = [seconds !== null && `Worked for ${formatElapsed(seconds)}`, count, !clean && tally].filter(Boolean).join(" · ");
   return (
-    <View className="mt-1 overflow-hidden rounded-lg border border-border bg-card">
+    <View className="gap-1.5">
       <Pressable
         role="button"
         aria-expanded={open}
         aria-label={`${count}, ${tally}${seconds === null ? "" : `, ${formatElapsed(seconds)}`}`}
         onPress={() => setOpen(!open)}
-        className="min-h-11 flex-row items-center gap-2.5 px-3 py-1.5 active:bg-accent"
+        hitSlop={{ top: 8, bottom: 8 }}
+        className="min-h-7 flex-row items-center gap-1.5 self-start active:opacity-60"
       >
-        <View className="flex-row">
-          {handoffs.slice(0, MAX_MARKS).map((h, i) => (
-            <View key={h.id} className={cn("size-6 items-center justify-center rounded-full border-2 border-card bg-surface-2", i > 0 && "-ml-1")}>
-              <HarnessProviderMark driver={h.driver} size={12} />
-            </View>
-          ))}
-        </View>
-        <View className="min-w-0 flex-1">
-          <Text numberOfLines={1} className="text-xs font-semibold">
-            {count}
-          </Text>
-          <Text numberOfLines={1} className={cn("text-xs", running ? "text-info" : "text-muted-foreground")}>
-            {tally}
-          </Text>
-        </View>
-        {seconds !== null && <Text className="font-mono text-xs text-muted-foreground">{formatElapsed(seconds)}</Text>}
-        <ChevronRight color={String(muted)} size={14} style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }} />
+        {failed && <Icon as={TriangleAlert} className="size-4 text-destructive" />}
+        {!failed && clean && <Icon as={Check} className="size-4 text-muted-foreground" />}
+        {!failed && !clean && !running && <Icon as={CircleDashed} className="size-4 text-muted-foreground" />}
+        <Text numberOfLines={2} className="shrink text-label text-muted-foreground">
+          {line}
+        </Text>
+        <Icon as={ChevronRight} className="size-3.5 text-muted-foreground" style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }} />
       </Pressable>
-      {open && handoffs.map((handoff) => <HandoffRow key={handoff.id} message={message} handoff={handoff} />)}
+      {open && (
+        <Well className="mb-1">
+          {handoffs.map((handoff) => (
+            <HandoffRow key={handoff.id} message={message} handoff={handoff} />
+          ))}
+        </Well>
+      )}
     </View>
   );
 };

@@ -6,7 +6,7 @@ import { ApiError } from "@/api/errors";
 import { TraceScreen } from "@/components/chat/TraceScreen";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
-jest.mock("expo-router", () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: "a-1", name: "trace.zip" }) }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn() }), useLocalSearchParams: () => ({ id: "a-1", name: "trace.zip" }) }));
 
 notifyManager.setScheduler((callback) => callback());
 

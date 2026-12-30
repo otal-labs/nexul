@@ -113,6 +113,44 @@ describe("ChatListScreen", () => {
     expect(screen.getByRole("button", { name: "general" })).toBeTruthy();
   });
 
+  // Naming a ticket thread fetches its ticket, so a workspace with hundreds would send as many requests on open.
+  test("a long kind mounts its first eight rows, and the rest only when asked", async () => {
+    const threads = Array.from({ length: 11 }, (_, i) => ({ id: `t${i}`, workspace_id: "w1", kind: "ticket_thread", ticket_id: `tk${i}`, created_by: "me", created_at: "", updated_at: "" }));
+    get.mockImplementation(async (path: string) => {
+      if (path === "/api/chat/conversations?workspace_id=w1") return threads;
+      if (path === "/api/chat/unread?workspace_id=w1") return { t10: 2 };
+      const ticket = /^\/api\/tickets\/tk(\d+)$/.exec(path)?.[1];
+      if (ticket) return { id: `tk${ticket}`, project_id: "p1", number: Number(ticket), title: `Ticket ${ticket}` };
+      if (path === "/api/projects/p1") return { id: "p1", name: "Checkout", prefix: "CHK" };
+      if (path in responses) return responses[path];
+      throw new Error(`unexpected GET ${path}`);
+    });
+    await renderScreen();
+    const named = () => new Set(get.mock.calls.map(([path]) => path).filter((path) => path.startsWith("/api/tickets/"))).size;
+
+    // The unread one stands above the fold with the first eight.
+    expect(await screen.findByLabelText("2 unread")).toBeTruthy();
+    expect(await screen.findByText("CHK-7 Ticket 7")).toBeTruthy();
+    expect(named()).toBe(9);
+    await userEvent.press(screen.getByRole("button", { name: "2 more in Threads" }));
+
+    expect(await screen.findByText("CHK-9 Ticket 9")).toBeTruthy();
+    expect(named()).toBe(11);
+  });
+
+  test("what is unread leads the list, and leaves its own section", async () => {
+    get.mockImplementation(async (path: string) => {
+      if (path === "/api/chat/unread?workspace_id=w1") return { c2: 1 };
+      if (path in responses) return responses[path];
+      throw new Error(`unexpected GET ${path}`);
+    });
+    await renderScreen();
+
+    await screen.findByLabelText("1 unread");
+    expect(screen.getAllByRole("heading", { name: /^(Unread|Channels|Direct messages)$/ }).map((head) => head.props.children)).toEqual(["Unread", "Channels"]);
+    expect(screen.getAllByRole("button", { name: "ana" })).toHaveLength(1);
+  });
+
   test("tapping a row opens its thread", async () => {
     await renderScreen();
 

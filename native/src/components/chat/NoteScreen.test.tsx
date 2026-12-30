@@ -7,7 +7,7 @@ import { NoteScreen } from "@/components/chat/NoteScreen";
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ id: "f1", name: "findings.md" }),
-  Stack: { Screen: () => null },
+  useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
   router: { push: jest.fn() },
 }));
 jest.mock("@/stores/sessionStore", () => ({
