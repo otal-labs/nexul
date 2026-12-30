@@ -64,7 +64,7 @@ const client = () => new QueryClient({ defaultOptions: { queries: { retry: false
 
 const row = (queryClient: QueryClient, subject: "ticket" | "doc", shown: AutoPlay = autoPlay) => (
   <QueryClientProvider client={queryClient}>
-    <AutoPlayRow autoPlay={shown} subject={subject} first />
+    <AutoPlayRow autoPlay={shown} subject={subject} />
   </QueryClientProvider>
 );
 

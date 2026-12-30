@@ -10,7 +10,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), put: jest.fn() } }));
-jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn() }) }));
 
 notifyManager.setScheduler((callback) => callback());
 

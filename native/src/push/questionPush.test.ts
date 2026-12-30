@@ -5,7 +5,8 @@ import type { QuestionItem } from "@nexul/client-core/question";
 import { ApiError } from "@/api/errors";
 import { api } from "@/api/client";
 import { queryClient } from "@/lib/queryClient";
-import { buttonQuestion, handleQuestionTask } from "@/push/questionPush";
+import { buttonQuestion } from "@/models/Trail";
+import { handleQuestionTask } from "@/push/questionPush";
 
 jest.mock("expo-notifications", () => ({
   setNotificationCategoryAsync: jest.fn(async () => null),

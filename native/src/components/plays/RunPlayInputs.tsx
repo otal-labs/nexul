@@ -4,7 +4,6 @@ import type { PlayInput } from "@nexul/client-core/plays";
 
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { OptionRow } from "@/components/docs/clarification/ClarificationOptions";
-import { SectionHead } from "@/components/SectionHead";
 import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { Text } from "@/components/ui/text";
@@ -17,9 +16,9 @@ interface RunPlayInputsProps {
 }
 
 const InputLabel = ({ input }: { input: PlayInput }) => (
-  <Text className="shrink font-mono text-row">
+  <Text className="shrink text-label font-medium">
     {input.name}
-    {input.required && <Text className="text-row text-muted-foreground"> · required</Text>}
+    {input.required && <Text className="text-label text-muted-foreground"> · required</Text>}
   </Text>
 );
 
@@ -63,7 +62,6 @@ const InputField = ({ input, value, onChange, projectId }: { input: PlayInput; v
 // The values the play asks for, one field per input, typed as the play declares them (ADR 0293).
 export const RunPlayInputs = ({ inputs, values, onChange, projectId }: RunPlayInputsProps) => (
   <View className="gap-3">
-    <SectionHead>Inputs</SectionHead>
     {inputs.map((input) => (
       <InputField key={input.name} input={input} value={values[input.name] ?? ""} onChange={(value) => onChange(input.name, value)} projectId={projectId} />
     ))}

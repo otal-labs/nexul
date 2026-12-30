@@ -24,6 +24,7 @@ export const RootNavigator = () => {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="image" options={{ presentation: "fullScreenModal", animation: "fade" }} />
           <Stack.Screen name="(sheets)/now" options={sheetOptions} />
+          <Stack.Screen name="(sheets)/run-details" options={sheetOptions} />
           <Stack.Screen name="(sheets)/board/actions" options={sheetOptions} />
           <Stack.Screen name="(sheets)/board/ticket-actions" options={sheetOptions} />
           <Stack.Screen name="(sheets)/board/ticket-plays" options={sheetOptions} />

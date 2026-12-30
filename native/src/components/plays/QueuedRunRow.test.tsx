@@ -6,7 +6,7 @@ import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
-import { NowSection } from "@/components/plays/NowSection";
+import { NowRuns } from "@/components/now/NowRuns";
 import { QueuedRunRow } from "@/components/plays/QueuedRunRow";
 import { getMeKey } from "@/hooks/AuthHooks";
 import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
@@ -48,7 +48,7 @@ beforeEach(() => {
 describe("QueuedRunRow", () => {
   test("the person the run lands on may cancel it without autoplays:write", async () => {
     jest.mocked(api.post).mockResolvedValue(queued({ status: "cancelled" }));
-    await show(<QueuedRunRow item={queued()} title="Fix with AI" first />);
+    await show(<QueuedRunRow item={queued()} title="Fix with AI" />);
 
     await userEvent.setup().press(await screen.findByRole("button", { name: "Cancel Fix with AI" }));
 
@@ -56,17 +56,17 @@ describe("QueuedRunRow", () => {
   });
 
   test("offers no Cancel on someone else's run without autoplays:write", async () => {
-    await show(<QueuedRunRow item={queued({ person_id: "bob" })} title="Fix with AI" first />);
+    await show(<QueuedRunRow item={queued({ person_id: "bob" })} title="Fix with AI" />);
     expect(screen.queryByRole("button", { name: /Cancel/ })).toBeNull();
   });
 
   test("takes Cancel away once the run is being handed to a computer", async () => {
-    const client = await show(<QueuedRunRow item={queued()} title="Fix with AI" first />);
+    const client = await show(<QueuedRunRow item={queued()} title="Fix with AI" />);
     expect(await screen.findByRole("button", { name: "Cancel Fix with AI" })).toBeTruthy();
 
     await screen.rerender(
       <QueryClientProvider client={client}>
-        <QueuedRunRow item={queued({ status: "dispatching" })} title="Fix with AI" first />
+        <QueuedRunRow item={queued({ status: "dispatching" })} title="Fix with AI" />
       </QueryClientProvider>,
     );
 
@@ -76,7 +76,7 @@ describe("QueuedRunRow", () => {
 
 test("Now lists a run queued on a play that has no auto play switched on", async () => {
   me = { ...me, permissions: ["plays:run", "autoplays:read"] };
-  await show(<NowSection plays={[{ id: "pl-1", workspace_id: "ws-1", label: "Fix with AI", type: "ticket", running: 0, waiting: 0, auto_plays_on: 0 } as WorkspacePlay]} />);
+  await show(<NowRuns plays={[{ id: "pl-1", workspace_id: "ws-1", label: "Fix with AI", type: "ticket", running: 0, waiting: 0, auto_plays_on: 0 } as WorkspacePlay]} />);
 
   expect(await screen.findByRole("button", { name: "Fix with AI, open its ticket" })).toBeTruthy();
 });
@@ -89,7 +89,7 @@ test("Now still lists what waits when an older server refuses the workspace's qu
     if (url === "/api/plays/queued?play_id=pl-1") return [queued()];
     return answer(url);
   });
-  await show(<NowSection plays={[{ id: "pl-1", workspace_id: "ws-1", label: "Fix with AI", type: "ticket", running: 0, waiting: 1, auto_plays_on: 1 } as WorkspacePlay]} />);
+  await show(<NowRuns plays={[{ id: "pl-1", workspace_id: "ws-1", label: "Fix with AI", type: "ticket", running: 0, waiting: 1, auto_plays_on: 1 } as WorkspacePlay]} />);
 
   expect(await screen.findByRole("button", { name: "Fix with AI, open its ticket" })).toBeTruthy();
 });

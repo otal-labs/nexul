@@ -11,11 +11,13 @@ import { Icon } from "@/components/ui/icon";
 import { Well } from "@/components/Well";
 import { useFetchTargetRuns } from "@/hooks/TrailHooks";
 import { useActionState } from "@/hooks/useActionState";
+import { useOpenRun } from "@/hooks/useOpenRun";
 import type { Ticket } from "@/models/Ticket";
 
 // Starting a play, behind one row that reads the list only when it is opened, and the runs that ended.
 export const TicketPlaysSection = ({ ticket, stage }: { ticket: Ticket; stage: StatusKind | undefined }) => {
   const router = useRouter();
+  const openRun = useOpenRun("board");
   const { data: runs } = useFetchTargetRuns("ticket", ticket.id);
   const canRun = useActionState({ permission: "plays:run", projectId: ticket.project_id }).state === "live" && !!stage;
   const ended = runs?.filter((run) => !isTrailActive(run.state)) ?? [];
@@ -34,7 +36,7 @@ export const TicketPlaysSection = ({ ticket, stage }: { ticket: Ticket; stage: S
       {ended.length > 0 && (
         <TicketFold title="Earlier runs" count={ended.length} leading={<Icon as={History} className="size-5 text-soft-foreground" />}>
           {ended.map((run) => (
-            <RunRow key={run.id} run={run} title={run.play_label} tab="board" first />
+            <RunRow key={run.id} run={run} title={run.play_label} onOpen={openRun} />
           ))}
         </TicketFold>
       )}

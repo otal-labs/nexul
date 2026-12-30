@@ -1,25 +1,23 @@
-import { useRouter } from "expo-router";
 import { View } from "react-native";
 
 import { answeredWait, isTrailActive, runDoing, trailSummary } from "@nexul/client-core/trail";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { Orbit } from "@/components/Orbit";
 import { BreakerRow } from "@/components/plays/BreakerRow";
 import { QueuedRunRow } from "@/components/plays/QueuedRunRow";
+import { RunMark } from "@/components/plays/RunMark";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Row } from "@/components/Row";
 import { Button } from "@/components/ui/button";
-import { CircleQuestionMark } from "@/components/ui/glyphs";
-import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { Well } from "@/components/Well";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useMemberNamer } from "@/hooks/PeopleHooks";
 import { useFetchPlayQueue } from "@/hooks/PlayQueueHooks";
 import { useFetchTargetRuns } from "@/hooks/TrailHooks";
+import { useOpenRun } from "@/hooks/useOpenRun";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
-import { isQueued, runRoute } from "@/models/Play";
+import { isQueued } from "@/models/Play";
 import type { Ticket } from "@/models/Ticket";
 import type { Trail } from "@/models/Trail";
 
@@ -31,22 +29,16 @@ const actOn = (run: Trail, meId: string | undefined) => {
 };
 
 const ActiveRunRow = ({ run }: { run: Trail }) => {
-  const router = useRouter();
+  const openRun = useOpenRun("board");
   const { data: me } = useFetchMe(true);
   const starter = useMemberNamer(useCurrentWorkspaceId())(run.starter_id);
-  const asks = run.state === "waiting" && !answeredWait(run.state, run.question);
-  const open = () => router.push(runRoute("board", run.id));
+  const open = () => openRun(run);
   return (
     <Row
       inset
       aria-label={`${run.play_label} ${runDoing(run.state, run.question, "ticket")}. Run started by ${starter}`}
       accessibilityHint="Opens the run"
-      leading={
-        <>
-          {asks && <Icon as={CircleQuestionMark} className="size-5 text-brand" />}
-          {!asks && <Orbit size={20} live={run.state !== "waiting"} />}
-        </>
-      }
+      leading={<RunMark state={run.state} question={run.question} />}
       title={run.play_label}
       sub={
         <View className="flex-row">
@@ -89,14 +81,14 @@ export const TicketWorkSection = ({ ticket }: { ticket: Ticket }) => {
       {queued.length > 0 && (
         <Well title="Queued">
           {queued.map((item) => (
-            <QueuedRunRow key={item.id} item={item} title={item.play_label} first />
+            <QueuedRunRow key={item.id} item={item} title={item.play_label} />
           ))}
         </Well>
       )}
       {breakers.length > 0 && (
         <Well title="Stopped">
           {breakers.map((breaker) => (
-            <BreakerRow key={breaker.id} breaker={breaker} developerId={ticket.developer_id} first />
+            <BreakerRow key={breaker.id} breaker={breaker} developerId={ticket.developer_id} />
           ))}
         </Well>
       )}

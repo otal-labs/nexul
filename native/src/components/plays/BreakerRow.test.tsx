@@ -23,7 +23,7 @@ const renderRow = async (developerId: string | undefined) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await render(
     <QueryClientProvider client={client}>
-      <BreakerRow breaker={breaker} developerId={developerId} first />
+      <BreakerRow breaker={breaker} developerId={developerId} />
     </QueryClientProvider>,
   );
   await screen.findByText("Fix with AI stopped by its loop breaker");

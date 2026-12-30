@@ -1,105 +1,96 @@
-import { Stack, useLocalSearchParams } from "expo-router";
-import { ScrollView, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { View } from "react-native";
 
-import { OWN_TOKEN_LINE, PLAY_TOOLSET_LABELS } from "@nexul/client-core/plays";
-import { tokenSplit, tokenTotal } from "@nexul/client-core/tokenUsage";
-import { isTrailActive, trailSummary } from "@nexul/client-core/trail";
+import { answeredWait, isTrailActive } from "@nexul/client-core/trail";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { FactRow } from "@/components/FactRow";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { RunContinueForm } from "@/components/plays/RunContinueForm";
-import { RunStateDot } from "@/components/plays/RunStateDot";
-import { RunSteerForm } from "@/components/plays/RunSteerForm";
+import { RunContinueComposer, RunSteerComposer } from "@/components/plays/RunComposer";
+import { RunQuestionCard } from "@/components/plays/RunQuestionCard";
+import { RunStatus } from "@/components/plays/RunStatus";
 import { RunTranscript } from "@/components/plays/RunTranscript";
-import { RelativeTime } from "@/components/RelativeTime";
-import { ScreenHeader } from "@/components/ScreenHeader";
-import { Well } from "@/components/Well";
-import { Button } from "@/components/ui/button";
+import { KeyboardRoom } from "@/components/screen/KeyboardRoom";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenFill } from "@/components/screen/Screen";
+import { RecordSkeleton } from "@/components/Skeleton";
+import { CapsuleButton } from "@/components/ui/capsule";
+import { Ellipsis, OctagonPause, TriangleAlert } from "@/components/ui/glyphs";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useFetchMe } from "@/hooks/AuthHooks";
 import { useCanActOnRun, useFetchTrail, useStopRun } from "@/hooks/TrailHooks";
+import { useRunTarget } from "@/hooks/useRunTarget";
 import type { RunTab } from "@/models/Play";
 import type { Trail } from "@/models/Trail";
 import { useRunNoticeStore } from "@/stores/runNoticeStore";
 
-// How the run stands, in the web's word and hue, and when it started.
-const RunStatus = ({ trail }: { trail: Trail }) => (
-  <View className="flex-row items-center gap-2">
-    <RunStateDot state={trail.state} />
-    <Text numberOfLines={1} className="shrink text-row text-muted-foreground">
-      {trailSummary(trail.state, "", null, trail.question)}
-    </Text>
-    <Text className="font-mono text-xs text-muted-foreground">
-      <RelativeTime iso={trail.started_at} />
-    </Text>
-  </View>
-);
+const GONE = "This run doesn't exist, or you can't see it.";
 
-// The values the run was started with, by input name, as the web's trail facts list them.
-const RunInputs = ({ inputs }: { inputs: Record<string, string> }) => (
-  <Well title="Inputs">
-    {Object.entries(inputs).map(([name, value], i) => (
-      <FactRow key={name} label={name}>
-        <Text selectable className="shrink font-mono text-row">
-          {value}
-        </Text>
-      </FactRow>
-    ))}
-  </Well>
-);
+interface RunHeadProps {
+  trail: Trail;
+  asks: boolean;
+  // A read or a Stop that failed, over what is still on screen.
+  error: Error | null;
+}
 
-// The Nexul tools the run was given, with a narrowed run's own token, the tokens it used, and how many secrets its saved steps hide.
-const RunFacts = ({ trail }: { trail: Trail }) => {
-  const toolset = trail.toolset ?? "full";
-  const masked = trail.masked ?? 0;
+// What runs on what and how it stands, then whatever it needs a person for: the server's notice, a question, or why it ended.
+const RunHead = ({ trail, asks, error }: RunHeadProps) => {
+  const target = useRunTarget(trail);
+  const notice = useRunNoticeStore((s) => s.notices[trail.id]);
   return (
-    <View className="gap-2">
-      <View className="overflow-hidden rounded-xl border border-border bg-card">
-        <FactRow label="Nexul tools">
-          <Text className="text-row">{PLAY_TOOLSET_LABELS[toolset]}</Text>
-        </FactRow>
-        {trail.usage && (
-          <FactRow label="Tokens">
-            <View className="min-w-0 flex-1 items-end">
-              <Text className="text-right text-row">{tokenTotal(trail.usage)}</Text>
-              <Text className="text-right text-micro text-muted-foreground">{tokenSplit(trail.usage)}</Text>
-            </View>
-          </FactRow>
-        )}
-        {masked > 0 && (
-          <FactRow label="Masked">
-            <View className="min-w-0 flex-1 items-end">
-              <Text className="text-right text-row">{masked === 1 ? "1 secret" : `${masked} secrets`}</Text>
-              <Text className="text-right text-micro text-muted-foreground">Hidden before the steps were saved</Text>
-            </View>
-          </FactRow>
-        )}
-      </View>
-      {toolset !== "full" && <Text className="px-1 text-row text-muted-foreground">{OWN_TOKEN_LINE}</Text>}
-    </View>
+    <>
+      <RecordTitle eyebrow={target} title={trail.play_label} meta={<RunStatus trail={trail} />} />
+      {error && <ErrorDisplay error={error} notFound={GONE} className="pb-4" />}
+      {notice && (
+        <View accessible role="alert" className="mx-4 mb-4 flex-row items-start gap-3 rounded-xl bg-card px-4 py-3">
+          <Icon as={TriangleAlert} className="mt-0.5 size-[18px] text-warning" />
+          <Text className="flex-1 text-label">{notice}</Text>
+        </View>
+      )}
+      {trail.last_error !== "" && !isTrailActive(trail.state) && (
+        <Text selectable className="px-5 pb-4 text-label text-soft-foreground">
+          {trail.last_error}
+        </Text>
+      )}
+      {asks && (
+        <View className="px-4 pb-4">
+          <RunQuestionCard trail={trail} />
+        </View>
+      )}
+    </>
   );
 };
 
-// Its inputs, the run's steps and question, then a steer while it works, Stop while it works or waits, or Continue once it ended; both for its starter or a plays:write holder only.
-const RunBody = ({ trail, tab }: { trail: Trail; tab: RunTab }) => {
+// A steer while it works, for its starter or, once they allow it, a teammate; a next turn once it has ended, for whoever may act on it.
+const useRunComposer = (trail: Trail, tab: RunTab, canAct: boolean) => {
+  const { data: me } = useFetchMe(true);
+  const steers = me?.user.id === trail.starter_id || (trail.teammates_steer ?? false);
+  if (trail.state === "running") return steers && <RunSteerComposer trailId={trail.id} />;
+  return !isTrailActive(trail.state) && canAct && <RunContinueComposer trailId={trail.id} tab={tab} />;
+};
+
+const RunView = ({ trail, tab, error }: { trail: Trail; tab: RunTab; error: Error | null }) => {
+  const router = useRouter();
   const canAct = useCanActOnRun(trail);
   const stop = useStopRun();
-  const active = isTrailActive(trail.state);
+  const composer = useRunComposer(trail, tab, canAct);
+  const asks = trail.state === "waiting" && !!trail.question && !answeredWait(trail.state, trail.question);
   return (
-    <View className="gap-5 px-4">
-      {trail.last_error !== "" && !active && <Text className="text-row text-destructive">{trail.last_error}</Text>}
-      <RunFacts trail={trail} />
-      {trail.inputs && Object.keys(trail.inputs).length > 0 && <RunInputs inputs={trail.inputs} />}
-      <RunTranscript trail={trail} />
-      {trail.state === "running" && <RunSteerForm trail={trail} />}
-      {active && canAct && (
-        <Button variant="outline" size="sm" className="self-start" aria-busy={stop.isPending} onPress={() => stop.mutate(trail.id)}>
-          <Text>{stop.isPending ? "Stopping…" : "Stop run"}</Text>
-        </Button>
-      )}
-      {stop.error && <ErrorDisplay error={stop.error} className="px-0" />}
-      {!active && canAct && <RunContinueForm trail={trail} tab={tab} />}
-    </View>
+    <KeyboardRoom>
+      <Screen
+        title={trail.play_label}
+        actions={
+          <>
+            {isTrailActive(trail.state) && canAct && (
+              <CapsuleButton icon={OctagonPause} label={stop.isPending ? "Stopping the run" : "Stop run"} disabled={stop.isPending} onPress={() => stop.mutate(trail.id)} />
+            )}
+            <CapsuleButton icon={Ellipsis} label="About this run" onPress={() => router.push({ pathname: "/run-details", params: { id: trail.id } })} />
+          </>
+        }
+        footer={composer}
+      >
+        <RunTranscript trail={trail} asks={asks} header={<RunHead trail={trail} asks={asks} error={stop.error ?? error} />} />
+      </Screen>
+    </KeyboardRoom>
   );
 };
 
@@ -107,19 +98,17 @@ const RunBody = ({ trail, tab }: { trail: Trail; tab: RunTab }) => {
 export const RunScreen = ({ tab }: { tab: RunTab }) => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: trail, error, isPending } = useFetchTrail(id);
-  const notice = useRunNoticeStore((s) => (id ? s.notices[id] : undefined));
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8" keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: "Run" }} />
-      {isPending && <LoadingDisplay message="Loading the run" />}
-      {error && <ErrorDisplay error={error} notFound="This run doesn't exist, or you can't see it." />}
-      {trail && <ScreenHeader title={trail.play_label} meta={<RunStatus trail={trail} />} className="pt-2" />}
-      {trail && notice && (
-        <Text role="alert" className="mx-4 mb-4 rounded-xl border border-border bg-card px-4 py-3 text-row text-warning">
-          {notice}
-        </Text>
+    <>
+      {!trail && (
+        <Screen title="Run">
+          <ScreenFill>
+            {isPending && <RecordSkeleton message="Loading the run" />}
+            {error && <ErrorDisplay error={error} notFound={GONE} />}
+          </ScreenFill>
+        </Screen>
       )}
-      {trail && <RunBody trail={trail} tab={tab} />}
-    </ScrollView>
+      {trail && <RunView key={trail.id} trail={trail} tab={tab} error={error} />}
+    </>
   );
 };

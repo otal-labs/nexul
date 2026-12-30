@@ -1,6 +1,3 @@
-import { Stack } from "expo-router";
-import { ScrollView, View } from "react-native";
-
 import {
   PLAY_TRACES_LEAD,
   PLAY_TRACES_SINCE,
@@ -13,9 +10,10 @@ import {
 
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { FactRow } from "@/components/FactRow";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { Row } from "@/components/Row";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenScroll } from "@/components/screen/Screen";
+import { Skeleton } from "@/components/Skeleton";
 import { Well } from "@/components/Well";
 import { Text } from "@/components/ui/text";
 import { useFetchPlayTraces, useSetPlayTraces } from "@/hooks/PlayTracesHooks";
@@ -25,11 +23,13 @@ const PlayTracesBody = ({ traces }: { traces: PlayTraces }) => {
   const set = useSetPlayTraces();
   const dropped = playTracesDropped(traces);
   return (
-    <View className="gap-6">
-      <View className="gap-2">
-        <Well>
-          <View className="min-h-12 flex-row items-center gap-3 px-4 py-2.5">
-            <Text className="min-w-0 flex-1 text-body">{PLAY_TRACES_SWITCH}</Text>
+    <>
+      <Well className="mx-4">
+        <Row
+          inset
+          lines={2}
+          title={PLAY_TRACES_SWITCH}
+          trailing={
             <ActionSwitch
               permission="instance:write"
               verb="change the instance's settings"
@@ -38,22 +38,14 @@ const PlayTracesBody = ({ traces }: { traces: PlayTraces }) => {
               disabled={!traces.available || set.isPending}
               onValueChange={(enabled) => set.mutate(enabled)}
             />
-          </View>
-        </Well>
-        <Text className="px-1 text-row text-muted-foreground">{playTracesHint(traces)}</Text>
-        {set.error && <ErrorDisplay error={set.error} className="px-1" />}
-      </View>
-      {traces.enabled && (
-        <View className="gap-2">
-          <Well>
-            <FactRow label={PLAY_TRACES_SINCE}>
-              <Text className="text-right font-mono text-row">{playTracesCounts(traces)}</Text>
-            </FactRow>
-          </Well>
-          {dropped !== "" && <Text className="px-1 text-row text-muted-foreground">{dropped}</Text>}
-        </View>
-      )}
-    </View>
+          }
+        />
+        {traces.enabled && <Row inset quiet title={PLAY_TRACES_SINCE} trailing={playTracesCounts(traces)} />}
+      </Well>
+      {set.error && <ErrorDisplay error={set.error} className="pt-3" />}
+      {traces.enabled && dropped !== "" && <Text className="px-5 pt-3 text-row text-muted-foreground">{dropped}</Text>}
+      <Text className="px-5 pt-3 text-row text-muted-foreground">{playTracesHint(traces)}</Text>
+    </>
   );
 };
 
@@ -61,15 +53,14 @@ const PlayTracesBody = ({ traces }: { traces: PlayTraces }) => {
 export const PlayTracesScreen = () => {
   const { data, error, isPending } = useFetchPlayTraces();
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8">
-      <Stack.Screen options={{ title: "Play traces" }} />
-      <ScreenHeader eyebrow="Instance" title="Play traces" meta={data ? (data.enabled ? "On" : "Off") : undefined} className="pt-2" />
-      <View className="gap-6 px-4">
-        <Text className="px-1 text-body text-muted-foreground">{PLAY_TRACES_LEAD}</Text>
-        {isPending && <LoadingDisplay message="Loading play traces" />}
-        {error && <ErrorDisplay error={error} notFound="You can't see this instance's settings." className="px-0" />}
+    <Screen title="Play traces">
+      <ScreenScroll>
+        <RecordTitle eyebrow="Instance" title="Play traces" className="pb-2" />
+        <Text className="px-5 pb-4 text-body text-soft-foreground">{PLAY_TRACES_LEAD}</Text>
+        {isPending && <Skeleton message="Loading play traces" rows={2} />}
+        {error && <ErrorDisplay error={error} notFound="You can't see this instance's settings." />}
         {data && <PlayTracesBody traces={data} />}
-      </View>
-    </ScrollView>
+      </ScreenScroll>
+    </Screen>
   );
 };

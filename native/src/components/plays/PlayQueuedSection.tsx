@@ -8,9 +8,9 @@ export const PlayQueuedSection = ({ playId }: { playId: string }) => {
   return (
     queued &&
     queued.length > 0 && (
-      <Well title="Queued">
-        {queued.map((item, i) => (
-          <QueuedRunRow key={item.id} item={item} title={`Run on a ${item.target_type}`} first={i === 0} />
+      <Well title="Queued" trailing={String(queued.length)}>
+        {queued.map((item) => (
+          <QueuedRunRow key={item.id} item={item} title={`Run on a ${item.target_type}`} />
         ))}
       </Well>
     )

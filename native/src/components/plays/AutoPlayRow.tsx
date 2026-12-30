@@ -18,7 +18,6 @@ import { type AutoPlay } from "@/models/Play";
 interface AutoPlayRowProps {
   autoPlay: AutoPlay;
   subject: "ticket" | "doc" | "stack";
-  first: boolean;
 }
 
 // Fields whose values are ids the phone has no list to name; the web names them.
@@ -45,7 +44,7 @@ const useRuleLabel = (workspaceId: string) => {
 };
 
 // The auto play as the web's sentence: its moment, its conditions in words, whose computers it runs on; its switch, and on a ticket play its Test.
-export const AutoPlayRow = ({ autoPlay, subject, first }: AutoPlayRowProps) => {
+export const AutoPlayRow = ({ autoPlay, subject }: AutoPlayRowProps) => {
   const label = useRuleLabel(autoPlay.workspace_id);
   const update = useSetAutoPlayEnabled();
   const dryRun = useDryRunAutoPlay();
@@ -62,9 +61,9 @@ export const AutoPlayRow = ({ autoPlay, subject, first }: AutoPlayRowProps) => {
   const runsOn = runOnPhrase(autoPlay.run_on, autoPlay.run_as === "" ? "" : `${personLabel(person(autoPlay.run_as))}'s`);
 
   return (
-    <View className={cn("gap-2 px-4 py-3", !first && "border-t border-border")}>
+    <View className="gap-2 px-4 py-2.5">
       <View className="flex-row items-start gap-3">
-        <View className="min-w-0 flex-1 gap-1">
+        <View className="min-w-0 flex-1 gap-0.5">
           <Text className={cn("text-body font-medium", !autoPlay.enabled && "text-muted-foreground")}>{autoPlayTitle(autoPlay, subject)}</Text>
           {conditions !== "" && <Text className="text-row text-muted-foreground">If {conditions}</Text>}
           <Text className="text-row text-muted-foreground">Runs on {isPerson ? runsOn : runsOn.charAt(0).toLowerCase() + runsOn.slice(1)}</Text>
@@ -87,6 +86,7 @@ export const AutoPlayRow = ({ autoPlay, subject, first }: AutoPlayRowProps) => {
           aria-label={`Test ${autoPlayTitle(autoPlay, subject)}`}
           variant="outline"
           size="sm"
+          hitSlop={4}
           className="self-start"
           aria-busy={dryRun.isPending}
           onPress={() => dryRun.mutate(autoPlay)}

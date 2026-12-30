@@ -1,17 +1,14 @@
 import * as Notifications from "expo-notifications";
 
 import { NotificationKind } from "@nexul/client-core/notifications";
-import { optionValue, type QuestionItem } from "@nexul/client-core/question";
+import { optionValue } from "@nexul/client-core/question";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { fetchOwnWaitingRun } from "@/hooks/TrailHooks";
 import type { Notification } from "@/models/Notification";
 import type { PlayType } from "@/models/Play";
-import type { Trail } from "@/models/Trail";
-
-// Android shows three actions on a notification; a question needing more, or typed words, opens the card instead.
-const MAX_ACTIONS = 3;
+import { buttonQuestion, type Trail } from "@/models/Trail";
 
 // What a question's notice carries for its buttons; values is JSON, since a native bundle drops arrays.
 interface QuestionPushData {
@@ -21,15 +18,6 @@ interface QuestionPushData {
   question_id: string;
   values: string;
 }
-
-// One single-choice question with one to three options becomes buttons; anything else stays the tap that opens the card.
-export const buttonQuestion = (trail: Pick<Trail, "question">): QuestionItem | null => {
-  const items = trail.question?.questions ?? [];
-  const item = items[0];
-  if (items.length !== 1 || !item || item.multi_select) return null;
-  if (item.options.length === 0 || item.options.length > MAX_ACTIONS) return null;
-  return item;
-};
 
 const categoryFor = (trailId: string) => `play-question-${trailId}`;
 

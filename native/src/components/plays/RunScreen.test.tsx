@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import type { ReactNode } from "react";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
+import { RunDetailsSheet } from "@/components/plays/RunDetailsSheet";
 import { RunScreen } from "@/components/plays/RunScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
 import type { Trail } from "@/models/Trail";
@@ -15,11 +17,23 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
   useLocalSearchParams: () => ({ id: "r-1" }),
-  Stack: { Screen: () => null },
 }));
 jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
+
+// Every step's row reads its words through stepPhrase once per render, so the calls name the steps that were drawn.
+const mockStepsDrawn: string[] = [];
+jest.mock("@nexul/client-core/agentSteps", () => {
+  const actual = jest.requireActual("@nexul/client-core/agentSteps");
+  return {
+    ...actual,
+    stepPhrase: (step: { summary: string }, ...rest: unknown[]) => {
+      mockStepsDrawn.push(step.summary);
+      return actual.stepPhrase(step, ...rest);
+    },
+  };
+});
 
 notifyManager.setScheduler((callback) => callback());
 
@@ -28,14 +42,16 @@ const question = { request_id: "q", asked_at: "2026-10-01T10:02:00Z", questions:
 let trail: Trail;
 let me: MyWorkspaceInfo;
 
-const renderRun = async () => {
+// The sheet open over the run shares its cache, as on the phone.
+const renderRun = async (sheet: ReactNode = null) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await render(
     <QueryClientProvider client={client}>
       <RunScreen tab="board" />
+      {sheet}
     </QueryClientProvider>,
   );
-  await screen.findByText("Fix with AI");
+  await screen.findAllByText("Fix with AI");
   return client;
 };
 
@@ -69,7 +85,7 @@ describe("RunScreen", () => {
   });
 
   test("a run from an older server, which names no toolset, got every tool and no token of its own", async () => {
-    await renderRun();
+    await renderRun(<RunDetailsSheet />);
 
     expect(screen.getByText("Every tool")).toBeTruthy();
     expect(screen.queryByText(/token of its own/)).toBeNull();
@@ -77,7 +93,7 @@ describe("RunScreen", () => {
 
   test("a run whose saved steps hide secrets says how many, and one with none says nothing of masking", async () => {
     trail = { ...trail, masked: 2 };
-    const client = await renderRun();
+    const client = await renderRun(<RunDetailsSheet />);
 
     expect(screen.getByText("2 secrets")).toBeTruthy();
     expect(screen.getByText("Hidden before the steps were saved")).toBeTruthy();
@@ -90,7 +106,7 @@ describe("RunScreen", () => {
 
   test("the tokens show once the run's last frame carries a count, and never without one", async () => {
     trail = { ...trail, state: "running", question: null };
-    const client = await renderRun();
+    const client = await renderRun(<RunDetailsSheet />);
     expect(screen.queryByText("Tokens")).toBeNull();
 
     await act(async () =>
@@ -105,7 +121,7 @@ describe("RunScreen", () => {
 
   test("a narrowed run names its toolset and that it ran on a token of its own", async () => {
     trail = { ...trail, toolset: "tickets_docs" };
-    await renderRun();
+    await renderRun(<RunDetailsSheet />);
 
     expect(screen.getByText("Tickets and docs")).toBeTruthy();
     expect(screen.getByText("On a token of its own, revoked when the run ends")).toBeTruthy();
@@ -123,7 +139,7 @@ describe("RunScreen", () => {
 
   test("lists the values the run was started with", async () => {
     trail = { ...trail, inputs: { environment: "staging", dry_run: "true" } };
-    await renderRun();
+    await renderRun(<RunDetailsSheet />);
 
     expect(screen.getByText("Inputs")).toBeTruthy();
     expect(screen.getByText("environment")).toBeTruthy();
@@ -145,7 +161,7 @@ describe("RunScreen", () => {
     me = { ...me, permissions: ["plays:read", "plays:write"] };
     trail = { ...trail, starter_id: "bob" };
     const client = await renderRun();
-    expect(await screen.findByRole("radio", { name: "Yes" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Yes" })).toBeTruthy();
     expect(screen.queryByLabelText("Something else")).toBeNull();
     expect(screen.getByText("Pick an option. To type an answer of your own, ask whoever started the run to turn on Teammates can steer.")).toBeTruthy();
 
@@ -154,23 +170,35 @@ describe("RunScreen", () => {
     expect(await screen.findByLabelText("Something else")).toBeTruthy();
   });
 
-  test("its starter answers the question in place, and the run goes on in the same trail", async () => {
+  test("its starter answers one question of a few options with one tap, and the run goes on in the same trail", async () => {
     jest.mocked(api.post).mockResolvedValue({ ...trail, state: "running", question: { ...question, answer: { answers: { q1: { selected: ["Yes"] } } } } });
+    await renderRun();
+
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Yes" }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/plays/runs/r-1/answer", { request_id: "q", answers: { q1: { selected: ["Yes"] } } }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Not yet" })).toBeNull());
+  });
+
+  test("its starter answers a question of buttons in their own words", async () => {
+    jest.mocked(api.post).mockResolvedValue({ ...trail, state: "running" });
     await renderRun();
     const user = userEvent.setup();
 
-    await user.press(await screen.findByRole("radio", { name: "Yes" }));
+    await user.type(await screen.findByLabelText("Something else"), "Ship it on Monday");
     await user.press(screen.getByRole("button", { name: "Send answer" }));
 
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/plays/runs/r-1/answer", { request_id: "q", answers: { q1: { selected: ["Yes"] } } }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/plays/runs/r-1/answer", { request_id: "q", answers: { q1: { text: "Ship it on Monday" } } }));
   });
 
   test("what was picked for one question is no answer to the next, though both number their questions alike", async () => {
+    const options = ["Yes", "No", "Later", "Ask me again"].map((label) => ({ label }));
+    trail = { ...trail, question: { ...question, questions: [{ id: "q1", text: "Ship it now?", options }] } };
     const client = await renderRun();
     const user = userEvent.setup();
     await user.press(await screen.findByRole("radio", { name: "Yes" }));
 
-    trail = { ...trail, question: { ...question, request_id: "q-2", questions: [{ id: "q1", text: "Delete the old database?", options: [{ label: "Yes" }, { label: "No" }] }] } };
+    trail = { ...trail, question: { ...question, request_id: "q-2", questions: [{ id: "q1", text: "Delete the old database?", options }] } };
     await act(() => client.setQueryData([getTrailKey, trail.id], trail));
 
     expect(await screen.findByText("Delete the old database?", { exact: false })).toBeTruthy();
@@ -181,7 +209,7 @@ describe("RunScreen", () => {
   test("a teammate gets no steer box until the starter lets teammates steer, then a frame brings it in and Send steers", async () => {
     trail = { ...trail, starter_id: "bob", state: "running", question: null, activity: [] };
     jest.mocked(api.post).mockResolvedValue({ ...trail, teammates_steer: true });
-    const client = await renderRun();
+    const client = await renderRun(<RunDetailsSheet />);
     expect(screen.queryByLabelText("Steer this run")).toBeNull();
 
     await act(async () =>
@@ -231,7 +259,7 @@ describe("RunScreen", () => {
   test("its starter lets teammates steer even when their role can't write plays", async () => {
     trail = { ...trail, state: "running", question: null, activity: [] };
     jest.mocked(api.patch).mockResolvedValue({ ...trail, teammates_steer: true });
-    await renderRun();
+    await renderRun(<RunDetailsSheet />);
 
     const toggle = await screen.findByRole("switch", { name: "Teammates can steer" });
     expect(toggle).toBeEnabled();
@@ -244,7 +272,7 @@ describe("RunScreen", () => {
     me = { ...me, permissions: ["plays:read", "plays:write"] };
     trail = { ...trail, starter_id: "bob", state: "running", question: null, activity: [], teammates_steer: true };
     jest.mocked(api.patch).mockResolvedValue({ ...trail, teammates_steer: false });
-    await renderRun();
+    await renderRun(<RunDetailsSheet />);
 
     const toggle = await screen.findByRole("switch", { name: "Teammates can steer" });
     await waitFor(() => expect(toggle).toBeEnabled());
@@ -283,5 +311,34 @@ describe("RunScreen", () => {
 
     expect(await screen.findAllByText("go test ./...", { exact: false })).not.toHaveLength(0);
     expect(jest.mocked(api.get).mock.calls.slice(getsBefore).map(([url]) => url)).not.toContain("/api/plays/runs/r-1");
+  });
+
+  test("an ended run says how long it took and when that was", async () => {
+    const ended = Date.now() - 185 * 60_000;
+    trail = { ...trail, state: "done", question: null, started_at: new Date(ended - 252_000).toISOString(), ended_at: new Date(ended).toISOString() };
+    await renderRun();
+
+    expect(screen.getByText("Done · took 4m 12s · 3h ago")).toBeTruthy();
+  });
+
+  test("a step of a long run draws that step and none of the ones before it", async () => {
+    const step = (i: number) => ({ kind: "tool_call", call_id: `c-${i}`, tool: i % 2 ? "Bash" : "Read", summary: `step ${i}`, at: `2026-10-01T10:${String(i).padStart(2, "0")}:00Z` });
+    trail = { ...trail, state: "running", question: null, activity: Array.from({ length: 40 }, (_, i) => step(i)) as Trail["activity"] };
+    const client = await renderRun();
+    expect(await screen.findAllByText(/step 0/)).not.toHaveLength(0);
+    mockStepsDrawn.length = 0;
+
+    await act(async () =>
+      dispatch(client)({
+        topic: "play.run",
+        type: "direct",
+        payload: {
+          trail_id: "r-1", play_id: "pl-1", target_type: "ticket", target_id: "t-1", state: "running", question: null, ended_at: null, last_error: "",
+          activity: step(40), starter_id: "alice", project_id: "p-1", workspace_id: "ws-1",
+        },
+      }),
+    );
+
+    expect([...new Set(mockStepsDrawn)]).toEqual(["step 40"]);
   });
 });

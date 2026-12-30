@@ -80,17 +80,17 @@ export interface RunFrame {
   workspace_id: string;
 }
 
-// The web's state hues: amber while it works, blue while it asks, green done, red when it failed or was stopped.
-const STATE_DOT: Record<TrailState, string> = {
-  starting: "bg-warning-mark",
-  running: "bg-warning-mark",
-  waiting: "bg-info",
-  done: "bg-success",
-  failed: "bg-destructive",
-  interrupted: "bg-destructive",
-};
+// Android shows three actions on a notification; a question needing more, or typed words, is answered on its card.
+const MAX_BUTTONS = 3;
 
-export const trailStateDot = (state: TrailState): string => STATE_DOT[state];
+// One single-choice question with one to three options is answered by one tap, on its notice and on its card.
+export const buttonQuestion = (trail: Pick<Trail, "question">): QuestionItem | null => {
+  const items = trail.question?.questions ?? [];
+  const item = items[0];
+  if (items.length !== 1 || !item || item.multi_select) return null;
+  if (item.options.length === 0 || item.options.length > MAX_BUTTONS) return null;
+  return item;
+};
 
 // The frame's fields that move a run, laid over a cached copy; its newest step joins the steps the copy holds.
 export const applyRunFrame = <T extends Trail>(trail: T, frame: RunFrame, steps: AgentStep[]): T => ({

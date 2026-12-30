@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
+import { ScrollView, useWindowDimensions } from "react-native";
 
 import { initialInputValues, missingInput, type PlayStage } from "@nexul/client-core/plays";
 
@@ -18,6 +19,7 @@ import { runRoute, type PlayType } from "@/models/Play";
 // Starts the play on this ticket, doc or stack (with the deploy it diagnoses) with its inputs and this run's own instructions, then opens the run to watch it.
 export const RunPlaySheet = () => {
   const router = useRouter();
+  const { height } = useWindowDimensions();
   const { playId, label, targetType, targetId, projectId, stage, deployId } = useLocalSearchParams<{
     playId: string;
     label: string;
@@ -56,18 +58,19 @@ export const RunPlaySheet = () => {
   return (
     <SheetBody className="gap-4 px-5">
       <SheetTitle title={`Run ${label}`} className="px-0 pb-0" />
-      {plays.error && <ErrorDisplay error={plays.error} className="px-0" />}
-      {inputs.length > 0 && (
-        <RunPlayInputs inputs={inputs} values={values} onChange={(name, value) => setEdits((prev) => ({ ...prev, [name]: value }))} projectId={projectId} />
-      )}
-      <Textarea
-        aria-label="Instructions for this run"
-        placeholder="Instructions for this run (optional)"
-        value={instructions}
-        onChangeText={setInstructions}
-        numberOfLines={6}
-        className="text-body"
-      />
+      <ScrollView style={{ maxHeight: height * 0.55 }} contentContainerClassName="gap-4" keyboardShouldPersistTaps="handled">
+        {plays.error && <ErrorDisplay error={plays.error} className="px-0" />}
+        {inputs.length > 0 && (
+          <RunPlayInputs inputs={inputs} values={values} onChange={(name, value) => setEdits((prev) => ({ ...prev, [name]: value }))} projectId={projectId} />
+        )}
+        <Textarea
+          aria-label="Instructions for this run"
+          placeholder="Instructions for this run (optional)"
+          value={instructions}
+          onChangeText={setInstructions}
+          numberOfLines={6}
+        />
+      </ScrollView>
       {run.error && <ErrorDisplay error={run.error} className="px-0" />}
       {isNeedsLocation(run.error) && (
         <Text className="text-row text-muted-foreground">Pick the computer on the web once, then runs from here go there too.</Text>
