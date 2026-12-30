@@ -38,7 +38,7 @@ const HELD = `${ticketRowClass} opacity-35`;
 export const TicketRowBody = ({ ticket, stage, person, proven, agent }: TicketRowBodyProps) => (
   <>
     <StatusGlyph kind={stage} size={20} />
-    <Text numberOfLines={titleLines()} className="min-w-0 flex-1 text-body font-medium">
+    <Text numberOfLines={titleLines()} className="min-w-0 flex-1 text-body font-medium tracking-[-0.2px]">
       {ticket.title}
     </Text>
     {!agent && <PriorityMark priority={ticketPriority(ticket)} />}
@@ -47,7 +47,7 @@ export const TicketRowBody = ({ ticket, stage, person, proven, agent }: TicketRo
     {agent && <Orbit size={18} live />}
     {person && <PersonAvatar person={person} size={24} />}
     {!person && (
-      <Icon as={CircleUser} className="size-6 text-faint" />
+      <Icon as={CircleUser} className="size-6 text-faint opacity-60" />
     )}
   </>
 );

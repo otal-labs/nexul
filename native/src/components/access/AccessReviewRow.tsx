@@ -136,7 +136,7 @@ const AccessReviewRowView = ({ person, open, onToggle }: AccessReviewRowProps) =
         <PersonAvatar person={{ user_id: person.id, login: person.login, display_name: name, avatar_url: person.avatar_url }} size={38} />
         <View className="min-w-0 flex-1">
           <View className="flex-row items-baseline gap-2">
-            <Text numberOfLines={1} className={cn("shrink text-body font-medium", person.status !== "active" && "text-muted-foreground")}>
+            <Text numberOfLines={1} className={cn("shrink text-body font-medium tracking-[-0.2px]", person.status !== "active" && "text-muted-foreground")}>
               {name}
             </Text>
             {!!status && <Text className={cn("text-row", person.status === "removed" ? "text-destructive" : "text-muted-foreground")}>{status}</Text>}

@@ -41,7 +41,6 @@
 /* Shadows differ per mode, so the utility reads the mode's value below. */
 @theme inline {
   --shadow-float: var(--shadow-float);
-  --shadow-tab: var(--shadow-tab);
 }
 
 @layer theme {
@@ -89,7 +88,6 @@
       --color-scrim: oklch(0 0 0 / 0.4);
 
       --shadow-float: 0 8px 24px oklch(0 0 0 / 0.5);
-      --shadow-tab: 0 2px 8px oklch(0 0 0 / 0.4);
     }
 
     @variant light {
@@ -133,8 +131,7 @@
       --color-focus: oklch(0.2 0.006 285 / 0.8);
       --color-scrim: oklch(0 0 0 / 0.06);
 
-      --shadow-float: 0 4px 36px oklch(0.2 0.02 285 / 0.13);
-      --shadow-tab: 0 1px 9px oklch(0.2 0.02 285 / 0.13);
+      --shadow-float: 0 4px 36px oklch(0.2 0.02 285 / 0.1);
     }
   }
 }

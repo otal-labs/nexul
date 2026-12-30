@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { Text } from "@/components/ui/text";
-import { cn } from "@/lib/utils";
 
 interface HeaderTitleProps {
   title: string;
@@ -19,11 +18,11 @@ export const HeaderTitle = ({ title, note, leading, trailing, onPress, hint }: H
     <>
       {leading}
       <View className="shrink">
-        <Text role="heading" numberOfLines={1} maxFontSizeMultiplier={1.3} className={cn("font-display", note ? "text-sheet-title" : "text-screen-title tracking-[-0.4px]")}>
+        <Text role="heading" numberOfLines={1} maxFontSizeMultiplier={1.3} className="font-display text-screen-title tracking-[-0.4px]">
           {title}
         </Text>
         {!!note && (
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className="-mt-0.5 text-row text-muted-foreground">
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className="-mt-1 text-row text-muted-foreground">
             {note}
           </Text>
         )}

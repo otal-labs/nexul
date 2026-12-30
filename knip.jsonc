@@ -33,9 +33,7 @@
       },
       "ignoreDependencies": [
         // The scripts call its tsc by path (node_modules/@typescript/native/bin/tsc), which knip cannot follow.
-        "@typescript/native",
-        // app.config.ts embeds their font files by path.
-        "@expo-google-fonts/inter"
+        "@typescript/native"
       ]
     },
     "client-core": {

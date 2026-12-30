@@ -25,7 +25,7 @@ const spoken = (stack: Stack, state: string, since: string | undefined) => [stac
 const StackRowView = ({ stack, latest, dot, onOpen }: StackRowProps) => (
   <Pressable role="button" aria-label={spoken(stack, latest ? `${deployOutcome(latest.status)} ${latest.title ?? ""}`.trim() : "No deploys", latest?.created_at)} onPress={() => onOpen(stack.id)} className="min-h-12 flex-row items-center gap-3 px-6 pr-5 active:bg-accent">
     <Dot className={dot} />
-    <Text numberOfLines={1} className="min-w-0 flex-1 text-body font-medium">
+    <Text numberOfLines={1} className="min-w-0 flex-1 text-body font-medium tracking-[-0.2px]">
       {stack.name}
       {latest?.title && <Text className="text-label font-normal text-muted-foreground">{`  ${latest.title}`}</Text>}
     </Text>

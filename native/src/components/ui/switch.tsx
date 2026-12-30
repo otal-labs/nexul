@@ -20,7 +20,7 @@ export const Switch = ({ checked, onChange, disabled, ...props }: SwitchProps) =
   const knob = useAnimatedStyle(() => ({ transform: [{ translateX: on.get() * TRAVEL }] }));
   return (
     <Pressable role="switch" aria-checked={checked} aria-disabled={!!disabled} disabled={disabled} hitSlop={10} onPress={() => onChange(!checked)} {...props}>
-      <View className={cn("h-7 w-12 justify-center overflow-hidden rounded-full bg-input px-0.5", disabled && "opacity-50")}>
+      <View className={cn("h-7 w-12 justify-center overflow-hidden rounded-full bg-faint px-0.5", disabled && "opacity-50")}>
         <Animated.View style={ember} className="absolute inset-0 bg-brand" />
         <Animated.View style={knob} className="size-6 rounded-full bg-white" />
       </View>

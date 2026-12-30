@@ -8,6 +8,8 @@ import { RefreshList } from "@/components/RefreshList";
 import { useScreenList } from "@/components/screen/Screen";
 import { SectionHead } from "@/components/SectionHead";
 import { Text } from "@/components/ui/text";
+import { useFetchWorkspaceQueued } from "@/hooks/PlayQueueHooks";
+import { useNowRuns } from "@/hooks/TrailHooks";
 import type { WorkspacePlay } from "@/models/Play";
 
 const renderPlay = ({ item }: { item: WorkspacePlay }) => <PlayRow play={item} />;
@@ -19,9 +21,11 @@ interface PlaysFeedProps {
   onRefresh: () => void;
 }
 
-// What runs now, then a row per play.
+// What runs now, when anything does, then a row per play.
 export const PlaysFeed = ({ plays, header, refreshing, onRefresh }: PlaysFeedProps) => {
   const { progressViewOffset, ...list } = useScreenList();
+  const { runs } = useNowRuns(plays);
+  const busy = runs.length + useFetchWorkspaceQueued(plays).length > 0;
   return (
     <LegendList
       {...list}
@@ -34,10 +38,12 @@ export const PlaysFeed = ({ plays, header, refreshing, onRefresh }: PlaysFeedPro
       ListHeaderComponent={
         <>
           {header}
-          <View className="gap-3.5 px-5 pb-2 pt-3">
-            <NowRuns plays={plays} />
-          </View>
-          <SectionHead trailing={String(plays.length)}>Plays</SectionHead>
+          {busy && (
+            <View className="gap-3.5 px-5 pb-2 pt-3">
+              <NowRuns plays={plays} />
+            </View>
+          )}
+          {busy && <SectionHead trailing={String(plays.length)}>Plays</SectionHead>}
         </>
       }
       ListFooterComponent={<Text className="px-5 pt-4 text-row text-muted-foreground">New plays and their auto plays are set up on the web.</Text>}

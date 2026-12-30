@@ -158,7 +158,7 @@ OWN = {
     "calendar-filled": cut(union(box(2, 2, 20, 20, 3), stroke("M8 2v2M16 2v2")), stroke("M6.5 9h11"), disc(1.25, 8, 15), disc(1.25, 12, 15), disc(1.25, 16, 15)),
     "plays-filled": filled(BOLT),
     "automations-filled": union(box(2, 2, 10, 10, 3), box(12, 12, 10, 10, 3), stroke("M7 11v4a2 2 0 0 0 2 2h4")),
-    "memories-filled": cut(union(disc(4, 9, 5), disc(4, 15, 5), disc(5, 6.5, 8.5), disc(5, 17.5, 8.5), disc(5, 6, 13), disc(5, 18, 13), disc(5, 8, 18), disc(5, 16, 18), box(5, 5, 14, 14, 2)), stroke("M12 19V5", 1.75)),
+    "memories-filled": cut(union(disc(4, 9, 5), disc(4, 15, 5), disc(5, 6.5, 8.5), disc(5, 17.5, 8.5), disc(5, 6, 13), disc(5, 18, 13), disc(5, 8, 18), disc(5, 16, 18), box(5, 5, 14, 14, 2)), stroke("M12 19V5", 1.75), stroke("M12 8.5a4 4 0 0 1-3.5 3.5M12 8.5a4 4 0 0 0 3.5 3.5M4.5 13.5a4 4 0 0 1 3 1.5M19.5 13.5a4 4 0 0 0-3 1.5", 1.5)),
     "computers-filled": cut(filled(LAPTOP), stroke("M5.5 16h13")),
     "runners-filled": cut(union(box(1, 1, 22, 10, 3), box(1, 13, 22, 10, 3)), disc(1.25, 6, 6), disc(1.25, 6, 18)),
     "all-filled": union(*(box(x, y, 9, 9, 2) for x in (2, 13) for y in (2, 13))),

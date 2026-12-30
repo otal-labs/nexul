@@ -78,7 +78,7 @@ export const TicketChips = ({ ticket, status }: { ticket: Ticket; status: BoardS
         <Chip
           leading={<Icon as={Plus} className="size-4 text-muted-foreground" />}
           aria-label="Set a priority or an agent"
-          className="px-1.5"
+          className="ml-auto px-1.5"
           onPress={() => router.push({ pathname: "/board/ticket-actions", params: { ticketId: ticket.id } })}
         />
       )}

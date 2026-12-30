@@ -7,20 +7,20 @@ const certificate = "./certs/certificate.pem";
 // Firebase's FCM credentials file, path supplied by the build environment; until the owner runs the push setup, builds go without it.
 const googleServicesFile = process.env.NEXUL_GOOGLE_SERVICES_JSON;
 
-const inter = "node_modules/@expo-google-fonts/inter";
 
 // Android needs the family declared once with its weights; iOS reads the family from the files.
 const fonts = [
   {
+    // Its … is set narrower (scripts/buildFonts.py): Android leaves room for its own font's and cut the last dot off.
     fontFamily: "Inter",
     fontDefinitions: [
-      { path: `./${inter}/400Regular/Inter_400Regular.ttf`, weight: 400 },
-      { path: `./${inter}/500Medium/Inter_500Medium.ttf`, weight: 500 },
-      { path: `./${inter}/600SemiBold/Inter_600SemiBold.ttf`, weight: 600 },
+      { path: "./assets/fonts/Inter-Regular.ttf", weight: 400 },
+      { path: "./assets/fonts/Inter-Medium.ttf", weight: 500 },
+      { path: "./assets/fonts/Inter-SemiBold.ttf", weight: 600 },
     ],
   },
   {
-    // Its ligatures are taken out (calt), so === in a sentence reads as three signs and not one long one.
+    // Without its ligatures (scripts/buildFonts.py), so === in a sentence reads as three signs.
     fontFamily: "JetBrains Mono",
     fontDefinitions: [
       { path: "./assets/fonts/JetBrains-Mono-Regular.ttf", weight: 400 },

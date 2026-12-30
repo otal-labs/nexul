@@ -22,7 +22,7 @@ const DocTrashRowView = ({ doc }: { doc: TrashedDoc }) => {
   const restore = useRestoreDocFromTrash();
   return (
     <View className="mx-4 mb-3.5 gap-0.5 rounded-xl bg-card px-4 py-3">
-      <Text numberOfLines={2} className="text-body font-medium">
+      <Text numberOfLines={2} className="text-body font-medium tracking-[-0.2px]">
         {doc.title}
       </Text>
       <Text className="text-row text-muted-foreground">

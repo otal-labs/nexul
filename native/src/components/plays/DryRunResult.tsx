@@ -33,7 +33,7 @@ const DryRunRow = ({ line }: { line: DryRunLine }) => {
       >
         <Icon as={look.icon} className={cn("mt-0.5 size-[18px]", look.tone)} />
         <View className="min-w-0 flex-1">
-          <Text numberOfLines={2} className="text-body font-medium">
+          <Text numberOfLines={2} className="text-body font-medium tracking-[-0.2px]">
             <Text className="text-label text-muted-foreground">{line.key} </Text>
             {line.title || line.key}
           </Text>

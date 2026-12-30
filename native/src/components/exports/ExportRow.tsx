@@ -33,7 +33,7 @@ const ExportRowView = ({ item, project, webPage }: ExportRowProps) => {
       <Disc icon={FileArchive} tone={exportTone[item.state]} />
       <View className="min-w-0 flex-1">
         <View className="flex-row items-baseline gap-3">
-          <Text numberOfLines={1} className={cn("min-w-0 flex-1 text-body font-medium", item.state === "expired" && "text-muted-foreground")}>
+          <Text numberOfLines={1} className={cn("min-w-0 flex-1 text-body font-medium tracking-[-0.2px]", item.state === "expired" && "text-muted-foreground")}>
             {project}
           </Text>
           <When iso={item.created_at} />

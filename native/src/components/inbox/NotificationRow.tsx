@@ -144,7 +144,7 @@ const NotificationRowView = ({ notification, unread, onPress, onMarkRead, onMark
       <View className="min-w-0 flex-1">
         <View className="flex-row items-center gap-1.5">
           {unread && <UnreadDot unread />}
-          <Text numberOfLines={titleLines()} className={cn("min-w-0 shrink text-body font-medium", !unread && "font-normal text-soft-foreground")}>
+          <Text numberOfLines={titleLines()} className={cn("min-w-0 shrink text-body font-medium tracking-[-0.2px]", !unread && "font-normal text-soft-foreground")}>
             {title}
           </Text>
         </View>
