@@ -16,7 +16,7 @@ export const LoadingDisplay = ({ message = "Loading" }: LoadingDisplayProps) => 
   const fade = useAnimatedStyle(() => ({ opacity: shown.get() }));
   return (
     <Animated.View accessible role="progressbar" aria-label={message} style={fade} className="flex-1 items-center justify-center px-6 py-10">
-      <Orbit size={28} live />
+      <Orbit size={28} spinning />
     </Animated.View>
   );
 };

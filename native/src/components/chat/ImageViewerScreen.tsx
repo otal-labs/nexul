@@ -96,7 +96,7 @@ export const ImageViewerScreen = () => {
             </Animated.View>
             {!aspect && (
               <View accessibilityLabel="Loading image" className="absolute">
-                <Orbit size={28} live />
+                <Orbit size={28} spinning />
               </View>
             )}
           </View>

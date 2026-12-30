@@ -3246,6 +3246,7 @@ segment's pill and a mark that changes; a dragged ticket keeps the finger's own 
 | Someone else's message | rises 8pt over 200ms |
 | Unread | the dot shrinks to 0.6 as it fades over 150ms |
 | Late content | rises 6pt over 200ms where the skeleton stood; nothing already kept on the phone animates in |
+| The mark while a play runs | one eased turn of 1.1s every 7s, then rest; only a loader turns without a stop, since a mark that never rested had the phone draw every frame |
 | Reduced motion | springs jump, the mark holds still, everything else is a fade of 150ms at most |
 
 Rejected: a crossfade between tabs (paid on every switch, says nothing), rows arriving one after another, a shimmer over
