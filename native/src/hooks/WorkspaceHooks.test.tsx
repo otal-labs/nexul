@@ -18,7 +18,7 @@ const workspaces = [
 ];
 
 const wrapper = ({ children }: { children: ReactNode }) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: "always" } } });
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 };
 
@@ -61,7 +61,7 @@ describe.each([
 ])("%s, read as rows and screens mount", (_name, useRowRead, leafPath) => {
   // One client across mounts, as in the app, so rows share its cache.
   const rows = () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: "always" } } });
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     return async () => {
       const row = await renderHook(useRowRead, { wrapper });

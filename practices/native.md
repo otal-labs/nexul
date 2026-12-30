@@ -270,8 +270,8 @@ as written. In particular:
 - A list's pull-to-refresh spinner is `RefreshList`, which shows it for a pull alone:
   reading a kept list again is nothing to wait for.
 - A reference query (the viewer, their workspaces and role, a workspace's
-  people) sets `untilPushed: true`: `staleTime: Infinity`, refetched on
-  foreground and on reconnect, since the socket is closed in the background, and on
+  people) sets `untilPushed: true`: `staleTime: Infinity`, read again after a
+  return to the front and a reconnect, since the socket is closed in the background, and on
   every mount until the server has answered once when it was kept from an earlier launch.
   With the default `staleTime` of 0, every row that mounts during a chat scroll
   refetches them, dozens of requests per scroll. `untilPushed` with no topic is
@@ -280,7 +280,8 @@ as written. In particular:
 - The socket is `LiveEventsClient` from `@nexul/client-core/liveSocket`, open
   while the app is in front. After it reconnects, or opens only after a failed
   try, every open read refetches, since frames sent while it was down are lost;
-  a return to the foreground is caught up by the focus manager, and by the
+  a return to the foreground is caught up by the focus manager for the screen in
+  front (`ScreenReads`; a hidden one reads what it missed once, when it is shown), and by the
   server, which first sends a new socket what was published since its ticket
   (ADR 0136). So the ticket is asked for before the reads. A 4xx is never
   retried.

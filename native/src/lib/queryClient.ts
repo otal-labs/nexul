@@ -5,6 +5,7 @@ import { retryUnlessClientError } from "@nexul/client-core/queryRetry";
 import { ApiError, RequestTimedOut } from "@/api/errors";
 import { keepAnswers } from "@/lib/keptAnswers";
 import { networkOnlineListener } from "@/lib/onlineStatus";
+import { followReturns } from "@/lib/returnReads";
 
 onlineManager.setEventListener(networkOnlineListener);
 
@@ -18,6 +19,9 @@ export const recordQueries = (key: string, id: string) => ({
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      // Always, since a query cached until pushed is never stale by itself; each screen narrows it to its own turn in front.
+      refetchOnWindowFocus: "always",
+      refetchOnReconnect: "always",
       retry: (failureCount, error) =>
         retryUnlessClientError(failureCount, error instanceof ApiError ? error.status : undefined, error instanceof RequestTimedOut),
     },
@@ -25,3 +29,4 @@ export const queryClient = new QueryClient({
 });
 
 keepAnswers(queryClient);
+followReturns(queryClient);
