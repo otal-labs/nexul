@@ -69,7 +69,9 @@ export const RunQuestionCard = ({ trail, bare = false }: { trail: Trail; bare?: 
   const tapped = open ? buttonQuestion(trail) : null;
   const draft = (item: QuestionItem, value: AnswerValue) => setPicked({ requestId: question.request_id, drafts: { ...drafts, [item.id]: value } });
   const send = (answers: Record<string, AnswerValue>) => answer.mutate({ trailId: trail.id, requestId: question.request_id, answers });
-  const sending = answer.isPending && tapped ? answer.variables.answers[tapped.id]?.selected?.[0] : undefined;
+  // An answer that went through holds its buttons until the run's own frame moves it on, so a second tap can't answer again.
+  const busy = answer.isPending || (answer.isSuccess && answer.variables.requestId === question.request_id);
+  const sending = busy && tapped ? answer.variables?.answers[tapped.id]?.selected?.[0] : undefined;
 
   return (
     <View className={cn("gap-4", !bare && "rounded-xl p-4", !bare && (question.answer ? "bg-card" : "bg-brand-tint"))}>
@@ -77,7 +79,7 @@ export const RunQuestionCard = ({ trail, bare = false }: { trail: Trail; bare?: 
         <View key={item.id} className="gap-1">
           {item.header && <Text className="text-row font-medium text-muted-foreground">{item.header}</Text>}
           <Text className="text-body font-medium">{item.text}</Text>
-          {tapped && <TapAnswers item={item} sending={sending} disabled={answer.isPending} onAnswer={(value) => send({ [item.id]: { selected: [value] } })} />}
+          {tapped && <TapAnswers item={item} sending={sending} disabled={busy} onAnswer={(value) => send({ [item.id]: { selected: [value] } })} />}
           {tapped && !mayType && <Text className="pt-1 text-row text-muted-foreground">{pickOnlyLine(item)}</Text>}
           {tapped && mayType && (
             <Input
@@ -95,8 +97,8 @@ export const RunQuestionCard = ({ trail, bare = false }: { trail: Trail; bare?: 
       ))}
       {answer.error && <ErrorDisplay error={answer.error} className="px-0" />}
       {open && (!tapped || ready) && (
-        <Button disabled={!ready || answer.isPending} onPress={() => send(drafts)}>
-          <Text>{answer.isPending && !sending ? "Sending…" : "Send answer"}</Text>
+        <Button disabled={!ready || busy} onPress={() => send(drafts)}>
+          <Text>{busy && !sending ? "Sending…" : "Send answer"}</Text>
         </Button>
       )}
     </View>

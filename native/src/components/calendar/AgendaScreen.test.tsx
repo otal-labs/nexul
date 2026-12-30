@@ -108,6 +108,14 @@ describe("AgendaScreen", () => {
     expect(screen.queryByText("Today")).toBeNull();
   });
 
+  test("a day with nothing on it today still stands first and says so", async () => {
+    range = { meetings: [meeting("m-1", "Standup")], occurrences: [occurrence("m-1", 1, 9)] };
+    await renderScreen();
+
+    expect(await screen.findByText("Nothing today")).toBeTruthy();
+    expect(screen.getAllByRole("heading").map((head) => head.props.children)).toEqual(["Calendar", "Today", "Tomorrow"]);
+  });
+
   test("a cancelled meeting stays on the agenda marked cancelled", async () => {
     range = { meetings: [meeting("m-3", "Retro", { cancelled_at: day(-1, 9) })], occurrences: [occurrence("m-3", 0, 16)] };
     await renderScreen();

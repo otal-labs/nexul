@@ -1,5 +1,5 @@
 import { LegendList } from "@legendapp/list/react-native";
-import { memo, useCallback, useMemo, type ReactElement } from "react";
+import { memo, useCallback, useMemo, useState, type ReactElement } from "react";
 import { View } from "react-native";
 
 import { isTrailActive, segmentTranscript, type TranscriptSegment } from "@nexul/client-core/trail";
@@ -64,9 +64,12 @@ interface RunTranscriptProps {
 }
 
 // The run as a conversation: the starter's bubbles, the Agent's turns folded, the question where it was asked, the reply as
-// prose, and the runner's own lines muted. Follows the newest step while the reader is at the end.
+// prose, and the runner's own lines muted.
 export const RunTranscript = ({ trail, header, asks }: RunTranscriptProps) => {
   const { progressViewOffset: _, ...list } = useScreenList();
+  // Once seen working it is followed through its end, whose reply lands as it stops; a run opened finished holds still as its folds open.
+  const [followed, setFollowed] = useState(false);
+  if (!followed && isTrailActive(trail.state)) setFollowed(true);
   const segments = useMemo(
     () => segmentTranscript(trail, trail.activity, trail.state, trail.question ?? null).filter((segment) => !(asks && segment.kind === "question")),
     [trail, asks],
@@ -82,7 +85,7 @@ export const RunTranscript = ({ trail, header, asks }: RunTranscriptProps) => {
       renderItem={renderSegment}
       estimatedItemSize={64}
       recycleItems={false}
-      maintainScrollAtEnd={isTrailActive(trail.state)}
+      maintainScrollAtEnd={followed}
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={header}
     />

@@ -113,6 +113,17 @@ describe("MeetingScreen", () => {
     expect(screen.getByRole("button", { name: "Accept" }).props.accessibilityState).toMatchObject({ selected: true });
   });
 
+  test("a reply shows on the tap, before the server has answered", async () => {
+    jest.mocked(api.put).mockReturnValue(new Promise(() => undefined));
+    await renderScreen();
+    await screen.findByText("You haven't replied");
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Accept" }));
+
+    expect(await screen.findByText("You accepted")).toBeTruthy();
+    expect(screen.getByLabelText("Oscar, Accepted")).toBeTruthy();
+  });
+
   test("Decline sends the decline, and a refused reply shows its error and keeps the old answer", async () => {
     jest.mocked(api.put).mockRejectedValue(new ApiError(409, { message: "Try again later", code: "CONFLICT" }, "failed"));
     await renderScreen();
