@@ -6,7 +6,8 @@ import { dropCard, type Row } from "@nexul/client-core/testing/liveWorld";
 import { TicketRole } from "@nexul/client-core/ticketPeople";
 
 import { api } from "@/api/client";
-import { getTicketKey, getTicketsByProjectKey, useReleaseTicketClaim, useSetTicketPerson, useTickTicketTask, useUpdateTicketStatus } from "@/hooks/TicketHooks";
+import { useReleaseTicketClaim, useSetTicketPerson, useUpdateTicketStatus } from "@/hooks/TicketChangeHooks";
+import { getTicketKey, getTicketsByProjectKey, useTickTicketTask } from "@/hooks/TicketHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
 import type { Ticket } from "@/models/Ticket";
 

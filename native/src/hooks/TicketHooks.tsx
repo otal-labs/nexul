@@ -4,10 +4,8 @@ import { useEffect } from "react";
 import { createAfterBurst, burstQuietMs } from "@nexul/client-core/afterBurst";
 import { isDone, isOpenTicketsKey, keepDoneOnScreen, openTicketsKey } from "@nexul/client-core/openTickets";
 import { requires } from "@nexul/client-core/requires";
-import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import { pauseReads } from "@nexul/client-core/pausedReads";
-import { isOlderCopy, keepPlace, moveTicketInList, withShownFields, type TicketMove } from "@nexul/client-core/ticketOrder";
-import type { TicketRole } from "@nexul/client-core/ticketPeople";
+import { isOlderCopy, keepPlace, moveTicketInList, type TicketMove } from "@nexul/client-core/ticketOrder";
 
 import { api } from "@/api/client";
 import { getProjectStatusesKey } from "@/hooks/StatusHooks";
@@ -189,37 +187,17 @@ export const ticketQuery = defineQuery({
   },
 });
 
-export const useFetchTicket = (id: string | undefined, workspace = "") =>
-  useQuery({ ...ticketQuery.options(id, workspace), enabled: !!id });
-
-// A move answers in milliseconds; one still open after this is stuck, so it fails and the board puts the ticket back.
-const ticketMoveTimeoutMs = 15_000;
-
-export const useUpdateTicketStatus = () => {
+// A ticket a board already holds is shown from there, all but its body, while its own read is out.
+export const useFetchTicket = (id: string | undefined, workspace = "") => {
   const client = useQueryClient();
-  return useMutation({
-    mutationFn: requires("tickets:write", ({ id, status }: { id: string; status: string }) =>
-      api.patch<Ticket>(`/api/tickets/${id}/status`, { status }, ticketMoveTimeoutMs)),
-    // The board moves the card at once, so a drop lands where it was let go; a refusal puts it back with the refetch.
-    onMutate: async ({ id, status }) => {
-      const askAgain = await pauseReads(client, { queryKey: [getTicketsByProjectKey] });
-      client.setQueriesData<Ticket[]>({ queryKey: [getTicketsByProjectKey] }, (old) =>
-        old?.map((ticket) => (ticket.id === id ? withShownFields(ticket, { status }) : ticket)),
-      );
-      return askAgain;
-    },
-    onError: () => client.invalidateQueries({ queryKey: [getTicketsByProjectKey] }),
-    onSuccess: (ticket) => takeTicket(client, ticket),
-    onSettled: (_ticket, _error, _move, askAgain) => askAgain?.(),
-  });
-};
-
-export const useSetTicketPerson = () => {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: requires("tickets:write", ({ id, role, login }: { id: string; role: TicketRole; login: string }) =>
-      api.patch<Ticket>(`/api/tickets/${id}/${role}`, { login })),
-    onSuccess: (ticket) => takeTicket(client, ticket),
+  return useQuery({
+    ...ticketQuery.options(id, workspace),
+    enabled: !!id,
+    placeholderData: () =>
+      client
+        .getQueriesData<Ticket[]>({ queryKey: [getTicketsByProjectKey] })
+        .flatMap(([, list]) => list ?? [])
+        .find((t) => t.id === id),
   });
 };
 
@@ -242,24 +220,6 @@ export const useTickTicketTask = () => {
     },
     onSuccess: (ticket) => takeTicket(client, ticket),
     onSettled: (_ticket, _error, _tick, askAgain) => askAgain?.(),
-  });
-};
-
-export const useSetTicketPriority = () => {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: requires("tickets:write", ({ id, priority }: { id: string; priority: TicketPriority }) =>
-      api.patch<Ticket>(`/api/tickets/${id}/priority`, { priority })),
-    onSuccess: (ticket) => takeTicket(client, ticket),
-  });
-};
-
-// Frees the ticket from its claim, whoever holds it, so a stopped agent's ticket can be picked up again.
-export const useReleaseTicketClaim = () => {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: requires("tickets:write", ({ id }: { id: string }) => api.delete<Ticket>(`/api/tickets/${id}/claim`)),
-    onSuccess: (ticket) => takeTicket(client, ticket),
   });
 };
 
