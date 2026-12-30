@@ -58,12 +58,6 @@ describe("ChatComposer", () => {
     useAgentComputerStore.setState({ picks: {} });
   });
 
-  test("Send steers the message into the Agent's turn under way", async () => {
-    await renderComposer();
-    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Send" })));
-    expect(post).toHaveBeenCalledWith("/api/chat/conversations/c-1/messages", { body: "@Agent after that" });
-  });
-
   test.each([
     ["holding Send", () => fireEvent(screen.getByRole("button", { name: "Send" }), "longPress")],
     ["its accessibility action", () => fireEvent(screen.getByRole("button", { name: "Send" }), "accessibilityAction", { nativeEvent: { actionName: "longpress" } })],

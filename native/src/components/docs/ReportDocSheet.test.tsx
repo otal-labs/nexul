@@ -91,9 +91,9 @@ describe("ReportDocSheet", () => {
 
   // The ticket.created frame refetches the board for a new ticket; taking it here as well sent a second GET.
   test.each([
-    [false, false],
-    [true, true],
-  ])("a report that joined (%s) touches the board's list (%s)", async (joined, touched) => {
+    [false, "Feedback ticket opened", false],
+    [true, "Added to the open feedback ticket", true],
+  ])("a report that joined an open ticket (%s) says so, can open it, and touches the board's list only then", async (joined, title, touched) => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData([getTicketsByProjectKey, "p-1"], []);
     const invalidate = jest.spyOn(client, "invalidateQueries");
@@ -103,23 +103,10 @@ describe("ReportDocSheet", () => {
     const user = await write("The prices are last year's");
 
     await user.press(await screen.findByRole("button", { name: "Send report" }));
-    await screen.findByRole("button", { name: "Open the ticket" });
-
-    const board = (calls: unknown[][]) => calls.filter(([filters]) => (filters as { queryKey?: unknown[] }).queryKey?.[0] === getTicketsByProjectKey).length;
-    expect(board(invalidate.mock.calls) + board(writes.mock.calls) > 0).toBe(touched);
-  });
-
-  test.each([
-    [false, "Feedback ticket opened"],
-    [true, "Added to the open feedback ticket"],
-  ])("a report that joined an open ticket (%s) says so, and can open the ticket", async (joined, title) => {
-    jest.mocked(api.post).mockResolvedValue({ ticket, joined });
-    await renderSheet();
-    const user = await write("The prices are last year's");
-
-    await user.press(await screen.findByRole("button", { name: "Send report" }));
 
     expect(await screen.findByText(title)).toBeTruthy();
+    const board = (calls: unknown[][]) => calls.filter(([filters]) => (filters as { queryKey?: unknown[] }).queryKey?.[0] === getTicketsByProjectKey).length;
+    expect(board(invalidate.mock.calls) + board(writes.mock.calls) > 0).toBe(touched);
     await user.press(screen.getByRole("button", { name: "Open the ticket" }));
     expect(mockReplace).toHaveBeenCalledWith("/board/ticket/t-9");
   });
