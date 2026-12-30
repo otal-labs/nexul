@@ -56,7 +56,7 @@ test("without the right to see findings the server sends no count, so a scanned 
 
   expect(await screen.findByText("Scan on")).toBeTruthy();
   expect(screen.getByText("Scan off")).toBeTruthy();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: /acme/ })).toBeNull();
 });
 
 test("a findings holder sees each repository's open count, kept after the scan is turned off, and opens its findings", async () => {

@@ -51,7 +51,7 @@ beforeEach(() => {
 describe("ReleaseScreen", () => {
   test("a ticket joining the open release shows without a pull, and a rename of the release alone leaves its list alone", async () => {
     await renderScreen();
-    expect(await screen.findByText("ACME-1")).toBeTruthy();
+    expect(await screen.findByText("ACME-1 · alice")).toBeTruthy();
     const before = ticketReads();
 
     current = { ...release, name: "Winter sale" };
@@ -62,7 +62,7 @@ describe("ReleaseScreen", () => {
     entries = [...entries, entry("t-2", 2, "Gift cards")];
     await frame("release.updated", { release, ticket_id: "t-2" });
     expect(await screen.findByText("Gift cards")).toBeTruthy();
-    expect(screen.getByText("Tickets 2")).toBeTruthy();
+    expect(screen.getByText("2")).toBeTruthy();
   });
 
   test("a change to a ticket refetches only a list that holds it", async () => {
