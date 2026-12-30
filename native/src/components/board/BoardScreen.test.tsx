@@ -253,7 +253,7 @@ describe("BoardScreen", () => {
   test("Mine hides tickets where the viewer holds neither role", async () => {
     await renderScreen();
     await screen.findByText("Fix login");
-    await userEvent.setup().press(screen.getByRole("button", { name: "Shipped, 1 ticket" }));
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Shipped, 1 ticket" }));
     expect(screen.getByText("Add board")).toBeTruthy();
     expect(screen.getByText("Ship it")).toBeTruthy();
 
@@ -270,7 +270,7 @@ describe("BoardScreen", () => {
     expect(screen.queryByText("Ship it")).toBeNull();
 
     const user = userEvent.setup();
-    await user.press(screen.getByRole("button", { name: "Shipped, 1 ticket" }));
+    await user.press(await screen.findByRole("button", { name: "Shipped, 1 ticket" }));
     expect(screen.getByText("Ship it")).toBeTruthy();
     await user.press(screen.getByRole("button", { name: "Todo, 1 ticket" }));
     expect(screen.queryByText("Fix login")).toBeNull();
@@ -411,7 +411,7 @@ describe("BoardScreen cycles", () => {
     await renderScreen();
 
     await userEvent.setup().press(await screen.findByRole("tab", { name: "Current cycle" }));
-    expect(screen.getByLabelText(/^Cycle Sprint 12, .*, 3 days left · 1 of 2 done$/)).toBeTruthy();
+    expect(await screen.findByLabelText(/^Cycle Sprint 12, .*, 3 days left · 1 of 2 done$/)).toBeTruthy();
   });
 
   test("a cycle yet to start says when", async () => {

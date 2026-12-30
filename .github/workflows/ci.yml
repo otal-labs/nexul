@@ -369,7 +369,18 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.11
+      # Written by master after a dependency change; both tools check each file's content, so an older cache only misses.
+      - uses: actions/cache/restore@v6
+        id: cache
+        with:
+          path: native/node_modules/.cache
+          key: native-js-${{ hashFiles('native/bun.lock') }}
       - run: scripts/ci.sh native
+      - if: github.ref == 'refs/heads/master' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: native/node_modules/.cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - if: failure()
         run: tail -n 200 .ci/*.log
 
