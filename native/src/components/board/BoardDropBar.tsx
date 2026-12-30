@@ -48,11 +48,9 @@ export const BoardDropBar = () => {
   };
 
   return (
-    <Animated.View
-      entering={FadeIn.duration(150)}
-      style={{ bottom: insets.bottom + 8 }}
-      className={cn("absolute inset-x-4 rounded-2xl pb-4 pt-1", FLOAT)}
-    >
+    <Animated.View entering={FadeIn.duration(150)} pointerEvents="box-none" className="absolute inset-x-0 bottom-0">
+      <View pointerEvents="none" className="absolute inset-x-0 -top-8 bottom-0 bg-linear-to-t from-background from-55% to-background/0" />
+      <View style={{ marginBottom: insets.bottom + 8 }} className={cn("mx-4 rounded-2xl pb-4 pt-1", FLOAT)}>
       <SectionHead>Move to</SectionHead>
       <View className="flex-row flex-wrap gap-2 px-4">
         {statuses.map((status, i) => (
@@ -60,6 +58,7 @@ export const BoardDropBar = () => {
             <DropTarget status={status} index={i} current={status.id === heldStatus} />
           </View>
         ))}
+      </View>
       </View>
     </Animated.View>
   );

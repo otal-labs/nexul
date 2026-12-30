@@ -4,6 +4,7 @@ import { Pressable, View, type PressableProps } from "react-native";
 import { ChevronRight } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { titleLines } from "@/lib/titleLines";
 import { cn } from "@/lib/utils";
 
 interface RowProps extends Omit<PressableProps, "children" | "style" | "className"> {
@@ -25,7 +26,7 @@ interface RowProps extends Omit<PressableProps, "children" | "style" | "classNam
 }
 
 // The one list row: a mark, a title, what matters at the right. No rule between rows; groups are told apart by space.
-export const Row = ({ title, sub, leading, trailing, chevron = false, inset = false, quiet = false, lines = 1, className, onPress, ...press }: RowProps) => {
+export const Row = ({ title, sub, leading, trailing, chevron = false, inset = false, quiet = false, lines = titleLines(), className, onPress, ...press }: RowProps) => {
   const frame = cn("min-h-12 flex-row items-center gap-3 py-2", inset ? "px-4" : "px-5", className);
   const body = (
     <>

@@ -23,6 +23,9 @@ import type { RunTab } from "@/models/Play";
 import type { Trail } from "@/models/Trail";
 import { useRunNoticeStore } from "@/stores/runNoticeStore";
 
+// The transcript's last line can already be the reason, which then isn't said twice.
+const endsOn = (trail: Trail, reason: string) => trail.activity.at(-1)?.summary.replace(/\.$/, "") === reason.replace(/\.$/, "");
+
 const GONE = "This run doesn't exist, or you can't see it.";
 
 interface RunHeadProps {
@@ -46,7 +49,7 @@ const RunHead = ({ trail, asks, error }: RunHeadProps) => {
           <Text className="flex-1 text-label">{notice}</Text>
         </View>
       )}
-      {trail.last_error !== "" && !isTrailActive(trail.state) && (
+      {trail.last_error !== "" && !isTrailActive(trail.state) && !endsOn(trail, trail.last_error) && (
         <Text selectable className="px-5 pb-4 text-label text-soft-foreground">
           {trail.last_error}
         </Text>

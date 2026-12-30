@@ -16,6 +16,7 @@ import { StatusGlyph } from "@/components/StatusGlyph";
 import { ShieldCheck } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { titleLines } from "@/lib/titleLines";
 import { ticketKey, type Ticket } from "@/models/Ticket";
 
 export interface TicketRowBodyProps {
@@ -37,7 +38,7 @@ const HELD = `${ticketRowClass} opacity-35`;
 export const TicketRowBody = ({ ticket, stage, person, proven, agent }: TicketRowBodyProps) => (
   <>
     <StatusGlyph kind={stage} />
-    <Text numberOfLines={1} className="min-w-0 flex-1 text-body font-medium tracking-[-0.2px]">
+    <Text numberOfLines={titleLines()} className="min-w-0 flex-1 text-body font-medium tracking-[-0.2px]">
       {ticket.title}
     </Text>
     {agent && <Orbit size={18} live />}

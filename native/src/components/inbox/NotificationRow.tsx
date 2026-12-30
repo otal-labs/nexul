@@ -12,6 +12,7 @@ import { CheckCheck, Circle, Mail, type Glyph } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { UnreadDot } from "@/components/UnreadDot";
+import { titleLines } from "@/lib/titleLines";
 import { cn } from "@/lib/utils";
 import type { Notification } from "@/models/Notification";
 
@@ -133,7 +134,7 @@ const NotificationRowView = ({ notification, onPress, onMarkRead, onMarkUnread }
         <Disc icon={notificationKindIcon[notification.kind] ?? Circle} tone={toneOf(notification.kind)} className={unread ? undefined : "opacity-60"} />
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-1.5">
-            <Text numberOfLines={1} className={cn("min-w-0 shrink text-body font-medium tracking-[-0.2px]", !unread && "text-muted-foreground")}>
+            <Text numberOfLines={titleLines()} className={cn("min-w-0 shrink text-body font-medium tracking-[-0.2px]", !unread && "text-muted-foreground")}>
               {notification.subject_title}
             </Text>
             <UnreadDot unread={unread} />
