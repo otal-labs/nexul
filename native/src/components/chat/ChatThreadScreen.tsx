@@ -15,8 +15,9 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { HandOff, useLoaderShown } from "@/components/HandOff";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { useFetchMessages, useMarkThreadRead } from "@/hooks/ChatHooks";
+import { messagesQuery, useFetchMessages, useMarkThreadRead } from "@/hooks/ChatHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
+import { useServerAnswered } from "@/lib/keptAnswers";
 import { useMessageEditStore } from "@/stores/messageEditStore";
 
 // Bots shows to anyone who may read them; creating and changing one is gated on its own screen.
@@ -49,14 +50,15 @@ const headerActions = (conversationId: string) =>
 
 export const ChatThreadScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data, error, isPending, isFetched } = useFetchMessages(id);
+  const { data, error, isPending } = useFetchMessages(id);
+  const answered = useServerAnswered(messagesQuery.options(id).queryKey);
   const waited = useLoaderShown(isPending);
   // A refetch keeps the last messages; a thread that is gone (deleted, or a private channel the viewer left) drops them.
   const gone = isNotFound(error);
   const messages = gone ? undefined : data;
   const latest = messages?.at(-1);
   // Messages kept from an earlier launch say nothing of what came since, so the thread is read once the server has answered.
-  useMarkThreadRead(id, !isFetched || latest?.pending ? undefined : latest?.id);
+  useMarkThreadRead(id, !answered || latest?.pending ? undefined : latest?.id);
   // Edge-to-edge Android never resizes the window for the keyboard, and this view's frame starts below the header.
   const headerHeight = useHeaderHeight();
   const editing = useMessageEditStore((s) => (s.editing?.conversationId === id ? s.editing : null));

@@ -41,7 +41,7 @@ const isViewersAccessChange = (client: QueryClient, frame: ServerFrame) => {
 export const dispatch = (client: QueryClient, again = false) => (frame: ServerFrame) => {
   if (isViewersAccessChange(client, frame)) {
     // What was kept may be of a project they no longer see; the open reads are kept again as they answer.
-    dropAnswers();
+    if (!again) dropAnswers(client);
     void client.invalidateQueries();
     return;
   }

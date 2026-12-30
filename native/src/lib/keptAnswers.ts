@@ -1,19 +1,29 @@
-import { hashKey, timeoutManager, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { hashKey, timeoutManager, useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import * as Application from "expo-application";
+import Constants from "expo-constants";
 import { defaultDatabaseDirectory, deleteDatabaseSync, openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
 import * as Updates from "expo-updates";
+import { useCallback, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
 import { ApiError } from "@/api/errors";
 
 const FILE = "kept-answers.db";
 const QUIET_MS = 2_000;
+const LONGEST_WAIT_MS = 30_000;
 const MAX_JSON = 1_500_000;
+const MAX_ALL_JSON = 40_000_000;
 const MAX_ANSWERS = 400;
 const MAX_UNUSED_MS = 30 * 24 * 60 * 60 * 1000;
 
 // What of an answer is kept, for a definition whose cached value also holds rows the server hasn't confirmed.
 export type Keep<Data> = (data: Data) => Data;
+
+// Whether the server's answer grants the viewer less than the one before it.
+export type Narrows<Data> = (before: Data, after: Data) => boolean;
+
+export const grantsLess = (before: readonly string[] | undefined, after: readonly string[] | undefined): boolean =>
+  (before ?? []).some((held) => !after?.includes(held));
 
 interface Unwritten {
   data: unknown;
@@ -31,14 +41,20 @@ const missing = new Set<string>();
 // Shown from disk and not answered by the server since, by when each was saved.
 const restored = new Map<string, number>();
 const used = new Set<string>();
+// Over the size limit when it was last written, so it isn't turned into JSON again this launch.
+const tooBig = new Set<string>();
 const unwritten = new Map<string, Unwritten>();
 // The value of each query that is on disk or on its way there.
 let known = new WeakMap<Query, unknown>();
 // Patched while a write was out, so the value may be one the server hasn't confirmed.
 const held = new Set<Query>();
-// Patched for a write that was refused: only the server's own answer makes one of these a fact again.
+// Patched for a write that was refused, refused itself, or read before everything was dropped: only an answer the server
+// is asked for from now on makes one of these a fact again.
 const unconfirmed = new WeakSet<Query>();
+// The reads that were out when everything was dropped, whose answers may be from before the change that dropped it.
+const askedBefore = new WeakSet<Promise<unknown>>();
 let quiet: ReturnType<typeof timeoutManager.setTimeout> | undefined;
+let waitingSince: number | undefined;
 
 // iOS copies Documents to a backup and never Caches; Android's file is left out by allowBackup and the backup rules.
 const directory = () => defaultDatabaseDirectory.replace(/\/Documents\/SQLite$/, "/Library/Caches");
@@ -63,7 +79,7 @@ const opened = (): SQLiteDatabase => {
   db = openDatabaseSync(FILE, {}, directory());
   // json comes last, so pruning by date never reads through the answers themselves.
   db.execSync(
-    "CREATE TABLE IF NOT EXISTS answers (scope TEXT NOT NULL, hash TEXT NOT NULL, updated_at INTEGER NOT NULL, used_at INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY (scope, hash))",
+    "CREATE TABLE IF NOT EXISTS answers (scope TEXT NOT NULL, hash TEXT NOT NULL, updated_at INTEGER NOT NULL, used_at INTEGER NOT NULL, size INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY (scope, hash))",
   );
   return db;
 };
@@ -89,19 +105,43 @@ const parsed = (json: string): unknown => {
   }
 };
 
-const writeRow = (open: SQLiteDatabase, hash: string, { data, updatedAt, part }: Unwritten) => {
-  const json = JSON.stringify(part(data));
-  if (json.length > MAX_JSON) {
+// A net under what each definition leaves out: a field the server adds tomorrow under one of these names never reaches the disk.
+const SECRET_FIELD = /(^|_)(secret|token|password|passphrase|credentials?|private_key|api_key|access_key|dsn|env|overrides|config_values|arguments)$/i;
+const withoutSecrets = (field: string, value: unknown) => (SECRET_FIELD.test(field) ? undefined : value);
+
+// One answer that can't be turned into JSON costs only itself.
+const toJSON = ({ data, part }: Unwritten): string | undefined => {
+  try {
+    return JSON.stringify(part(data), withoutSecrets);
+  } catch (error) {
+    console.warn("kept answers: one answer could not be written", error);
+    return undefined;
+  }
+};
+
+const writeRow = (open: SQLiteDatabase, hash: string, answer: Unwritten) => {
+  if (tooBig.has(hash)) return;
+  const json = toJSON(answer);
+  if (json === undefined || json.length > MAX_JSON) {
     open.runSync("DELETE FROM answers WHERE scope = ? AND hash = ?", scope, hash);
     missing.add(hash);
+    if (json) tooBig.add(hash);
     return;
   }
-  open.runSync("INSERT OR REPLACE INTO answers (scope, hash, updated_at, used_at, json) VALUES (?, ?, ?, ?, ?)", scope, hash, updatedAt, Date.now(), json);
+  open.runSync(
+    "INSERT OR REPLACE INTO answers (scope, hash, updated_at, used_at, size, json) VALUES (?, ?, ?, ?, ?, ?)",
+    scope, hash, answer.updatedAt, Date.now(), json.length, json,
+  );
   missing.delete(hash);
 };
 
+const PRUNE = `DELETE FROM answers WHERE rowid IN (
+  SELECT rowid FROM (SELECT rowid, ROW_NUMBER() OVER newest AS place, SUM(size) OVER newest AS total FROM answers WINDOW newest AS (ORDER BY used_at DESC, rowid DESC))
+  WHERE place > ? OR total > ?)`;
+
 const write = () => {
   timeoutManager.clearTimeout(quiet);
+  waitingSince = undefined;
   if (!scope || (unwritten.size === 0 && used.size === 0)) return;
   attempt((open) =>
     open.withTransactionSync(() => {
@@ -109,17 +149,20 @@ const write = () => {
       for (const hash of used) open.runSync("UPDATE answers SET used_at = ? WHERE scope = ? AND hash = ?", now, scope, hash);
       for (const [hash, answer] of unwritten) writeRow(open, hash, answer);
       open.runSync("DELETE FROM answers WHERE scope <> ? OR used_at < ?", scope, now - MAX_UNUSED_MS);
-      open.runSync("DELETE FROM answers WHERE rowid NOT IN (SELECT rowid FROM answers ORDER BY used_at DESC, rowid DESC LIMIT ?)", MAX_ANSWERS);
+      open.runSync(PRUNE, MAX_ANSWERS, MAX_ALL_JSON);
     }),
   );
   used.clear();
   unwritten.clear();
 };
 
-// Each change starts the wait again, so a reply that streams in is written once, after it stops.
+// Each change starts the wait again, so a reply that streams in is written once, after it stops; a cache that never goes
+// quiet is still written every half a minute, and never in the frame that changed it.
 const writeWhenQuiet = () => {
   timeoutManager.clearTimeout(quiet);
-  quiet = timeoutManager.setTimeout(() => requestIdleCallback(write), QUIET_MS);
+  waitingSince ??= Date.now();
+  const longest = waitingSince + LONGEST_WAIT_MS - Date.now();
+  quiet = timeoutManager.setTimeout(() => requestIdleCallback(write), Math.max(0, Math.min(QUIET_MS, longest)));
 };
 
 const partOf = (query: Query) => query.meta?.kept as Keep<unknown> | undefined;
@@ -133,9 +176,13 @@ const keep = (query: Query) => {
   writeWhenQuiet();
 };
 
-const forget = (hash: string) => {
+const forget = (query: Query) => {
+  const hash = query.queryHash;
   unwritten.delete(hash);
   restored.delete(hash);
+  held.delete(query);
+  known.delete(query);
+  unconfirmed.add(query);
   if (missing.has(hash)) return;
   missing.add(hash);
   attempt((open) => open.runSync("DELETE FROM answers WHERE scope = ? AND hash = ?", scope, hash));
@@ -158,14 +205,57 @@ const read = (hash: string): unknown => {
 };
 
 // What a definition's options carry so its last answer is on screen in the first render, read when the query is made.
-export const keptOptions = <Data>(queryKey: QueryKey, part: Keep<Data>) => ({
-  meta: { kept: part },
+export const keptOptions = <Data>(queryKey: QueryKey, part: Keep<Data>, narrows?: Narrows<Data>) => ({
+  meta: { kept: part, narrows },
   initialData: () => read(hashKey(queryKey)) as Data | undefined,
   initialDataUpdatedAt: () => restored.get(hashKey(queryKey)),
 });
 
 // Frames sent since the answer was saved are lost, so a kept answer is stale until the server has answered once.
 export const isRestored = (queryHash: string): boolean => restored.has(queryHash);
+
+// Everything kept goes, before this returns, and nothing the client still holds is written back: a query nobody has open
+// is dropped from memory too, and one that is open is kept again only from an answer asked for after this.
+export const dropAnswers = (client: QueryClient) => {
+  timeoutManager.clearTimeout(quiet);
+  waitingSince = undefined;
+  client.removeQueries({ predicate: (query) => query.getObserversCount() === 0 });
+  for (const query of client.getQueryCache().getAll()) {
+    unconfirmed.add(query);
+    if (query.promise) askedBefore.add(query.promise);
+  }
+  [missing, used, unwritten, tooBig, held].forEach((state) => state.clear());
+  known = new WeakMap();
+  try {
+    // Rows first, so they are gone even where the file can't be deleted.
+    db?.execSync("DELETE FROM answers");
+  } catch {
+    // The file goes next.
+  }
+  discard();
+  off = false;
+};
+
+const answeredFor = (client: QueryClient, query: Query) => {
+  restored.delete(query.queryHash);
+  if (query.promise && askedBefore.has(query.promise)) return;
+  const before = known.get(query);
+  const narrows = query.meta?.narrows as Narrows<unknown> | undefined;
+  if (before !== undefined && narrows?.(before, query.state.data)) {
+    dropAnswers(client);
+    void client.invalidateQueries({ predicate: (other) => other !== query });
+  }
+  held.delete(query);
+  unconfirmed.delete(query);
+  keep(query);
+};
+
+const refusedFor = (query: Query) => {
+  const neverConfirmed = restored.has(query.queryHash);
+  forget(query);
+  // The server's first word on it this launch is no, so the screen is left as if nothing had been kept.
+  if (neverConfirmed) query.setState({ data: undefined, dataUpdatedAt: 0 });
+};
 
 // Follows a client's cache; the app has one, watched from the moment it is made.
 export const keepAnswers = (client: QueryClient) => {
@@ -175,26 +265,11 @@ export const keepAnswers = (client: QueryClient) => {
     if (event.type === "added" && restored.has(query.queryHash)) known.set(query, query.state.data);
     if (event.type !== "updated") return;
     const { action } = event;
-    if (action.type === "error" && isRefusal(action.error)) {
-      const neverConfirmed = restored.has(query.queryHash);
-      forget(query.queryHash);
-      // The server's first word on it this launch is no, so the screen is left as if nothing had been kept.
-      if (neverConfirmed) query.setState({ data: undefined, dataUpdatedAt: 0 });
-      return;
-    }
+    if (action.type === "error" && isRefusal(action.error)) return refusedFor(query);
     if (action.type !== "success") return;
-    if (!action.manual) {
-      restored.delete(query.queryHash);
-      held.delete(query);
-      unconfirmed.delete(query);
-      keep(query);
-      return;
-    }
+    if (!action.manual) return answeredFor(client, query);
     if (unconfirmed.has(query)) return;
-    if (client.isMutating() > 0) {
-      held.add(query);
-      return;
-    }
+    if (client.isMutating() > 0) return void held.add(query);
     keep(query);
   });
   client.getMutationCache().subscribe((event) => {
@@ -213,19 +288,13 @@ export const keepAnswers = (client: QueryClient) => {
   });
 };
 
-// Everything kept goes, before this returns.
-export const dropAnswers = () => {
-  timeoutManager.clearTimeout(quiet);
-  [missing, restored, used, unwritten].forEach((state) => state.clear());
-  known = new WeakMap();
-  try {
-    // Rows first, so they are gone even where the file can't be deleted.
-    db?.execSync("DELETE FROM answers");
-  } catch {
-    // The file goes next.
-  }
-  discard();
-  off = false;
+// False while a query shows what an earlier launch left: a failed read or a frame's patch changes the data and says nothing of
+// what came since. An effect that acts on what the server says now waits for it.
+export const useServerAnswered = (queryKey: QueryKey): boolean => {
+  const client = useQueryClient();
+  const queryHash = hashKey(queryKey);
+  const subscribe = useCallback((onChange: () => void) => client.getQueryCache().subscribe(onChange), [client]);
+  return useSyncExternalStore(subscribe, () => !restored.has(queryHash));
 };
 
 // 64 bits of a 256-bit token: enough that no two sessions share it, too few to say anything of the token.
@@ -240,9 +309,12 @@ const fingerprint = (token: string): string => {
   return [a, b].map((half) => (half >>> 0).toString(36)).join("-");
 };
 
-// An update may change what an answer looks like, so each build and each update over the air starts with nothing kept.
+// An update may change what an answer looks like, so each build and each update over the air starts with nothing kept. A
+// build without updates is told apart by when its config was made; one with neither keeps nothing.
 export const keepAnswersOf = (session: { host: string; token: string } | null) => {
   // The last account's, which the next one's first saved change would otherwise write as its own.
   held.clear();
-  scope = session && JSON.stringify([Application.nativeBuildVersion, Updates.updateId, session.host, fingerprint(session.token)]);
+  restored.clear();
+  const code = Updates.updateId ?? (Constants.expoConfig?.extra?.builtAt as string | undefined);
+  scope = session && code ? JSON.stringify([Application.nativeBuildVersion, code, session.host, fingerprint(session.token)]) : null;
 };
