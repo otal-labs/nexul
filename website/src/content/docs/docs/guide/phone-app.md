@@ -48,7 +48,7 @@ Each shows only to someone who may open it. On a screen with its own buttons or 
 
 The mark in the circle beside the bar opens **Now**, for whoever may read plays. It turns while a play runs, and its number is how many runs wait for your answer. Answer them right there; below are the plays under **Running**, which open on a tap, and those under **Queued**, each with **Cancel**.
 
-**Search**, also at the top of **Inbox**, **Chat**, **Board** and **Deploys**, is the same workspace search as the web's command palette, for the tickets, docs, pull requests, stacks, channels, releases and memories you can open, grouped by kind. Tickets and docs that only mention your words are under **In text**, those found by [meaning](/docs/guide/search-by-meaning/) under **Close in meaning**, and a pull request opens its ticket. Automations and meetings are found on the web.
+**Search**, also at the top of **Inbox**, **Chat**, **Board** and **Deploys**, is the same workspace search as the web's command palette, for the tickets, docs, pull requests, stacks, automations, channels, memories, meetings and releases you can open, grouped by kind. Tickets and docs that only mention your words are under **In text**, those found by [meaning](/docs/guide/search-by-meaning/) under **Close in meaning**, and a pull request opens its ticket.
 
 ### Inbox
 
