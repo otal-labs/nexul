@@ -173,6 +173,8 @@ export const applyCachedReaction = (client: QueryClient, change: ReactionChange)
 export const usePostMessage = (conversationId: string) => {
   const client = useQueryClient();
   return useMutation({
+    // Messages written offline wait together and would otherwise leave at once, to land in any order.
+    scope: { id: `post-${conversationId}` },
     mutationFn: requires("channels:post", ({ body, queue, computerId }: PostMessageInput) =>
       api.post<Message>(`/api/chat/conversations/${conversationId}/messages`, { body, ...(queue && { queue }), ...(computerId && { computer_id: computerId }) })),
     onMutate: async ({ body }) => {

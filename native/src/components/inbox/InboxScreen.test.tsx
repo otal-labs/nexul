@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-lib
 
 import { api } from "@/api/client";
 import { InboxScreen, subjectRoute } from "@/components/inbox/InboxScreen";
+import { queryClient } from "@/lib/queryClient";
 import type { Notification } from "@/models/Notification";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -11,8 +12,10 @@ jest.mock("@/api/client", () => ({
 }));
 
 const mockPush = jest.fn();
+let mockFocused = true;
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
+  useNavigation: () => ({ isFocused: () => mockFocused }),
 }));
 
 const ticketNotification = {
@@ -63,6 +66,7 @@ beforeEach(() => {
   jest.mocked(api.get).mockReset();
   jest.mocked(api.post).mockReset();
   mockPush.mockReset();
+  mockFocused = true;
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
 });
 
@@ -269,6 +273,50 @@ describe("InboxScreen", () => {
 
     expect(screen.getByText("Memory proposed")).toBeTruthy();
     expect(mockPush).toHaveBeenCalledWith("/inbox/proposals/p-1", { withAnchor: true });
+  });
+
+  test.each([
+    ["memory", "mem-1", "/more/memories/mem-1"],
+    ["automation", "au-1", "/more/automations/au-1"],
+    ["access_review", "access_review", "/more/access-review"],
+  ])("a notice about a %s opens its screen", (subject_type, subject_id, route) => {
+    expect(subjectRoute({ ...docNotification, subject_type, subject_id } as Notification, false)).toBe(route);
+  });
+
+  describe("while the run a question belongs to is looked up", () => {
+    let answer: (runs: unknown[]) => void;
+    beforeEach(async () => {
+      mockInbox([{ ...docNotification, kind: "play.run_waiting" }, { ...docNotification, id: "n3", subject_id: "doc-2", subject_title: "Roadmap" }]);
+      const serve = jest.mocked(api.get).getMockImplementation();
+      const runs = new Promise((resolve) => (answer = resolve));
+      jest.mocked(api.get).mockImplementation((path: string) => (path.startsWith("/api/plays/runs?") ? (runs as Promise<never>) : (serve?.(path) as Promise<never>)));
+      queryClient.setQueryData(["getMe"], { user: { id: "u1" } });
+      await renderScreen();
+      await userEvent.setup().press(await screen.findByRole("button", { name: /Spec/ }));
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+    afterEach(() => queryClient.clear());
+
+    test("a second tap opens one screen", async () => {
+      await userEvent.setup().press(screen.getByRole("button", { name: /Spec/ }));
+      await act(async () => answer([]));
+
+      expect(mockPush.mock.calls).toEqual([["/more/docs/doc-1", { withAnchor: true }]]);
+    });
+
+    test("a tap on another notice opens that one alone", async () => {
+      await userEvent.setup().press(screen.getByRole("button", { name: /Roadmap/ }));
+      await act(async () => answer([]));
+
+      expect(mockPush.mock.calls).toEqual([["/more/docs/doc-2", { withAnchor: true }]]);
+    });
+
+    test("someone who has left the inbox stays where they went", async () => {
+      mockFocused = false;
+      await act(async () => answer([]));
+
+      expect(mockPush).not.toHaveBeenCalled();
+    });
   });
 
   test("tapping an approval notice opens the token's calls", async () => {

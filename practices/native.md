@@ -95,8 +95,8 @@ as written. In particular:
   one's secret scan stands, and opens a repository's findings for whoever the server sends their open count, the
   `secret_scan.found` notice opening the same list.
   Search reads the web palette's `/api/search` and groups it with
-  `@nexul/client-core/search`, showing only the kinds the phone has a screen
-  for. Calendar has no area to read: a meeting shows only to the people in it, and
+  `@nexul/client-core/search`; every kind has a screen here
+  (`searchHitRoute`). Calendar has no area to read: a meeting shows only to the people in it, and
   the phone only replies to one; creating and changing stay on the web.
   Projects are opt-in (ADR 0148): `/me` holds a non-Owner's workspace actions
   and, per project they are in, what they hold there, so a tab opens on what

@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ScrollView, useWindowDimensions } from "react-native";
 
@@ -14,11 +14,11 @@ import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
 import { useApplicablePlaysAnswered, useFetchApplicablePlays } from "@/hooks/PlayHooks";
 import { useRunPlay } from "@/hooks/TrailHooks";
-import { runRoute, type PlayType } from "@/models/Play";
+import { useOpenRun } from "@/hooks/useOpenRun";
+import type { PlayType } from "@/models/Play";
 
 // Starts the play on this ticket, doc or stack (with the deploy it diagnoses) with its inputs and this run's own instructions, then opens the run to watch it.
 export const RunPlaySheet = () => {
-  const router = useRouter();
   const { height } = useWindowDimensions();
   const { playId, label, targetType, targetId, projectId, stage, deployId } = useLocalSearchParams<{
     playId: string;
@@ -29,6 +29,7 @@ export const RunPlaySheet = () => {
     stage?: string;
     deployId?: string;
   }>();
+  const openRun = useOpenRun(targetType === "ticket" ? "board" : "more", true);
   const [instructions, setInstructions] = useState("");
   const [edits, setEdits] = useState<Record<string, string>>({});
   // The list the sheet opened from, so its inputs are cached already and follow a live edit of the play.
@@ -50,10 +51,7 @@ export const RunPlaySheet = () => {
         ...(inputs.length > 0 && { inputs: Object.fromEntries(inputs.map((input) => [input.name, values[input.name] ?? ""])) }),
       } },
       {
-        onSuccess: (trail) => {
-          router.back();
-          router.push(runRoute(targetType === "ticket" ? "board" : "more", trail.id));
-        },
+        onSuccess: openRun,
       },
     );
 

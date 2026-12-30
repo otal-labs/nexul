@@ -66,9 +66,12 @@ WITH listed AS (
         WHERE o.conversation_id = c.id AND NOT EXISTS (
             SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = sqlc.arg(workspace_id))))
 )
-SELECT sqlc.embed(c), COALESCE(d.title, '') AS doc_title, COALESCE(t.project_id, '') AS ticket_project FROM conversations c JOIN listed l ON l.id = c.id
+SELECT sqlc.embed(c), COALESCE(d.title, '') AS doc_title, COALESCE(t.project_id, '') AS ticket_project, COALESCE(t.title, '') AS ticket_title,
+       COALESCE(p.prefix, '') AS ticket_prefix, COALESCE(t.number, 0) AS ticket_number
+FROM conversations c JOIN listed l ON l.id = c.id
 LEFT JOIN docs d ON d.id = c.doc_id AND d.deleted_at IS NULL
 LEFT JOIN tickets t ON t.id = c.ticket_id
+LEFT JOIN projects p ON p.id = t.project_id
 WHERE sqlc.arg(every_kind) OR c.kind IN (SELECT value FROM json_each(sqlc.arg(kinds)))
 ORDER BY c.created_at;
 
@@ -92,9 +95,20 @@ WITH listed AS (
 SELECT sqlc.embed(c) FROM conversations c JOIN listed l ON l.id = c.id;
 
 -- name: ListConversationsByIDs :many
-SELECT sqlc.embed(c), COALESCE(d.title, '') AS doc_title FROM conversations c
+SELECT sqlc.embed(c), COALESCE(d.title, '') AS doc_title, COALESCE(t.title, '') AS ticket_title, COALESCE(p.prefix, '') AS ticket_prefix,
+       COALESCE(t.number, 0) AS ticket_number
+FROM conversations c
 LEFT JOIN docs d ON d.id = c.doc_id AND d.deleted_at IS NULL
+LEFT JOIN tickets t ON t.id = c.ticket_id
+LEFT JOIN projects p ON p.id = t.project_id
 WHERE c.id IN (sqlc.slice('ids'));
+
+-- name: ListLastMessages :many
+-- One step back on idx_messages_conversation per conversation, the newest as ListLiveMessagesNewestFirst orders them; a preview needs no more of a long body.
+SELECT m.conversation_id, m.author_id, m.author_kind, m.author_name, m.created_at, CAST(substr(m.body, 1, 4000) AS TEXT) AS body
+FROM json_each(sqlc.arg(conversations)) AS asked
+CROSS JOIN messages AS m ON m.rowid = (
+    SELECT l.rowid FROM messages AS l WHERE l.conversation_id = asked.value AND l.deleted_at IS NULL ORDER BY l.created_at DESC, l.rowid DESC LIMIT 1);
 
 -- name: ListParticipantsByConversationIDs :many
 SELECT conversation_id, user_id FROM conversation_participants WHERE conversation_id IN (sqlc.slice('ids'));

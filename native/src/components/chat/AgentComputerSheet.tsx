@@ -9,10 +9,12 @@ import { Skeleton } from "@/components/Skeleton";
 import { useAgentComputer } from "@/hooks/useAgentComputer";
 import { cn } from "@/lib/utils";
 import { computerName, computerReady, computerStateText } from "@/models/Computer";
+import { useClockStore } from "@/stores/clockStore";
 
 // Picks the computer this conversation's @Agent turns run on, or the run order.
 export const AgentComputerSheet = () => {
   const router = useRouter();
+  const now = useClockStore((s) => s.now);
   const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
   const { computers, computerId, error, isPending, pick } = useAgentComputer(conversationId);
   const choose = (id: string) => {
@@ -32,7 +34,7 @@ export const AgentComputerSheet = () => {
         <PickerRow
           key={computer.id}
           label={computerName(computer)}
-          meta={computerStateText(computer)}
+          meta={computerStateText(computer, now)}
           selected={computer.id === computerId}
           onPress={() => choose(computer.id)}
           leading={<View className={cn("size-2.5 rounded-full", computerReady(computer) ? "bg-success" : "bg-muted-foreground")} />}

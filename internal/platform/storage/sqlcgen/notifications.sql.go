@@ -214,8 +214,11 @@ const listNotificationsByIDs = `-- name: ListNotificationsByIDs :many
 SELECT n.id, n.user_id, n.kind, n.subject_type, n.subject_id, n.subject_title, n.read, n.created_at, n.workspace_id, n.read_at, n.covers_since,
        CAST(COALESCE((SELECT f.id FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), '') AS TEXT) AS folder_id,
        CAST(COALESCE((SELECT f.name FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), '') AS TEXT) AS folder_name,
-       CAST(COALESCE((SELECT f.is_default FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), 0) AS INTEGER) AS folder_is_default
+       CAST(COALESCE((SELECT f.is_default FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), 0) AS INTEGER) AS folder_is_default,
+       COALESCE(t.title, '') AS ticket_title, COALESCE(p.prefix, '') AS ticket_prefix, COALESCE(t.number, 0) AS ticket_number
 FROM notifications n
+LEFT JOIN tickets t ON n.subject_type = 'ticket' AND t.id = n.subject_id
+LEFT JOIN projects p ON p.id = t.project_id
 WHERE n.id IN (SELECT value FROM json_each(?1))
 `
 
@@ -224,6 +227,9 @@ type ListNotificationsByIDsRow struct {
 	FolderID        string
 	FolderName      string
 	FolderIsDefault int64
+	TicketTitle     string
+	TicketPrefix    string
+	TicketNumber    int64
 }
 
 // A doc's folder is read at read time, never stored on the row, because a doc can move after the notice was sent.
@@ -251,6 +257,9 @@ func (q *Queries) ListNotificationsByIDs(ctx context.Context, ids any) ([]ListNo
 			&i.FolderID,
 			&i.FolderName,
 			&i.FolderIsDefault,
+			&i.TicketTitle,
+			&i.TicketPrefix,
+			&i.TicketNumber,
 		); err != nil {
 			return nil, err
 		}

@@ -66,7 +66,6 @@ const meeting = { id: "x-1", title: "Planning", link: `https://meet.example.com/
 // Fields whose names give nothing away, each read from the server's own struct.
 test.each<[string, unknown]>([
   ["getTrails", [run]],
-  ["getPlayRuns", { items: [run], total: 1 }],
   ["getChatMessages", [{ id: "x-1", body: "done", handoffs: [{ id: "h-1", steps: [step] }] }]],
   ["getDocComments", { conversation_id: "x-1", comments: [{ id: "x-1", handoffs: [{ id: "h-1", steps: [step] }] }] }],
   ["getMeetings", { meetings: [{ ...meeting }], occurrences: [] }],
@@ -100,4 +99,12 @@ test.each<[string, unknown, unknown]>([
   const [json = "null"] = await keptOf(key, answer);
 
   expect(JSON.parse(json)).toEqual(expected);
+});
+
+test("a run still going is left off the disk, where it would be said to be working long after it ended", async () => {
+  const run = (id: string, state: string) => ({ id, state, target_type: "ticket", target_id: "t-1", activity: [] });
+
+  const written = await keptOf("getTrails", [run("r-1", "running"), run("r-2", "waiting"), run("r-3", "done"), run("r-4", "failed")]);
+
+  expect((JSON.parse(written[0] ?? "[]") as { id: string }[]).map(({ id }) => id)).toEqual(["r-3", "r-4"]);
 });

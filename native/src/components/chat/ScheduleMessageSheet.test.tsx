@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent } from "@testing-library/react-native";
+import { act, render, screen, userEvent } from "@testing-library/react-native";
 
 import type { ScheduledMessage } from "@nexul/client-core/chat";
 
@@ -39,6 +39,7 @@ const renderSheet = async () => {
       <ScheduleMessageSheet />
     </QueryClientProvider>,
   );
+  return client;
 };
 
 beforeEach(() => {
@@ -88,6 +89,19 @@ describe("ScheduleMessageSheet", () => {
     await userEvent.setup().type(field, "Standup notes, moved");
     await userEvent.setup().press(screen.getByRole("button", { name: "Save" }));
 
-    expect(api.patch).toHaveBeenCalledWith("/api/chat/scheduled-messages/sm-1", { body: "Standup notes, moved", repeats: "weekly" });
+    expect(api.patch).toHaveBeenCalledWith("/api/chat/scheduled-messages/sm-1", { body: "Standup notes, moved" });
+  });
+
+  test("changing the repeat leaves out a text that changed on the web since the sheet opened", async () => {
+    jest.mocked(api.get).mockReturnValue(new Promise(() => undefined));
+    jest.mocked(api.patch).mockResolvedValue(weekly);
+    mockParams.current = { conversationId: "c1", id: "sm-1" };
+    const client = await renderSheet();
+    await act(async () => void client.setQueryData([getScheduledMessagesKey, "c1"], [{ ...weekly, body: "Standup notes from the web", send_at: "2099-11-30T09:00:00.000Z" }]));
+
+    await userEvent.setup().press(screen.getByRole("tab", { name: "Daily" }));
+    await userEvent.setup().press(screen.getByRole("button", { name: "Save" }));
+
+    expect(api.patch).toHaveBeenCalledWith("/api/chat/scheduled-messages/sm-1", { repeats: "daily" });
   });
 });

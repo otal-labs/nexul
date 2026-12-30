@@ -33,7 +33,9 @@ describe("the phone's live topics", () => {
 
 // Everything else is written to the phone's disk (ADR 0612), so a query leaves or joins this list as a decision.
 const notKept: Record<string, string> = {
+  getAbout: "an upgraded server would still be refused as too old",
   getAccessReview: "read as pages outside its definition, and it lists every account",
+  getActiveTickets: "an agent that finished would still stand on its ticket",
   getAttachmentTrace: "a run's raw tool output can hold whatever the tools printed",
   getAutoPlays: "a switch sends the whole row back, so an old one would undo a newer edit",
   getBackupSettings: "names the bucket and its access key",
@@ -46,6 +48,7 @@ const notKept: Record<string, string> = {
   getFeedbackBoard: "its public address opens it to whoever holds it",
   getIntakeForm: "its public address opens it to whoever holds it",
   getMailPreference: "its sheet sends the address back with the level, so an old one would undo a newer change",
+  getPlayRuns: "a run that ended would still be said to be going, or to wait for an answer",
   getProjectMailAddress: "whoever holds the address files tickets",
   getSecretFindings: "says where a leaked secret sits",
   getSessions: "who is signed in is asked to be true now, and it holds their IP addresses",

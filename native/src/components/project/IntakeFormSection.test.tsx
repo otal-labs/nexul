@@ -72,6 +72,19 @@ describe("IntakeFormSection", () => {
     expect(screen.getByText("/pub/intake/abc123")).toBeTruthy();
   });
 
+  test("an emptied title comes back and says it needs one", async () => {
+    await renderSection();
+    const title = screen.getByLabelText("Intake form title");
+
+    await act(async () => fireEvent(title, "endEditing", { nativeEvent: { text: " " } }));
+
+    expect(screen.getByText("Give the form a title")).toBeTruthy();
+    // The field keeps what was typed, so only a new one shows the saved title.
+    expect(screen.getByLabelText("Intake form title")).not.toBe(title);
+    expect(screen.getByLabelText("Intake form title").props.defaultValue).toBe("Report a problem");
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
   test("switching it on shows the address the answer brings, and a frame from the web turns it back off", async () => {
     jest.mocked(api.put).mockResolvedValue({ ...off, public: true, url: "/pub/intake/abc123" });
     const client = await renderSection();

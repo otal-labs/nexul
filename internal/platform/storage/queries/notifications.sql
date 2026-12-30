@@ -23,8 +23,11 @@ WHERE id = (
 SELECT sqlc.embed(n),
        CAST(COALESCE((SELECT f.id FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), '') AS TEXT) AS folder_id,
        CAST(COALESCE((SELECT f.name FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), '') AS TEXT) AS folder_name,
-       CAST(COALESCE((SELECT f.is_default FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), 0) AS INTEGER) AS folder_is_default
+       CAST(COALESCE((SELECT f.is_default FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), 0) AS INTEGER) AS folder_is_default,
+       COALESCE(t.title, '') AS ticket_title, COALESCE(p.prefix, '') AS ticket_prefix, COALESCE(t.number, 0) AS ticket_number
 FROM notifications n
+LEFT JOIN tickets t ON n.subject_type = 'ticket' AND t.id = n.subject_id
+LEFT JOIN projects p ON p.id = t.project_id
 WHERE n.id IN (SELECT value FROM json_each(sqlc.arg(ids)));
 
 -- name: MarkNotificationRead :execrows

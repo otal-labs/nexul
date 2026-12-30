@@ -24,7 +24,7 @@ The app's releases are tagged `phone-v<version>-beta` on the [releases page](htt
 The phone signs in with a code from a computer where you're already signed in. There's no password to type.
 
 1. In the web app, open **Settings → Security** and press **Generate code** on the **Phone app** row of **Connect a device**.
-2. In the app, press **Scan the code** and point the camera at the QR code. Your phone's own camera app works too.
+2. In the app, press **Scan the code** and point the camera at the QR code. Your phone's own camera app works too. If you refused the camera before, **Open the phone's settings** takes you to where it's turned on.
 3. The card in the web app shows your phone as connected.
 
 The [Welcome wizard](/docs/guide/welcome-wizard/)'s **Get the phone app** step shows the same code, for anyone whose role gives that step.
@@ -48,7 +48,7 @@ Each shows only to someone who may open it. On a screen with its own buttons or 
 
 The mark in the circle beside the bar opens **Now**, for whoever may read plays. It turns while a play runs, and its number is how many runs wait for your answer. Answer them right there; below are the plays under **Running**, which open on a tap, and those under **Queued**, each with **Cancel**.
 
-**Search**, also at the top of **Inbox**, **Chat**, **Board** and **Deploys**, is the same workspace search as the web's command palette, for the tickets, docs, pull requests, stacks, channels, releases and memories you can open, grouped by kind. Tickets and docs that only mention your words are under **In text**, those found by [meaning](/docs/guide/search-by-meaning/) under **Close in meaning**, and a pull request opens its ticket. Automations and meetings are found on the web.
+**Search**, also at the top of **Inbox**, **Chat**, **Board** and **Deploys**, is the same workspace search as the web's command palette, for the tickets, docs, pull requests, stacks, automations, channels, memories, meetings and releases you can open, grouped by kind. Tickets and docs that only mention your words are under **In text**, those found by [meaning](/docs/guide/search-by-meaning/) under **Close in meaning**, and a pull request opens its ticket.
 
 ### Inbox
 
@@ -61,6 +61,7 @@ Some notices open the thing to decide:
 - A [proposed memory](/docs/guide/memories/#proposed-memories) opens the project's open proposals, each with its ticket, evidence and lesson, to **Accept** or **Dismiss**.
 - A [call waiting for your approval](/docs/guide/mcp-server/#ask-before-a-risky-call) opens the token's newest calls, each with its tool, its exact arguments (hidden characters shown as escapes) and where it stands. A waiting one takes **Approve once**, or **Deny** with the reason you type; a settled one keeps its arguments folded.
 - A meeting invite, cancellation or reminder opens the meeting.
+- A changed memory opens the memory, an automation that skipped an event opens the automation, and a due access review opens **Access review**.
 - A disk notice opens the machine's disk and memory over the last day, with its disk rule. Switching the rule on or off stays on the web.
 - A secrets notice opens the project's repositories, each opening its findings.
 - A notice that you were put on call, or about a week someone asks about or took, opens the project's weeks, where you [hand over a week](/docs/guide/outages/#hand-over-a-week) or answer someone who asks you to take theirs.

@@ -21,6 +21,11 @@ SELECT * FROM deploys WHERE stack_id = ? ORDER BY created_at DESC;
 -- name: ListRecentDeploysByStackID :many
 SELECT * FROM deploys WHERE stack_id = ? ORDER BY created_at DESC, id DESC LIMIT ?;
 
+-- name: ListLatestDeploys :many
+-- One step back on idx_deploys_stack_created per stack, however long its history.
+SELECT sqlc.embed(d) FROM json_each(sqlc.arg(stacks)) AS asked
+CROSS JOIN deploys AS d ON d.id = (SELECT l.id FROM deploys AS l WHERE l.stack_id = asked.value ORDER BY l.created_at DESC, l.id DESC LIMIT 1);
+
 -- name: ListDeploysByStatus :many
 SELECT * FROM deploys WHERE status = ? ORDER BY created_at DESC;
 

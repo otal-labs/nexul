@@ -32,6 +32,16 @@ export interface Conversation {
   doc_id?: string;
   // A doc thread's doc title, set on the conversation list so a doc thread is titled without fetching its doc.
   doc_title?: string;
+  // A ticket thread's ticket, set on the conversation list for the same reason; no key in a project with no prefix.
+  ticket_key?: string;
+  ticket_title?: string;
+  // The newest message that is not deleted, as one plain line or its file's name, set on the conversation list.
+  last_message_at?: string;
+  last_message?: string;
+  last_author_id?: string;
+  // The Agent posts under a person's id, so the kind says who wrote it; a bot's or an outsider's message has a name.
+  last_author_kind?: AuthorKind;
+  last_author_name?: string;
   // Set on an interview thread, and on a stack thread to the stack's project.
   project_id?: string;
   // Only set on a stack thread.
@@ -430,11 +440,15 @@ export interface ScheduleInput {
 // The zone a repeat keeps its clock time in: the device's own.
 export const deviceTimezone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-// The change an edited schedule sends. A time left as it was stays out, so a repeat keeps the day it steps from, and with it
-// the zone: saving the text on a trip would otherwise have the repeat follow the clock changes of the place visited.
-export const scheduleEdit = (scheduled: ScheduledMessage, { send_at, timezone, ...rest }: ScheduleInput): Partial<ScheduleInput> => {
-  if (Date.parse(send_at) !== Date.parse(scheduled.send_at)) return { ...rest, send_at, timezone };
-  return scheduled.repeats === "none" ? { ...rest, timezone } : rest;
+// What changed since the form opened on opened; the zone goes only with a new time or a one-off, or a repeat saved on a trip would follow the clock changes there.
+export const scheduleEdit = (opened: ScheduledMessage, { body, repeats, send_at, timezone }: ScheduleInput): Partial<ScheduleInput> => {
+  const moved = Date.parse(send_at) !== Date.parse(opened.send_at);
+  return {
+    ...(body !== opened.body && { body }),
+    ...(repeats !== opened.repeats && { repeats }),
+    ...(moved && { send_at }),
+    ...((moved || opened.repeats === "none") && { timezone }),
+  };
 };
 
 // Where a new schedule starts: the next full hour, or the one after when that is under a quarter of an hour away.

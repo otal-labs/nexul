@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { View } from "react-native";
 
 import {
@@ -19,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { useFetchIntakeForm, useFetchProxyUntrusted, useSaveIntakeForm } from "@/hooks/IntakeFormHooks";
 import { useActionState } from "@/hooks/useActionState";
+import { cn } from "@/lib/utils";
 
 const PUBLISH = { permission: "tickets:publish", verb: "publish the intake form" } as const;
 
@@ -49,6 +51,8 @@ export const IntakeFormSection = ({ projectId }: { projectId: string }) => {
 const FormFields = ({ form, projectId, canPublish }: { form: IntakeForm; projectId: string; canPublish: boolean }) => {
   const save = useSaveIntakeForm(projectId);
   const title = form.title || INTAKE_DEFAULT_TITLE;
+  // An emptied title is refused, so the field is drawn again with the saved one.
+  const [emptied, setEmptied] = useState(0);
   return (
     <>
       <View className="min-h-12 flex-row items-center gap-3 px-4 py-2">
@@ -66,17 +70,18 @@ const FormFields = ({ form, projectId, canPublish }: { form: IntakeForm; project
       <View className="gap-2 px-4 pb-3 pt-1">
         <Text className="text-label text-muted-foreground">Title</Text>
         <Input
-          key={title}
+          key={`${title}-${emptied}`}
           accessibilityLabel="Intake form title"
           defaultValue={title}
           maxLength={120}
           editable={canPublish && !save.isPending}
           onEndEditing={(e) => {
             const next = e.nativeEvent.text.trim();
+            setEmptied((n) => (next ? 0 : n + 1));
             if (next && next !== title) save.mutate({ title: next, public: form.public });
           }}
         />
-        <Text className="text-row text-muted-foreground">{INTAKE_TITLE_HINT}</Text>
+        <Text className={cn("text-row", emptied > 0 ? "text-destructive" : "text-muted-foreground")}>{emptied > 0 ? "Give the form a title" : INTAKE_TITLE_HINT}</Text>
       </View>
       {save.error && <ErrorDisplay error={save.error} className="px-4 pb-3" />}
     </>

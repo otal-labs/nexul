@@ -10,6 +10,7 @@ import { SectionHead } from "@/components/SectionHead";
 import { ShippedDeployRow } from "@/components/shipped/ShippedDeployRow";
 import { ShippedTicketRow } from "@/components/shipped/ShippedTicketRow";
 import { Text } from "@/components/ui/text";
+import { useOpenTicket } from "@/hooks/useOpenTicket";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 
 type ShippedRow =
@@ -36,8 +37,8 @@ export const ShippedFeed = ({ shipped, header }: { shipped: Shipped; header: Rea
   const can = useAreaAccess(shipped.project_id);
   const [canTickets, canStacks] = [can?.("tickets") === true, can?.("stacks") === true];
   const rows = useMemo(() => shippedRows(shipped), [shipped]);
-  const openTicket = useCallback((id: string) => router.push(`/board/ticket/${id}`), [router]);
-  const openDeploy = useCallback((id: string) => router.push(`/deploys/deploy/${id}`), [router]);
+  const openTicket = useOpenTicket();
+  const openDeploy = useCallback((id: string) => router.push(`/deploys/deploy/${id}`, { withAnchor: true }), [router]);
   const renderRow = useCallback(
     ({ item: row }: { item: ShippedRow }) => (
       <>
