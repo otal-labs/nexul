@@ -6,8 +6,8 @@ This file is the visual spec of record for all three surfaces: the web app in
 `web/`, the public site in `website/` and the phone app in `native/`. They
 speak one language. The token values live in `web/src/index.css`,
 `website/src/styles/tokens.css` and `native/src/global.css`; the three carry
-the same token names (the phone spells them `--color-*`) and the same values,
-and a change to one is made to the others in the same change. The server's
+the same token names (the phone spells them `--color-*`, with values of its own, ADR 0613),
+and a change to the web's or the site's is made to the other in the same change. The server's
 public pages (docs site, feedback board, intake form and its widget, status
 page) draw from `internal/platform/publicweb/tokens.css`, the roles they use
 copied from `web/src/index.css` with the dark ones under
@@ -412,7 +412,7 @@ The decisions every surface inherits. Each surface section records its own.
 
 | Decision | Why |
 |---|---|
-| One design language for `web/`, `website/` and `native/`, specified here (2026-10-09) | A person moving from the site to the app to the phone meets one product; one spec means a decision is made once and every surface follows it |
+| One design language for `web/`, `website/` and `native/`, specified here (2026-10-09); the phone keeps its names, meanings and status hues with values, type and structure of its own (2026-12-30, ADR 0613) | A person moving from the site to the app to the phone meets one product; one spec means a decision is made once. The web's look at a phone's width read as a settings app once the phone had sixty screens |
 | Glass over a light field, dark first (ADR 0133) | The monochrome console read flat after every page was cleaned up; floating panels over a soft light field give depth and a recognisable look without decorating the content |
 | One ember accent, held to action, active nav, selection, own messages, checked controls and progress | Used everywhere an accent stops meaning "here" and fights status colour; held to these roles it is the product's voice |
 | Panels opaque, no backdrop blur (2026-11-02); a dialog solid `popover` | At 85% the 20px blur re-sampled the page under every panel on each scroll and drag frame and showed almost nothing; the opaque mix reads the same and keeps body and muted text at least 6:1. Blur stays on the dialog scrim and on sign-in's card over the live field (`panel-frosted`) |
@@ -3152,153 +3152,96 @@ fails a field under 16px or a control under 44px.
 
 ## Phone app
 
-The phone app in `native/` speaks this language on a phone. Its mechanics
-(Uniwind, `useCSSVariable`, Reanimated worklets, the navigation shape) are in
-`practices/native.md`; this section holds how it looks and moves.
-
-Every decision below was built as live variants on the Android emulator with
-the seeded workspace, judged from screenshots, 1x and 0.25x recordings and
-frame strips, and measured with `gfxinfo`; the emulator judges whether motion
-runs and degrades, not its final feel.
+The phone app in `native/` keeps this language's names, meanings and status hues, and has values, type and a structure of
+its own (ADR 0613). Its mechanics (Uniwind, `useCSSVariable`, Reanimated worklets, the navigation shape) are in
+`practices/native.md`; this section holds how it looks and moves, and wins over the shared core where the two differ.
 
 ### What the phone adapts
 
-The phone shares the tokens, the accent's roles, ink focus, status hues, the
-three families, the radii and the web's motion numbers. It adapts these:
+It shares the token names, the accent's roles, the status hues, the glyphs and the web's curves. It differs in these:
 
-- No backdrop blur anywhere: solid surfaces on a still field, which shows
-  behind tab roots only (Phone surfaces).
-- No palette picker, so it shows the default palette; light and dark follow
-  the system until the Appearance setting picks one.
-- Titles are Inter Display, a static cut of Inter, sized in points.
-- Push, tab switch and sheets move as the platform does.
-- Press feedback lands on touch, and every gesture has a second way to do the
-  same thing.
-- Rows on a tab root are separated by space, not hairlines.
+- No outlines. A group is a filled well on a flat ground; rows inside it have no rule between them.
+- No serif, no capitals, no letter-spaced labels. Mono is only for code, logs, diffs, commands, hashes, image tags and
+  hostnames people copy.
+- Every control is a pill, and the ones that stay put float over the content.
+- No colour field, no blur, no palette picker; light and dark follow the system until the Appearance setting picks one.
+- Push, back and sheets move as the platform does; every gesture has a second way to do the same thing.
 
 ### Phone tokens and type
 
-Tokens. `native/src/global.css` holds the web's values under the same names,
-dark and light. `focus` and the light field's three glows are colour tokens
-there (`--color-focus`, `--color-field-warm`, `-pink`, `-cool`), because the
-phone reads every colour through `useCSSVariable`. A shadow is a class, not a
-`useCSSVariable` read: `--shadow-elevated` changes per mode, `@theme inline`
-names it, and Uniwind gives its lengths their `px` only through `shadow-*`.
+`native/src/global.css` holds the values, dark and light. Beside the shared names it has:
 
-Type. The display face is `Inter Display`, a static cut of Inter at optical
-size 32 and weight 600 (Android does not apply variable axes reliably), for
-screen titles, record titles and empty-state headlines, never under 20pt. A screen title is 30pt, 25pt past 44
-characters and 22pt past 90, three lines at most.
+| Token | Role |
+|---|---|
+| `soft-foreground` | prose, and glyphs that act but aren't the main act |
+| `faint` | a chevron, a mark nobody has to read; never text |
+| `float`, `float-selected`, `float-edge` | the floating material, the pill of what is selected on it, its hairline edge |
+| `popover-card` | a well on a sheet, where `card` would sink into it |
+| `scrim` | what dims the screen behind the menu |
+| `shadow-float` | the one shadow: only what floats has it |
 
-The phone takes `text-initial`, `text-micro`, `text-row`,
-`text-empty-headline` and `text-title` from the shared table at the same
-values, and adds these steps, which only it uses:
+`card` is the well, `secondary` the quiet fill of a chip or a second button, `brand-tint` the ember under a question that
+waits for the viewer.
+
+Type. Inter, and `Inter Display`, a static cut at optical size 32 and weight 600, through `font-display` for titles alone.
 
 | Utility | Size / leading | Use |
 |---|---|---|
-| `text-body` | 15 / 20pt | the reading size: row and card titles, message bodies, sheet copy, buttons and action rows |
-| `text-sheet-title` | 17 / 22pt | a sheet's `SheetTitle` |
-| `text-screen-title`, `-md`, `-sm` | 30, 25, 22pt | a `ScreenHeader` title, by its length |
-| `text-connect-headline` | 38pt | the connect screen's headline |
-
-The display steps carry no leading; each title sets its own. Rejected: the text
-cut of Inter SemiBold at title sizes, whose wider spacing reads loose at 30pt.
+| `text-micro` | 12 / 16pt | a count in a badge |
+| `text-row` | 13 / 18pt | the second line of a row, a time, a value |
+| `text-label` | 14 / 20pt | a group's name, a chip, a segment, a small button |
+| `text-body` | 16 / 22pt | a row's title (medium), prose (regular), a button (semibold) |
+| `text-sheet-title` | 19 / 24pt | a sheet's title, an empty screen's |
+| `text-record-title-sm` | 20 / 25pt | a record's title past 70 characters |
+| `text-screen-title` | 25 / 30pt | a tab's name, a record's title |
+| `text-connect-headline` | 36 / 40pt | the connect screen |
 
 ### Phone surfaces
 
-A tab's root sits on the canvas with the still light field behind it and its
-rows straight on the field; pushed screens are the plain canvas; cards, wells
-and sheets are solid. Picked over a raised panel inset 8pt (the field only
-showed in an 8pt frame and the panel cost 16pt of a 412pt width) and the plain
-canvas everywhere (correct and anonymous). The field is one static SVG: Board
-scrolling measured p50 16ms and p90 16ms with it, the same as without it.
-Backdrop blur was tried on the board's drop bar, over a board that holds still
-while a card is held, and lost: frames went to a 95th percentile GPU time of
-4.95s, so the phone has no blur.
-
-Rejected and not built: a theme picker (the phone has none) and blur anywhere.
+- **Screen.** Content runs under the status bar and to the bottom edge. The header is 56pt: a tab's name large at the
+  left, or a back capsule; actions in one capsule at the right, two and then `…`. The ground fades in behind the header
+  and the bar, so nothing is cut by a line. A pushed screen's title stands in its content, and the header takes it over
+  once it has scrolled away.
+- **The bar.** A 58pt pill with Inbox, Chat, Board, Deploys and the switch, 8pt over the phone's own inset; the current
+  place is a lighter pill and a filled glyph. A screen with a footer of its own (a composer, a record's main acts) puts it
+  where the bar was, and the bar steps aside.
+- **The menu.** The bar grown up: the workspace, search and settings, the four places by name, then the rest in two
+  columns. It opens on the switch or by holding any tab.
+- **Now.** The mark in a circle beside the bar. Grey and still, or ink with an ember satellite and turning while a play
+  runs, with an ember count of the questions only the viewer can answer.
+- **Sheets.** A panel 8pt in from the edges with a 32pt corner; its rows are 50pt.
+- **Wells** have a 20pt corner and stand 14pt apart, 16pt from the edge. A record's properties are chips in one well under
+  its title, reaching 8pt past the text; a property that isn't set is a ghost chip that names it.
 
 ### Phone lists and chat
 
-Lists. Rows on a tab root are separated by space, not hairlines: a 36pt tile
-or avatar with its state as a dot on the corner, the title, mono meta
-trailing; read titles turn muted. Rows grouped in a card keep hairlines.
-The board is one grouped list on the field: each status is a section head (its stage
-dot, the name in semibold, the mono count, a chevron), and under it plain rows, no
-card per row: the title in `text-body` medium, two lines at most, over one meta line
-(the mono key, the type icon and name, each label as a dot and its name), whoever
-acts next trailing as a 24pt avatar. A tap on a head folds or opens its section; a
-done status starts folded, since finished work is counted, not read, and the folds
-are kept per project. Rejected: `surface-2` wells of cards (a 430-ticket board was
-mostly Done cards to scroll past) and a chip row showing one status at a time (it
-hid how the board stands). The list sits under a header with the
-project mark, the stage bar and an "Only mine" switch that takes the ember
-when on. The tab bar's active tab is the ember; its unread count is the ink
-pill.
-
-Search. More's first row opens a pushed screen: one field at the top, then
-the web palette's groups as microheaders over plain rows (a muted kind icon,
-the title, the mono key trailing), tickets and docs found only in their text
-under In text, and a quiet line under the list when a kind had more.
-
-Chat. Your messages are the ember-tinted bubble (`brand-tint` under ink) on the right (12pt corners, the
-bottom-right one 2pt); everyone else's text runs plain under a 32pt avatar
-with the name and mono clock time; day dividers are the microheader between
-hairlines. Bot embeds are the web's status-edged cards with facts. The
-composer is one framed field with the send button inside it, ember once there
-is text. An Agent reply's hand-offs are the web's sub-agents fold: a `card`
-with the hairline border, the provider marks overlapped 4pt in 24pt
-`surface-2` discs, "3 sub-agents" over how they stand (`info` while one
-runs), the time once none runs, and a chevron; opened, one 44pt row per agent
-behind a hairline (its mark, title, model in muted mono, state dot), pushing
-its conversation. A helper's thoughts are muted italic lines led by a brain
-between its turns. A hand-off folds each turn of the helper agent into one
-row: the web's outcome mark (the orbit while it runs, a muted check, a
-`destructive` warning when a step failed, a muted dashed circle when a call
-never came back), the step in flight or "Worked for" in medium ink over what it
-did ("Explored 2 files, ran 3 commands"), folding open to the web's step rows
-on a hairline rule dropped from the mark, a listed group's names one to a
-line; a turn of one kind of step opens straight to its names. Open while it
-runs, folded once it ends.
+- A row is 48pt: a mark, one line, and at the right only what changes what the reader would do. A second line where it
+  does. Keys, types and labels live on the record, and in the row's accessibility label.
+- A ticket's stage is a ring that fills: dashed, half, three quarters, dotted, a filled check.
+- A state that needs a word is a glyph on a disc tinted with its own hue at 15%.
+- Ways to look at one list are segments over it, with their counts; the pill slides to the one in force.
+- The first answer on its way is a skeleton in the list's own shape, still, held back 300ms. The mark turning is the only
+  spinner.
+- Chat: other people's text runs plain beside a 30pt avatar; the viewer's own is a quiet bubble at the right; a mention is
+  ember. The composer is a floating panel, its send button ember once there is something to send.
 
 ### Phone motion
 
-The numbers are the web's [Motion baseline](#motion-baseline) unless named.
+Motion says where a thing came from or what changed. One spring (`settle` in `lib/motion.ts`) moves whatever travels.
 
-- Screen push, tab switch and sheets: the platform's. Rejected for push:
-  slide from the right (a 300ms slide on an act repeated all session) and
-  fade from the bottom (the board and the ticket showed through each other,
-  the reason the web dropped its title morph). Sheets take a 12pt corner.
-- Sending a message: Rise, 12px over 240ms from 0.96 out of the bubble's
-  bottom-right corner; the server's copy keeps the pending row's key, so the
-  rise is never cut. Rejected: rising from the composer (64px; on a phone it
-  doubled the list's own scroll to the end and read as two moves), a pop from
-  0.9 (the bubble's text shifted as it scaled) and none (the bubble appeared
-  with the list's jump and nothing said it was yours).
-- Moving a ticket: hold its row 280ms to pick it up; it lifts onto a card at 1.03 with the
-  elevated shadow in 150ms (a shadow layer drawn once and faded, never an
-  animated shadow), follows the finger 1:1, and the statuses rise in as drop
-  targets along the bottom; over one the card shrinks to 0.55 around the
-  finger so the target stays in view and the target takes the ember edge.
-  Dropped, it glides onto the target in 220ms and shrinks into it while the
-  board moves the card at once; let go anywhere else, it springs back
-  (300ms, no bounce). Under reduced motion nothing scales and the glide
-  stays. Drag frames measured p50 16ms, p90 27ms on the emulator, whose input
-  injection paces the frames. Each row also offers "Move to" accessibility
-  actions.
-- Inbox: a row swipes left to flip it between read and unread (its "Mark read"
-  or "Mark unread" action is the alternative); the unread dot shrinks to 0.6 as it fades over 150ms.
-- Pull to refresh: the platform's spinner in the ember, since it is progress.
-  Rejected: a muted spinner, which read as disabled.
-- Press: the `accent` tint on rows and cards, on touch; a labelled button
-  also presses to 0.97 over 100ms and lets go over 150ms; an icon button
-  answers with its background alone. Rejected: the Android ripple (no iOS
-  counterpart, the same at rest, and it doubled the tint where both ran).
-- Empty state: the orbit turns into place as on the web; a compact one fades
-  and rises 4px. Loader: the orbit at 16pt, a linear 1.2s keyframe turn,
-  held back 300ms. Hand-off: content that replaces a loader rises 6px over
-  200ms where it stood. A folded group (a hand-off's turn) opens in one layout
-  step and its rows fade and rise 4px over 200ms, the compact empty state's
-  numbers; its chevron turns at once.
-- Reduced motion (Android's Remove animations): every moment is a 150ms
-  fade or nothing; the loader holds still; a drag still tracks the finger.
+| Moment | How |
+|---|---|
+| Push and back | slide from the right with the screen behind following, on Android too |
+| Tab switch | none; the selection pill slides in the bar |
+| Menu | grows from the bar's bottom edge on the spring while the ground dims; goes back in 150ms |
+| Segments | the pill slides and takes the new width |
+| Title into the header | appears at once when the record's own has scrolled 44pt |
+| Press | a tint on rows, a dim on chips; a button also presses to 0.97 |
+| Sending a message | rises 12pt from 0.96 out of the bubble's corner over 240ms |
+| Moving a ticket | hold 280ms, lifts at 1.03, follows the finger, glides onto the target |
+| Unread | the dot shrinks to 0.6 as it fades over 150ms |
+| Late content | rises 6pt over 200ms where the skeleton stood; nothing already kept on the phone animates in |
+| Reduced motion | springs jump, the mark holds still, everything else is a fade of 150ms at most |
+
+Rejected: a crossfade between tabs (paid on every switch, says nothing), rows arriving one after another, a shimmer over
+the skeleton, blur behind the floating controls.

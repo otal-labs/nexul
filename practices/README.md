@@ -13,7 +13,7 @@ do. The coding standards page on the docs site is a digest of them.
 | `react-guide.md` | Writing anything in `web/` | The Frontend Commandments, structure, data fetching and the ticket cache, state, forms, the API layer, live followers and the live topic contract, the canvas, styling mechanics, testing, performance |
 | `native.md` | Writing anything in `native/` | The phone stack, which web rules carry over and how, navigation, styling, query declarations and the socket, testing, running and releasing |
 | `typescript.md` | Writing anything in `sdk/`, `automations/`, `desktop/`, or `client-core/` | Runtimes, strictness, the SDK's public surface, errors, logging, the Electron security rules, testing, packaging, the client core the web and phone apps share |
-| `design-language.md` | Changing how anything in `web/`, `website/` or `native/` looks | One design language for all three: a shared core (tokens, the accent, focus, status, type, shape, motion, the decision ledger), then a section per surface with its adaptations, patterns and motion locks |
+| `design-language.md` | Changing how anything in `web/`, `website/` or `native/` looks | One design language for all three, the phone with values and a structure of its own (ADR 0613): a shared core (tokens, the accent, focus, status, type, shape, motion, the decision ledger), then a section per surface with its adaptations, patterns and motion locks |
 | `testing.md` | Writing or reviewing tests in any language, or making something faster | The coverage floor, the pyramid, what to test first, mocking, CI enforcement, test data, flaky tests, guard tests and measurement for performance changes |
 
 A rule states what to do and why. When a rule and the code disagree, the
@@ -61,8 +61,9 @@ these win.
     never re-theme. `practices/design-language.md` is the spec for all three,
     and a screen that disagrees with it is the defect. Tokens only, no
     one-off colours: the one accent is `brand`, held to the roles the spec
-    names, and status keeps its own hues. Fraunces is the one serif, for
-    display headlines only; no script fonts. The three token files
+    names, and status keeps its own hues. The phone keeps the names and the
+    meanings with values and a structure of its own (ADR 0613). Fraunces is the
+    one serif, for display headlines on the web and the site only; no script fonts. The three token files
     (`web/src/index.css`, `website/src/styles/tokens.css`,
     `native/src/global.css`) carry the same names and values; a design that
     needs a missing token adds it to each surface that uses it and to the

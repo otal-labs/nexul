@@ -113,21 +113,21 @@
 
       --color-primary: oklch(0.2 0.006 285);
       --color-primary-foreground: oklch(0.99 0 0);
-      --color-brand: oklch(0.565 0.19 35);
+      --color-brand: oklch(0.535 0.185 35);
       --color-brand-foreground: oklch(1 0 0);
       --color-brand-tint: oklch(0.93 0.032 38);
 
-      --color-success: #15803d;
-      --color-warning: #8a6100;
+      --color-success: #126c33;
+      --color-warning: #7d5800;
       --color-warning-mark: #c08400;
-      --color-info: #1668b8;
-      --color-merged: #7450d8;
+      --color-info: #135da6;
+      --color-merged: #6845cc;
       --color-destructive: #c41945;
       --color-destructive-fill: #b8103f;
 
       --color-border: oklch(0.2 0.006 285 / 0.08);
       --color-input: oklch(0.2 0.006 285 / 0.14);
-      --color-ring: oklch(0.565 0.19 35);
+      --color-ring: oklch(0.535 0.185 35);
       --color-focus: oklch(0.2 0.006 285 / 0.8);
       --color-scrim: oklch(0 0 0 / 0.22);
 
