@@ -67,8 +67,7 @@ const Entry = ({ icon: Icon, label, selected = false, onPress }: EntryProps) => 
   );
 };
 
-// The bar grown up. Its foot is the bar itself, so here stands what that has no room for: the workspace, search and
-// settings, then where the team works, and All for the rest.
+// The bar grown up: its foot is the bar itself, so here stands only what that has no room for.
 export const BarMenu = ({ bottom, inset, work, admin, onClose }: BarMenuProps) => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
