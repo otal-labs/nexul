@@ -1,18 +1,22 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { FlatList, Pressable } from "react-native";
+import { FlatList, useWindowDimensions } from "react-native";
 
+import { StatusKind } from "@nexul/client-core/boardStage";
 import { mergeConfirmText, unmergeConfirmText, type MergeConfirmText } from "@nexul/client-core/ticketMerge";
 
 import { ConfirmSheet } from "@/components/ConfirmSheet";
 import type { MergeSheetParams } from "@/components/board/TicketMergeSection";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { Row } from "@/components/Row";
 import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
+import { Skeleton } from "@/components/Skeleton";
+import { StatusGlyph } from "@/components/StatusGlyph";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { useFetchProject } from "@/hooks/ProjectHooks";
+import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchTicketsByProject } from "@/hooks/TicketHooks";
 import { useDismissMerge, useMergeTicket, useUnmergeTicket } from "@/hooks/TicketLinkHooks";
 import { ticketKey } from "@/models/Ticket";
@@ -69,34 +73,35 @@ const MergeTargetPicker = ({ ticketId, projectId, onPick }: MergeTargetPickerPro
   const [search, setSearch] = useState("");
   const { data: project } = useFetchProject(projectId);
   const { data: tickets, error, isPending } = useFetchTicketsByProject(projectId);
+  const { data: statuses } = useFetchProjectStatuses(projectId);
+  const { height } = useWindowDimensions();
   const query = search.trim().toLowerCase();
   const options = (tickets ?? [])
     .filter((t) => t.id !== ticketId)
-    .map((t) => ({ id: t.id, key: ticketKey(t, project?.prefix), title: t.title }))
+    .map((t) => ({ id: t.id, key: ticketKey(t, project?.prefix), title: t.title, stage: statuses?.find((s) => s.id === t.status)?.kind ?? StatusKind.Backlog }))
     .filter((o) => `${o.key} ${o.title}`.toLowerCase().includes(query));
 
   return (
     <SheetBody>
       <SheetTitle title="Merge into" />
       <Input className="mx-5 mb-2 w-auto" accessibilityLabel="Search tickets" placeholder="Search tickets…" value={search} onChangeText={setSearch} />
-      {isPending && <LoadingDisplay />}
+      {isPending && <Skeleton message="Loading tickets" rows={6} />}
       {error && <ErrorDisplay error={error} />}
       {tickets && (
         <FlatList
+          style={{ maxHeight: height * 0.5 }}
           data={options}
           keyExtractor={(o) => o.id}
           keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={<Text className="px-5 py-3 text-muted-foreground">No matches</Text>}
+          ListEmptyComponent={<Text className="px-5 py-3 text-label text-muted-foreground">No matches</Text>}
           renderItem={({ item }) => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${item.key} ${item.title}`}
-              className="min-h-12 flex-row items-center gap-3 px-5 py-2.5 active:bg-muted"
+            <Row
+              aria-label={`${item.key} ${item.title}`}
+              leading={<StatusGlyph kind={item.stage} />}
+              title={item.title}
+              sub={item.key}
               onPress={() => onPick(item.id, item.key)}
-            >
-              <Text className="font-mono text-muted-foreground">{item.key}</Text>
-              <Text className="flex-1" numberOfLines={2}>{item.title}</Text>
-            </Pressable>
+            />
           )}
         />
       )}

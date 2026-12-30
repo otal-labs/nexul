@@ -168,7 +168,6 @@ const responses: Record<string, unknown> = {
   "/api/plays/queue?target_type=ticket&target_id=t-1": { items: [] },
   "/api/plays/runs/active?target_type=ticket&project_id=p-1": { play_labels: { "t-1": "Implement" } },
   "/api/plays/runs?target_type=ticket&target_id=t-1&steps=last": [run("r-1")],
-  "/api/workspaces/ws-1/plays/applicable?project_id=p-1&type=ticket&stage=backlog": [],
   "/api/stacks/s-1/deploys?limit=1": { items: [], total: 0, last_healthy: null },
   "/api/stacks/s-2/deploys?limit=1": { items: [], total: 0, last_healthy: null },
 };
@@ -237,7 +236,7 @@ beforeEach(() => {
   jest.mocked(fetchAbout).mockReset().mockResolvedValue({ product: "nexul", version: "v9.0.0" });
   useSessionStore.getState().signIn("https://nexul.example.com", "ses_abc");
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
-  useBoardStore.setState({ selectedProjectId: "p-1", views: {} });
+  useBoardStore.setState({ selectedProjectId: "p-1", views: {}, looks: {} });
 });
 
 afterEach(() => {
@@ -308,7 +307,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(35);
+    expect(gets).toHaveLength(34);
     expect(jest.mocked(fetchAbout).mock.calls.length - aboutBefore).toBe(1);
   });
 
@@ -323,7 +322,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(36);
+    expect(gets).toHaveLength(35);
     expect(gets).toContain("/api/ticket-views?project_id=p-1");
   });
 
@@ -478,7 +477,7 @@ describe("requests a session sends", () => {
     const gets = await requestsDuring(client, () => dispatch(client)(roleFrame("r-member")));
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(35);
+    expect(gets).toHaveLength(34);
   });
 
   const unreadPath = "/api/chat/unread?workspace_id=ws-1";

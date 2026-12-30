@@ -1,13 +1,16 @@
 import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import type { ReactNode } from "react";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 import type { TicketClaim } from "@nexul/client-core/ticketClaim";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
+import { StatusPickerScreen } from "@/components/board/StatusPickerScreen";
 import { TicketScreen } from "@/components/board/TicketScreen";
 import { getProjectsKey } from "@/hooks/ProjectHooks";
+import { getTicketsByProjectKey } from "@/hooks/TicketHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -19,10 +22,11 @@ jest.mock("@/components/chat/MessageBody", () => {
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), patch: jest.fn(), post: jest.fn() } }));
 
 const mockPush = jest.fn();
+const mockBack = jest.fn();
+let mockParams: Record<string, string>;
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: mockPush }),
-  useLocalSearchParams: () => ({ id: "t-1" }),
-  Stack: { Screen: () => null },
+  useRouter: () => ({ push: mockPush, back: mockBack }),
+  useLocalSearchParams: () => mockParams,
 }));
 
 const me = { user: { id: "u1", login: "oscar", name: "Oscar" } };
@@ -69,15 +73,18 @@ const mockGet = (url: string) => {
   throw new Error(`unexpected GET ${url}`);
 };
 
-const renderScreen = async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+// A sheet open over the ticket shares its cache, as on the phone.
+const renderScreen = async (sheet: ReactNode = null, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => {
   await render(
     <QueryClientProvider client={client}>
       <TicketScreen />
+      {sheet}
     </QueryClientProvider>,
   );
   return client;
 };
+
+const openEvidence = async () => userEvent.setup().press(await screen.findByRole("button", { name: /^Evidence, / }));
 
 beforeEach(() => {
   currentTicket = ticket;
@@ -90,6 +97,8 @@ beforeEach(() => {
   jest.mocked(api.patch).mockReset();
   jest.mocked(api.post).mockReset();
   mockPush.mockReset();
+  mockBack.mockReset();
+  mockParams = { id: "t-1" };
 });
 
 describe("TicketScreen", () => {
@@ -100,22 +109,21 @@ describe("TicketScreen", () => {
     expect(screen.getByText("NEX-12")).toBeTruthy();
     expect(screen.getByText("Open")).toBeTruthy();
     expect(screen.getByText("bug")).toBeTruthy();
-    expect(screen.getAllByText("No one")).toHaveLength(2);
+    expect(screen.getByLabelText("Developer, no one")).toBeTruthy();
+    expect(screen.getByLabelText("Tester, no one")).toBeTruthy();
   });
 
   test.each([
-    ["hides every write from a read-only role", { permissions: ["tickets:read"], show_locked_actions: false }, undefined, undefined, undefined, undefined],
+    ["hides every write from a read-only role", { permissions: ["tickets:read"], show_locked_actions: false }, undefined, undefined, undefined],
     [
       "locks every write for a read-only role that shows locked actions",
       { permissions: ["tickets:read"], show_locked_actions: true },
       "Your role can't change a ticket's status",
       "Your role can't assign tickets",
       "Your role can't set a ticket's priority",
-      "Your role can't release a ticket's claim",
     ],
-  ])("%s", async (_name, role, statusHint, assignHint, priorityHint, releaseHint) => {
+  ])("%s", async (_name, role, statusHint, assignHint, priorityHint) => {
     myRole = { role_name: "Client", ...role };
-    currentTicket = { ...ticket, claim: { by: "alice", until: "2026-12-19T11:00:00Z" } };
     await renderScreen();
     await screen.findByText("Fix login");
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/me"));
@@ -130,11 +138,9 @@ describe("TicketScreen", () => {
     expect(assign === null).toBe(assignHint === undefined);
     expect(status?.props.accessibilityHint).toBe(statusHint);
     expect(assign?.props.accessibilityHint).toBe(assignHint);
-    const release = screen.queryByRole("button", { name: "Release claim" });
-    expect(release === null).toBe(releaseHint === undefined);
-    expect(release?.props.accessibilityHint).toBe(releaseHint);
-    expect(screen.getByText("Open")).toBeTruthy();
-    expect(screen.getByText("No priority")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "More for this ticket" }) === null).toBe(statusHint === undefined);
+    expect(screen.getByLabelText(/^Status, Open/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Priority, No priority/)).toBeTruthy();
   });
 
   test("Assign to me sets the viewer as developer", async () => {
@@ -142,9 +148,45 @@ describe("TicketScreen", () => {
     await renderScreen();
     await screen.findByText("Fix login");
 
-    await userEvent.setup().press(screen.getByRole("button", { name: "Assign to me" }));
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Assign to me" }));
 
     expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/developer", { login: "oscar" });
+  });
+
+  test("a status refused after its sheet closed goes back, and the ticket says why", async () => {
+    let refuse: (error: Error) => void = () => undefined;
+    jest.mocked(api.patch).mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+    mockParams = { id: "t-1", ticketId: "t-1", projectId: "p-1", currentStatusId: "st-open" };
+    await renderScreen(<StatusPickerScreen />);
+    expect(await screen.findByLabelText(/^Status, Open/)).toBeTruthy();
+
+    await userEvent.setup().press(await screen.findByRole("radio", { name: "QA" }));
+    expect(mockBack).toHaveBeenCalled();
+    expect(screen.getByLabelText(/^Status, QA/)).toBeTruthy();
+
+    await act(async () => refuse(new ApiError(403, { message: "Only its developer may move it" }, "PATCH failed: 403")));
+    expect(await screen.findByText("Only its developer may move it")).toBeTruthy();
+    expect(screen.getByLabelText(/^Status, Open/)).toBeTruthy();
+  });
+
+  test("a ticket the board holds shows its title while its own read is out, and none of its words", async () => {
+    jest.mocked(api.get).mockImplementation((url: string) => (url === "/api/tickets/t-1" ? new Promise(() => undefined) : mockGet(url)));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData([getTicketsByProjectKey, "p-1"], [{ ...ticket, body: "" }]);
+    await renderScreen(null, client);
+
+    expect(screen.getByText("Fix login")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Loading the description" })).toBeTruthy();
+  });
+
+  test("the plays a ticket offers are read only once their sheet is opened", async () => {
+    myRole = { role_name: "Developer", permissions: ["tickets:write", "plays:run"], show_locked_actions: false };
+    await renderScreen();
+
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Run a play" }));
+
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/board/ticket-plays", params: { ticketId: "t-1", projectId: "p-1", stage: "backlog" } });
+    expect(jest.mocked(api.get).mock.calls.filter(([url]) => url.includes("/plays/applicable"))).toEqual([]);
   });
 
   test("Assign to me is hidden when the viewer is already the developer", async () => {
@@ -161,7 +203,8 @@ describe("TicketScreen", () => {
     links = { parent: linked("t-0", 3, "Sign-in epic", false), children: [linked("t-2", 13, "Add a reset link", true), linked("t-3", 14, "Lock after five tries", false)] };
     await renderScreen();
 
-    expect(await screen.findByText("Sub-tickets · 1 of 2 done")).toBeTruthy();
+    expect(await screen.findByText("1 of 2 done")).toBeTruthy();
+    expect(screen.getByText("Sub-tickets")).toBeTruthy();
     expect(screen.getByText("Parent")).toBeTruthy();
     expect(screen.getByRole("link", { name: "NEX-3 Sign-in epic, Not done" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "NEX-13 Add a reset link, Done" })).toBeTruthy();
@@ -234,19 +277,17 @@ describe("TicketScreen", () => {
     evidence = shown(false, true);
     const client = await renderScreen();
 
-    expect(await screen.findByText("acme/shop#7")).toBeTruthy();
-    expect(screen.getByText("checks passing")).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Open acme/shop#7, Checks passing" })).toBeTruthy();
+    await userEvent.setup().press(screen.getByRole("button", { name: /^Evidence, Proven/ }));
     expect(screen.getByText("Added the reset link")).toBeTruthy();
     expect(screen.getByText("2 of 2 ticked")).toBeTruthy();
-    expect(screen.getByLabelText(/^Proven/)).toBeTruthy();
     expect(screen.queryByText("older commit")).toBeNull();
 
     evidence = shown(true, false);
     await act(() => client.invalidateQueries({ queryKey: ["getTicketEvidence", "t-1"] }));
 
     expect(await screen.findAllByText("older commit")).toHaveLength(2);
-    expect(screen.getByText("Passed on an older commit")).toBeTruthy();
-    expect(screen.queryByLabelText(/^Proven/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Evidence, Passed on an older commit · 2 of 2 ticked" })).toBeTruthy();
   });
 
   test("the test history reads each result's note as the web does, markdown and all", async () => {
@@ -266,8 +307,9 @@ describe("TicketScreen", () => {
     const tests = [failed("r-2", "still 9 rows"), failed("r-1", "9 rows")];
     evidence = { ...noEvidence, test: tests[0], tests };
     await renderScreen();
+    await openEvidence();
 
-    expect(await screen.findByText("TEST HISTORY", { exact: false })).toBeTruthy();
+    expect(await screen.findByText("Test history")).toBeTruthy();
     expect(screen.getAllByText("Steps to reproduce")).toHaveLength(2);
     expect(screen.getByText("still 9 rows")).toBeTruthy();
     expect(screen.queryByText(/\*\*/)).toBeNull();
@@ -278,8 +320,9 @@ describe("TicketScreen", () => {
   test("a failed result's label opens the picker for that result", async () => {
     evidence = { ...noEvidence, test: labelled, tests: [labelled] };
     await renderScreen();
+    await openEvidence();
 
-    await userEvent.setup().press(await screen.findByRole("button", { name: "Why it failed, Flaky. Change" }));
+    await userEvent.setup().press((await screen.findAllByRole("button", { name: "Why it failed, Flaky. Change" }))[0]!);
 
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/board/failure-label", params: { ticketId: ticket.id, resultId: "r-1" } });
   });
@@ -288,6 +331,7 @@ describe("TicketScreen", () => {
     myRole = { role_name: "Viewer", permissions: ["tickets:read"], show_locked_actions: false };
     evidence = { ...noEvidence, test: labelled, tests: [labelled] };
     await renderScreen();
+    await openEvidence();
 
     expect(await screen.findByText("Flaky")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Why it failed/ })).toBeNull();

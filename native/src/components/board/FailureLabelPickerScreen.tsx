@@ -4,10 +4,10 @@ import { failureLabels, type FailureLabel } from "@nexul/client-core/ticketEvide
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { PickerRow } from "@/components/PickerRow";
 import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
+import { Skeleton } from "@/components/Skeleton";
 import { useClassifyTest, useFetchTicketEvidence } from "@/hooks/TicketEvidenceHooks";
 
 // The web's five labels for why a test failed (ADR 0284); a person's label overrides the play's.
@@ -26,7 +26,7 @@ export const FailureLabelPickerScreen = () => {
   return (
     <SheetBody role="radiogroup">
       <SheetTitle title="Why it failed" />
-      {isPending && <LoadingDisplay />}
+      {isPending && <Skeleton message="Loading the result" rows={5} />}
       {error && <ErrorDisplay error={error} />}
       {classify.error && <ErrorDisplay error={classify.error} />}
       {data && !result && <EmptyState size="compact" title="This test result is gone" message="It was removed from the ticket's evidence." />}

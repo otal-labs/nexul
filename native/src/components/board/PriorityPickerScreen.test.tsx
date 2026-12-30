@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
-import { render, screen, userEvent } from "@testing-library/react-native";
+import { act, render, screen, userEvent } from "@testing-library/react-native";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
@@ -40,14 +40,19 @@ beforeEach(() => {
 });
 
 describe("PriorityPickerScreen", () => {
-  test("a refused change keeps the sheet open with the server's reason", async () => {
-    jest.mocked(api.patch).mockRejectedValue(new ApiError(403, { message: "Your role can't set a ticket's priority" }, "PATCH failed: 403"));
-    await renderPicker();
+  test("a pick closes the sheet and shows before the server answers, and a refusal puts the old level back", async () => {
+    let refuse: (error: Error) => void = () => undefined;
+    jest.mocked(api.patch).mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+    const client = await renderPicker();
+    const shown = () => client.getQueryData<{ priority: string }>([getTicketKey, "t-1", ""])?.priority;
 
     await userEvent.setup().press(screen.getByRole("radio", { name: "Urgent" }));
 
-    expect(await screen.findByText(/Your role can't set a ticket's priority/)).toBeTruthy();
-    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockBack).toHaveBeenCalled();
+    expect(shown()).toBe("urgent");
+
+    await act(async () => refuse(new ApiError(403, { message: "Your role can't set a ticket's priority" }, "PATCH failed: 403")));
+    expect(shown()).toBe("high");
   });
 
   test("No priority clears it with an empty value and the ticket's screen takes the answer", async () => {
