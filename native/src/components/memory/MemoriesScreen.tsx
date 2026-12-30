@@ -6,7 +6,6 @@ import { View } from "react-native";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Row } from "@/components/Row";
-import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenFill, useScreenList } from "@/components/screen/Screen";
 import { SectionHead } from "@/components/SectionHead";
 import { Skeleton } from "@/components/Skeleton";
@@ -14,7 +13,7 @@ import { Brain } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchMemories } from "@/hooks/MemoryHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
-import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
+
 import type { Memory } from "@/models/Memory";
 import type { Project } from "@/models/Project";
 
@@ -57,7 +56,6 @@ const memoryRows = (memories: Memory[], projects: Project[] | undefined): Memory
 const MemoriesFeed = ({ memories, error }: { memories: Memory[]; error: Error | null }) => {
   const router = useRouter();
   const { progressViewOffset: _, ...list } = useScreenList();
-  const workspace = useSelectedWorkspace();
   const { data: projects } = useFetchProjects();
   const rows = useMemo(() => memoryRows(memories, projects), [memories, projects]);
   const open = useCallback((id: string) => router.push(`/more/memories/${id}`), [router]);
@@ -80,7 +78,6 @@ const MemoriesFeed = ({ memories, error }: { memories: Memory[]; error: Error | 
       estimatedItemSize={64}
       ListHeaderComponent={
         <>
-          <RecordTitle eyebrow={workspace?.name} title="Memories" meta="What agents read before they work" />
           {error && <ErrorDisplay error={error} />}
         </>
       }
@@ -94,10 +91,9 @@ export const MemoriesScreen = () => {
   const { data: memories, error, isPending } = useFetchMemories();
   const listed = memories && memories.length > 0;
   return (
-    <Screen title="Memories">
+    <Screen place title="Memories">
       {!listed && (
         <ScreenFill>
-          <RecordTitle title="Memories" />
           {isPending && <Skeleton message="Loading memories" mark={0} sub />}
           {error && <ErrorDisplay error={error} notFound="You can't read this workspace's memories." />}
           {memories && <EmptyState icon={Brain} title="No memories yet" message="They are written on the web or by agents." />}

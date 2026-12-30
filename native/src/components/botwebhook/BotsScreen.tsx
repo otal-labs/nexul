@@ -9,7 +9,7 @@ import { BotAvatar } from "@/components/chat/BotAvatar";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Row } from "@/components/Row";
-import { RecordTitle } from "@/components/screen/RecordTitle";
+import { PlaceNote } from "@/components/screen/PlaceNote";
 import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/button";
@@ -92,9 +92,9 @@ export const BotsScreen = () => {
   const full = (bots?.length ?? 0) >= BOT_CAP;
   const open = (botId?: string) => router.push({ pathname: "/chat/bot", params: { conversationId: id, ...(botId ? { botId } : {}) } });
   return (
-    <Screen title="Bots">
+    <Screen place title="Bots">
       <ScreenScroll>
-        <RecordTitle title="Bots" meta="Outside tools post here through a webhook URL, and mail through an email bot's address." />
+        <PlaceNote parts={["Outside tools post here through a webhook URL, and mail through an email bot's address."]} />
         {isPending && <Skeleton message="Loading bots" mark={30} sub rows={4} />}
         {error && <ErrorDisplay error={error} />}
         {bots && bots.length === 0 && <EmptyState size="compact" icon={Bot} title="No bots yet" message="Create one to post here from another tool or by mail." />}

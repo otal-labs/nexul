@@ -8,7 +8,7 @@ import { CatalogRow } from "@/components/deploys/CatalogRow";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { RefreshList } from "@/components/RefreshList";
-import { RecordTitle } from "@/components/screen/RecordTitle";
+import { PlaceNote } from "@/components/screen/PlaceNote";
 import { Screen, ScreenFill, useScreenList } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { SwitchChip } from "@/components/SwitchChip";
@@ -48,7 +48,7 @@ const CatalogFeed = ({ entries, refreshing, onRefresh }: CatalogFeedProps) => {
       estimatedItemSize={56}
       ListHeaderComponent={
         <>
-          <RecordTitle title="Catalog" meta={`${entries.length} ${entries.length === 1 ? "stack" : "stacks"} · ${full} pass every rule`} />
+          <PlaceNote parts={[`${entries.length} ${entries.length === 1 ? "stack" : "stacks"}`, `${full} pass every rule`]} />
           {rules.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 px-4 pb-2">
               {rules.map((rule) => (
@@ -76,10 +76,9 @@ export const CatalogScreen = () => {
   const { data, error, isPending, isRefetching, refetch } = useFetchCatalog();
   const listed = !!data && data.length > 0;
   return (
-    <Screen title="Catalog">
+    <Screen place title="Catalog">
       {!listed && (
         <ScreenFill>
-          <RecordTitle title="Catalog" />
           {isPending && <Skeleton message="Loading the catalog" mark={9} sub />}
           {error && <ErrorDisplay error={error} />}
           {data && !error && <EmptyState icon={ClipboardCheck} title="No stacks yet" message="Stacks you can read are scored here once they're set up on the web." />}

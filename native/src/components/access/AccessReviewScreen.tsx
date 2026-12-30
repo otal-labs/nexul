@@ -5,7 +5,6 @@ import { STALE_DAYS, type AccessReviewPerson } from "@nexul/client-core/accessRe
 
 import { AccessReviewRow } from "@/components/access/AccessReviewRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, useScreenList } from "@/components/screen/Screen";
 import { Segments } from "@/components/Segments";
 import { Skeleton } from "@/components/Skeleton";
@@ -31,7 +30,6 @@ const Review = () => {
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
         <>
-          <RecordTitle eyebrow="Instance" title="Access review" meta="Every account, stale first" />
           <Segments
             label="Unused for"
             value={String(staleDays)}
@@ -67,7 +65,7 @@ const Review = () => {
 
 // Every account on the instance, stale first over a 30, 60 or 90 day window, with the account actions a tap away on each.
 export const AccessReviewScreen = () => (
-  <Screen title="Access review">
+  <Screen place title="Access review">
     <Review />
   </Screen>
 );

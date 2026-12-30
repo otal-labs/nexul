@@ -64,7 +64,7 @@ const useMarkdownStyle = (prose: Prose): MarkdownStyle => {
       linkVariants: { [`^${MENTION_LINK}`]: { color: brand, underline: false } },
       list: { ...body, bulletColor: muted, markerColor: muted, itemSpacing: reader ? 8 : 4 },
       blockquote: { ...body, color: muted, borderColor: input, borderWidth: 2, gapWidth: 12, backgroundColor: "transparent" },
-      code: { fontFamily: mono, fontSize: 14, color: ink, backgroundColor: "transparent", borderColor: "transparent" },
+      code: { fontFamily: mono, fontSize: 14, color, backgroundColor: "transparent", borderColor: "transparent" },
       codeBlock: { ...box, fontFamily: mono, fontSize: 13, lineHeight: 20, color: ink, backgroundColor: card, borderWidth: 0, padding: 14, marginTop: reader ? 16 : 6, marginBottom: reader ? 20 : gap },
       table: {
         ...box,

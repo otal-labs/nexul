@@ -33,6 +33,8 @@ interface ScreenProps {
   eyebrow?: string | undefined;
   // A tab's root: the title stands at the left and there is no way back to offer.
   root?: boolean;
+  // A pushed screen that is a place and not a record: its name stands large beside the way back.
+  place?: boolean;
   // Beside a root's title: the board's project mark and its switcher.
   leading?: ReactNode;
   trailing?: ReactNode;
@@ -48,7 +50,7 @@ interface ScreenProps {
 }
 
 // Every screen: content from edge to edge, a header and a footer that float over it, and the room both need.
-export const Screen = ({ title, eyebrow, root = false, leading, trailing, onTitlePress, titleHint, actions, center, footer, children }: ScreenProps) => {
+export const Screen = ({ title, eyebrow, root = false, place = false, leading, trailing, onTitlePress, titleHint, actions, center, footer, children }: ScreenProps) => {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -77,13 +79,13 @@ export const Screen = ({ title, eyebrow, root = false, leading, trailing, onTitl
         <View pointerEvents="box-none" style={{ marginTop: insets.top, height: HEADER_HEIGHT }} className="flex-row items-center gap-2.5 px-4">
           {!root && (
             <Capsule>
-              <CapsuleButton icon={ChevronLeft} label="Back" onPress={() => router.back()} />
+              <CapsuleButton icon={ChevronLeft} size={27} label="Back" onPress={() => router.back()} />
             </Capsule>
           )}
-          {root && (
+          {(root || place) && (
             <HeaderTitle title={title} leading={leading} trailing={trailing} onPress={onTitlePress} hint={titleHint} />
           )}
-          {!root && (
+          {!root && !place && (
             <View pointerEvents="box-none" className="min-w-0 flex-1 pl-1">
               {center}
               {!center && collapsed && (
@@ -105,7 +107,7 @@ export const Screen = ({ title, eyebrow, root = false, leading, trailing, onTitl
       </View>
       {!!footer && (
         <View pointerEvents="box-none" className="absolute inset-x-0 bottom-0">
-          <View pointerEvents="none" style={{ height: bottom + 14 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-65% to-background/0" />
+          <View pointerEvents="none" style={{ height: bottom + 14 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-75% to-background/0" />
           <View
             pointerEvents="box-none"
             onLayout={(e: LayoutChangeEvent) => setFooterHeight(Math.round(e.nativeEvent.layout.height))}

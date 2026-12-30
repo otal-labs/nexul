@@ -8,7 +8,7 @@ import { DeployRow } from "@/components/deploys/DeployRow";
 import { useOpenDeploy } from "@/components/deploys/StackDeploys";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { RefreshList } from "@/components/RefreshList";
-import { RecordTitle } from "@/components/screen/RecordTitle";
+import { PlaceNote } from "@/components/screen/PlaceNote";
 import { Screen, ScreenFill, useScreenList } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,7 @@ const History = ({ stackId, name }: { stackId: string; name: string | undefined 
     <>
       {!history.data && (
         <ScreenFill>
-          <RecordTitle eyebrow={name} title="Deploys" />
+          <PlaceNote parts={[name]} />
           {history.isPending && <Skeleton message="Loading deploys" sub />}
           {history.error && <ErrorDisplay error={history.error} />}
         </ScreenFill>
@@ -47,7 +47,7 @@ const History = ({ stackId, name }: { stackId: string; name: string | undefined 
           data={rows}
           keyExtractor={(row) => row.deploy.id}
           estimatedItemSize={56}
-          ListHeaderComponent={<RecordTitle eyebrow={name} title="Deploys" />}
+          ListHeaderComponent={<PlaceNote parts={[name]} />}
           ListFooterComponent={
             history.hasNextPage ? (
               <Button variant="outline" className="mx-5 mt-3" disabled={history.isFetchingNextPage} onPress={() => void history.fetchNextPage()}>
@@ -68,7 +68,7 @@ export const StackDeploysScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: stack } = useFetchStack(id);
   return (
-    <Screen title="Deploys">
+    <Screen place title="Deploys">
       <History stackId={id} name={stack?.name} />
     </Screen>
   );

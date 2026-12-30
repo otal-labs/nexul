@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { MemoryProposalCard } from "@/components/memory/MemoryProposalCard";
 import { RefreshList } from "@/components/RefreshList";
-import { RecordTitle } from "@/components/screen/RecordTitle";
+import { PlaceNote } from "@/components/screen/PlaceNote";
 import { Screen, ScreenFill, useScreenList } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Lightbulb } from "@/components/ui/glyphs";
@@ -27,7 +27,7 @@ const Proposals = ({ projectId }: { projectId: string }) => {
   const { data, error, isPending, isRefetching, refetch } = useFetchMemoryProposals(projectId, mayDecide);
   const header = (
     <>
-      <RecordTitle eyebrow={project?.name} title="Proposed memories" meta="No agent reads a proposal until you accept it." />
+      <PlaceNote parts={[project?.name, "no agent reads a proposal until you accept it"]} />
       {error && <ErrorDisplay error={error} notFound="This project is gone or no longer shared with you." />}
     </>
   );
@@ -62,7 +62,7 @@ const Proposals = ({ projectId }: { projectId: string }) => {
 
 // A project's lessons still waiting for a decision, the screen a memory.proposed notice opens.
 export const MemoryProposalsScreen = ({ projectId }: { projectId: string }) => (
-  <Screen title="Proposed memories">
+  <Screen place title="Proposed memories">
     <Proposals projectId={projectId} />
   </Screen>
 );

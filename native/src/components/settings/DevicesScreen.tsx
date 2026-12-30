@@ -3,7 +3,6 @@ import { View } from "react-native";
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { DeviceRow, deviceLabel } from "@/components/settings/DeviceRow";
 import { Skeleton } from "@/components/Skeleton";
@@ -19,9 +18,8 @@ export const DevicesScreen = () => {
   const others = data?.sessions.filter((session) => !session.current) ?? [];
 
   return (
-    <Screen title="Devices">
+    <Screen place title="Devices">
       <ScreenScroll>
-        <RecordTitle title="Devices" meta="Where you're signed in" />
         {isPending && <Skeleton message="Loading devices" rows={3} mark={21} sub />}
         {error && <ErrorDisplay error={error} />}
         {data && (

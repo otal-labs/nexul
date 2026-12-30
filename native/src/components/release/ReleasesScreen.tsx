@@ -4,7 +4,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { ReleasesFeed } from "@/components/release/ReleasesFeed";
-import { RecordTitle } from "@/components/screen/RecordTitle";
+import { PlaceNote } from "@/components/screen/PlaceNote";
 import { Screen, ScreenFill } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Package } from "@/components/ui/glyphs";
@@ -21,10 +21,10 @@ export const ReleasesScreen = () => {
 
   return (
     <ProjectRevokedGate projectId={projectId}>
-      <Screen title="Releases">
+      <Screen place title="Releases">
         {(!data || data.items.length === 0) && (
           <ScreenFill>
-            <RecordTitle eyebrow={project?.name} title="Releases" />
+            <PlaceNote parts={[project?.name]} />
             {isPending && <Skeleton message="Loading releases" />}
             {error && !data && <ErrorDisplay error={error} notFound="This project doesn't exist or you can't open it." />}
             {data && <EmptyState icon={Package} title="No releases yet" message="Releases added on the web show here." />}
@@ -35,7 +35,7 @@ export const ReleasesScreen = () => {
             releases={data.items}
             header={
               <>
-                <RecordTitle eyebrow={project?.name} title="Releases" meta={countLine(data.total)} />
+                <PlaceNote parts={[project?.name, countLine(data.total)]} />
                 {error && <ErrorDisplay error={error} />}
               </>
             }

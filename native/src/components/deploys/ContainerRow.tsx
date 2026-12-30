@@ -34,7 +34,6 @@ export const ContainerRow = ({ container, onOpenLogs, outage, degraded, onOpenEp
   return (
     <View>
       <Row
-        inset
         aria-label={`Logs for ${container.name}`}
         accessibilityValue={{ text: state }}
         leading={<Dot className={(outage && "bg-destructive") || (unhealthy && "bg-warning-mark") || containerStatusDot(container.status)} />}
@@ -49,7 +48,7 @@ export const ContainerRow = ({ container, onOpenLogs, outage, degraded, onOpenEp
         onPress={onOpenLogs}
       />
       {episode && (
-        <Pressable role="link" onPress={onOpenEpisode} className="min-h-11 flex-row items-center gap-3 pb-2 pl-[37px] pr-4 active:bg-accent">
+        <Pressable role="link" onPress={onOpenEpisode} className="min-h-11 flex-row items-center gap-3 pb-2 pl-[41px] pr-5 active:bg-accent">
           <Text numberOfLines={3} className={cn("min-w-0 flex-1 text-row", outage ? "text-destructive" : "text-warning")}>
             {episode.filter(Boolean).join(" · ")}
           </Text>

@@ -1,5 +1,5 @@
-import { Fragment, useMemo } from "react";
-import { Image } from "react-native";
+import { useMemo } from "react";
+import { Image, View } from "react-native";
 import { useUniwind } from "uniwind";
 
 import { mentionChipText } from "@nexul/client-core/mention";
@@ -50,13 +50,15 @@ export const DocBody = ({ body, pageAuthor, holdOutsideImages = false, onTaskPre
 
   const markdowns = parts.map((part) => (part.kind === "body" ? readerMarkdown(part.body, holdOutsideImages, lock, nameFor, write) : ""));
   const starts = taskStarts(markdowns);
+  // A text that opens on a heading brings the heading's own space with it, which the place it stands in already gives.
+  const headed = /^\s*#{1,2} /.test(markdowns[0] ?? "");
   return parts.map((part, i) => (
-    <Fragment key={i}>
+    <View key={i} className={headed && i === 0 ? "-mt-4" : ""}>
       {part.kind === "page" && pageAuthor === undefined && <HtmlPageView code={part.code} />}
       {part.kind === "page" && pageAuthor !== undefined && <HeldHtmlPage code={part.code} author={pageAuthor} />}
       {part.kind === "body" && (
         <MessageBody loadOutsideImages prose="reader" body={markdowns[i] ?? ""} onTaskPress={onTaskPress && ((index, text) => onTaskPress((starts[i] ?? 0) + index, text))} />
       )}
-    </Fragment>
+    </View>
   ));
 };

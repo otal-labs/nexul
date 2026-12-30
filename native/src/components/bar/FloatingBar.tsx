@@ -14,7 +14,7 @@ import { DnsTrialBanner } from "@/components/DnsTrialBanner";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { FLOAT } from "@/components/ui/capsule";
 import {
-  ChevronsUpDown, Inbox, InboxFilled, ChatFilled, BoardFilled, DeploysFilled, MessageSquare, Rocket, SquareKanban, type Glyph,
+  ChevronsUpDown, LayoutGrid, Inbox, InboxFilled, ChatFilled, BoardFilled, DeploysFilled, MessageSquare, Rocket, SquareKanban, type Glyph,
 } from "@/components/ui/glyphs";
 import { useFetchUnreadCount } from "@/hooks/NotificationHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
@@ -65,9 +65,10 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
   const press = (name: string, key: string) => {
     if (name === "more") {
       Keyboard.dismiss();
-      setOpenOn(path);
+      setOpenOn(open ? undefined : path);
       return;
     }
+    close();
     const event = navigation.emit({ type: "tabPress", target: key, canPreventDefault: true });
     if (name !== current && !event.defaultPrevented) navigation.navigate(name);
   };
@@ -75,9 +76,11 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
   const bottom = insets.bottom + 8;
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      {/* Under the bar, which stays in reach while the menu is open. */}
+      {open && <BarMenu bottom={bottom + BAR_HEIGHT + 10} current={current} work={work} admin={admin} onClose={close} />}
       {!hidden && (
         <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(100)} pointerEvents="box-none" style={StyleSheet.absoluteFill} className="justify-end">
-          <View pointerEvents="none" style={{ height: bottom + BAR_HEIGHT + 26 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-65% to-background/0" />
+          {!open && <View pointerEvents="none" style={{ height: bottom + BAR_HEIGHT + 26 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-75% to-background/0" />}
           <View pointerEvents="box-none" style={{ paddingBottom: bottom }} className="gap-2 px-4">
             <OfflineBanner />
             <DnsTrialBanner />
@@ -92,7 +95,8 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
                 {shown.map((route) => {
                   const on = route.name === current;
                   const tab = TABS[route.name];
-                  const Icon = (tab && (on ? tab.on : tab.icon)) || (on && place?.icon) || ChevronsUpDown;
+                  // Past the four, the switch wears the glyph of the place it opened, beside its own arrows.
+                  const Icon = (tab && (on ? tab.on : tab.icon)) || (on && (place?.icon ?? LayoutGrid)) || ChevronsUpDown;
                   const count = route.name === "inbox" ? (unread?.count ?? 0) : 0;
                   return (
                     <Pressable
@@ -103,9 +107,10 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
                       aria-label={`${tab?.label ?? (on && place ? `${place.label}, open the menu` : "Menu")}${count > 0 ? `, ${count} unread` : ""}`}
                       onPress={() => press(route.name, route.key)}
                       onLongPress={() => setOpenOn(path)}
-                      className="flex-1 items-center justify-center rounded-full"
+                      className="flex-1 flex-row items-center justify-center gap-0.5 rounded-full"
                     >
                       <Icon size={23} color={String(on ? foreground : soft)} />
+                      {!tab && on && <ChevronsUpDown size={13} color={String(soft)} />}
                       {count > 0 && <View className="absolute left-1/2 top-2.5 ml-1 size-2.5 rounded-full border-2 border-float bg-brand" />}
                     </Pressable>
                   );
@@ -116,7 +121,6 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
           </View>
         </Animated.View>
       )}
-      {open && <BarMenu bottom={bottom} inset={showNow ? BAR_HEIGHT + 10 : 0} current={current} work={work} admin={admin} unread={unread?.count ?? 0} onClose={close} />}
     </View>
   );
 };

@@ -8,7 +8,6 @@ const certificate = "./certs/certificate.pem";
 const googleServicesFile = process.env.NEXUL_GOOGLE_SERVICES_JSON;
 
 const inter = "node_modules/@expo-google-fonts/inter";
-const mono = "node_modules/@expo-google-fonts/jetbrains-mono";
 
 // Android needs the family declared once with its weights; iOS reads the family from the files.
 const fonts = [
@@ -21,10 +20,11 @@ const fonts = [
     ],
   },
   {
+    // Its ligatures are taken out (calt), so === in a sentence reads as three signs and not one long one.
     fontFamily: "JetBrains Mono",
     fontDefinitions: [
-      { path: `./${mono}/400Regular/JetBrainsMono_400Regular.ttf`, weight: 400 },
-      { path: `./${mono}/500Medium/JetBrainsMono_500Medium.ttf`, weight: 500 },
+      { path: "./assets/fonts/JetBrains-Mono-Regular.ttf", weight: 400 },
+      { path: "./assets/fonts/JetBrains-Mono-Medium.ttf", weight: 500 },
     ],
   },
   {
@@ -39,7 +39,7 @@ const fonts = [
   },
 ];
 
-const version = "0.2.0";
+const version = "0.2.1";
 // Android only installs an update with a higher build number, so derive it from the version and every release climbs.
 const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number);
 const buildNumber = major * 10000 + minor * 100 + patch;

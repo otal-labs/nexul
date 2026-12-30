@@ -49,6 +49,7 @@ const ticket = {
   developer: "",
   tester: "",
   labels: null,
+  priority: "high",
 };
 let currentTicket: typeof ticket & { claim?: TicketClaim } = ticket;
 const noEvidence = { heads: [], checks: [], tests: [], reports: [], proven: false };
@@ -130,7 +131,7 @@ describe("TicketScreen", () => {
 
     const status = screen.queryByRole("button", { name: /^Status, Open/ });
     const assign = screen.queryByRole("button", { name: "Assign to me" });
-    const priority = screen.queryByRole("button", { name: /^Priority, No priority/ });
+    const priority = screen.queryByRole("button", { name: /^Priority, High/ });
     expect(status === null).toBe(statusHint === undefined);
     expect(priority === null).toBe(priorityHint === undefined);
     expect(priority?.props.accessibilityHint).toBe(priorityHint);

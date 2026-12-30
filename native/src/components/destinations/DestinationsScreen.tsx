@@ -7,15 +7,12 @@ import type { NotificationDestination } from "@nexul/client-core/notificationDes
 import { DestinationRow } from "@/components/destinations/DestinationRow";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenFill, useScreenList } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { BellRing } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchDestinations } from "@/hooks/NotificationDestinationHooks";
 import { useClockStore } from "@/stores/clockStore";
-
-const title = <RecordTitle title="Notification destinations" meta="Alerts posted to Slack, Discord or your own webhook" />;
 
 const DestinationFeed = ({ destinations }: { destinations: NotificationDestination[] }) => {
   const router = useRouter();
@@ -30,7 +27,6 @@ const DestinationFeed = ({ destinations }: { destinations: NotificationDestinati
       data={destinations}
       keyExtractor={(d) => d.id}
       estimatedItemSize={62}
-      ListHeaderComponent={title}
       ListFooterComponent={<Text className="px-5 py-3 text-row text-muted-foreground">Adding, editing and deleting destinations stay on the web.</Text>}
       renderItem={renderItem}
     />
@@ -42,10 +38,9 @@ export const DestinationsScreen = () => {
   const { data, error, isPending } = useFetchDestinations();
   const listed = !!data && data.length > 0;
   return (
-    <Screen title="Notifications">
+    <Screen place title="Notification destinations">
       {!listed && (
         <ScreenFill>
-          {title}
           {isPending && <Skeleton message="Loading destinations" mark={38} sub />}
           {error && <ErrorDisplay error={error} notFound="You can't see this workspace's notification destinations." />}
           {data && !error && <EmptyState icon={BellRing} title="Nothing leaves Nexul yet" message="Add a destination on the web, under Configuration, Notifications." />}

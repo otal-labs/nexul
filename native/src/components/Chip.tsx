@@ -12,9 +12,9 @@ interface ChipProps extends Omit<PressableProps, "children" | "style" | "classNa
   className?: string;
 }
 
-// One property of a record. Pressable where it can be changed, with the touch area reaching past its 32pt.
+// One property of a record. Pressable where it can be changed, with the touch area reaching past its 28pt.
 export const Chip = ({ label, leading, children, className, onPress, ...press }: ChipProps) => {
-  const frame = cn("min-h-8 max-w-full flex-row items-center gap-1.5 rounded-full bg-secondary px-3 py-1", leading && "pl-2", className);
+  const frame = cn("min-h-7 max-w-full flex-row items-center gap-1.5 rounded-full bg-secondary px-2.5 py-0.5", leading && "pl-1.5", className);
   const body = (
     <>
       {leading}
@@ -34,7 +34,7 @@ export const Chip = ({ label, leading, children, className, onPress, ...press }:
       </View>
     );
   return (
-    <Pressable role="button" onPress={onPress} hitSlop={{ top: 6, bottom: 6 }} className={cn(frame, "active:opacity-60")} {...press}>
+    <Pressable role="button" onPress={onPress} hitSlop={{ top: 8, bottom: 8 }} className={cn(frame, "active:opacity-60")} {...press}>
       {body}
     </Pressable>
   );
@@ -42,5 +42,5 @@ export const Chip = ({ label, leading, children, className, onPress, ...press }:
 
 // The properties of a record together, under its title, reaching 8pt past the text column.
 export const ChipWell = ({ children, className }: { children: ReactNode; className?: string }) => (
-  <View className={cn("mx-4 flex-row flex-wrap gap-2 rounded-xl bg-card p-2.5", className)}>{children}</View>
+  <View className={cn("mx-4 flex-row flex-wrap gap-1.5 rounded-xl bg-card p-2.5", className)}>{children}</View>
 );

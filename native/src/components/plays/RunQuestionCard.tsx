@@ -1,22 +1,19 @@
 import { useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 
-import { answerText, hasAnswer, optionValue, pickOnlyLine, type AnswerValue, type QuestionItem, type QuestionOption } from "@nexul/client-core/question";
+import { answerText, hasAnswer, optionValue, pickOnlyLine, type AnswerValue, type QuestionItem } from "@nexul/client-core/question";
 
 import { ClarificationOptions } from "@/components/docs/clarification/ClarificationOptions";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Button } from "@/components/ui/button";
+import { ChevronRight } from "@/components/ui/glyphs";
+import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useAnswerRun, useCanActOnRun } from "@/hooks/TrailHooks";
 import { cn } from "@/lib/utils";
 import { buttonQuestion, type Trail } from "@/models/Trail";
-
-// Two answers this short stand side by side; anything longer takes a line of its own.
-const SHORT_LABEL = 14;
-
-const isShort = (option: QuestionOption) => option.label.length <= SHORT_LABEL && !option.description;
 
 interface TapAnswersProps {
   item: QuestionItem;
@@ -26,27 +23,29 @@ interface TapAnswersProps {
   onAnswer: (value: string) => void;
 }
 
-// One choice among up to three: each is a button, and the tap is the answer.
+// One choice among up to three, as rows of one quiet group: the tap is the answer.
 const TapAnswers = ({ item, sending, disabled, onAnswer }: TapAnswersProps) => (
-  <View className={cn("gap-2 pt-2", item.options.length === 2 && item.options.every(isShort) && "flex-row")}>
-    {item.options.map((option) => {
+  <View className="mt-2 overflow-hidden rounded-xl bg-foreground/5">
+    {item.options.map((option, i) => {
       const value = optionValue(option);
       return (
-        <Button
+        <Pressable
           key={value}
-          variant="outline"
-          className={cn("bg-foreground/8 px-4 active:bg-foreground/15", item.options.length === 2 && item.options.every(isShort) && "flex-1")}
+          role="button"
           aria-label={option.label}
           accessibilityHint={option.description}
           aria-busy={sending === value}
+          aria-disabled={disabled}
           disabled={disabled}
           onPress={() => onAnswer(value)}
+          className={cn("min-h-[52px] flex-row items-center gap-3 px-4 py-2.5 active:bg-accent", i > 0 && "border-t border-border")}
         >
-          <View className="shrink items-center">
-            <Text className="text-center">{sending === value ? "Sending…" : option.label}</Text>
-            {!!option.description && <Text className="text-center text-row font-normal text-muted-foreground">{option.description}</Text>}
+          <View className="min-w-0 flex-1">
+            <Text className="text-body font-medium">{sending === value ? "Sending…" : option.label}</Text>
+            {!!option.description && <Text className="text-row text-muted-foreground">{option.description}</Text>}
           </View>
-        </Button>
+          <Icon as={ChevronRight} className="size-4 text-faint" />
+        </Pressable>
       );
     })}
   </View>
@@ -87,7 +86,7 @@ export const RunQuestionCard = ({ trail, bare = false }: { trail: Trail; bare?: 
               placeholder="Something else…"
               value={drafts[item.id]?.text ?? ""}
               onChangeText={(text) => draft(item, { text })}
-              className="mt-1 h-auto min-h-12 bg-foreground/5"
+              className="mt-2 h-auto min-h-[52px] rounded-xl bg-foreground/5"
             />
           )}
           {open && !tapped && <ClarificationOptions item={item} pickOnly={!mayType} draft={drafts[item.id]} onDraft={(value) => draft(item, value)} />}

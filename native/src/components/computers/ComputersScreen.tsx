@@ -6,7 +6,6 @@ import { Dot } from "@/components/Dot";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Row } from "@/components/Row";
-import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { CapsuleButton } from "@/components/ui/capsule";
@@ -32,11 +31,11 @@ export const ComputersScreen = () => {
 
   return (
     <Screen
+      place
       title="Computers"
       actions={!enrollment && <CapsuleButton icon={Plus} label={enroll.isPending ? "Making the command" : "Add a computer"} disabled={enroll.isPending} onPress={() => mint(undefined)} />}
     >
       <ScreenScroll>
-        <RecordTitle title="Computers" />
         {!enrollment && enroll.error && <ErrorDisplay error={enroll.error} />}
         {isPending && <Skeleton message="Loading computers" rows={3} mark={9} sub />}
         {error && <ErrorDisplay error={error} />}

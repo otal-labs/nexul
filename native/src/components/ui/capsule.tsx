@@ -17,11 +17,12 @@ interface CapsuleButtonProps {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  size?: number;
   // Tinted while it is on: a filter in force.
   active?: boolean;
 }
 
-export const CapsuleButton = ({ icon: Icon, label, onPress, disabled = false, active = false }: CapsuleButtonProps) => {
+export const CapsuleButton = ({ icon: Icon, label, onPress, disabled = false, active = false, size = 21 }: CapsuleButtonProps) => {
   const [foreground, brand, faint] = useCSSVariable(["--color-foreground", "--color-brand", "--color-faint"]);
   const color = (disabled && faint) || (active && brand) || foreground;
   return (
@@ -34,7 +35,7 @@ export const CapsuleButton = ({ icon: Icon, label, onPress, disabled = false, ac
       hitSlop={{ top: 4, bottom: 4 }}
       className="h-10 w-10 items-center justify-center rounded-full active:bg-accent"
     >
-      <Icon size={21} color={String(color)} />
+      <Icon size={size} color={String(color)} />
     </Pressable>
   );
 };

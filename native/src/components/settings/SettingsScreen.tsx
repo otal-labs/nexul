@@ -8,7 +8,6 @@ import { SettingsRow } from "@/components/settings/SettingsRow";
 import { ShippedDigestCard } from "@/components/settings/ShippedDigestCard";
 import { SignInAccounts } from "@/components/settings/SignInAccounts";
 import { SignOutButton } from "@/components/settings/SignOutButton";
-import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { Text } from "@/components/ui/text";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
@@ -20,9 +19,8 @@ export const SettingsScreen = () => {
   const workspace = useSelectedWorkspace();
 
   return (
-    <Screen title="Your settings">
+    <Screen place title="Your settings">
       <ScreenScroll>
-        <RecordTitle title="Your settings" />
         <ProfileSection />
         <Group>
           <SettingsRow picks label="Workspace" meta={workspace?.name ?? ""} onPress={() => router.push("/more/settings/workspace")} />

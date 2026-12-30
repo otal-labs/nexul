@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, type LayoutRectangle } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
+import { FLOAT } from "@/components/ui/capsule";
 import { Text } from "@/components/ui/text";
 import { haptics } from "@/lib/haptics";
 import { settle } from "@/lib/motion";
@@ -53,9 +54,9 @@ export const Segments = <T extends string>({ segments, value, onChange, label, c
       showsHorizontalScrollIndicator={false}
       fadingEdgeLength={{ start: 0, end: 28 }}
       className={cn("grow-0", className)}
-      contentContainerClassName="pb-1.5 pl-3 pr-7 pt-1"
+      contentContainerClassName="pb-3 pl-3 pr-7 pt-1"
     >
-      <Animated.View style={[{ position: "absolute", left: 0, top: 8, height: 36 }, pill]} className="rounded-full bg-secondary" />
+      <Animated.View style={[{ position: "absolute", left: 0, top: 8, height: 36 }, pill]} className={cn("rounded-full", FLOAT)} />
       {segments.map((segment) => {
         const on = segment.value === value;
         return (

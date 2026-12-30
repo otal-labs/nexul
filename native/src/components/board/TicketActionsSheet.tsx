@@ -9,8 +9,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
 import { Skeleton } from "@/components/Skeleton";
-import { GitMerge, LockKeyholeOpen, UserCheck } from "@/components/ui/glyphs";
-import { Text } from "@/components/ui/text";
+import { Bot, GitMerge, LockKeyholeOpen, PriorityHigh, UserCheck } from "@/components/ui/glyphs";
 import { Well } from "@/components/Well";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchProject } from "@/hooks/ProjectHooks";
@@ -37,6 +36,10 @@ export const TicketActionsSheet = () => {
     if (me) setPerson.mutate({ id: ticketId, role: TicketRole.Developer, login: me.user.login });
     router.back();
   };
+  const pick = (pathname: "/board/priority-picker" | "/board/agent-picker") => () => {
+    router.back();
+    router.push({ pathname, params: { ticketId } });
+  };
   const merge = () => {
     const params: MergeSheetParams = { action: "merge", ticketId, projectId: ticket?.project_id ?? "" };
     router.back();
@@ -55,11 +58,12 @@ export const TicketActionsSheet = () => {
       {ticket && (
         <Well className="mx-3 bg-popover-card">
           {canTake && <ActionRow {...write} verb="assign tickets" icon={UserCheck} name="Assign to me" onPress={assignToMe} />}
+          <ActionRow {...write} verb="set a ticket's priority" icon={PriorityHigh} name="Set priority" onPress={pick("/board/priority-picker")} />
+          <ActionRow permission="plays:run" projectId={ticket.project_id} verb="assign a ticket to an agent" icon={Bot} name="Assign an agent" onPress={pick("/board/agent-picker")} />
           {canMerge && <ActionRow {...write} verb="merge tickets" icon={GitMerge} name="Merge into…" onPress={merge} />}
           {ticket.claim && (
             <ActionRow {...write} verb="release a ticket's claim" icon={LockKeyholeOpen} name="Release claim" sub={claimValue(ticket.claim)} onPress={release} />
           )}
-          {!canTake && !canMerge && !ticket.claim && <Text className="px-4 py-3 text-label text-muted-foreground">Nothing else to do on this ticket.</Text>}
         </Well>
       )}
     </SheetBody>

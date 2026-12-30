@@ -1,5 +1,5 @@
 import { memo, useContext } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable } from "react-native";
 
 import type { Person } from "@nexul/client-core/person";
 import { claimTitle } from "@nexul/client-core/ticketClaim";
@@ -13,7 +13,7 @@ import { ClaimMark } from "@/components/board/TicketClaim";
 import { Orbit } from "@/components/Orbit";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { StatusGlyph } from "@/components/StatusGlyph";
-import { CircleDashed, ShieldCheck } from "@/components/ui/glyphs";
+import { CircleUser, ShieldCheck } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { titleLines } from "@/lib/titleLines";
@@ -41,15 +41,13 @@ export const TicketRowBody = ({ ticket, stage, person, proven, agent }: TicketRo
     <Text numberOfLines={titleLines()} className="min-w-0 flex-1 text-body font-medium pr-0.5 tracking-[-0.2px]">
       {ticket.title}
     </Text>
-    {agent && <Orbit size={18} live />}
     <PriorityMark priority={ticketPriority(ticket)} />
     <ClaimMark claim={ticket.claim} />
     {proven && <Icon as={ShieldCheck} className="size-[18px] text-success" />}
+    {agent && <Orbit size={18} live />}
     {person && <PersonAvatar person={person} size={24} />}
     {!person && (
-      <View className="size-6 items-center justify-center">
-        <Icon as={CircleDashed} className="size-5 text-faint" />
-      </View>
+      <Icon as={CircleUser} className="size-6 text-faint" />
     )}
   </>
 );

@@ -3,7 +3,7 @@ import { LegendList } from "@legendapp/list/react-native";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { RunnerRow } from "@/components/runners/RunnerRow";
-import { RecordTitle } from "@/components/screen/RecordTitle";
+import { PlaceNote } from "@/components/screen/PlaceNote";
 import { Screen, ScreenFill, useScreenList } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Server } from "@/components/ui/glyphs";
@@ -22,7 +22,7 @@ const RunnerFeed = ({ runners }: { runners: Runner[] }) => {
       data={runners}
       keyExtractor={(runner) => runner.id}
       estimatedItemSize={56}
-      ListHeaderComponent={<RecordTitle title="Runners" meta={`${online} of ${runners.length} online`} />}
+      ListHeaderComponent={<PlaceNote parts={[`${online} of ${runners.length} online`]} />}
       renderItem={renderRunner}
     />
   );
@@ -32,10 +32,9 @@ export const RunnersScreen = () => {
   const { data, error, isPending } = useFetchRunners();
   const listed = !!data && data.length > 0;
   return (
-    <Screen title="Runners">
+    <Screen place title="Runners">
       {!listed && (
         <ScreenFill>
-          <RecordTitle title="Runners" />
           {isPending && <Skeleton message="Loading runners" mark={9} sub />}
           {error && <ErrorDisplay error={error} />}
           {data && !error && <EmptyState icon={Server} title="No runners yet" message="A runner is added from a machine's page on the web; it shows here once it connects." />}

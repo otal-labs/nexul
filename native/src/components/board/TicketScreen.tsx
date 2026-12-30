@@ -7,7 +7,7 @@ import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { Screen, ScreenFill, ScreenScroll } from "@/components/screen/Screen";
 import { RecordSkeleton } from "@/components/Skeleton";
 import { CapsuleButton } from "@/components/ui/capsule";
-import { Ellipsis, MessageSquare } from "@/components/ui/glyphs";
+import { Ellipsis } from "@/components/ui/glyphs";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchTicket, useOpenTicketThread } from "@/hooks/TicketHooks";
 import { useActionState } from "@/hooks/useActionState";
@@ -40,7 +40,6 @@ export const TicketScreen = () => {
         actions={
           ticket && (
             <>
-              <CapsuleButton icon={MessageSquare} label="Open thread" disabled={waiting} onPress={openThread} />
               {hasActions && (
                 <CapsuleButton
                   icon={Ellipsis}

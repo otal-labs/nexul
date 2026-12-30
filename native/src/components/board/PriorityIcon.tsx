@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 // Bars that rise with the level, so one ink tells them apart; only urgent is trouble enough to take a hue.
 const MARKS: Record<TicketPriority, { icon: Glyph; color: string }> = {
   urgent: { icon: PriorityUrgent, color: "text-destructive" },
-  high: { icon: PriorityHigh, color: "text-foreground" },
+  high: { icon: PriorityHigh, color: "text-muted-foreground" },
   normal: { icon: PriorityMedium, color: "text-muted-foreground" },
   low: { icon: PriorityLow, color: "text-muted-foreground" },
   "": { icon: PriorityNone, color: "text-muted-foreground" },
