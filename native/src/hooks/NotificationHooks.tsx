@@ -57,9 +57,9 @@ export const useFetchNotifications = () => {
   return useQuery({ ...notificationsQuery.options(workspaceId), enabled: !!workspaceId, structuralSharing: sameById });
 };
 
-export const useFetchUnreadCount = (enabled = true) => {
+export const useFetchUnreadCount = () => {
   const workspaceId = useCurrentWorkspaceId();
-  return useQuery({ ...unreadCountQuery.options(workspaceId), enabled: enabled && !!workspaceId });
+  return useQuery({ ...unreadCountQuery.options(workspaceId), enabled: !!workspaceId });
 };
 
 // The Inbox caches one list per workspace and a push can come from any of them; the unscoped list holds them all.

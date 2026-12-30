@@ -14,7 +14,7 @@ import type { PlayBreaker } from "@/models/Play";
 interface BreakerRowProps {
   breaker: PlayBreaker;
   // The ticket's developer, who may reset as an autoplays:write holder may.
-  developerId: string | undefined;
+  developerId?: string | undefined;
 }
 
 // A tripped loop breaker: the play's automatic runs here wait for a person to reset it; runs people start still go.

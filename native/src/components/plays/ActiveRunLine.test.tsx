@@ -16,7 +16,7 @@ notifyManager.setScheduler((callback) => callback());
 let runs: Trail[];
 
 const run = (over: Partial<Trail>): Trail => ({
-  id: "r-1", workspace_id: "ws-1", play_id: "pl-1", play_label: "Fix with AI", target_type: "ticket", target_id: "t-1", project_id: "p-1",
+  id: "r-1", workspace_id: "ws-1", play_id: "pl-1", play_label: "Fix with AI", target_type: "doc", target_id: "d-1", project_id: "p-1",
   starter_id: "u-alice", custom_instructions: "", state: "running", started_at: new Date().toISOString(), ended_at: null, last_error: "", activity: [],
   ...over,
 });
@@ -25,7 +25,7 @@ const renderLine = async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await render(
     <QueryClientProvider client={client}>
-      <ActiveRunLine targetType="ticket" targetId="t-1" tab="board" />
+      <ActiveRunLine docId="d-1" />
     </QueryClientProvider>,
   );
   return client;
@@ -34,7 +34,7 @@ const renderLine = async () => {
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   jest.mocked(api.get).mockReset().mockImplementation(async (url: string) => {
-    if (url === "/api/plays/runs?target_type=ticket&target_id=t-1&steps=last") return runs;
+    if (url === "/api/plays/runs?target_type=doc&target_id=d-1&steps=last") return runs;
     if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
     if (url === "/api/workspaces/ws-1/people") return { people: [{ user_id: "u-alice", login: "alice", display_name: "Alice", avatar_url: "" }] };
     throw new Error(`unexpected GET ${url}`);
@@ -51,14 +51,14 @@ test("shows nothing when the runs can't be read", async () => {
 test("names the running play and its starter, and clears when a frame ends the run", async () => {
   runs = [run({ state: "running" }), run({ id: "r-0", play_label: "Triage with AI", state: "done" })];
   const client = await renderLine();
-  expect(await screen.findByText("Fix with AI is working on this ticket")).toBeTruthy();
+  expect(await screen.findByText("Fix with AI is working on this doc")).toBeTruthy();
   expect(await screen.findByText(/Run started by Alice/)).toBeTruthy();
 
   await act(async () =>
     dispatch(client)({
       topic: "play.run",
       type: "direct",
-      payload: { trail_id: "r-1", play_id: "pl-1", target_type: "ticket", target_id: "t-1", state: "done", activity: null, question: null, ended_at: new Date().toISOString(), last_error: "" },
+      payload: { trail_id: "r-1", play_id: "pl-1", target_type: "doc", target_id: "d-1", state: "done", activity: null, question: null, ended_at: new Date().toISOString(), last_error: "" },
     }),
   );
 

@@ -3257,7 +3257,6 @@ segment's pill and a mark that changes; a dragged ticket keeps the finger's own 
 | A stage, a reply or a run's state changes | its mark pops once from 0.8, never as the screen opens |
 | A fold opens | its content fades in over 180ms, on a stack dropping 6pt into place |
 | Someone else's message | rises 8pt over 200ms |
-| Unread | the dot shrinks to 0.6 as it fades over 150ms |
 | Late content | rises 6pt over 200ms where the skeleton stood; nothing already kept on the phone animates in |
 | The mark while a play runs | one eased turn of 1.1s every 7s, then rest; only a loader turns without a stop, since a mark that never rested had the phone draw every frame |
 | Reduced motion | springs jump, the mark holds still, everything else is a fade of 150ms at most |

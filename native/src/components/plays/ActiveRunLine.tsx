@@ -9,24 +9,21 @@ import { useFetchTargetRuns } from "@/hooks/TrailHooks";
 import { useOpenRun } from "@/hooks/useOpenRun";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { cn } from "@/lib/utils";
-import type { RunTab } from "@/models/Play";
 
 interface ActiveRunLineProps {
-  targetType: "ticket" | "doc";
-  targetId: string;
-  tab: RunTab;
+  docId: string;
   className?: string;
 }
 
 // Sits above the body: a run's save replaces it, so which play runs, who started it and since when belong beside the text.
 // It reads the runs list the Plays section below already holds, and that list follows each run's frames, so it clears on its own.
-export const ActiveRunLine = ({ targetType, targetId, tab, className }: ActiveRunLineProps) => {
-  const open = useOpenRun(tab);
+export const ActiveRunLine = ({ docId, className }: ActiveRunLineProps) => {
+  const open = useOpenRun("more");
   const memberName = useMemberNamer(useCurrentWorkspaceId());
-  const { data: runs } = useFetchTargetRuns(targetType, targetId);
+  const { data: runs } = useFetchTargetRuns("doc", docId);
   const run = runs?.find((r) => isTrailActive(r.state));
   if (!run) return null;
-  const doing = runDoing(run.state, run.question, targetType);
+  const doing = runDoing(run.state, run.question, "doc");
   const starter = memberName(run.starter_id);
   return (
     <Row
