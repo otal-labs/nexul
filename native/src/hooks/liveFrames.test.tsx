@@ -25,7 +25,7 @@ const openPhone = async (server: LiveServer) => {
   jest.mocked(api.patch).mockImplementation((path, body) => server.moveTicket(path.split("/")[3] ?? "", (body as { status: string }).status));
   const replay = createLiveReplay(client, { hashKey, matchQuery });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  const board = await renderHook(() => useFetchBoardTickets("p-1"), { wrapper });
+  const board = await renderHook(() => useFetchBoardTickets("p-1", true), { wrapper });
   const status = await renderHook(() => useUpdateTicketStatus(), { wrapper });
   const closers = [ticket.subscribe(() => undefined), thread.subscribe(() => undefined), replay.stop];
   return {

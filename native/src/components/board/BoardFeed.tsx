@@ -29,8 +29,9 @@ interface BoardFeedProps {
   statuses: BoardStatus[];
   tickets: Ticket[];
   ticketTypes: TicketType[] | undefined;
-  // False while the done tickets are on their way.
+  // False while the done tickets aren't here; doneCounts then says how many each column holds, once it is read.
   doneIn: boolean;
+  doneCounts: Record<string, number> | undefined;
   header: ReactElement;
   onMove: (ticketId: string, statusId: string) => void;
 }
@@ -42,7 +43,7 @@ const rowKey = (row: BoardRow) => row.key;
 const rowKind = (row: BoardRow) => row.kind;
 
 // Every status's section in one list, and the layer a held row is dragged on over it.
-export const BoardFeed = ({ project, statuses, tickets, ticketTypes, doneIn, header, onMove }: BoardFeedProps) => {
+export const BoardFeed = ({ project, statuses, tickets, ticketTypes, doneIn, doneCounts, header, onMove }: BoardFeedProps) => {
   const router = useRouter();
   const { progressViewOffset: _, ...list } = useScreenList();
   const personOf = useTicketPersonLookup(useCurrentWorkspaceId());
@@ -52,8 +53,8 @@ export const BoardFeed = ({ project, statuses, tickets, ticketTypes, doneIn, hea
   const { data: proven } = useFetchProvenTickets(project.id);
   const { data: agents } = useFetchTicketAgents(project.id);
   const rows = useMemo(
-    () => buildBoardRows({ statuses, tickets, ticketTypes, folds, subProgress, proven, agents, personOf, doneIn }),
-    [statuses, tickets, ticketTypes, folds, subProgress, proven, agents, personOf, doneIn],
+    () => buildBoardRows({ statuses, tickets, ticketTypes, folds, subProgress, proven, agents, personOf, doneIn, doneCounts }),
+    [statuses, tickets, ticketTypes, folds, subProgress, proven, agents, personOf, doneIn, doneCounts],
   );
   const toggleSection = useCallback((statusId: string, open: boolean) => setFolded(project.id, statusId, open), [project.id, setFolded]);
   const readAhead = useReadAhead();

@@ -143,6 +143,7 @@ const responses: Record<string, unknown> = {
   "/api/permissions/explain?resource_type=channel&resource_id=c1": { effective: [] },
   "/api/pairing/computers": { computers: [] },
   "/api/projects?workspace_id=ws-1": [{ id: "p-1", name: "Nexul", prefix: "NEX" }],
+  "/api/projects/p-1/ticket-counts": { tickets_by_status: { "st-todo": 3 } },
   "/api/projects/p-1": { id: "p-1", name: "Nexul", prefix: "NEX" },
   "/api/statuses?project_id=p-1": [{ id: "st-todo", name: "Todo", position: 0, kind: "backlog" }],
   "/api/ticket-types?project_id=p-1": [],
@@ -333,8 +334,8 @@ describe("a cold start with every answer kept", () => {
     expect(new Set(warm).size).toBe(warm.length);
     expect(warm.filter((path) => !cold.includes(path))).toEqual([]);
     expect(warm.length).toBeLessThanOrEqual(cold.length);
-    // The whole board is on screen, so its open tickets aren't asked for first.
-    expect(warm.filter((path) => path.endsWith("&open=true"))).toEqual([]);
+    // Done is folded, so nothing asks for the tickets in it.
+    expect(warm.filter((path) => path.startsWith("/api/tickets?"))).toEqual(["/api/tickets?project_id=p-1&without=body&open=true"]);
     // Only the server's own answer says which message was last, so the thread isn't marked read yet.
     expect(jest.mocked(api.post).mock.calls.map(([path]) => path).filter((path) => path.endsWith("/read"))).toEqual([]);
   });
@@ -393,10 +394,10 @@ describe("requests a session sends", () => {
     expect(jest.mocked(fetchAbout).mock.calls.length - aboutBefore).toBe(1);
     const shown: Record<string, string[]> = {};
     for (const name of ["chats", "chat", "board", "ticket", "deploys"]) shown[name] = await requestsDuring(client, () => show(name));
-    expect(Object.fromEntries(Object.entries(shown).map(([name, gets]) => [name, gets.length]))).toEqual({ chats: 6, chat: 5, board: 7, ticket: 6, deploys: 4 });
+    expect(Object.fromEntries(Object.entries(shown).map(([name, gets]) => [name, gets.length]))).toEqual({ chats: 6, chat: 5, board: 8, ticket: 6, deploys: 4 });
     const every = [...back, ...Object.values(shown).flat()];
     expect(new Set(every).size).toBe(every.length);
-    expect(every).toHaveLength(35);
+    expect(every).toHaveLength(36);
     for (const name of ["inbox", "chats", "chat", "board", "ticket", "deploys"]) expect(await requestsDuring(client, () => show(name))).toEqual([]);
   });
 
@@ -447,7 +448,7 @@ describe("requests a session sends", () => {
       const gets = await requestsDuring(client, () => dispatch(client)(ticketFrame(topic, "t-1")));
 
       expect(gets).toEqual(expected);
-      expect(client.getQueryData<{ title: string }[]>(["getTicketsByProject", "p-1"])?.[0]?.title).toBe("Renamed");
+      expect(client.getQueryData<{ title: string }[]>(["getTicketsByProject", "p-1", "open"])?.[0]?.title).toBe("Renamed");
     },
   );
 
@@ -472,7 +473,7 @@ describe("requests a session sends", () => {
 
     const gets = await requestsDuring(client, () => dispatch(client)(ticketFrame("ticket.status_changed", "t-9")));
 
-    expect(gets.sort()).toEqual([LANE, "/api/tickets?project_id=p-1&without=body"].sort());
+    expect(gets.sort()).toEqual([LANE, "/api/tickets?project_id=p-1&without=body&open=true"].sort());
   });
 
   const runFrame = (trailId: string, summary = "go test ./...") => ({
@@ -569,7 +570,7 @@ describe("requests a session sends", () => {
     const gets = await requestsDuring(client, () => dispatch(client)(roleFrame("r-member")));
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(35);
+    expect(gets).toHaveLength(36);
   });
 
   const unreadPath = "/api/chat/unread?workspace_id=ws-1";

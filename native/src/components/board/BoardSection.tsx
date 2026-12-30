@@ -1,8 +1,11 @@
 import { useCallback } from "react";
 import { View } from "react-native";
 
+import { StatusKind } from "@nexul/client-core/boardStage";
+
 import { BoardCycleLine } from "@/components/board/BoardCycleLine";
 import { BoardFeed } from "@/components/board/BoardFeed";
+import { isFolded } from "@/components/board/BoardRows";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { HandOff, useLoaderShown } from "@/components/HandOff";
@@ -30,7 +33,11 @@ const EMPTY: Record<BoardLook, { title: string; message?: string }> = {
 // One project's board, the way the viewer last looked at it.
 export const BoardSection = ({ project }: { project: Project }) => {
   const { data: statuses, error: statusesError } = useFetchProjectStatuses(project.id);
-  const { tickets, doneIn, error: ticketsError } = useFetchBoardTickets(project.id);
+  const folds = useBoardStore((s) => s.folds[project.id]);
+  // Every other way to look at the board filters the done tickets too, whose count only the tickets themselves give.
+  const filtered = useBoardStore((s) => (s.looks[project.id] ?? (s.views[project.id] ? "view" : "all")) !== "all");
+  const doneOpen = statuses?.some((status) => status.kind === StatusKind.Done && !isFolded(status, folds)) ?? false;
+  const { tickets, doneIn, counts, error: ticketsError } = useFetchBoardTickets(project.id, filtered || doneOpen);
   const { data: ticketTypes } = useFetchProjectTicketTypes(project.id);
   const { look, segments, tickets: kept, cycle, deleted } = useBoardLook({ projectId: project.id, tickets, statuses, ticketTypes });
   const setLook = useBoardStore((s) => s.setLook);
@@ -42,7 +49,9 @@ export const BoardSection = ({ project }: { project: Project }) => {
   const loaded = !!statuses && !!tickets;
   const isPending = !error && !loaded;
   const waited = useLoaderShown(isPending);
-  const nothing = doneIn && kept?.length === 0;
+  const doneCounts = filtered ? undefined : counts;
+  const noneDone = doneIn || (!!doneCounts && !!statuses && statuses.every((status) => status.kind !== StatusKind.Done || !doneCounts[status.id]));
+  const nothing = noneDone && kept?.length === 0;
 
   return (
     <>
@@ -64,6 +73,7 @@ export const BoardSection = ({ project }: { project: Project }) => {
             tickets={kept ?? []}
             ticketTypes={ticketTypes}
             doneIn={doneIn}
+            doneCounts={doneCounts}
             onMove={move}
             header={
               <View>

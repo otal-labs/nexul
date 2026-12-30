@@ -39,8 +39,9 @@ interface BoardRowsInput {
   proven: Record<string, boolean> | undefined;
   agents: Record<string, string> | undefined;
   personOf: (ref: TicketPersonRef) => Person;
-  // False while the done tickets are on their way, when no count of a done status is true.
+  // False while the done tickets aren't here, when a done status is counted by doneCounts or not at all.
   doneIn: boolean;
+  doneCounts: Record<string, number> | undefined;
 }
 
 // What is under way comes before what waits, so the first screen is the work and not the backlog.
@@ -53,7 +54,7 @@ const PLACE: Record<StatusKind, number> = {
 };
 
 // Each status is flattened to a head row, then its tickets in position order unless it is folded, so a list mounts only the rows in view.
-export const buildBoardRows = ({ statuses, tickets, ticketTypes, folds, subProgress, proven, agents, personOf, doneIn }: BoardRowsInput): BoardRow[] => {
+export const buildBoardRows = ({ statuses, tickets, ticketTypes, folds, subProgress, proven, agents, personOf, doneIn, doneCounts }: BoardRowsInput): BoardRow[] => {
   const types = new Map(ticketTypes?.map((type) => [type.id, type.name]));
   const byStatus = new Map<string, Ticket[]>();
   for (const ticket of tickets) {
@@ -63,12 +64,16 @@ export const buildBoardRows = ({ statuses, tickets, ticketTypes, folds, subProgr
   }
   const inPlace = [...statuses].sort((a, b) => PLACE[a.kind] - PLACE[b.kind] || a.position - b.position);
   // A status with nothing in it says nothing while others have tickets; a picked-up row still finds it in the drop bar.
-  const told = tickets.length === 0 ? inPlace : inPlace.filter((status) => byStatus.has(status.id) || (status.kind === StatusKind.Done && !doneIn));
+  const away = (status: BoardStatus) => status.kind === StatusKind.Done && !doneIn;
+  const countOf = (status: BoardStatus) => {
+    if (away(status)) return doneCounts && (doneCounts[status.id] ?? 0);
+    return byStatus.get(status.id)?.length ?? 0;
+  };
+  const told = tickets.length === 0 ? inPlace : inPlace.filter((status) => byStatus.has(status.id) || (away(status) && countOf(status) !== 0));
   return told.flatMap((status, i): BoardRow[] => {
     const column = byStatus.get(status.id) ?? [];
     const open = !isFolded(status, folds);
-    const count = doneIn || status.kind !== StatusKind.Done ? column.length : undefined;
-    const head: BoardRow = { kind: "head", key: `head-${status.id}`, status, count, open, first: i === 0 };
+    const head: BoardRow = { kind: "head", key: `head-${status.id}`, status, count: countOf(status), open, first: i === 0 };
     if (!open) return [head];
     return [
       head,
