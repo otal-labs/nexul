@@ -1,11 +1,11 @@
-import type { ReactElement } from "react";
-import { FlatList } from "react-native";
+import { LegendList } from "@legendapp/list/react-native";
+import { useCallback, type ReactElement } from "react";
 
-import { InboxHeader } from "@/components/inbox/InboxHeader";
 import { LanesSection } from "@/components/inbox/LanesSection";
 import { NotificationRow } from "@/components/inbox/NotificationRow";
-import { SectionHead } from "@/components/SectionHead";
 import { RefreshList } from "@/components/RefreshList";
+import { useScreenList } from "@/components/screen/Screen";
+import { SectionHead } from "@/components/SectionHead";
 import type { Notification } from "@/models/Notification";
 
 interface NotificationFeedProps {
@@ -21,20 +21,28 @@ interface NotificationFeedProps {
 }
 
 // Order is the server's (newest first, ORDER BY created_at DESC); the feed renders it as given.
-export const NotificationFeed = ({ notifications, lanes, empty, refreshing, onRefresh, onSelect, onMarkRead, onMarkUnread }: NotificationFeedProps) => (
-  <FlatList
-    data={notifications}
-    keyExtractor={(notification) => notification.id}
-    ListHeaderComponent={
-      <>
-        <InboxHeader notifications={notifications} />
-        {lanes && <LanesSection />}
-        {lanes && <SectionHead className="px-5 pb-1">Notifications</SectionHead>}
-      </>
-    }
-    ListEmptyComponent={empty}
-    contentContainerClassName="pb-6"
-    renderItem={({ item }) => <NotificationRow notification={item} onPress={onSelect} onMarkRead={onMarkRead} onMarkUnread={onMarkUnread} />}
-    refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} />}
-  />
-);
+export const NotificationFeed = ({ notifications, lanes, empty, refreshing, onRefresh, onSelect, onMarkRead, onMarkUnread }: NotificationFeedProps) => {
+  const { progressViewOffset, ...list } = useScreenList();
+  const renderItem = useCallback(
+    ({ item }: { item: Notification }) => <NotificationRow notification={item} onPress={onSelect} onMarkRead={onMarkRead} onMarkUnread={onMarkUnread} />,
+    [onSelect, onMarkRead, onMarkUnread],
+  );
+  return (
+    <LegendList
+      {...list}
+      className="flex-1"
+      data={notifications}
+      keyExtractor={(notification) => notification.id}
+      estimatedItemSize={62}
+      ListHeaderComponent={
+        <>
+          {lanes && <LanesSection />}
+          {lanes && <SectionHead>Notifications</SectionHead>}
+        </>
+      }
+      ListEmptyComponent={empty}
+      renderItem={renderItem}
+      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={progressViewOffset} />}
+    />
+  );
+};

@@ -1,27 +1,37 @@
 import { useRouter, type Href } from "expo-router";
-import GitPullRequest from "lucide-react-native/icons/git-pull-request";
 import { useState } from "react";
-import { Linking, Pressable, ScrollView, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 
-import { LANES, laneDot, laneEmptyLine, laneLabel, laneShort, laneWhy, pullRequestURL, type Lane, type LaneItem } from "@nexul/client-core/ticketLane";
+import { LANES, laneEmptyLine, laneLabel, laneShort, laneWhy, pullRequestURL, type Lane, type LaneItem } from "@nexul/client-core/ticketLane";
+import { StatusKind } from "@nexul/client-core/boardStage";
 
-import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { SectionHead } from "@/components/SectionHead";
-import { RelativeTime } from "@/components/RelativeTime";
+import { Orbit } from "@/components/Orbit";
+import { Row } from "@/components/Row";
+import { Segments } from "@/components/Segments";
+import { Skeleton } from "@/components/Skeleton";
+import { StatusGlyph } from "@/components/StatusGlyph";
 import { Button } from "@/components/ui/button";
+import { CircleQuestionMark, GitPullRequest } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchLane } from "@/hooks/TicketLaneHooks";
-import { cn } from "@/lib/utils";
 import { laneRowRoute, type LaneTicket } from "@/models/TicketLane";
 
 const FIRST = 5;
 const MORE = 20;
 const MAX = 100;
+
+// The row's mark says what the lane does: a question to answer, a play turning, a stage to look at.
+const LaneMark = ({ item }: { item: LaneItem<LaneTicket> }) => {
+  if (item.reason === "question") return <Icon as={CircleQuestionMark} className="size-[18px] text-brand" />;
+  if (item.reason === "run") return <Orbit size={20} live className="-mx-px" />;
+  if (item.reason === "to_test") return <StatusGlyph kind={StatusKind.Testing} />;
+  if (item.lane === "ready_to_merge") return <StatusGlyph kind={StatusKind.Done} />;
+  if (item.lane === "working") return <StatusGlyph kind={StatusKind.Progress} />;
+  return <StatusGlyph kind={StatusKind.Review} />;
+};
 
 // The row opens the ticket, or a question's run; a pull request reason also opens the pull request, beside the row.
 const LaneRow = ({ item, prefix }: { item: LaneItem<LaneTicket>; prefix: string | undefined }) => {
@@ -30,39 +40,23 @@ const LaneRow = ({ item, prefix }: { item: LaneItem<LaneTicket>; prefix: string 
   const key = prefix ? `${prefix}-${ticket.number}` : `#${ticket.number}`;
   const why = `${laneWhy({ ...item, claim: ticket.claim })}${pr ? ` #${pr.number}` : ""}`;
   return (
-    <View className="flex-row items-start">
-      <Pressable
-        role="button"
+    <View className="flex-row items-center">
+      <Row
+        className="flex-1"
         aria-label={`${ticket.title}, ${key}, ${why}`}
+        leading={<LaneMark item={item} />}
+        title={ticket.title}
+        sub={`${key} · ${why}`}
         onPress={() => router.push(laneRowRoute(item) as Href, { withAnchor: true })}
-        className="min-h-14 min-w-0 flex-1 flex-row gap-3 px-5 py-2.5 active:bg-accent"
-      >
-        <View className="h-6 w-2 items-center justify-center">
-          <View className={cn("size-2 rounded-full", laneDot[item.lane])} />
-        </View>
-        <View className="min-w-0 flex-1 gap-0.5">
-          <View className="flex-row items-start gap-3">
-            <Text numberOfLines={2} className="min-w-0 flex-1 text-body font-medium">
-              {ticket.title}
-            </Text>
-            <Text className="font-mono text-xs leading-6 text-muted-foreground">
-              <RelativeTime iso={ticket.updated_at} />
-            </Text>
-          </View>
-          <Text className="text-row text-muted-foreground">
-            <Text className="font-mono text-xs text-muted-foreground">{key}</Text>
-            {` · ${why}`}
-          </Text>
-        </View>
-      </Pressable>
+      />
       {pr && (
         <Pressable
           role="link"
           aria-label={`Open ${pr.owner}/${pr.repo}#${pr.number}`}
           onPress={() => void Linking.openURL(pullRequestURL(pr))}
-          className="mr-2 size-12 items-center justify-center rounded-lg active:bg-accent"
+          className="-ml-4 mr-2.5 size-12 items-center justify-center rounded-full active:bg-accent"
         >
-          <Icon as={GitPullRequest} className="size-4 text-muted-foreground" />
+          <Icon as={GitPullRequest} className="size-[18px] text-muted-foreground" />
         </Pressable>
       )}
     </View>
@@ -78,44 +72,25 @@ export const LanesSection = () => {
   const prefixOf = (projectId: string) => projects?.find((p) => p.id === projectId)?.prefix;
   const nothing = !!data && LANES.every((l) => data.counts[l] === 0);
   const hidden = data ? Math.min(data.total, MAX) - data.items.length : 0;
-  const pick = (value: string | undefined) => {
-    if (!value) return;
-    setLane(value as Lane);
+  const pick = (value: Lane) => {
+    setLane(value);
     setLimit(FIRST);
   };
 
   return (
-    <View aria-label="Your lanes" className="gap-2 pb-4">
-      <SectionHead className="px-5">Your lanes</SectionHead>
-      {isPending && <LoadingDisplay message="Loading your lanes" />}
+    <View aria-label="Your lanes" className="pb-2">
+      {isPending && <Skeleton message="Loading your lanes" rows={3} />}
       {error && <ErrorDisplay error={error} />}
-      {nothing && (
-        <View className="px-5">
-          <EmptyRow message="Nothing needs you." />
-        </View>
-      )}
+      {nothing && <Text className="px-5 py-3 text-label text-muted-foreground">Nothing needs you.</Text>}
       {data && !nothing && (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-5">
-            <ToggleGroup type="single" variant="outline" value={lane} onValueChange={pick} aria-label="Lane">
-              {LANES.map((l, i) => (
-                <ToggleGroupItem
-                  key={l}
-                  value={l}
-                  aria-label={`${laneLabel[l]}, ${data.counts[l]}`}
-                  className="min-h-11 gap-1.5 px-3"
-                >
-                  <Text>{laneShort[l]}</Text>
-                  {data.counts[l] > 0 && <Text className="font-mono text-xs text-muted-foreground">{data.counts[l]}</Text>}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </ScrollView>
-          {data.items.length === 0 && (
-            <View className="px-5">
-              <EmptyRow message={laneEmptyLine[lane]} />
-            </View>
-          )}
+          <Segments
+            label="Lane"
+            value={lane}
+            onChange={pick}
+            segments={LANES.map((l) => ({ value: l, label: laneShort[l], name: laneLabel[l], count: data.counts[l] || undefined }))}
+          />
+          {data.items.length === 0 && <Text className="px-5 py-3 text-label text-muted-foreground">{laneEmptyLine[lane]}</Text>}
           {data.items.length > 0 && (
             <View role="list" aria-label={laneLabel[lane]}>
               {data.items.map((item) => (
@@ -124,12 +99,13 @@ export const LanesSection = () => {
             </View>
           )}
           {hidden > 0 && (
-            <Button variant="ghost" size="sm" className="self-start px-5" onPress={() => setLimit((n) => Math.min(n + MORE, MAX))}>
-              <Text className="text-sm text-muted-foreground">{`${hidden} more`}</Text>
+            <Button variant="ghost" size="sm" className="ml-9 self-start" onPress={() => setLimit((n) => Math.min(n + MORE, MAX))}>
+              <Text className="text-muted-foreground">{`${hidden} more`}</Text>
             </Button>
           )}
         </>
       )}
+      <View className="mt-2 h-px bg-border" />
     </View>
   );
 };

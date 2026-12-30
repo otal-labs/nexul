@@ -27,7 +27,7 @@ export const UnreadDot = ({ unread, className }: UnreadDotProps) => {
       accessible={unread}
       accessibilityLabel={unread ? "Unread" : undefined}
       style={style}
-      className={cn("size-2.5 rounded-full border-2 border-background bg-brand", className)}
+      className={cn("size-2 rounded-full bg-brand", className)}
     />
   );
 };

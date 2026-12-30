@@ -1,17 +1,18 @@
 import { useRouter, type Href } from "expo-router";
-import Inbox from "lucide-react-native/icons/inbox";
+import { useCallback } from "react";
 
 import { NotificationKind, SubjectType } from "@nexul/client-core/notifications";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { HandOff, useLoaderShown } from "@/components/HandOff";
-import { InboxHeader } from "@/components/inbox/InboxHeader";
 import { LanesSection } from "@/components/inbox/LanesSection";
 import { NotificationFeed } from "@/components/inbox/NotificationFeed";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { FieldScreen } from "@/components/FieldScreen";
-import { useFetchNotifications, useMarkNotificationRead, useMarkNotificationUnread } from "@/hooks/NotificationHooks";
+import { Screen, ScreenFill } from "@/components/screen/Screen";
+import { Skeleton } from "@/components/Skeleton";
+import { CapsuleButton } from "@/components/ui/capsule";
+import { CheckCheck, Inbox, Search } from "@/components/ui/glyphs";
+import { useFetchNotifications, useMarkAllNotificationsRead, useMarkNotificationRead, useMarkNotificationUnread } from "@/hooks/NotificationHooks";
 import { fetchOwnWaitingRun } from "@/hooks/TrailHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import type { Notification } from "@/models/Notification";
@@ -79,28 +80,46 @@ const emptyMessage = "Assignments, mentions and play runs waiting on you land he
 export const InboxScreen = () => {
   const router = useRouter();
   const { data, error, isPending, isRefetching, refetch } = useFetchNotifications();
-  const markRead = useMarkNotificationRead();
-  const markUnread = useMarkNotificationUnread();
+  const { mutate: markRead } = useMarkNotificationRead();
+  const { mutate: markUnread } = useMarkNotificationUnread();
+  const markAllRead = useMarkAllNotificationsRead();
   const canReadTickets = useAreaAccess()?.("tickets") ?? false;
   const waited = useLoaderShown(isPending);
+  const unread = data?.some((n) => !n.read) ?? false;
 
-  const onSelect = async (notification: Notification) => {
-    if (!notification.read) markRead.mutate(notification.id);
-    const target = (await waitingRunRoute(notification, canReadTickets)) ?? subjectRoute(notification, canReadTickets);
-    if (target) router.push(target, { withAnchor: true });
-  };
-
-  // With lanes on top, an empty inbox still scrolls as one list, so the empty state sits under them instead of over them.
-  const feed = !!data && (data.length > 0 || canReadTickets);
+  const onSelect = useCallback(
+    async (notification: Notification) => {
+      if (!notification.read) markRead(notification.id);
+      const target = (await waitingRunRoute(notification, canReadTickets)) ?? subjectRoute(notification, canReadTickets);
+      if (target) router.push(target, { withAnchor: true });
+    },
+    [markRead, canReadTickets, router],
+  );
 
   return (
-    <FieldScreen>
-      {!feed && <InboxHeader notifications={data} />}
-      {!feed && canReadTickets && <LanesSection />}
-      {isPending && <LoadingDisplay message="Loading the inbox" />}
-      {error && <ErrorDisplay error={error} />}
-      {data && !feed && <EmptyState icon={Inbox} title="Nothing needs you" message={emptyMessage} />}
-      {data && feed && (
+    <Screen
+      root
+      title="Inbox"
+      actions={
+        <>
+          <CapsuleButton icon={Search} label="Search" onPress={() => router.push("/more/search")} />
+          <CapsuleButton icon={CheckCheck} label="Mark all read" disabled={!unread || markAllRead.isPending} onPress={() => markAllRead.mutate()} />
+        </>
+      }
+    >
+      {!data && (
+        <ScreenFill>
+          {canReadTickets && <LanesSection />}
+          {isPending && <Skeleton message="Loading the inbox" mark={38} sub />}
+          {error && <ErrorDisplay error={error} />}
+        </ScreenFill>
+      )}
+      {data && data.length === 0 && !canReadTickets && (
+        <ScreenFill>
+          <EmptyState icon={Inbox} title="Nothing needs you" message={emptyMessage} />
+        </ScreenFill>
+      )}
+      {data && (data.length > 0 || canReadTickets) && (
         <HandOff after={waited}>
           <NotificationFeed
             notifications={data}
@@ -108,12 +127,12 @@ export const InboxScreen = () => {
             empty={<EmptyState size="compact" icon={Inbox} title="No notifications" message={emptyMessage} />}
             refreshing={isRefetching}
             onRefresh={() => void refetch()}
-            onSelect={(notification) => void onSelect(notification)}
-            onMarkRead={(notification) => markRead.mutate(notification.id)}
-            onMarkUnread={(notification) => markUnread.mutate(notification.id)}
+            onSelect={onSelect}
+            onMarkRead={(notification) => markRead(notification.id)}
+            onMarkUnread={(notification) => markUnread(notification.id)}
           />
         </HandOff>
       )}
-    </FieldScreen>
+    </Screen>
   );
 };
