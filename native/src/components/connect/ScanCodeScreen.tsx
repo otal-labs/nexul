@@ -1,7 +1,7 @@
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
-import { View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AppState, Linking, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -13,11 +13,19 @@ import { parseConnectLink } from "@/lib/connectLink";
 import { cn } from "@/lib/utils";
 
 export const ScanCodeScreen = () => {
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, readPermission] = useCameraPermissions();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const handled = useRef(false);
   const [rejected, setRejected] = useState(false);
+
+  // Turned on in the phone's settings, which tells the app nothing.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (status) => {
+      if (status === "active") void readPermission();
+    });
+    return () => subscription.remove();
+  }, [readPermission]);
 
   const onBarcodeScanned = ({ data }: BarcodeScanningResult) => {
     if (handled.current) return;
@@ -37,9 +45,19 @@ export const ScanCodeScreen = () => {
       {permission && !permission.granted && (
         <View className="flex-1 justify-center gap-5 px-6">
           <Text className="text-body text-muted-foreground">The camera reads the code shown on the Devices page. Nothing is recorded.</Text>
-          <Button variant="outline" onPress={() => void requestPermission()}>
-            <Text>Allow the camera</Text>
-          </Button>
+          {permission.canAskAgain && (
+            <Button variant="outline" onPress={() => void requestPermission()}>
+              <Text>Allow the camera</Text>
+            </Button>
+          )}
+          {!permission.canAskAgain && (
+            <>
+              <Text className="text-body">{"The camera is off for Nexul, and only the phone's settings can turn it on."}</Text>
+              <Button variant="outline" onPress={() => void Linking.openSettings()}>
+                <Text>{"Open the phone's settings"}</Text>
+              </Button>
+            </>
+          )}
         </View>
       )}
       {permission?.granted && (
