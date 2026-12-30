@@ -7,7 +7,7 @@ import { ApiError } from "@/api/errors";
 import { AuditChainScreen } from "@/components/audit/AuditChainScreen";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
-jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn() }) }));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock("@/hooks/useActionState", () => ({ useActionState: () => ({ state: "live" }) }));
 

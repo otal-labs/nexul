@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { View } from "react-native";
+import { memo, useState } from "react";
+import { Pressable, View } from "react-native";
 
 import {
   ACCOUNT_ACTION_LABEL,
@@ -18,6 +18,8 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { Button } from "@/components/ui/button";
+import { ChevronDown, ChevronUp } from "@/components/ui/glyphs";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useRemoveAccount, useStoppingDestinations, useUpdateAccountStatus, useWithoutOwner } from "@/hooks/AccessReviewHooks";
 import { useFetchMe } from "@/hooks/AuthHooks";
@@ -45,12 +47,12 @@ const tokenUse = (token: AccessReviewToken) => {
 };
 
 const TokenRow = ({ token }: { token: AccessReviewToken }) => (
-  <View className="gap-0.5">
-    <Text numberOfLines={2} className="text-row">
+  <View>
+    <Text numberOfLines={2} className="text-label font-medium">
       {token.name}
     </Text>
-    <Text className="text-xs text-muted-foreground">
-      {tokenKindLabel[token.kind]} · {tokenProjects(token)} · <Text className={cn("text-xs", token.stale ? "text-warning" : "text-muted-foreground")}>{tokenUse(token)}</Text>
+    <Text className="text-row text-muted-foreground">
+      {tokenKindLabel[token.kind]} · {tokenProjects(token)} · <Text className={cn("text-row", token.stale ? "text-warning" : "text-muted-foreground")}>{tokenUse(token)}</Text>
     </Text>
   </View>
 );
@@ -94,9 +96,9 @@ const AccountActions = ({ person }: { person: AccessReviewPerson }) => {
         </View>
       )}
       {confirm && (
-        <View className="gap-2 rounded-lg bg-surface-2 px-3 py-3">
-          <Text className="text-row font-medium">{confirm.title}</Text>
-          <Text className="text-row text-muted-foreground">{confirm.message}</Text>
+        <View className="gap-2 rounded-xl bg-card px-4 py-3">
+          <Text className="text-body font-medium">{confirm.title}</Text>
+          <Text className="text-label text-soft-foreground">{confirm.message}</Text>
           <View className="flex-row flex-wrap gap-2">
             <Button size="sm" variant={confirm.destructive ? "destructive" : "default"} aria-busy={busy} disabled={busy} onPress={() => run(confirm.action)}>
               <Text>{confirm.confirmLabel}</Text>
@@ -111,39 +113,59 @@ const AccountActions = ({ person }: { person: AccessReviewPerson }) => {
   );
 };
 
-// One account: its roles, its last live sign-in and its tokens, stale ones marked, with the existing account actions.
-export const AccessReviewRow = ({ person, first }: { person: AccessReviewPerson; first: boolean }) => {
+const STATUS_WORD = { active: "", disabled: "Disabled", removed: "Removed" } as const;
+
+interface AccessReviewRowProps {
+  person: AccessReviewPerson;
+  open: boolean;
+  onToggle: (id: string) => void;
+}
+
+// One account by its roles and its last live sign-in, stale ones marked; a tap unfolds its tokens and the account actions.
+const AccessReviewRowView = ({ person, open, onToggle }: AccessReviewRowProps) => {
   const name = reviewName(person);
+  const roles = person.roles.length ? person.roles.map(reviewRoleText).join(", ") : "No roles";
+  const signedIn = person.signed_in_at ? `Signed in ${ago(person.signed_in_at)}` : "No live sign-in";
+  const status = STATUS_WORD[person.status];
   return (
-    <View className={cn("gap-3 px-4 py-3", !first && "border-t border-border")}>
-      <View className="flex-row items-center gap-3">
-        <PersonAvatar person={{ user_id: person.id, login: person.login, display_name: name, avatar_url: person.avatar_url }} size={32} />
-        <View className="min-w-0 flex-1 gap-0.5">
-          <View className="flex-row flex-wrap items-center gap-x-2">
-            <Text numberOfLines={1} className={cn("shrink text-body font-medium", person.status !== "active" && "text-muted-foreground")}>
+    <View>
+      <Pressable
+        role="button"
+        aria-label={[name, status, person.stale && "Stale", signedIn, roles].filter(Boolean).join(", ")}
+        aria-expanded={open}
+        onPress={() => onToggle(person.id)}
+        className="min-h-[60px] flex-row items-center gap-3 px-5 py-2 active:bg-accent"
+      >
+        <PersonAvatar person={{ user_id: person.id, login: person.login, display_name: name, avatar_url: person.avatar_url }} size={38} />
+        <View className="min-w-0 flex-1">
+          <View className="flex-row items-baseline gap-2">
+            <Text numberOfLines={1} className={cn("shrink text-body font-medium tracking-[-0.2px]", person.status !== "active" && "text-muted-foreground")}>
               {name}
             </Text>
-            {person.status === "disabled" && <Text className="text-xs text-muted-foreground">Disabled</Text>}
-            {person.status === "removed" && <Text className="text-xs text-destructive">Removed</Text>}
-            {person.stale && (
-              <View className="flex-row items-center gap-1">
-                <View className="size-2 rounded-full bg-warning-mark" />
-                <Text className="text-xs text-warning">Stale</Text>
-              </View>
-            )}
+            {!!status && <Text className={cn("text-row", person.status === "removed" ? "text-destructive" : "text-muted-foreground")}>{status}</Text>}
           </View>
-          <Text className="text-row text-muted-foreground">{person.roles.length ? person.roles.map(reviewRoleText).join(", ") : "No roles"}</Text>
-          <Text className="text-row text-muted-foreground">{person.signed_in_at ? `Signed in ${ago(person.signed_in_at)}` : "No live sign-in"}</Text>
+          <Text numberOfLines={open ? undefined : 1} className="text-row text-muted-foreground">
+            {roles}
+          </Text>
         </View>
-      </View>
-      {person.tokens.length > 0 && (
-        <View aria-label={`Tokens of ${name}`} className="gap-2 border-l-2 border-border pl-3">
-          {person.tokens.map((token) => (
-            <TokenRow key={token.id} token={token} />
-          ))}
+        {person.stale && <Text className="text-row text-warning">Stale</Text>}
+        <Icon as={open ? ChevronUp : ChevronDown} className="size-4 text-faint" />
+      </Pressable>
+      {open && (
+        <View className="gap-3 pb-4 pl-[70px] pr-5">
+          <Text className="text-row text-muted-foreground">{signedIn}</Text>
+          {person.tokens.length > 0 && (
+            <View aria-label={`Tokens of ${name}`} className="gap-2">
+              {person.tokens.map((token) => (
+                <TokenRow key={token.id} token={token} />
+              ))}
+            </View>
+          )}
+          <AccountActions person={person} />
         </View>
       )}
-      <AccountActions person={person} />
     </View>
   );
 };
+
+export const AccessReviewRow = memo(AccessReviewRowView);
