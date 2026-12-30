@@ -1,32 +1,31 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, userEvent } from "@testing-library/react-native";
-import { DevicesFeed } from "@/components/settings/DevicesFeed";
+
+import { api } from "@/api/client";
+import { DevicesScreen } from "@/components/settings/DevicesScreen";
 import type { Session } from "@/models/User";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
-// SessionHooks pulls in the real queryClient (via sessionStore), which subscribes to this on mount; unmocked, its subscription lacks .remove() under jest.
-jest.mock("expo-network", () => ({
-  addNetworkStateListener: () => ({ remove: () => undefined }),
-  getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),
-}));
+jest.mock("@/api/client", () => ({ api: { get: jest.fn() }, requestJSON: jest.fn() }));
 
 const current: Session = { id: "s-1", client: "phone", platform: "Android", label: "Pixel 9", ip: "10.0.0.1", last_active_at: "2026-08-12T12:00:00Z", current: true };
 const other: Session = { id: "s-2", client: "browser", platform: "Chrome", label: "Desktop", ip: "10.0.0.2", last_active_at: "2026-08-12T11:00:00Z", current: false };
 
 const renderFeed = (sessions: Session[]) => {
+  jest.mocked(api.get).mockResolvedValue({ sessions });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DevicesFeed sessions={sessions} />
+      <DevicesScreen />
     </QueryClientProvider>,
   );
 };
 
 beforeEach(() => mockPush.mockReset());
 
-describe("DevicesFeed", () => {
+describe("DevicesScreen", () => {
   test("shows the current device first, then the others", async () => {
     await renderFeed([other, current]);
 
@@ -38,7 +37,7 @@ describe("DevicesFeed", () => {
   test("signing out one device opens the confirm sheet naming that device", async () => {
     await renderFeed([current, other]);
 
-    await userEvent.setup().press(screen.getByLabelText(/^Sign out /));
+    await userEvent.setup().press(await screen.findByLabelText(/^Sign out Chrome/));
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/more/settings/sign-out",
@@ -49,6 +48,6 @@ describe("DevicesFeed", () => {
   test("sign out everywhere else is disabled with no other devices", async () => {
     await renderFeed([current]);
 
-    expect(screen.getByRole("button", { name: "Sign out everywhere else" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Sign out everywhere else" })).toBeDisabled();
   });
 });

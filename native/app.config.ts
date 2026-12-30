@@ -61,6 +61,8 @@ const config: ExpoConfig = {
   },
   android: {
     package: "io.nexul.app",
+    // The answers kept on the phone (ADR 0612) never leave it in a backup.
+    allowBackup: false,
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-foreground.png",
       monochromeImage: "./assets/adaptive-monochrome.png",

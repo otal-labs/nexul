@@ -28,6 +28,24 @@ jest.mock("expo-sqlite/kv-store", () => {
   };
 });
 
+// The answers kept on disk: empty here, and what is written goes nowhere. keptAnswers.test.tsx runs them on a real SQLite.
+jest.mock("expo-sqlite", () => ({
+  defaultDatabaseDirectory: "",
+  deleteDatabaseSync: () => undefined,
+  openDatabaseSync: () => ({
+    execSync: () => undefined,
+    closeSync: () => undefined,
+    getFirstSync: () => null,
+    runSync: () => undefined,
+    withTransactionSync: (work: () => void) => work(),
+  }),
+}));
+// React Native installs it natively.
+globalThis.requestIdleCallback ??= (run) => {
+  run({ didTimeout: false, timeRemaining: () => 0 });
+  return 0;
+};
+
 jest.mock("expo-network", () => ({
   addNetworkStateListener: () => ({ remove: () => undefined }),
   getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),

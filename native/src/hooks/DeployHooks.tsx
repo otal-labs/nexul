@@ -50,6 +50,7 @@ const deployLogQuery = defineQuery({
   key: getDeployLogKey,
   fetch: (id: string | undefined) => api.get<DeployLogLine[]>(`/api/deploys/${id}/log`),
   refreshes: { "deploy.updated": { patch: (client, p) => void appendDeployLog(client, p.id) } },
+  kept: false,
 });
 
 export const useFetchDeployLog = (id: string | undefined) => useQuery({ ...deployLogQuery.options(id), enabled: !!id });

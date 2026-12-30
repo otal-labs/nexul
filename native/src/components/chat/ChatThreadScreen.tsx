@@ -43,13 +43,14 @@ const ThreadFoot = ({ conversationId, name, error }: ThreadFootProps) => {
 export const ChatThreadScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { data, error, isPending } = useFetchMessages(id);
+  const { data, error, isPending, isFetched } = useFetchMessages(id);
   const waited = useLoaderShown(isPending);
   // A refetch keeps the last messages; a thread that is gone (deleted, or a private channel the viewer left) drops them.
   const gone = isNotFound(error);
   const messages = gone ? undefined : data;
   const latest = messages?.at(-1);
-  useMarkThreadRead(id, latest?.pending ? undefined : latest?.id);
+  // Messages kept from an earlier launch say nothing of what came since, so the thread is read once the server has answered.
+  useMarkThreadRead(id, !isFetched || latest?.pending ? undefined : latest?.id);
   const { name, kind } = useThreadName(id);
   return (
     <KeyboardRoom>
@@ -80,7 +81,7 @@ export const ChatThreadScreen = () => {
           )}
           {messages && messages.length > 0 && (
             <HandOff after={waited}>
-              <MessageList messages={messages} />
+              <MessageList messages={messages} answered={isFetched} />
             </HandOff>
           )}
         </CalendarTitleContext>

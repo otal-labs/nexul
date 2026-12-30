@@ -150,7 +150,8 @@ export const useFetchBoardTickets = (projectId: string | undefined) => {
   const client = useQueryClient();
   const whole = ticketsByProjectQuery.options(projectId);
   const open = openTicketsQuery(projectId);
-  const doneIn = client.getQueryData(whole.queryKey) !== undefined;
+  // Made here, so a list kept from an earlier launch is in before the first render asks for the open tickets.
+  const doneIn = client.getQueryCache().build(client, client.defaultQueryOptions(whole)).state.data !== undefined;
   const first = useQuery({ ...open, enabled: !!projectId && !doneIn });
   const all = useQuery({ ...whole, enabled: !!projectId && (doneIn || first.isFetched) });
   // From here on only the whole list is followed, so the other must not stay behind as an older copy.

@@ -15,6 +15,8 @@ import type { Message } from "@/models/Chat";
 
 interface MessageListProps {
   messages: Message[];
+  // The server has answered since the thread opened; until then these are the messages kept from last time.
+  answered: boolean;
 }
 
 type StreamRow =
@@ -52,13 +54,14 @@ const layOut = (messages: Message[], meId: string | undefined): StreamRow[] => {
 };
 
 // Oldest first and anchored to the end: opens on the newest message and follows new ones while the reader is at the bottom.
-export const MessageList = ({ messages }: MessageListProps) => {
+export const MessageList = ({ messages, answered }: MessageListProps) => {
   const { top, bottom } = useScreenSpace();
   const { data: me } = useFetchMe(true);
   const meId = me?.user.id;
   const mayFile = useTicketProjects().length > 0;
-  // What was on screen when the thread opened never animates.
-  const [seen] = useState(() => new Set(messages.map((m) => m.id)));
+  // What the thread opened with, and what the first answer adds to it, never animates.
+  const [seen, setSeen] = useState<Set<string> | null>(null);
+  if (answered && !seen) setSeen(new Set(messages.map((m) => m.id)));
   const rows = useMemo(() => layOut(messages, meId), [messages, meId]);
 
   const renderItem = useCallback(
@@ -66,9 +69,9 @@ export const MessageList = ({ messages }: MessageListProps) => {
       if (item.kind === "day") return <ChatDayDivider label={item.label} />;
       // Your confirmed copy replaces the pending row, so only the pending one rises; anyone else's new message arrives.
       const arrivalOf = (): Arrival | undefined => {
-        if (seen.has(item.message.id)) return undefined;
+        if (seen?.has(item.message.id)) return undefined;
         if (item.message.pending) return "rise";
-        return item.own ? undefined : "arrive";
+        return !seen || item.own ? undefined : "arrive";
       };
       return (
         <MessageArrival arrival={arrivalOf()}>

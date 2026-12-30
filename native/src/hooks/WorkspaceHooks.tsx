@@ -52,7 +52,7 @@ export const useFetchMyRole = (inWorkspace?: string) => {
 // Answers for projectId from what the viewer holds in it (ADR 0148); with none, for any project they are in.
 export const useAreaAccess = (projectId?: string): ((area: Area) => boolean) | undefined => {
   const { data, isFetched } = useFetchMyRole();
-  if (!isFetched) return undefined;
+  if (!data && !isFetched) return undefined;
   const held = projectPermissions(data, projectId);
   return (area) => held.includes(AREA_PERMISSION[area]);
 };

@@ -14,6 +14,7 @@ const searchWorkspaceQuery = defineQuery({
   fetch: (workspaceId: string | undefined, q: string) =>
     api.get<SearchFound>(`/api/search?limit=5&workspace_id=${encodeURIComponent(workspaceId ?? "")}&q=${encodeURIComponent(q)}`),
   refreshes: { "access.grant.changed": "all" },
+  kept: false,
 });
 
 // Fetches once typing pauses for 250ms, so a word typed fast sends one request, not one per letter.

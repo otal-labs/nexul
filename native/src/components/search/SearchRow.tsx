@@ -1,10 +1,9 @@
-import { Pressable, View } from "react-native";
-import { useCSSVariable } from "uniwind";
 
 import type { SearchHit, SearchKind } from "@nexul/client-core/search";
 
+import { Row } from "@/components/Row";
 import { Box, Brain, FileText, GitPullRequest, type Glyph, Hash, Package, Ticket } from "@/components/ui/glyphs";
-import { Text } from "@/components/ui/text";
+import { Icon } from "@/components/ui/icon";
 
 // The kinds the phone has a screen for; automations stay on the web.
 export const phoneSearchKinds: SearchKind[] = ["ticket", "doc", "pull_request", "stack", "channel", "release", "memory"];
@@ -16,19 +15,11 @@ interface SearchRowProps {
   onPress: (hit: SearchHit) => void;
 }
 
-export const SearchRow = ({ hit, onPress }: SearchRowProps) => {
-  const [mutedForeground] = useCSSVariable(["--color-muted-foreground"]);
-  const Icon = kindIcon[hit.type] ?? FileText;
-  const meta = hit.hint ?? hit.status_label;
-  return (
-    <Pressable role="button" onPress={() => onPress(hit)} className="min-h-14 flex-row items-center gap-3.5 px-5 py-2.5 active:bg-accent">
-      <Icon size={18} color={String(mutedForeground)} />
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={2} className="text-body leading-5">
-          {hit.type === "channel" ? `#${hit.title}` : hit.title}
-        </Text>
-      </View>
-      {meta && <Text className="font-mono text-xs text-muted-foreground">{meta}</Text>}
-    </Pressable>
-  );
-};
+export const SearchRow = ({ hit, onPress }: SearchRowProps) => (
+  <Row
+    leading={<Icon as={kindIcon[hit.type] ?? FileText} className="size-[18px] text-muted-foreground" />}
+    title={hit.type === "channel" ? `#${hit.title}` : hit.title}
+    trailing={hit.hint ?? hit.status_label}
+    onPress={() => onPress(hit)}
+  />
+);

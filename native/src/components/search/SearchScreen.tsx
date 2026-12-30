@@ -1,18 +1,21 @@
 import { useRouter, type Href } from "expo-router";
 import { useState } from "react";
-import { View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
 
 import { groupSearchHits, searchCut, type SearchHit } from "@nexul/client-core/search";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { SearchFeed } from "@/components/search/SearchFeed";
 import { phoneSearchKinds } from "@/components/search/SearchRow";
-import { Search as SearchIcon } from "@/components/ui/glyphs";
-import { Input } from "@/components/ui/input";
+import { Search as SearchIcon, X } from "@/components/ui/glyphs";
+import { Screen, ScreenFill } from "@/components/screen/Screen";
+import { Skeleton } from "@/components/Skeleton";
+import { FLOAT } from "@/components/ui/capsule";
+import { Icon } from "@/components/ui/icon";
 import { useSearchWorkspace } from "@/hooks/SearchHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
+import { cn } from "@/lib/utils";
 
 // Every hit the phone shows has a screen: a pull request opens the ticket it is linked to.
 export const searchHitRoute = (hit: SearchHit): Href => {
@@ -35,27 +38,40 @@ export const SearchScreen = () => {
   const waiting = typed && (!settled || isFetching);
 
   return (
-    <View className="flex-1 bg-background">
-      <View className="px-4 pt-3 pb-1">
-        <Input
-          autoFocus
-          value={text}
-          onChangeText={setText}
-          placeholder={workspace ? `Search ${workspace.name}` : "Search"}
-          aria-label="Search this workspace"
-          returnKeyType="search"
-          autoCapitalize="none"
-          autoCorrect={false}
-          clearButtonMode="while-editing"
-        />
-      </View>
-      {!typed && <EmptyState icon={SearchIcon} title="Search this workspace" message="Tickets, docs, pull requests, stacks, channels and releases you can open." />}
-      {waiting && groups.length === 0 && <LoadingDisplay message="Searching" />}
-      {typed && error && <ErrorDisplay error={error} />}
-      {typed && !waiting && data && groups.length === 0 && (
-        <EmptyState icon={SearchIcon} title="No results" message={`Nothing you can open here matches “${text.trim()}”. Try other words.`} />
+    <Screen
+      title="Search"
+      center={
+        <View className={cn("h-11 w-full flex-row items-center gap-2 rounded-full pl-3.5", FLOAT)}>
+          <Icon as={SearchIcon} className="size-[18px] text-muted-foreground" />
+          <TextInput
+            autoFocus
+            value={text}
+            onChangeText={setText}
+            placeholder={workspace ? `Search ${workspace.name}` : "Search"}
+            placeholderTextColorClassName="accent-muted-foreground"
+            aria-label="Search this workspace"
+            returnKeyType="search"
+            autoCapitalize="none"
+            autoCorrect={false}
+            className="h-11 min-w-0 flex-1 p-0 font-sans text-body text-foreground"
+          />
+          {text !== "" && (
+            <Pressable role="button" aria-label="Clear" onPress={() => setText("")} className="size-11 items-center justify-center rounded-full active:bg-accent">
+              <Icon as={X} className="size-[18px] text-muted-foreground" />
+            </Pressable>
+          )}
+        </View>
+      }
+    >
+      {groups.length === 0 && (
+        <ScreenFill>
+          {!typed && <EmptyState icon={SearchIcon} title="Search this workspace" message="Tickets, docs, pull requests, stacks, channels and releases you can open." />}
+          {waiting && <Skeleton message="Searching" rows={6} />}
+          {typed && error && <ErrorDisplay error={error} />}
+          {typed && !waiting && data && <EmptyState icon={SearchIcon} title="No results" message={`Nothing you can open here matches “${text.trim()}”. Try other words.`} />}
+        </ScreenFill>
       )}
-      {groups.length > 0 && <SearchFeed groups={groups} cut={searchCut(data, phoneSearchKinds)} onSelect={(hit) => router.push(searchHitRoute(hit), { withAnchor: true })} />}
-    </View>
+      {groups.length > 0 && <SearchFeed groups={groups} cut={searchCut(data, phoneSearchKinds)} error={error} onSelect={(hit) => router.push(searchHitRoute(hit), { withAnchor: true })} />}
+    </Screen>
   );
 };

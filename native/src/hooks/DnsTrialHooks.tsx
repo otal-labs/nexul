@@ -14,6 +14,7 @@ const trialsQuery = defineQuery({
   key: getDnsTrialsKey,
   fetch: () => api.get<DnsTrial[]>("/api/dns/trials"),
   refreshes: { "dns.trial_changed": "all" },
+  kept: false,
 });
 
 // dns:read is an instance permission, held on the account rather than in a workspace role.

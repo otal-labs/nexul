@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
-interface RowProps extends Omit<PressableProps, "children" | "style"> {
+interface RowProps extends Omit<PressableProps, "children" | "style" | "className"> {
   title: string;
   // A second, quieter line.
   sub?: ReactNode;
@@ -21,7 +21,7 @@ interface RowProps extends Omit<PressableProps, "children" | "style"> {
   // Finished or read: it steps back.
   quiet?: boolean;
   lines?: number;
-  className?: string;
+  className?: string | undefined;
 }
 
 // The one list row: a mark, a title, what matters at the right. No rule between rows; groups are told apart by space.
