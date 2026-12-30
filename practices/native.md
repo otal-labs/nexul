@@ -242,7 +242,8 @@ as written. In particular:
   the reason for each. Read the server's struct before keeping one, not the phone's
   type: where it sends a value, a log or an address the phone doesn't show, `kept` is
   `only<T>({...})`, which names every field and leaves out the rest. The same function
-  drops rows still being sent, as the chat thread's does. An answer that says what the
+  drops rows still being sent, as the chat thread's does. What the screen says without
+  those fields must still be true. An answer that says what the
   viewer may do has `narrows`, which drops everything kept when it grants less. An
   effect that acts on what the server says now (marking a thread read) waits for
   `useServerAnswered(queryKey)`, since `isFetched` is also true after a failed read or a
