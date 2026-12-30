@@ -1,3 +1,4 @@
+import { isCancelledError } from "@tanstack/react-query";
 import { useNavigationContainerRef, useRouter, type Href, type ImperativeRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
 import { useEffect } from "react";
@@ -14,7 +15,13 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 // The same answer the Inbox's useAreaAccess gives, for the workspace the notification belongs to.
 const canReadTickets = async (workspaceId: string): Promise<boolean> => {
-  const role = await queryClient.ensureQueryData(myRoleQuery.options(workspaceId));
+  // Fetches only a role that is missing or kept from an earlier launch, which may be from before this project was theirs.
+  const read = () => queryClient.fetchQuery(myRoleQuery.options(workspaceId));
+  // Nothing on screen watches this read, so a change to the viewer's access drops it with everything kept; asked again, it answers.
+  const role = await read().catch((error: unknown) => {
+    if (isCancelledError(error)) return read();
+    throw error;
+  });
   return projectPermissions(role, undefined).includes(AREA_PERMISSION.tickets);
 };
 

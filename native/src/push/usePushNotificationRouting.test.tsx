@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import { getMeKey } from "@/hooks/AuthHooks";
 import { getNotificationsKey } from "@/hooks/NotificationHooks";
 import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
+import { dropAnswers } from "@/lib/keptAnswers";
 import { queryClient } from "@/lib/queryClient";
 import type { Notification } from "@/models/Notification";
 import { answerFromAction } from "@/push/questionPush";
@@ -46,6 +47,21 @@ const ticketReader = { role_name: "Member", permissions: ["tickets:read"] };
 const respond = (data: { notification_id: string }) => ({
   actionIdentifier: "expo.modules.notifications.actions.DEFAULT",
   notification: { request: { content: { data } } },
+});
+
+// The read is dropped when the viewer's access narrows under it, which says nothing of the ticket tapped.
+test("a tapped ticket still opens when the role read is dropped on the way", async () => {
+  queryClient.clear();
+  mockPush.mockReset();
+  queryClient.setQueryData([getNotificationsKey, "ws-1"], [notification]);
+  jest.mocked(api.get).mockReset().mockReturnValueOnce(new Promise(() => undefined)).mockResolvedValue(ticketReader);
+  await renderHook(() => usePushNotificationRouting());
+  responseListener?.(respond({ notification_id: "n1" }));
+  await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1));
+
+  dropAnswers(queryClient);
+
+  await waitFor(() => expect(mockPush).toHaveBeenNthCalledWith(2, "/board/ticket/t1", { withAnchor: true }));
 });
 
 describe("usePushNotificationRouting", () => {

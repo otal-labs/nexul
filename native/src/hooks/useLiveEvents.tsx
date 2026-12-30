@@ -10,6 +10,7 @@ import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 import { liveAddress } from "@/api/events";
 import { getMeKey } from "@/hooks/AuthHooks";
 import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
+import { dropAnswers } from "@/lib/keptAnswers";
 import { applyRefresh, liveQueries } from "@/lib/liveQuery";
 import type { MeResponse } from "@/models/User";
 import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
@@ -39,6 +40,8 @@ const isViewersAccessChange = (client: QueryClient, frame: ServerFrame) => {
 // Each query's definition names the topics that refresh it and how (ADR 0136); a frame reaches exactly those.
 export const dispatch = (client: QueryClient, again = false) => (frame: ServerFrame) => {
   if (isViewersAccessChange(client, frame)) {
+    // What was kept may be of a project they no longer see; the open reads are kept again as they answer.
+    if (!again) dropAnswers(client);
     void client.invalidateQueries();
     return;
   }

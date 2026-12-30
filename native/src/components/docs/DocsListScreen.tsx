@@ -10,8 +10,9 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { useFetchDocsByProject } from "@/hooks/DocHooks";
+import { docQuery, useFetchDocsByProject } from "@/hooks/DocHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
+import { useReadAhead } from "@/lib/readAhead";
 import type { DocListItem } from "@/models/Doc";
 import { effectiveProject } from "@/models/Project";
 import { useDocsProjectStore } from "@/stores/docsProjectStore";
@@ -25,7 +26,11 @@ export const DocsListScreen = () => {
   const activeProjectId = activeProject?.id;
   const { data: docs, error: docsError, isPending: docsPending, isRefetching, refetch } = useFetchDocsByProject(activeProjectId);
 
-  const onSelect = (doc: DocListItem) => router.push(`/more/docs/${doc.id}`);
+  const readAhead = useReadAhead();
+  const onSelect = (doc: DocListItem) => {
+    readAhead(docQuery.options(doc.id));
+    router.push(`/more/docs/${doc.id}`);
+  };
 
   const header = (
     <ScreenHeader

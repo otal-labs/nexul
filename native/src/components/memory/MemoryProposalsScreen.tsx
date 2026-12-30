@@ -16,7 +16,8 @@ import { useFetchMyRole } from "@/hooks/WorkspaceHooks";
 export const MemoryProposalsScreen = ({ projectId }: { projectId: string }) => {
   const { data: projects } = useFetchProjects();
   const project = projects?.find((p) => p.id === projectId);
-  const { data: me, isFetched: roleKnown } = useFetchMyRole();
+  const { data: me, isFetched } = useFetchMyRole();
+  const roleKnown = !!me || isFetched;
   const mayDecide = roleKnown && projectPermissions(me, projectId).includes("memories:write");
   const { data, error, isPending, isRefetching, refetch } = useFetchMemoryProposals(projectId, mayDecide);
   const header = <ScreenHeader eyebrow={project?.name} title="Proposed memories" meta="No agent reads a proposal until you accept it." />;

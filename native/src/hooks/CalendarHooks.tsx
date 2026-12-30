@@ -21,6 +21,9 @@ export const getMeetingKey = "getMeeting";
 export const getDueTicketsKey = "getDueTickets";
 export const getCalendarFeedKey = "getCalendarFeed";
 
+// A call's link can hold the passcode that lets anyone in, so a kept meeting has none until the server answers.
+const withoutLink = (meeting: Meeting): Meeting => ({ ...meeting, link: "" });
+
 // A frame names the workspace, so only that workspace's agenda refetches; a reply covers every occurrence of the row.
 const meetingsQuery = defineQuery({
   key: getMeetingsKey,
@@ -35,6 +38,7 @@ const meetingsQuery = defineQuery({
     "meeting.restored": { key: (p) => p.meeting.workspace_id },
     "meeting.replied": { key: (p) => p.workspace_id },
   },
+  kept: (range) => ({ ...range, meetings: range.meetings.map(withoutLink) }),
 });
 
 // Today and the 29 days after it, in the phone's own zone; the window is stable for the day, so it is one cache entry.
@@ -66,6 +70,7 @@ const meetingQuery = defineQuery({
       },
     },
   },
+  kept: withoutLink,
 });
 
 export const useFetchMeeting = (id: string | undefined) => useQuery({ ...meetingQuery.options(id), enabled: !!id });
@@ -157,6 +162,7 @@ const calendarFeedQuery = defineQuery({
   key: getCalendarFeedKey,
   fetch: () => api.get<CalendarFeed>("/api/calendar-feed"),
   refreshes: { "calendar.feed_changed": "all" },
+  kept: false,
 });
 
 export const useFetchCalendarFeed = () => useQuery(calendarFeedQuery.options());

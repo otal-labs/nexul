@@ -8,11 +8,17 @@ import { HandOff, useLoaderShown } from "@/components/HandOff";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { FieldScreen } from "@/components/FieldScreen";
-import { useFetchStacksWithLatestDeploy } from "@/hooks/StackHooks";
+import { stackQuery, useFetchStacksWithLatestDeploy } from "@/hooks/StackHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
+import { useReadAhead } from "@/lib/readAhead";
 
 export const DeploysScreen = () => {
   const router = useRouter();
+  const readAhead = useReadAhead();
+  const open = (id: string) => {
+    readAhead(stackQuery.options(id));
+    router.push(`/deploys/stack/${id}`);
+  };
   const workspace = useSelectedWorkspace();
   const { data, error, isPending } = useFetchStacksWithLatestDeploy();
   const waited = useLoaderShown(isPending);
@@ -27,7 +33,7 @@ export const DeploysScreen = () => {
       )}
       {data && data.length > 0 && (
         <HandOff after={waited}>
-          <StackFeed rows={data} onSelect={(id) => router.push(`/deploys/stack/${id}`)} />
+          <StackFeed rows={data} onSelect={open} />
         </HandOff>
       )}
     </FieldScreen>

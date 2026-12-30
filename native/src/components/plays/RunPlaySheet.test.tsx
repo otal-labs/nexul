@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { AppState } from "react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 import type { PlayInput } from "@nexul/client-core/plays";
@@ -7,9 +8,12 @@ import type { PlayInput } from "@nexul/client-core/plays";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { RunPlaySheet } from "@/components/plays/RunPlaySheet";
+import { dropAnswers, keepAnswers, keepAnswersOf } from "@/lib/keptAnswers";
+import { emptyPhone } from "@/lib/sqliteFake";
 import { useRunNoticeStore } from "@/stores/runNoticeStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
+jest.mock("expo-sqlite", () => jest.requireActual<typeof import("@/lib/sqliteFake")>("@/lib/sqliteFake").sqliteFake);
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 
 const mockRouter = { back: jest.fn(), push: jest.fn() };
@@ -23,8 +27,7 @@ jest.mock("expo-router", () => ({
 let me: MyWorkspaceInfo;
 let inputs: PlayInput[] | undefined;
 
-const renderSheet = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const renderSheet = (client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => {
   return render(
     <QueryClientProvider client={client}>
       <RunPlaySheet />
@@ -50,6 +53,12 @@ beforeEach(() => {
     throw new Error(`unexpected GET ${url}`);
   });
 });
+
+afterEach(() => {
+  keepAnswersOf(null);
+  dropAnswers(new QueryClient());
+});
+afterAll(emptyPhone);
 
 describe("RunPlaySheet", () => {
   test("a run no computer of the person's can take shows why and that the web picks where, and stays open", async () => {
@@ -122,6 +131,32 @@ describe("RunPlaySheet", () => {
         model_options: [],
       }),
     );
+  });
+
+  test("a sheet opened on inputs kept from an earlier launch holds Run until their defaults are in", async () => {
+    inputs = [{ name: "environment", type: "choice", options: ["staging", "production"], default: "staging" }];
+    keepAnswersOf({ host: "https://nexul.example.com", token: "ses_alice" });
+    const start = () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      keepAnswers(client);
+      return client;
+    };
+    const first = await renderSheet(start());
+    expect(await screen.findByRole("radio", { name: "staging" })).toBeChecked();
+    jest.mocked(AppState.addEventListener).mock.calls.forEach(([, change]) => change("background"));
+    await first.unmount();
+    const answers = jest.mocked(api.get).getMockImplementation();
+    let answer: () => void = () => undefined;
+    const online = new Promise<void>((resolve) => (answer = resolve));
+    jest.mocked(api.get).mockImplementation((path) => online.then(() => answers?.(path)));
+
+    await renderSheet(start());
+    expect(screen.getByRole("radio", { name: "staging" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
+
+    await act(async () => answer());
+    expect(await screen.findByRole("radio", { name: "staging" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
   });
 
   test("a plays list that fails to load says so above the sheet's fields", async () => {

@@ -14,6 +14,7 @@ const backupSettingsQuery = defineQuery({
   key: getBackupSettingsKey,
   fetch: () => api.get<BackupSettings>("/api/instance/backups/settings"),
   refreshes: { "instance.backup_settings_changed": "all", "instance.restore_changed": "all", "instance.backup_proposal_changed": "all" },
+  kept: false,
 });
 
 export const useFetchBackupSettings = () => useQuery(backupSettingsQuery.options());

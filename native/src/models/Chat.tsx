@@ -28,6 +28,10 @@ export interface Handoff {
   steps: HandoffStep[];
 }
 
+// A helper agent's steps carry the raw arguments and output of its tools, which stay off the phone's disk.
+export const withoutStepDetail = (message: Message): Message =>
+  message.handoffs ? { ...message, handoffs: message.handoffs.map((handoff) => ({ ...handoff, steps: handoff.steps.map(({ detail: _detail, ...step }) => step) })) } : message;
+
 const HANDOFF_STATE_LABEL: Record<HandoffState, string> = {
   running: "Running",
   done: "Done",

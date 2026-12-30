@@ -1,6 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 
+import { dropAnswers, keepAnswersOf } from "@/lib/keptAnswers";
 import { queryClient } from "@/lib/queryClient";
 import { useChatDraftStore } from "@/stores/chatDraftStore";
 
@@ -29,11 +30,13 @@ const forgetSecret = (key: string): void => {
 
 // Read from the secure store once at launch: a read decrypts on the JS thread, and every request needs the token.
 let sessionToken = readSecret(TOKEN_KEY);
+const savedHost = readSecret(HOST_KEY);
+if (savedHost && sessionToken) keepAnswersOf({ host: savedHost, token: sessionToken });
 
 export const readSessionToken = (): string | null => sessionToken;
 
 export const useSessionStore = create<SessionStore>((set) => ({
-  host: readSecret(HOST_KEY),
+  host: savedHost,
   signedIn: sessionToken !== null,
   signIn: (host, token) => {
     SecureStore.setItem(HOST_KEY, host);
@@ -41,11 +44,16 @@ export const useSessionStore = create<SessionStore>((set) => ({
     sessionToken = token;
     // A request answered while signed out may have written the last account's data after signOut cleared it.
     queryClient.getQueryCache().clear();
+    dropAnswers(queryClient);
+    keepAnswersOf({ host, token });
     useChatDraftStore.setState({ drafts: {} });
     set({ host, signedIn: true });
   },
   signOut: () => {
     sessionToken = null;
+    // Before anything renders signed out, which could read an answer back in.
+    keepAnswersOf(null);
+    dropAnswers(queryClient);
     set({ host: null, signedIn: false });
     queryClient.clear();
     forgetSecret(TOKEN_KEY);

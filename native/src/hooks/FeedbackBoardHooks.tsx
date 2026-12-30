@@ -14,6 +14,7 @@ const feedbackBoardQuery = defineQuery({
   key: getFeedbackBoardKey,
   fetch: (projectId: string) => api.get<FeedbackBoardView>(`/api/projects/${projectId}/feedback-board`),
   refreshes: { "ticket.feedback_changed": { key: (p) => p.project_id } },
+  kept: false,
 });
 
 export const useFetchFeedbackBoard = (projectId: string) => useQuery({ ...feedbackBoardQuery.options(projectId), enabled: projectId !== "" });

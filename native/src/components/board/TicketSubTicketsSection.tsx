@@ -6,7 +6,9 @@ import type { LinkedTicket } from "@nexul/client-core/ticketLinks";
 import { LinkedTicketRow } from "@/components/board/LinkedTicketRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { SettingsCard } from "@/components/SettingsCard";
+import { ticketQuery } from "@/hooks/TicketHooks";
 import { useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
+import { useReadAhead } from "@/lib/readAhead";
 
 interface LinkGroupProps {
   title: string;
@@ -26,7 +28,11 @@ const LinkGroup = ({ title, tickets, onOpen }: LinkGroupProps) => (
 export const TicketSubTicketsSection = ({ ticketId }: { ticketId: string }) => {
   const router = useRouter();
   const { data: links, error } = useFetchTicketLinkSet(ticketId);
-  const open = (id: string) => router.push(`/board/ticket/${id}`);
+  const readAhead = useReadAhead();
+  const open = (id: string) => {
+    readAhead(ticketQuery.options(id, ""));
+    router.push(`/board/ticket/${id}`);
+  };
   const done = links?.children.filter((t) => t.done).length ?? 0;
   return (
     <View className="gap-5">

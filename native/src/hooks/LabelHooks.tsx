@@ -15,6 +15,7 @@ const labelColorsQuery = defineQuery({
     api.post<Record<string, string>>("/api/tickets/labels/colors", { project_id: projectId, labels }),
   ),
   refreshes: { "ticket.label_colors_changed": { key: (p) => p.project_id } },
+  wordKeys: true,
 });
 
 // The board asks once with its own label set, and its cards read the answer from context.

@@ -179,7 +179,9 @@ as written. In particular:
   while the online manager reports no connection, and paused queries and writes
   resume on reconnect. A write made offline is shown at once and counted in the
   banner as unsent (`useUnsentChanges`); nothing stores it, so the banner and the
-  sign-out sheet say when it would be lost. There is no offline cache.
+  sign-out sheet say when it would be lost. What was read before is on disk
+  (section 4, ADR 0612), so a screen opened before shows its last answer without a
+  connection.
 - One API client for the connected instance; components never call it
   directly, only typed hooks do.
   A request has no deadline unless its hook chooses one: a ticket move passes
@@ -231,9 +233,31 @@ as written. In particular:
   `hooks/liveTopics.test.ts` fails when a query's `refreshes` names a topic
   the server never pushes (`client-core/liveTopics.generated.json`, written by
   `make live-topics`): the catalog's types allow one, and it never arrives.
+- A query's last answer is kept on the phone's disk and is on screen in the first
+  render of the next launch, read again behind it (`src/lib/keptAnswers.ts`,
+  ADR 0612). Nothing in a hook asks for it; `kept: false` on the definition leaves
+  one off, for an answer with a secret or an address that is a credential in it,
+  something live, or an answer that is wrong and not merely old when shown late, a
+  row an edit sends back whole included. `hooks/liveTopics.test.ts` lists those with
+  the reason for each. Read the server's struct before keeping one, not the phone's
+  type: where it sends a value, a log or an address the phone doesn't show, `kept` is
+  `only<T>({...})`, which names every field and leaves out the rest. The same function
+  drops rows still being sent, as the chat thread's does. What the screen says without
+  those fields must still be true. An answer that says what the
+  viewer may do has `narrows`, which drops everything kept when it grants less. An
+  effect that acts on what the server says now (marking a thread read) waits for
+  `useServerAnswered(queryKey)`, since `isFetched` is also true after a failed read or a
+  patch; a gate that only needs data asks for `data` first. Outside a screen, `fetchQuery` reads a kept answer again and
+  `ensureQueryData` doesn't.
+- A row that opens a record starts its read on the press: `useReadAhead()` with the
+  definition's options, before `router.push`, and the screen joins that request. On
+  the press and not the touch, since a touch also starts every scroll.
+- A list's pull-to-refresh spinner is `RefreshList`, which shows it for a pull alone:
+  reading a kept list again is nothing to wait for.
 - A reference query (the viewer, their workspaces and role, a workspace's
   people) sets `untilPushed: true`: `staleTime: Infinity`, refetched on
-  foreground and on reconnect, since the socket is closed in the background.
+  foreground and on reconnect, since the socket is closed in the background, and on
+  every mount until the server has answered once when it was kept from an earlier launch.
   With the default `staleTime` of 0, every row that mounts during a chat scroll
   refetches them, dozens of requests per scroll. `untilPushed` with no topic is
   a type error: nothing would ever refresh it. It claims the listed topics
@@ -284,7 +308,8 @@ as written. In particular:
 - The session token is read from the secure store once at launch into a
   module variable in `src/stores/sessionStore.tsx` and cleared on sign-out.
   An answer that arrives after another account signed in never settles its call
-  (`src/api/client.ts`), so nothing of the earlier account reaches the cache.
+  (`src/api/client.ts`), so nothing of the earlier account reaches the cache, and
+  signing in or out deletes the kept answers before it returns.
   Every secure-store read decrypts on the JS thread, so reading it per
   request stalls each foreground.
 - Icons import by path, `lucide-react-native/icons/<name>`. The package root
@@ -299,6 +324,8 @@ as written. In particular:
 - Mock native modules with hand-written fakes in `jest.mock`, backed by a
   `Map` or an array whose name starts with `mock` so the hoisted factory may
   reference it. Mock the API module, not the network.
+- `expo-sqlite` is an empty store in every test; one about the kept answers mocks it with
+  `src/lib/sqliteFake.ts`, which runs on Node's own SQLite.
 - Stores are tested by calling actions and asserting state, with the kv-store
   fake standing in for SQLite.
 - Error paths first, then state transitions, then the happy path

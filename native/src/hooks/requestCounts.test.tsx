@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider, focusManager, notifyManager } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react-native";
 import { createContext, type ReactNode } from "react";
+import { AppState } from "react-native";
 
 import { api } from "@/api/client";
 import { fetchAbout } from "@/api/connect";
+import { ApiError } from "@/api/errors";
 import { BoardScreen } from "@/components/board/BoardScreen";
 import { TicketScreen } from "@/components/board/TicketScreen";
 import { ChatListScreen } from "@/components/chat/ChatListScreen";
@@ -16,11 +18,14 @@ import { upsertCachedMessage } from "@/hooks/ChatHooks";
 import { useFetchUnreadCount } from "@/hooks/NotificationHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
 import { useAreaAccess, useEnsureWorkspaceSelected } from "@/hooks/WorkspaceHooks";
+import { keepAnswers } from "@/lib/keptAnswers";
+import { emptyPhone } from "@/lib/sqliteFake";
 import type { Message } from "@/models/Chat";
 import { useBoardStore } from "@/stores/boardStore";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
+jest.mock("expo-sqlite", () => jest.requireActual<typeof import("@/lib/sqliteFake")>("@/lib/sqliteFake").sqliteFake);
 jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 jest.mock("@/api/connect", () => ({ fetchAbout: jest.fn() }));
@@ -245,6 +250,81 @@ const ticketFrame = (topic: string, id: string) => ({
   topic,
   type: "event",
   payload: { ticket: { ...ticket(id, Number(id.slice(2))), title: "Renamed", updated_at: "2026-11-25T10:01:00Z" }, from: "a", to: "b" },
+});
+
+// Each session's client is followed only here, so the other tests start from an empty disk and leave none.
+const renderKeptSession = async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  keepAnswers(client);
+  const session = await render(
+    <QueryClientProvider client={client}>
+      <Session />
+    </QueryClientProvider>,
+  );
+  return { client, unmount: session.unmount };
+};
+
+describe("a cold start with every answer kept", () => {
+  afterAll(emptyPhone);
+
+  test("shows Inbox, Chat, Board and Deploys with no loader before anything answers, and asks for no more than a first start", async () => {
+    // Nobody picked a project, so the board opens on the first one.
+    useBoardStore.setState({ selectedProjectId: null });
+    const first = await renderKeptSession();
+    await waitFor(() => expect(first.client.isFetching()).toBe(0));
+    const cold = get.mock.calls.map(([path]) => path);
+    jest.mocked(AppState.addEventListener).mock.calls.forEach(([, change]) => change("background"));
+    await first.unmount();
+    first.client.clear();
+    get.mockReset().mockReturnValue(new Promise(() => undefined));
+    jest.mocked(api.post).mockReset().mockResolvedValue(null);
+
+    await renderKeptSession();
+
+    expect(screen.queryAllByRole("progressbar")).toEqual([]);
+    expect(screen.getByText("message 39")).toBeTruthy();
+    expect(screen.getAllByText("Ticket 3").length).toBeGreaterThan(0);
+    expect(screen.getByText("worker")).toBeTruthy();
+    const warm = get.mock.calls.map(([path]) => path);
+    expect(new Set(warm).size).toBe(warm.length);
+    expect(warm.filter((path) => !cold.includes(path))).toEqual([]);
+    expect(warm.length).toBeLessThanOrEqual(cold.length);
+    // The whole board is on screen, so its open tickets aren't asked for first.
+    expect(warm.filter((path) => path.endsWith("&open=true"))).toEqual([]);
+    // Only the server's own answer says which message was last, so the thread isn't marked read yet.
+    expect(jest.mocked(api.post).mock.calls.map(([path]) => path).filter((path) => path.endsWith("/read"))).toEqual([]);
+  });
+});
+
+const readsOfThread = () => jest.mocked(api.post).mock.calls.map(([path]) => path).filter((path) => path === "/api/chat/conversations/c1/read");
+
+// What came since the thread was kept is not on screen until the server answers, so neither a failed read nor a frame marks it read.
+test("a kept thread is marked read by the server's answer alone", async () => {
+  const THREAD = "/api/chat/conversations/c1/messages?limit=100";
+  const first = await renderKeptSession();
+  await waitFor(() => expect(first.client.isFetching()).toBe(0));
+  jest.mocked(AppState.addEventListener).mock.calls.forEach(([, change]) => change("background"));
+  await first.unmount();
+  first.client.clear();
+  jest.mocked(api.post).mockClear();
+  const answer = async (path: string) => responses[path];
+  get.mockImplementation(async (path: string) => {
+    if (path === THREAD) throw new ApiError(500, null, "failed");
+    return answer(path);
+  });
+
+  const { client } = await renderKeptSession();
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(screen.getByText("message 39")).toBeTruthy();
+  expect(readsOfThread()).toEqual([]);
+  await act(async () => upsertCachedMessage(client, { ...message(41), author_id: "ana" }));
+  expect(readsOfThread()).toEqual([]);
+
+  get.mockImplementation(answer);
+  await act(async () => void (await client.refetchQueries({ queryKey: ["getChatMessages", "c1"] })));
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(readsOfThread()).toHaveLength(1);
+  emptyPhone();
 });
 
 describe("requests a session sends", () => {
