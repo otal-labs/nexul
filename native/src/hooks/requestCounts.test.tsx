@@ -165,6 +165,7 @@ const responses: Record<string, unknown> = {
     { id: "s-1", project_id: "p-1", name: "api", machine: "box-1", strategy: "run", managed: true },
     { id: "s-2", project_id: "p-1", name: "worker", machine: "box-1", strategy: "run", managed: true },
   ],
+  "/api/stacks/catalog?workspace_id=ws-1": [],
   "/api/plays/queue?target_type=ticket&target_id=t-1": { items: [] },
   "/api/plays/runs/active?target_type=ticket&project_id=p-1": { play_labels: { "t-1": "Implement" } },
   "/api/plays/runs?target_type=ticket&target_id=t-1&steps=last": [run("r-1")],
@@ -308,7 +309,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(35);
+    expect(gets).toHaveLength(36);
     expect(jest.mocked(fetchAbout).mock.calls.length - aboutBefore).toBe(1);
   });
 
@@ -323,7 +324,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(36);
+    expect(gets).toHaveLength(37);
     expect(gets).toContain("/api/ticket-views?project_id=p-1");
   });
 
@@ -478,7 +479,7 @@ describe("requests a session sends", () => {
     const gets = await requestsDuring(client, () => dispatch(client)(roleFrame("r-member")));
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(35);
+    expect(gets).toHaveLength(36);
   });
 
   const unreadPath = "/api/chat/unread?workspace_id=ws-1";

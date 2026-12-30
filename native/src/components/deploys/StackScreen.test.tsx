@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
@@ -18,7 +18,6 @@ jest.mock("@/hooks/WorkspaceHooks", () => ({
 }));
 
 jest.mock("expo-router", () => ({
-  Stack: { Screen: () => null },
   useRouter: () => ({ push: mockPush }),
   useLocalSearchParams: () => ({ id: "s-1" }),
 }));
@@ -43,10 +42,14 @@ const renderScreen = () => {
   );
 };
 
-const renderWithLatest = (status: string, services: unknown[] = []) => {
+const unfold = async (section: string) => userEvent.press(await screen.findByRole("button", { name: section }));
+
+const renderWithLatest = (status: string, services: unknown[] = [], extra = 0) => {
   jest.mocked(api.get).mockImplementation((url: string) => {
     if (url === "/api/workspaces") return Promise.resolve([{ id: "ws-1", name: "Acme" }]);
     if (url === "/api/workspaces/ws-1/me") return Promise.resolve(me);
+    if (url.startsWith("/api/projects?")) return Promise.resolve([{ id: "p-1", name: "Acme Shop" }]);
+    if (url.startsWith("/api/stacks/catalog?")) return Promise.resolve([{ id: "s-1", owner: "alice" }]);
     if (url === "/api/stacks/s-1") return Promise.resolve(stack);
     if (url === "/api/stacks/s-1/services") return Promise.resolve(services);
     if (url.startsWith("/api/permissions/explain")) return Promise.resolve({ effective: explained });
@@ -58,6 +61,7 @@ const renderWithLatest = (status: string, services: unknown[] = []) => {
       { id: "d-2", stack_id: "s-1", image: "api:2", status, created_at: "2026-09-29T10:00:00Z" },
       { id: "d-1", stack_id: "s-1", image: "api:1", status: "healthy", created_at: "2026-09-28T10:00:00Z" },
     ];
+    if (extra) items.splice(0, 2, ...Array.from({ length: extra }, (_, i) => ({ id: `d-${i}`, stack_id: "s-1", image: `api:${i + 1}`, status, created_at: `2026-09-2${9 - i}T10:00:00Z` })));
     return Promise.resolve({ items, total: items.length, last_healthy: items[1] });
   });
   return renderScreen();
@@ -78,9 +82,9 @@ describe("StackScreen", () => {
   test("the last deploy reads in deploy words, never as the stack's health", async () => {
     await renderWithLatest("healthy", [web]);
 
-    const well = within((await screen.findByText("Last deploy")).parent!);
-    expect(well.getByText("Succeeded")).toBeTruthy();
-    expect(well.queryByText(/healthy/i)).toBeNull();
+    expect(await screen.findByLabelText("Last deploy Succeeded, 2")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2, Succeeded" })).toBeTruthy();
+    expect(screen.queryByText(/healthy/i)).toBeNull();
   });
 
   test("a service row opens that service's logs for a viewer who can read them", async () => {
@@ -156,7 +160,7 @@ describe("StackScreen", () => {
     me = { role_name: "Client", permissions: ["stacks:read"], show_locked_actions: false };
     await renderWithLatest("failed");
 
-    expect(await screen.findByText("Deploy history")).toBeTruthy();
+    expect(await screen.findByText("Deploys")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Redeploy" })).toBeNull();
   });
 
@@ -187,8 +191,7 @@ describe("StackScreen health", () => {
     checks = checks.map((c) => ({ id: c.id, name: c.name, enabled: c.enabled }));
     await act(async () => dispatch(client)({ topic: "stack.check_recovered", type: "event", payload: { stack_id: "s-1" } }));
 
-    await waitFor(() => expect(screen.queryByText("Health")).toBeNull());
-    expect(screen.getByText("Last deploy")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("Uptime failing")).toBeNull());
   });
 
   test("several failing checks read as a count over their names", async () => {
@@ -210,7 +213,7 @@ describe("StackScreen runbooks", () => {
   test("a stack with none shows no Runbooks section", async () => {
     await renderWithLatest("healthy", [web]);
 
-    expect(await screen.findByText("Deploy history")).toBeTruthy();
+    expect(await screen.findByText("Deploys")).toBeTruthy();
     expect(screen.queryByText("Runbooks")).toBeNull();
   });
 
@@ -218,6 +221,7 @@ describe("StackScreen runbooks", () => {
     stack = { ...baseStack, runbooks: [restart] };
     await renderWithLatest("healthy", [web]);
 
+    await unfold("Runbooks");
     await userEvent.press(await screen.findByRole("button", { name: "Runbook Restart acme-web safely" }));
 
     expect(mockPush).toHaveBeenCalledWith("/more/docs/doc-1");
@@ -225,7 +229,7 @@ describe("StackScreen runbooks", () => {
 
   test("a runbooks frame rereads only the stack it names", async () => {
     await renderWithLatest("healthy", [web]);
-    await screen.findByText("Deploy history");
+    await screen.findByText("Deploys");
     const before = stackReads();
 
     stack = { ...baseStack, runbooks: [restart] };
@@ -233,12 +237,13 @@ describe("StackScreen runbooks", () => {
     expect(stackReads()).toBe(before);
 
     await act(async () => dispatch(client)({ topic: "stack.runbooks_changed", type: "event", payload: { project_id: "p-1", stack_id: "s-1" } }));
-    expect(await screen.findByText("Restart acme-web safely")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Runbooks" })).toBeTruthy();
   });
 
   test("a folder that moves under other rules rereads the stack, a renamed one doesn't", async () => {
     stack = { ...baseStack, runbooks: [restart] };
     await renderWithLatest("healthy", [web]);
+    await unfold("Runbooks");
     await screen.findByText("Restart acme-web safely");
     const before = stackReads();
     stack = { ...baseStack, runbooks: [] };
@@ -258,42 +263,54 @@ describe("StackScreen errors", () => {
     jest.mocked(api.get).mockClear();
     await renderWithLatest("healthy", [web]);
 
-    expect(await screen.findByText("Deploy history")).toBeTruthy();
+    expect(await screen.findByText("Deploys")).toBeTruthy();
     expect(screen.queryByText("Errors")).toBeNull();
     expect(jest.mocked(api.get).mock.calls.some(([url]) => url.startsWith("/api/stacks/s-1/errors"))).toBe(false);
   });
 
-  test("a viewer with stacks:logs sees the stack's errors", async () => {
+  test("a viewer with stacks:logs sees the stack's errors, read only once the section is opened", async () => {
+    jest.mocked(api.get).mockClear();
     await renderWithLatest("healthy", [web]);
+    await screen.findByRole("button", { name: "Errors" });
+    const folded = () => jest.mocked(api.get).mock.calls.map(([url]) => url).filter((url) => /\/(errors|ownership)/.test(url));
+    expect(folded()).toEqual([]);
+
+    await unfold("Errors");
 
     expect(await screen.findByText("Error tracking is off. Turn it on from the web.")).toBeTruthy();
   });
 });
 
-describe("StackScreen deploy history", () => {
-  test("loads the newest 25 and the next window behind one button, never the whole history up front", async () => {
-    const history = Array.from({ length: 30 }, (_, i) => ({ id: `d-${i}`, stack_id: "s-1", image: `api:build-${30 - i}`, status: "healthy", created_at: "2026-09-28T10:00:00Z" }));
-    jest.mocked(api.get).mockImplementation((url: string) => {
-      if (url === "/api/workspaces") return Promise.resolve([{ id: "ws-1", name: "Acme" }]);
-      if (url === "/api/workspaces/ws-1/me") return Promise.resolve(me);
-      if (url === "/api/stacks/s-1") return Promise.resolve(stack);
-      if (url.startsWith("/api/stacks/s-1/stats")) return Promise.reject(new Error("no samples"));
-      if (url === "/api/stacks/s-1/ownership") return Promise.resolve({ stack_id: "s-1", owner: "", rules: [], codeowners: false });
-      if (url.startsWith("/api/stacks/s-1/errors")) return Promise.resolve(errors);
-      if (url.startsWith("/api/permissions/explain")) return Promise.resolve({ effective: explained });
-      if (!url.startsWith("/api/stacks/s-1/deploys?")) return Promise.resolve([]);
-      const offset = Number(/offset=(\d+)/.exec(url)?.[1]);
-      return Promise.resolve({ items: history.slice(offset, offset + 25), total: 30, last_healthy: history[0] });
-    });
-    await renderScreen();
+describe("StackScreen deploys", () => {
+  test("shows the newest five and the way to all of them", async () => {
+    await renderWithLatest("healthy", [web], 7);
 
-    expect(await screen.findByText("build-6")).toBeTruthy();
-    expect(screen.queryByText("build-5")).toBeNull();
-    await userEvent.press(screen.getByRole("button", { name: "Show 5 older" }));
+    expect(await screen.findByText("5")).toBeTruthy();
+    expect(screen.queryByText("6")).toBeNull();
+    await userEvent.press(screen.getByRole("button", { name: /^All deploys/ }));
 
-    expect(await screen.findByText("build-1")).toBeTruthy();
-    expect(api.get).toHaveBeenCalledWith("/api/stacks/s-1/deploys?limit=25&offset=25");
-    expect(screen.queryByRole("button", { name: /older/ })).toBeNull();
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/deploys/stack/[id]/deploys", params: { id: "s-1" } });
+  });
+});
+
+describe("StackScreen Logs", () => {
+  test("opens the one service's logs at once, and asks whose when there are several", async () => {
+    await renderWithLatest("healthy", [web]);
+    await userEvent.press(await screen.findByRole("button", { name: "Logs" }));
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/deploys/stack/[id]/logs/[service]", params: { id: "s-1", service: "web" } });
+    await screen.unmount();
+
+    await renderWithLatest("healthy", [web, { ...web, id: "c-2", name: "worker" }]);
+    await userEvent.press(await screen.findByRole("button", { name: "Logs" }));
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/deploys/stack-logs", params: { stackId: "s-1" } });
+  });
+
+  test("is left out without the permission", async () => {
+    mockAccess.current = false;
+    await renderWithLatest("healthy", [web]);
+
+    expect(await screen.findByRole("button", { name: "Redeploy" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Logs" })).toBeNull();
   });
 });
 
@@ -322,7 +339,7 @@ describe("StackScreen changed-secret notice", () => {
     stack = listed;
     await renderWithLatest("healthy");
 
-    expect(await screen.findByText("Deploy history")).toBeTruthy();
+    expect(await screen.findByText("Deploys")).toBeTruthy();
     expect(screen.queryByText(/changed since the last deploy/)).toBeNull();
   });
 });

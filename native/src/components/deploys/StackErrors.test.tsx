@@ -106,7 +106,7 @@ describe("StackErrors", () => {
     jest.mocked(api.patch).mockResolvedValue(group);
     await renderErrors();
 
-    await userEvent.press(await screen.findByRole("radio", { name: "Archived" }));
+    await userEvent.press(await screen.findByRole("tab", { name: "Archived" }));
     await userEvent.press(await screen.findByRole("button", { name: `Reopen ${group.title}` }));
 
     expect(api.patch).toHaveBeenCalledWith("/api/error-groups/g-1", { status: "open" });

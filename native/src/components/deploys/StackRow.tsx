@@ -1,38 +1,57 @@
 import { deployOutcome } from "@nexul/client-core/deployOutcome";
-import { Pressable, View } from "react-native";
+import { memo } from "react";
+import { Pressable } from "react-native";
 
-import { RelativeTime } from "@/components/RelativeTime";
-import { StatusTile } from "@/components/StatusTile";
-import { Layers } from "@/components/ui/glyphs";
+import { Dot } from "@/components/Dot";
+import { Row } from "@/components/Row";
 import { Text } from "@/components/ui/text";
-import { deployStatusDot, type Deploy, type Stack } from "@/models/Stack";
+import { When } from "@/components/When";
+import { cn } from "@/lib/utils";
+import { deployTitle, type Deploy, type Stack } from "@/models/Stack";
 
 interface StackRowProps {
   stack: Stack;
   latest: Deploy | undefined;
-  onPress: () => void;
+  dot: string;
+  onOpen: (id: string) => void;
 }
 
-// The stack's last deploy as the dot on its tile, the name over its machine, the deploy's state and age trailing.
-export const StackRow = ({ stack, latest, onPress }: StackRowProps) => (
-  <Pressable role="button" onPress={onPress} className="min-h-16 flex-row items-center gap-3.5 px-5 py-3 active:bg-accent">
-    <StatusTile icon={Layers} dot={latest && deployStatusDot(latest.status)} />
-    <View className="min-w-0 flex-1 gap-0.5">
-      <Text className="text-body font-medium" numberOfLines={1}>
-        {stack.name}
-      </Text>
-      <Text className="font-mono text-xs text-muted-foreground" numberOfLines={1}>
-        {stack.machine}
-      </Text>
-    </View>
-    <View className="items-end gap-0.5">
-      {latest && <Text className="text-row">{deployOutcome(latest.status)}</Text>}
-      {latest && (
-        <Text className="font-mono text-xs text-muted-foreground">
-          <RelativeTime iso={latest.created_at} />
-        </Text>
-      )}
-      {!latest && <Text className="text-row text-muted-foreground">No deploys</Text>}
-    </View>
+const spoken = (stack: Stack, latest: Deploy | undefined, reason: string) =>
+  [stack.name, stack.machine, reason || (latest ? `${deployOutcome(latest.status)} ${deployTitle(latest)}` : "No deploys")].join(", ");
+
+// A stack that is as it should be: its name with the version that runs, and since when.
+const StackRowView = ({ stack, latest, dot, onOpen }: StackRowProps) => (
+  <Pressable role="button" aria-label={spoken(stack, latest, "")} onPress={() => onOpen(stack.id)} className="h-12 flex-row items-center gap-3 px-6 pr-5 active:bg-accent">
+    <Dot className={dot} />
+    <Text numberOfLines={1} className="min-w-0 flex-1 text-body font-medium tracking-[-0.2px]">
+      {stack.name}
+      {latest && <Text className="text-label font-normal text-muted-foreground">{`  ${deployTitle(latest)}`}</Text>}
+    </Text>
+    {latest && <When iso={latest.created_at} />}
   </Pressable>
 );
+
+export const StackRow = memo(StackRowView);
+
+interface AttentionRowProps extends StackRowProps {
+  reason: string;
+  since: string | undefined;
+  first: boolean;
+  last: boolean;
+}
+
+// A stack to look at, with why. The well is drawn row by row, so a long one is still a list that mounts what shows.
+const AttentionRowView = ({ stack, latest, dot, reason, since, first, last, onOpen }: AttentionRowProps) => (
+  <Row
+    inset
+    aria-label={spoken(stack, latest, reason)}
+    leading={<Dot className={cn("mt-[7px]", dot)} />}
+    title={stack.name}
+    sub={reason}
+    trailing={since && <When iso={since} />}
+    onPress={() => onOpen(stack.id)}
+    className={cn("mx-4 items-start bg-card", first && "rounded-t-xl pt-3", last && "mb-2 rounded-b-xl pb-3")}
+  />
+);
+
+export const AttentionRow = memo(AttentionRowView);
