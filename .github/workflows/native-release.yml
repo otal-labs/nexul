@@ -4,8 +4,9 @@ name: Phone release
 # SideStore signs on the phone with the owner's own Apple ID. A hand run creates one GitHub release tagged
 # phone-v<version>-beta with both files. The release is never marked latest, so releases/latest keeps pointing at the
 # server's binaries for install.sh and `nexul upgrade`. A pull request that changes what the native build is made from
-# builds the IPA only, as an artifact, and releases nothing; CI's native-test covers the JavaScript. A hand run with
-# release unticked builds both files as artifacts and skips the tag check and the release.
+# generates both native projects, which runs every config plugin, and compiles neither; CI's native-test covers the
+# JavaScript. nightly.yml calls this to build the IPA on master. A hand run with release unticked builds both files as
+# artifacts and skips the tag check and the release.
 on:
   workflow_dispatch:
     inputs:
@@ -16,6 +17,7 @@ on:
         description: Publish the release; untick to only build the artifacts
         type: boolean
         default: true
+  workflow_call:
   pull_request:
     paths:
       - native/app.config.ts
@@ -82,10 +84,14 @@ jobs:
             echo "::warning::NEXUL_UPDATES_URL or NEXUL_UPDATES_APP_ID is unset; this build will never receive over-the-air updates."
           fi
           echo "Building $tag"
+      - name: Generate both native projects
+        if: github.event_name == 'pull_request'
+        run: bunx expo prebuild --clean --no-install
 
   android:
     needs: version
-    if: github.event_name == 'workflow_dispatch'
+    # Only a hand run of this workflow names a version; the nightly call signs nothing.
+    if: inputs.version
     runs-on: ubuntu-latest
     # Holds the signing key, and only master may use it, so a workflow changed on another branch can't read the key.
     environment: phone-release
@@ -96,6 +102,13 @@ jobs:
     env:
       NEXUL_UPDATES_URL: ${{ vars.NEXUL_UPDATES_URL }}
       NEXUL_UPDATES_APP_ID: ${{ vars.NEXUL_UPDATES_APP_ID }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 1G
+      # The NDK is unpacked anew on each runner, so its compiler's date says nothing.
+      CCACHE_COMPILERCHECK: content
+      # React Native starts ccache for the app's own C++ alone; CMake reads these for every library's.
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -109,6 +122,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/master' && github.event_name != 'workflow_dispatch' }}
+      # Gradle's build cache holds no C++.
+      - uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: android-ccache-${{ hashFiles('native/bun.lock') }}
+          restore-keys: android-ccache-
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ccache
       - run: bun install --frozen-lockfile
       - run: bun run prebuild
       - name: Decode the signing keystore
@@ -129,6 +149,7 @@ jobs:
           ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
         # The Kotlin compile daemon hung at expo-updates' KSP step on a hosted runner for two hours; compile in-process instead.
         run: ./gradlew assembleRelease --build-cache --no-daemon -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
+      - run: ccache --show-stats
       - name: Name the APK
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -141,6 +162,7 @@ jobs:
 
   ios:
     needs: version
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 60
     defaults:
@@ -157,9 +179,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx expo prebuild --platform ios --clean --no-install
       # Prebuild wipes native/ios, so the pods are restored after it.
-      - name: Restore the pods
-        id: pods-cache
-        uses: actions/cache/restore@v6
+      - uses: actions/cache@v6
         with:
           path: |
             native/ios/Pods
@@ -186,17 +206,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/Nexul.xcarchive/Products/Applications/Nexul.app" "$RUNNER_TEMP/ipa/Payload/"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/native/nexul-ios-$VERSION.ipa" Payload)
-      # Pull requests only read; master and hand runs write.
-      - name: Save the pods
-        if: github.event_name != 'pull_request' && steps.pods-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            native/ios/Pods
-            native/ios/Podfile.lock
-            ~/Library/Caches/CocoaPods
-            ~/Library/Caches/ReactNative
-          key: ${{ steps.pods-cache.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v7
         with:
           name: ios
