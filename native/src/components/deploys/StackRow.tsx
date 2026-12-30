@@ -50,7 +50,7 @@ const AttentionRowView = ({ stack, dot, reason, since, first, last, onOpen }: At
     leading={<Dot className={dot} />}
     title={stack.name}
     sub={reason}
-    trailing={since && <When iso={since} />}
+    when={since}
     onPress={() => onOpen(stack.id)}
     className={cn("mx-4 bg-card", first && "rounded-t-xl pt-3", last && "mb-2 rounded-b-xl pb-3")}
   />

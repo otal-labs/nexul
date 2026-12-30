@@ -6,7 +6,6 @@ import { healthFigures } from "@nexul/client-core/plays";
 import { Disc, type Tone } from "@/components/Disc";
 import { Row } from "@/components/Row";
 import { FileText, Layers, MessagesSquare, Ticket, type Glyph } from "@/components/ui/glyphs";
-import { When } from "@/components/When";
 import type { PlayType, WorkspacePlay } from "@/models/Play";
 
 const PLAY_ICON: Record<PlayType, Glyph> = { ticket: Ticket, doc: FileText, interview: MessagesSquare, stack: Layers };
@@ -24,7 +23,8 @@ export const PlayRow = memo(({ play }: { play: WorkspacePlay }) => {
       leading={<Disc icon={PLAY_ICON[play.type]} tone={play.enabled ? PLAY_TONE[play.type] : "muted"} />}
       title={play.label}
       sub={off || play.description}
-      trailing={play.enabled ? play.last_run && <When iso={play.last_run.started_at} /> : "Off"}
+      when={play.enabled ? play.last_run?.started_at : undefined}
+      trailing={play.enabled ? undefined : "Off"}
       aria-label={[play.label, off, !play.enabled && "off"].filter(Boolean).join(", ")}
       onPress={() => router.push(`/more/plays/${play.id}`)}
     />

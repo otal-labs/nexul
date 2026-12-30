@@ -19,9 +19,9 @@ export const MissedMailSection = () => {
       {isPending && <LoadingDisplay message="Loading your emails" />}
       {error && <ErrorDisplay error={error} />}
       {data && (
-        <Group title="Missed-item emails">
-          <SettingsRow picks label="Send" meta={mailLevelLabels[data.level]} onPress={edit} />
-          <SettingsRow picks label="Address" meta={data.address || "Not set"} onPress={edit} />
+        <Group>
+          <SettingsRow picks label="Missed-item emails" meta={mailLevelLabels[data.level]} onPress={edit} />
+          <SettingsRow picks label="Send them to" meta={data.address || "Not set"} onPress={edit} />
           {!data.mail_on && <Text className="px-5 pb-2 pt-1 text-row text-warning">Mail is off on this instance: your choice is kept, but nothing is sent until it is turned on.</Text>}
         </Group>
       )}

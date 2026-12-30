@@ -50,10 +50,10 @@ const LaneRow = ({ item, prefix }: { item: LaneItem<LaneTicket>; prefix: string 
   return (
     <View className="flex-row items-center">
       <Row
-        className="flex-1"
+        className="min-h-[66px] flex-1"
         aria-label={`${ticket.title}, ${key}, ${why}`}
         leading={
-          <View className="w-[38px] items-center">
+          <View className="size-[38px] items-center justify-center rounded-full bg-secondary">
             <LaneMark item={item} />
           </View>
         }
@@ -113,7 +113,7 @@ export const LanesSection = () => {
             </View>
           )}
           {hidden > 0 && (
-            <Button variant="ghost" size="sm" className="ml-[54px] self-start" onPress={() => setLimit((n) => Math.min(n + MORE, MAX))}>
+            <Button variant="ghost" size="sm" className="ml-[52px] self-start" onPress={() => setLimit((n) => Math.min(n + MORE, MAX))}>
               <Text className="text-muted-foreground">{`${hidden} more`}</Text>
             </Button>
           )}

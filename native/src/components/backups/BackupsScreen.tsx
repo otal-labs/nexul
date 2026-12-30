@@ -48,7 +48,7 @@ const Newest = ({ backup }: { backup: Backup }) => (
       trailing={backup.status === BackupStatus.Completed && formatBytes(backup.size_bytes)}
     />
     {backup.status === BackupStatus.Failed && backup.error && <Text className="px-4 pb-2 pl-[37px] text-label text-destructive">{backup.error}</Text>}
-    <Text selectable numberOfLines={1} className="px-4 pb-2.5 pl-[37px] font-mono text-row text-muted-foreground">
+    <Text selectable className="px-4 pb-2.5 pl-[37px] font-mono text-row text-muted-foreground">
       {backup.name}
     </Text>
   </Well>
@@ -66,7 +66,7 @@ const Status = ({ settings }: { settings: BackupSettings }) => {
             inset
             leading={<Dot className={headline.dot} />}
             title={headline.label}
-            sub={settings.enabled && settings.next_run_at ? `Next ${formatSendTime(settings.next_run_at)}` : undefined}
+            sub={settings.enabled && settings.next_run_at ? `Next: ${formatSendTime(settings.next_run_at)}` : undefined}
           />
         </Well>
       )}

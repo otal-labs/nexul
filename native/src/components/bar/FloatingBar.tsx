@@ -14,7 +14,7 @@ import { DnsTrialBanner } from "@/components/DnsTrialBanner";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { FLOAT } from "@/components/ui/capsule";
 import {
-  AllFilled, ChevronsUpDown, SettingsFilled, Inbox, InboxFilled, ChatFilled, BoardFilled, DeploysFilled, MessageSquare, Rocket, SquareKanban, type Glyph,
+  AllFilled, BoardBar, BoardFilled, ChatBar, ChatFilled, ChevronsUpDown, DeploysBar, DeploysFilled, InboxBar, InboxFilled, SettingsFilled, type Glyph,
 } from "@/components/ui/glyphs";
 import { useFetchUnreadCount } from "@/hooks/NotificationHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
@@ -24,10 +24,10 @@ import { cn } from "@/lib/utils";
 const PAD = 4;
 
 const TABS: Record<string, { label: string; icon: Glyph; on: Glyph }> = {
-  inbox: { label: "Inbox", icon: Inbox, on: InboxFilled },
-  chat: { label: "Chat", icon: MessageSquare, on: ChatFilled },
-  board: { label: "Board", icon: SquareKanban, on: BoardFilled },
-  deploys: { label: "Deploys", icon: Rocket, on: DeploysFilled },
+  inbox: { label: "Inbox", icon: InboxBar, on: InboxFilled },
+  chat: { label: "Chat", icon: ChatBar, on: ChatFilled },
+  board: { label: "Board", icon: BoardBar, on: BoardFilled },
+  deploys: { label: "Deploys", icon: DeploysBar, on: DeploysFilled },
 };
 
 // Four places and a switch, then the Now mark. The switch opens the bar into the menu of everything else.
@@ -40,7 +40,7 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
   const close = () => setOpenOn(undefined);
   const [width, setWidth] = useState(0);
   const hidden = useBarStore((s) => s.hiders > 0);
-  const [foreground, soft] = useCSSVariable(["--color-foreground", "--color-soft-foreground"]);
+  const [foreground, soft] = useCSSVariable(["--color-foreground", "--color-muted-foreground"]);
   const { data: unread } = useFetchUnreadCount();
   const can = useAreaAccess();
   const showNow = can?.("plays") === true;
@@ -78,9 +78,9 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
   const bottom = insets.bottom + 8;
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {!hidden && <View pointerEvents="none" style={{ height: bottom + BAR_HEIGHT + (open ? 72 : 50) }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-72% to-background/0" />}
-      {/* Under the bar, which stays in reach while the menu is open. */}
-      {open && <BarMenu bottom={bottom + BAR_HEIGHT + 10} current={current} work={work} admin={admin} onClose={close} />}
+      {!hidden && <View pointerEvents="none" style={{ height: bottom + BAR_HEIGHT + 50 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-72% to-background/0" />}
+      {/* Under the bar, whose surface it takes over: the four places stay where they are, at its foot. */}
+      {open && <BarMenu bottom={bottom} inset={showNow ? BAR_HEIGHT + 10 : 0} work={work} admin={admin} onClose={close} />}
       {/* Hidden and not unmounted: mounting it again on every way back sent its reads again. */}
       <Animated.View
         pointerEvents={hidden ? "none" : "box-none"}
@@ -97,7 +97,7 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
               role="tablist"
               onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width - 2)}
               style={{ height: BAR_HEIGHT, padding: PAD }}
-              className={cn("flex-1 flex-row rounded-full", FLOAT)}
+              className={cn("flex-1 flex-row rounded-full", !open && FLOAT)}
             >
               {slot > 0 && <Animated.View style={[{ position: "absolute", left: PAD, top: PAD, bottom: PAD, width: slot }, selection]} className="rounded-full bg-float-selected" />}
               {shown.map((route) => {
@@ -117,7 +117,7 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
                     onLongPress={() => setOpenOn(path)}
                     className="flex-1 flex-row items-center justify-center gap-0.5 rounded-full"
                   >
-                    <Icon size={23} color={String(on ? foreground : soft)} />
+                    <Icon size={23} color={String(foreground)} />
                     {!tab && on && <ChevronsUpDown size={13} color={String(soft)} />}
                     {count > 0 && <View className="absolute left-1/2 top-2.5 ml-1 size-2.5 rounded-full border-2 border-float bg-brand" />}
                   </Pressable>

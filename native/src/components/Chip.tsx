@@ -42,5 +42,5 @@ export const Chip = ({ label, leading, children, className, onPress, ...press }:
 
 // The properties of a record together, under its title, reaching 8pt past the text column.
 export const ChipWell = ({ children, className }: { children: ReactNode; className?: string }) => (
-  <View className={cn("mx-4 flex-row flex-wrap gap-1.5 rounded-xl bg-card p-2.5", className)}>{children}</View>
+  <View className={cn("mx-2.5 flex-row flex-wrap gap-1.5 rounded-xl bg-card p-2.5", className)}>{children}</View>
 );

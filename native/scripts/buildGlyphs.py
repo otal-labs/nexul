@@ -162,6 +162,11 @@ OWN = {
     "computers-filled": cut(filled(LAPTOP), stroke("M5.5 16h13")),
     "runners-filled": cut(union(box(1, 1, 22, 10, 3), box(1, 13, 22, 10, 3)), disc(1.25, 6, 6), disc(1.25, 6, 18)),
     "all-filled": union(*(box(x, y, 9, 9, 2) for x in (2, 13) for y in (2, 13))),
+    # The bar's own cut: heavier than lucide's 2, and a rocket without the small parts that go weak at 23px.
+    "inbox-bar": stroke("M22 12h-6l-2 3h-4l-2-3H2" + INBOX, 2.35),
+    "chat-bar": stroke(CHAT, 2.35),
+    "board-bar": union(stroke("M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", 2.35), stroke("M8 7.5v6M12 7.5v3M16 7.5v8", 2.35)),
+    "deploys-bar": stroke(ROCKET[2] + "M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5M3.5 20.5 6.5 17.5", 2.35),
 }
 
 

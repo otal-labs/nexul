@@ -38,7 +38,7 @@ const TapAnswers = ({ item, sending, disabled, onAnswer }: TapAnswersProps) => (
           aria-disabled={disabled}
           disabled={disabled}
           onPress={() => onAnswer(value)}
-          className={cn("min-h-[52px] flex-row items-center gap-3 px-4 py-2.5 active:bg-accent", i > 0 && "border-t border-border")}
+          className={cn("min-h-[52px] flex-row items-center gap-3 px-4 py-2.5 active:bg-accent", i > 0 && "border-t-2 border-background")}
         >
           <View className="min-w-0 flex-1">
             <Text className="text-body font-medium">{sending === value ? "Sending…" : option.label}</Text>

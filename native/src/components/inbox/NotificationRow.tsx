@@ -139,10 +139,10 @@ const NotificationRowView = ({ notification, unread, onPress, onMarkRead, onMark
       onAccessibilityAction={() => flip(notification)}
       onPressIn={() => swipe?.touch(notification, flip)}
       onPress={() => onPress(notification)}
-      className="min-h-[62px] flex-row items-center gap-3 bg-background px-5 py-2 active:bg-card"
+      className="min-h-[66px] flex-row items-center gap-3 bg-background px-5 py-2 active:bg-card"
     >
       <Disc icon={notificationKindIcon[notification.kind] ?? Circle} tone={toneOf(notification)} badge={runEnded(notification)} />
-      <View className="min-w-0 flex-1">
+      <View className="min-w-0 flex-1 gap-0.5">
         <View className="flex-row items-center gap-1.5">
           {unread && <View accessible accessibilityLabel="Unread" className="size-2 rounded-full bg-brand" />}
           <Text numberOfLines={titleLines()} className={cn("min-w-0 shrink text-body font-medium tracking-[-0.2px]", !unread && "font-normal text-soft-foreground")}>

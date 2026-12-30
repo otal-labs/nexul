@@ -6,7 +6,7 @@ import { View } from "react-native";
 import { TicketFold } from "@/components/board/TicketFold";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Button } from "@/components/ui/button";
-import { CircleCheck, CircleQuestionMark, CircleX, Clock, Code, type Glyph } from "@/components/ui/glyphs";
+import { StatusDone, CircleQuestionMark, StatusCancelled, Clock, Code, type Glyph } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,9 +17,9 @@ import { useClockStore } from "@/stores/clockStore";
 
 const states: Record<ApprovalStatus, { icon: Glyph; ink: string; label: string }> = {
   pending: { icon: CircleQuestionMark, ink: "text-brand", label: "Waiting for you" },
-  approved: { icon: CircleCheck, ink: "text-success", label: "Approved" },
-  used: { icon: CircleCheck, ink: "text-success", label: "Ran" },
-  denied: { icon: CircleX, ink: "text-destructive", label: "Denied" },
+  approved: { icon: StatusDone, ink: "text-success", label: "Approved" },
+  used: { icon: StatusDone, ink: "text-success", label: "Ran" },
+  denied: { icon: StatusCancelled, ink: "text-destructive", label: "Denied" },
   expired: { icon: Clock, ink: "text-muted-foreground", label: "Expired" },
 };
 

@@ -26,9 +26,9 @@ export const NowOrb = () => {
       style={{ width: BAR_HEIGHT, height: BAR_HEIGHT }}
       className={cn("items-center justify-center rounded-full active:bg-float-selected", FLOAT)}
     >
-      <Orbit size={28} live={shown && running + waiting > 0} plain={waiting > 0} />
+      <Orbit size={28} live={shown && running + waiting > 0} plain={waiting > 0 || running === 0} />
       {waiting > 0 && (
-        <Text maxFontSizeMultiplier={1} className="absolute right-0 top-0 h-[18px] min-w-[18px] overflow-hidden rounded-full bg-brand px-1 text-center text-initial font-semibold leading-[18px] text-brand-foreground">
+        <Text maxFontSizeMultiplier={1} className="absolute right-0 top-0 h-4 min-w-4 overflow-hidden rounded-full bg-brand px-1 text-center text-initial font-semibold leading-4 text-brand-foreground">
           {waiting > 9 ? "9+" : waiting}
         </Text>
       )}

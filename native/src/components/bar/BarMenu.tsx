@@ -1,13 +1,14 @@
-import { useRouter, type Href } from "expo-router";
+import { usePathname, useRouter, type Href } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn, FadeOut, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable } from "uniwind";
 
+import { BAR_HEIGHT } from "@/components/bar/barSpace";
 import { useOpenDestination, type Destination } from "@/components/bar/destinations";
 import { SeededTile } from "@/components/SeededTile";
 import { FLOAT } from "@/components/ui/capsule";
-import { ChevronsUpDown, LayoutGrid, Search, Settings, type Glyph } from "@/components/ui/glyphs";
+import { AllFilled, ChevronsUpDown, LayoutGrid, Search, Settings, type Glyph } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { ease, settle } from "@/lib/motion";
@@ -15,13 +16,14 @@ import { cn } from "@/lib/utils";
 
 interface BarMenuProps {
   bottom: number;
-  current: string | undefined;
+  // What it leaves free at the right, for the Now mark.
+  inset: number;
   work: Destination[];
   admin: Destination[];
   onClose: () => void;
 }
 
-// Grows out of the bar under it, from its bottom edge; goes back the same way, faster.
+// Grows out of the bar, from its bottom edge; goes back the same way, faster.
 const grow = () => {
   "worklet";
   return {
@@ -65,13 +67,15 @@ const Entry = ({ icon: Icon, label, selected = false, onPress }: EntryProps) => 
   );
 };
 
-// What the bar has no room for: the workspace, search and settings, then where the team works, and All for the rest.
-export const BarMenu = ({ bottom, current, work, admin, onClose }: BarMenuProps) => {
+// The bar grown up. Its foot is the bar itself, so here stands what that has no room for: the workspace, search and
+// settings, then where the team works, and All for the rest.
+export const BarMenu = ({ bottom, inset, work, admin, onClose }: BarMenuProps) => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const workspace = useSelectedWorkspace();
   const place = useOpenDestination([...work, ...admin]);
+  const atAll = usePathname() === "/more";
   const [muted, foreground] = useCSSVariable(["--color-muted-foreground", "--color-foreground"]);
   const go = (href: Href) => () => {
     onClose();
@@ -79,21 +83,21 @@ export const BarMenu = ({ bottom, current, work, admin, onClose }: BarMenuProps)
   };
   return (
     <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
-      <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(140)} style={StyleSheet.absoluteFill}>
+      <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={StyleSheet.absoluteFill}>
         <Pressable role="button" aria-label="Close the menu" onPress={onClose} className="flex-1 bg-scrim" />
       </Animated.View>
       <Animated.View
         entering={grow}
         exiting={shrink}
         role="menu"
-        style={{ position: "absolute", left: 16, right: 88, bottom, maxHeight: height - insets.top - bottom - 24, transformOrigin: "bottom" }}
+        style={{ position: "absolute", left: 16, right: 16 + inset, bottom, paddingBottom: BAR_HEIGHT, maxHeight: height - insets.top - bottom - 24, transformOrigin: "bottom" }}
         className={cn("overflow-hidden rounded-2xl", FLOAT)}
       >
-        <ScrollView bounces={false} contentContainerClassName="p-2">
-          <View className="flex-row items-center pb-1.5 pl-2">
-            <Pressable role="button" aria-label={`${workspace?.name ?? "Workspace"}, switch workspace`} onPress={go("/more/settings/workspace")} className="min-h-12 min-w-0 flex-1 flex-row items-center gap-2.5 rounded-full px-1.5 active:bg-accent">
-              <SeededTile seed={workspace?.id ?? ""} className="size-7 rounded-md">
-                <Text maxFontSizeMultiplier={1} className="text-row font-semibold text-white">
+        <ScrollView bounces={false} contentContainerClassName="p-2" className="border-b border-border">
+          <View className="flex-row items-center pb-1.5">
+            <Pressable role="button" aria-label={`${workspace?.name ?? "Workspace"}, switch workspace`} onPress={go("/more/settings/workspace")} className="min-h-12 min-w-0 flex-1 flex-row items-center gap-3 rounded-full px-3.5 active:bg-accent">
+              <SeededTile seed={workspace?.id ?? ""} className="size-[21px] rounded-sm">
+                <Text maxFontSizeMultiplier={1} className="text-micro font-semibold text-white">
                   {(workspace?.name ?? "").slice(0, 1).toUpperCase()}
                 </Text>
               </SeededTile>
@@ -110,9 +114,9 @@ export const BarMenu = ({ bottom, current, work, admin, onClose }: BarMenuProps)
             </Pressable>
           </View>
           {work.map((d) => (
-            <Entry key={d.href} icon={d.icon} label={d.label} selected={place?.href === d.href} onPress={go(d.href)} />
+            <Entry key={d.href} icon={place?.href === d.href && d.on ? d.on : d.icon} label={d.label} selected={place?.href === d.href} onPress={go(d.href)} />
           ))}
-          <Entry icon={LayoutGrid} label="All" selected={current === "more" && !place} onPress={go("/more")} />
+          <Entry icon={atAll ? AllFilled : LayoutGrid} label="All" selected={atAll} onPress={go("/more")} />
         </ScrollView>
       </Animated.View>
     </View>
