@@ -83,7 +83,7 @@ describe("StackScreen", () => {
     await renderWithLatest("healthy", [web]);
 
     expect(await screen.findByLabelText("Last deploy Succeeded, 2")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "2, Succeeded" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^2, Succeeded, / })).toBeTruthy();
     expect(screen.queryByText(/healthy/i)).toBeNull();
   });
 

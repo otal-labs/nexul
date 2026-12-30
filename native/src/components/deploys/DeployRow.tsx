@@ -5,6 +5,7 @@ import { memo } from "react";
 import { DeployMark } from "@/components/deploys/DeployMark";
 import { Row } from "@/components/Row";
 import { When } from "@/components/When";
+import { formatCalendarTime } from "@/lib/time";
 import { deployTitle, type Deploy } from "@/models/Stack";
 
 interface DeployRowProps {
@@ -22,7 +23,7 @@ const DeployRowView = ({ deploy, starter, inset = false, onOpen }: DeployRowProp
   return (
     <Row
       inset={inset}
-      aria-label={[deployTitle(deploy), outcome, starter].filter(Boolean).join(", ")}
+      aria-label={[deployTitle(deploy), outcome, starter, formatCalendarTime(deploy.created_at)].filter(Boolean).join(", ")}
       leading={<DeployMark status={deploy.status} />}
       title={deployTitle(deploy)}
       sub={words}

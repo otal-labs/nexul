@@ -5,6 +5,7 @@ import { latestDeploy } from "@nexul/client-core/deployLog";
 import { DeployStatus, DeployStrategy } from "@nexul/client-core/deployStates";
 import { failingCheckNames } from "@nexul/client-core/stackChecks";
 
+import { isNotFound } from "@/api/errors";
 import { ActionButton } from "@/components/action/ActionButton";
 import { Fold } from "@/components/deploys/Fold";
 import { StackChips } from "@/components/deploys/StackChips";
@@ -77,7 +78,9 @@ const useStackFooter = (stackId: string) => {
 export const StackScreen = () => {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: stack, error, isPending } = useFetchStack(id);
+  const { data, error, isPending } = useFetchStack(id);
+  // One deleted, or taken from the viewer, while it is open goes with what was read of it.
+  const stack = isNotFound(error) ? undefined : data;
   const { data: history } = useFetchStackDeployHistory(id);
   // A failed read leaves the checks unsaid rather than claiming every one passes, the same as no checks at all.
   const { data: checks } = useFetchStackChecks(id);
@@ -95,7 +98,7 @@ export const StackScreen = () => {
   return (
     <Screen
       title={stack?.name ?? "Stack"}
-      footer={footer}
+      footer={stack && footer}
       actions={runsPlays && <CapsuleButton icon={Zap} label="Run a play" onPress={() => router.push({ pathname: "/deploys/stack-actions", params: { stackId: id } })} />}
     >
       {!stack && (
@@ -106,7 +109,7 @@ export const StackScreen = () => {
       )}
       {stack && (
         <ScreenScroll>
-          {error && <ErrorDisplay error={error} notFound="This stack doesn't exist or was deleted." />}
+          {error && <ErrorDisplay error={error} />}
           <RecordTitle eyebrow={[project, `${stack.strategy} stack`].filter(Boolean).join(" · ")} title={stack.name} className="pb-3" />
           <StackChips stack={stack} latest={latestDeploy(history?.pages[0]?.items)} failing={failingCheckNames(checks?.checks)} owner={catalog?.find((e) => e.id === id)?.owner} />
           <View className="gap-3.5 px-4 pt-3.5">

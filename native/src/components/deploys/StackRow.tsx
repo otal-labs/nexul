@@ -6,6 +6,7 @@ import { Dot } from "@/components/Dot";
 import { Row } from "@/components/Row";
 import { Text } from "@/components/ui/text";
 import { When } from "@/components/When";
+import { formatCalendarTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { deployTitle, type Deploy, type Stack } from "@/models/Stack";
 
@@ -16,12 +17,12 @@ interface StackRowProps {
   onOpen: (id: string) => void;
 }
 
-const spoken = (stack: Stack, latest: Deploy | undefined, reason: string) =>
-  [stack.name, stack.machine, reason || (latest ? `${deployOutcome(latest.status)} ${deployTitle(latest)}` : "No deploys")].join(", ");
+// What a row says aloud: the machine the eye finds on the stack's page, and the state a dot only colours.
+const spoken = (stack: Stack, state: string, since: string | undefined) => [stack.name, stack.machine, state, since && formatCalendarTime(since)].filter(Boolean).join(", ");
 
 // A stack that is as it should be: its name with the version that runs, and since when.
 const StackRowView = ({ stack, latest, dot, onOpen }: StackRowProps) => (
-  <Pressable role="button" aria-label={spoken(stack, latest, "")} onPress={() => onOpen(stack.id)} className="h-12 flex-row items-center gap-3 px-6 pr-5 active:bg-accent">
+  <Pressable role="button" aria-label={spoken(stack, latest ? `${deployOutcome(latest.status)} ${deployTitle(latest)}` : "No deploys", latest?.created_at)} onPress={() => onOpen(stack.id)} className="h-12 flex-row items-center gap-3 px-6 pr-5 active:bg-accent">
     <Dot className={dot} />
     <Text numberOfLines={1} className="min-w-0 flex-1 text-body font-medium tracking-[-0.2px]">
       {stack.name}
@@ -33,7 +34,7 @@ const StackRowView = ({ stack, latest, dot, onOpen }: StackRowProps) => (
 
 export const StackRow = memo(StackRowView);
 
-interface AttentionRowProps extends StackRowProps {
+interface AttentionRowProps extends Omit<StackRowProps, "latest"> {
   reason: string;
   since: string | undefined;
   first: boolean;
@@ -41,10 +42,10 @@ interface AttentionRowProps extends StackRowProps {
 }
 
 // A stack to look at, with why. The well is drawn row by row, so a long one is still a list that mounts what shows.
-const AttentionRowView = ({ stack, latest, dot, reason, since, first, last, onOpen }: AttentionRowProps) => (
+const AttentionRowView = ({ stack, dot, reason, since, first, last, onOpen }: AttentionRowProps) => (
   <Row
     inset
-    aria-label={spoken(stack, latest, reason)}
+    aria-label={spoken(stack, reason, since)}
     leading={<Dot className={cn("mt-[7px]", dot)} />}
     title={stack.name}
     sub={reason}

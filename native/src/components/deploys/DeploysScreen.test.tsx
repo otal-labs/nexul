@@ -61,7 +61,7 @@ describe("DeploysScreen", () => {
   test("a stack to look at says why, and one never deployed says that", async () => {
     await renderScreen();
 
-    expect(await screen.findByRole("button", { name: "api, hetzner-1, Deploy failed · 2" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^api, hetzner-1, Deploy failed · 2, / })).toBeTruthy();
     expect(screen.getByRole("button", { name: "worker, hetzner-2, No deploys" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Failing, 1" })).toBeTruthy();
   });

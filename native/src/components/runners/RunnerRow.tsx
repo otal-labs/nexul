@@ -1,13 +1,9 @@
+import { memo } from "react";
 import { View } from "react-native";
 
-import { StatusTile } from "@/components/StatusTile";
-import { Server } from "@/components/ui/glyphs";
-import { Text } from "@/components/ui/text";
+import { Dot } from "@/components/Dot";
+import { Row } from "@/components/Row";
 import { runnerStatusDot, type Runner } from "@/models/Runner";
-
-interface RunnerRowProps {
-  runner: Runner;
-}
 
 const doing = (runner: Runner) => {
   if (!runner.connected) return "offline";
@@ -17,23 +13,17 @@ const doing = (runner: Runner) => {
   return whose ? `${kind} · ${whose}` : kind;
 };
 
-// An offline runner keeps full-contrast text and loses its tile's fill for a dashed edge, so it reads unplugged, not faded.
-export const RunnerRow = ({ runner }: RunnerRowProps) => (
-  <View accessible className="min-h-16 flex-row items-center gap-3.5 px-5 py-3">
-    <StatusTile icon={Server} dot={runnerStatusDot(runner.connected)} dashed={!runner.connected} />
-    <View className="min-w-0 flex-1 gap-0.5">
-      <Text className="text-body font-medium" numberOfLines={1}>
-        {runner.name || "Runner"}
-      </Text>
-      {runner.machine && runner.machine !== runner.name && (
-        <Text className="font-mono text-xs text-muted-foreground" numberOfLines={1}>
-          {runner.machine}
-        </Text>
-      )}
-    </View>
-    <View className="items-end gap-0.5">
-      <Text className="text-row">{doing(runner)}</Text>
-      <Text className="font-mono text-xs text-muted-foreground">{runner.version}</Text>
-    </View>
+// A runner's place and version under its name, and what it does now at the right; an offline one steps back.
+const RunnerRowView = ({ runner }: { runner: Runner }) => (
+  <View accessible>
+    <Row
+      quiet={!runner.connected}
+      leading={<Dot className={runnerStatusDot(runner.connected)} />}
+      title={runner.name || "Runner"}
+      sub={[runner.machine !== runner.name && runner.machine, runner.version].filter(Boolean).join(" · ")}
+      trailing={doing(runner)}
+    />
   </View>
 );
+
+export const RunnerRow = memo(RunnerRowView);

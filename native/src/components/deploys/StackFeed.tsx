@@ -63,7 +63,6 @@ export const StackFeed = ({ rows, health, onSelect }: StackFeedProps) => {
         {item.kind === "attention" && (
           <AttentionRow
             stack={item.row.stack}
-            latest={item.row.latest}
             dot={item.row.dot}
             reason={item.row.reason}
             since={item.row.since}

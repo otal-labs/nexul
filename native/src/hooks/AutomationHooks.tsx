@@ -22,7 +22,7 @@ export const useFetchAutomations = () => {
   return useQuery({ ...automationsQuery.options(workspaceId), enabled: !!workspaceId });
 };
 
-const automationQuery = defineQuery({
+export const automationQuery = defineQuery({
   key: getAutomationKey,
   fetch: (id: string) => api.get<Automation>(`/api/automations/${id}`),
   // The frame names no automation when only the workspace's secrets changed.
