@@ -7,7 +7,7 @@
 @theme {
   --font-sans: "Inter";
   --font-mono: "JetBrains Mono";
-  --font-display: "Fraunces Display";
+  --font-display: "Inter Display";
 
   /* The type scale: the web's steps by the same names, plus the phone's own (practices/design-language.md, Type). */
   --text-initial: 0.625rem;

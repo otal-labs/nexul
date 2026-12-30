@@ -125,7 +125,7 @@ in the three token files; this table holds the roles.
 | `shape-sm` to `shape-2xl` | 4, 6, 8, 12, 16px | same | the radius scale behind `rounded-sm` to `rounded-2xl`, see [Shape and depth](#shape-and-depth) | phone: `--radius-*` directly; web: Brutalism zeroes every step |
 | `radius-gap` | 12px less `shape-xl`, never below 0 | same | what a pane's scroller adds back as padding where a square palette leaves its radius inset at 0, so content sits at one height in every palette | web only |
 | `console` / `console-edge` / `console-ink` / `console-control` | `#0b0b0b` / `#232323` / `#d4d4d4` / `#a3a3a3` | same | the docs' code blocks and the web's terminal: the console fill, its hairline, its text and its copy button, dark in both modes and every palette | site and web (the web's terminal window draws its title, prompt and actions in `console-control`); the site's token hues are in `website/src/lib/shiki-mono.ts` |
-| `font-display` | Fraunces Variable | same | titles and showcase headlines, through `type-display` | site: the same family name over one pinned file; phone: `Fraunces Display`, a static cut; see [Type](#type) |
+| `font-display` | Fraunces Variable | same | titles and showcase headlines, through `type-display` | site: the same family name over one pinned file; phone: `Inter Display`, a static cut of Inter; see [Type](#type) |
 | `font-sans` | Inter Variable | same | everything else: UI, body, card and section headings | phone: `Inter`, one embedded family with its weights |
 | `font-mono` | JetBrains Mono Variable | same | technical data | phone: `JetBrains Mono`, one embedded family with its weights |
 
@@ -236,11 +236,12 @@ Three families, all bundled locally, no CDN: a font request to a third party
 is a render-blocking dependency the product does not control. No script face,
 and no fourth family.
 
-- Fraunces is the display face, and only that: page, screen and record
+- Fraunces is the display face of the web app and the site (the phone's is Inter Display, see
+  [Phone tokens and type](#phone-tokens-and-type)), and only that: page, screen and record
   titles (except the board's, a work surface titled in the sans), empty-state headlines, and the headlines of the showcase screens
   (the web app's signed-out, onboarding and error pages) and the site's
   landing pages.
-  Never under 20px (20pt on the phone), where the soft serif turns muddy.
+  Never under 20px, where the soft serif turns muddy.
   Its settings are weight 560, `"SOFT" 50, "WONK" 1` (soft terminals, the
   irregular alternates), optical sizing on, `-0.025em` tracking, `1.12`
   leading, set by the `type-display` utility on the web and the site.
@@ -249,14 +250,13 @@ and no fourth family.
 - JetBrains Mono for technical data: ids, repositories, targets, counts,
   timestamps, code, terminal output. Use `.technical` or `font-mono`.
 
-Each surface loads Fraunces the way its platform renders it best, at the same
+The web app and the site load Fraunces the way its platform renders it best, at the same
 axis settings:
 
 | Surface | File | Axes |
 |---|---|---|
 | Web app | `@fontsource-variable/fraunces`, its `full` build: the variable file that carries the SOFT and WONK axes | set at runtime by `type-display`: weight 560, `font-variation-settings: "SOFT" 50, "WONK" 1`, `font-optical-sizing: auto` |
 | Site | one pinned subset, `fraunces-display-latin.woff2` (34KB against the package's 121KB), preloaded | weight 560, SOFT 50 and WONK 1 pinned into the file, optical sizing kept; any other weight renders at 560 |
-| Phone | a static cut, `assets/fonts/Fraunces-Display.ttf`, family `Fraunces Display` | opsz 28, wght 560, SOFT 50, WONK 1 baked in, because Android does not apply variable axes reliably |
 
 The web app's sizes are one named scale, set in `@theme` in
 `web/src/index.css`, and the phone's are the same steps in
@@ -3170,7 +3170,7 @@ three families, the radii and the web's motion numbers. It adapts these:
   behind tab roots only (Phone surfaces).
 - No palette picker, so it shows the default palette; light and dark follow
   the system until the Appearance setting picks one.
-- Fraunces is a static cut, and titles are sized in points.
+- Titles are Inter Display, a static cut of Inter, sized in points.
 - Push, tab switch and sheets move as the platform does.
 - Press feedback lands on touch, and every gesture has a second way to do the
   same thing.
@@ -3185,9 +3185,9 @@ phone reads every colour through `useCSSVariable`. A shadow is a class, not a
 `useCSSVariable` read: `--shadow-elevated` changes per mode, `@theme inline`
 names it, and Uniwind gives its lengths their `px` only through `shadow-*`.
 
-Type. Fraunces is a static cut at the web's axes (opsz 28, wght 560, SOFT
-50, WONK 1), `Fraunces Display`, for screen titles, record titles and
-empty-state headlines, never under 20pt. A screen title is 30pt, 25pt past 44
+Type. The display face is `Inter Display`, a static cut of Inter at optical
+size 32 and weight 600 (Android does not apply variable axes reliably), for
+screen titles, record titles and empty-state headlines, never under 20pt. A screen title is 30pt, 25pt past 44
 characters and 22pt past 90, three lines at most.
 
 The phone takes `text-initial`, `text-micro`, `text-row`,
@@ -3201,9 +3201,8 @@ values, and adds these steps, which only it uses:
 | `text-screen-title`, `-md`, `-sm` | 30, 25, 22pt | a `ScreenHeader` title, by its length |
 | `text-connect-headline` | 38pt | the connect screen's headline |
 
-The display steps carry no leading; each title sets its own. Rejected: the static
-Fraunces SemiBold Google Fonts serves, which sits at opsz 9 with SOFT 0 and
-read wide and sharp next to the web's soft titles.
+The display steps carry no leading; each title sets its own. Rejected: the text
+cut of Inter SemiBold at title sizes, whose wider spacing reads loose at 30pt.
 
 ### Phone surfaces
 

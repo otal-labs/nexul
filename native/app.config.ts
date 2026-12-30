@@ -33,9 +33,9 @@ const fonts = [
     fontDefinitions: [{ path: "./assets/fonts/Nexul-Glyphs.ttf", weight: 400 }],
   },
   {
-    // A static cut of the web's display face (opsz 28, wght 560, SOFT 50, WONK 1): Android does not apply variable axes reliably.
-    fontFamily: "Fraunces Display",
-    fontDefinitions: [{ path: "./assets/fonts/Fraunces-Display.ttf", weight: 600 }],
+    // A static cut of Inter at its display size (opsz 32, wght 600): Android does not apply variable axes reliably.
+    fontFamily: "Inter Display",
+    fontDefinitions: [{ path: "./assets/fonts/Inter-Display.ttf", weight: 600 }],
   },
 ];
 

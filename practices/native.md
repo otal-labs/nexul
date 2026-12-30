@@ -18,7 +18,7 @@ documentation disagree on an API, the documentation wins.
 | Server state | TanStack Query | Online manager on `expo-network`, focus manager on `AppState`, wired once in `src/lib/queryClient.ts` and the root layout |
 | Client state | Zustand | Persisted through `expo-sqlite/kv-store` via `src/lib/storage.ts`; synchronous, so stores hydrate before first render |
 | Secrets | expo-secure-store | The session token and the instance it belongs to, nothing else; never in a Zustand store. Read once at launch (section 4) |
-| Fonts | expo-font config plugin | Inter and JetBrains Mono embedded at build time, one family each with its weights; the display face is `assets/fonts/Fraunces-Display.ttf`, a static cut of Fraunces at the web's axes (opsz 28, wght 560, SOFT 50, WONK 1) made with fontTools' instancer from the Google Fonts variable file, because Android does not apply variable axes reliably |
+| Fonts | expo-font config plugin | Inter and JetBrains Mono embedded at build time, one family each with its weights; the display face is `assets/fonts/Inter-Display.ttf`, a static cut of Inter (opsz 32, wght 600; Latin, Greek, Cyrillic and Vietnamese) made with fontTools' instancer and subsetter from the Google Fonts variable file, because Android does not apply variable axes reliably |
 | Motion | react-native-reanimated with react-native-worklets | Every animation runs on the UI thread from shared values; the curves and the reduced-motion hook are in `src/lib/motion.ts` |
 | Haptics | expo-haptics | Only through `src/lib/haptics.ts`, a no-op on the web: a selection tick for a new choice in a picker or toggle group, a light tap for a switch, checkbox or task tick, Warning on a destructive button's confirm and on a declined change, Success on an accepted one; never on scroll or a plain navigation tap |
 | Gestures | react-native-gesture-handler | The board's hold-and-drag and the Inbox's swipe to mark read or unread; `GestureHandlerRootView` wraps the app in the root layout |
@@ -167,7 +167,7 @@ as written. In particular:
   `font-sans` family. Sizes are the type scale's steps in `src/global.css`
   (`text-micro`, `text-row`, `text-body`…), never `text-[Npx]`, which lint
   fails. Weight is `font-medium` or `font-semibold`; technical
-  data is `font-mono`; `font-display` (Fraunces) is for screen titles,
+  data is `font-mono`; `font-display` (Inter Display) is for screen titles,
   record titles and empty-state headlines only, never under 20pt. Empty,
   loading and error states are `EmptyState` (the orbit mark), `LoadingDisplay`
   (the orbit at spinner size, held back 300ms) and `ErrorDisplay`; an empty
