@@ -400,8 +400,8 @@ nothing builds Android before a hand run, so run one with `release` unticked aft
   phone we target is arm64, emulator builds are made locally, and each extra
   ABI doubles the native compile) with the signing key from the repository
   secrets. Gradle's user home and build cache are restored with setup-gradle on
-  Android, the pods with their downloaded prebuilds on iOS, and compiled C++ with
-  ccache on both. The iOS job runs
+  Android, with ccache for the C++ Gradle can't cache, and the pods with their downloaded
+  prebuilds on iOS, where Xcode passes ccache by. The iOS job runs
   on a macOS runner: `expo prebuild --platform ios`, `pod install`, then an unsigned
   `xcodebuild archive` packed as an IPA. There is no Apple Developer account;
   SideStore signs the IPA on the phone with the owner's free Apple ID, which

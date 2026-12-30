@@ -171,20 +171,11 @@ jobs:
     env:
       NEXUL_UPDATES_URL: ${{ vars.NEXUL_UPDATES_URL }}
       NEXUL_UPDATES_APP_ID: ${{ vars.NEXUL_UPDATES_APP_ID }}
-      USE_CCACHE: 1
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 1G
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.11
-      - uses: actions/cache@v6
-        with:
-          path: .ccache
-          key: ios-ccache-${{ hashFiles('native/bun.lock') }}
-          restore-keys: ios-ccache-
-      - run: brew install ccache
       - run: bun install --frozen-lockfile
       - run: bunx expo prebuild --platform ios --clean --no-install
       # Prebuild wipes native/ios, so the pods are restored after it.
@@ -207,7 +198,6 @@ jobs:
           xcodebuild archive -quiet -workspace Nexul.xcworkspace -scheme Nexul -configuration Release \
             -destination generic/platform=iOS -archivePath "$RUNNER_TEMP/Nexul.xcarchive" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
-          ccache --show-stats
       - name: Pack the IPA
         env:
           VERSION: ${{ needs.version.outputs.version }}
