@@ -33,6 +33,8 @@ export interface Stack {
   outages?: ServiceOutage[];
   // Containers that run while their healthcheck fails.
   degraded?: DegradedEpisode[];
+  // Set on the stacks list alone, and only for a viewer who may read the stack's deploys; absent from an older server.
+  latest_deploy?: Pick<Deploy, "id" | "image" | "commit" | "status" | "created_at">;
   created_at: string;
   updated_at: string;
 }
@@ -57,7 +59,7 @@ export interface Deploy {
 }
 
 // The deploy's short image tag ("abc123" from "ghcr.io/org/app:abc123"), or the commit a build with no image was built from.
-export const deployTitle = (deploy: Deploy): string => {
+export const deployTitle = (deploy: Pick<Deploy, "image" | "commit">): string => {
   if (!deploy.image) return deploy.commit ? `Build ${deploy.commit.slice(0, 7)}` : "Repo build";
   const ref = deploy.image.split("/").at(-1) ?? deploy.image;
   const [named = ref, digest] = ref.split("@");
