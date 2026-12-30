@@ -31,6 +31,7 @@ export const getStackOwnershipKey = "getStackOwnership";
 // are left out as the answer lands, so not even the cache holds them.
 const stackParts: Parts<Stack> = {
   id: true, project_id: true, derived_from: true, name: true, slug: true, machine: true, strategy: true, managed: true, secrets_changed: true, created_at: true, updated_at: true,
+  build_source: { repo_owner: true, repo_name: true },
   runbooks: { doc_id: true, title: true, snippet: true },
   outages: { id: true, service: true, container: true, started_at: true, exit_code: true, oom: true, restart_count: true },
   degraded: { id: true, service: true, container: true, started_at: true, output: true, ended_at: true, ended_by: true },
