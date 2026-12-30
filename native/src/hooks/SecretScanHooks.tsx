@@ -56,6 +56,7 @@ const secretFindingsQuery = defineQuery({
       `/api/projects/${projectId}/secret-findings?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}&dismissed=${dismissed}&limit=100`,
     ),
   refreshes: { "secret_scan.found": byRepo, "secret_scan.changed": byRepo },
+  kept: false,
 });
 
 export const useFetchSecretFindings = (projectId: string | undefined, owner: string, repo: string, dismissed: boolean) =>

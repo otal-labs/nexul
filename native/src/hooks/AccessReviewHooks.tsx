@@ -27,6 +27,7 @@ defineQuery({
     "workspace.member.updated": "all",
     "role.updated": "all",
   },
+  kept: false,
 });
 
 // Pages in the server's order, stale first; Show more asks for the next page from where the last one ended.

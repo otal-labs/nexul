@@ -157,6 +157,7 @@ const calendarFeedQuery = defineQuery({
   key: getCalendarFeedKey,
   fetch: () => api.get<CalendarFeed>("/api/calendar-feed"),
   refreshes: { "calendar.feed_changed": "all" },
+  kept: false,
 });
 
 export const useFetchCalendarFeed = () => useQuery(calendarFeedQuery.options());

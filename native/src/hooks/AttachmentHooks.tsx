@@ -35,6 +35,7 @@ const traceQuery = defineQuery({
   key: getAttachmentTraceKey,
   fetch: (src: string) => api.get<AttachmentTrace>(`${src}/trace`),
   refreshes: {},
+  kept: false,
 });
 
 export const useAttachmentTrace = (src: string) => useQuery({ ...traceQuery.options(src), staleTime: Infinity });

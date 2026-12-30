@@ -31,6 +31,7 @@ const workspacePlaysQuery = defineQuery({
       },
     },
   },
+  kept: false,
 });
 
 export const useFetchWorkspacePlays = () => {
@@ -83,6 +84,7 @@ const autoPlaysQuery = defineQuery({
     "auto_play.updated": { patch: (client, p) => refetchAutoPlays(client, p.auto_play.workspace_id, p.auto_play.play_id) },
     "auto_play.deleted": { patch: (client, p) => refetchAutoPlays(client, p.workspace_id, p.play_id) },
   },
+  kept: false,
 });
 
 export const useFetchAutoPlays = (workspaceId: string, playId: string, enabled: boolean) =>

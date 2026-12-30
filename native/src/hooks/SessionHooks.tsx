@@ -13,6 +13,7 @@ const sessionsQuery = defineQuery({
   key: getSessionsKey,
   fetch: () => api.get<{ sessions: Session[] }>("/api/auth/sessions"),
   refreshes: { "session.created": "all", "session.revoked": "all" },
+  kept: false,
 });
 
 export const useListSessions = () => useQuery(sessionsQuery.options());

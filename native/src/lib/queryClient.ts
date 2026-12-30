@@ -3,6 +3,7 @@ import { QueryClient, onlineManager, type Query } from "@tanstack/react-query";
 import { retryUnlessClientError } from "@nexul/client-core/queryRetry";
 
 import { ApiError, RequestTimedOut } from "@/api/errors";
+import { keepAnswers } from "@/lib/keptAnswers";
 import { networkOnlineListener } from "@/lib/onlineStatus";
 
 onlineManager.setEventListener(networkOnlineListener);
@@ -22,3 +23,5 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+keepAnswers(queryClient);

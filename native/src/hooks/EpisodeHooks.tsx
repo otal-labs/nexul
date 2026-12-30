@@ -48,6 +48,7 @@ defineQuery({
     "doc.trashed": { patch: (client, p) => retrospectiveGone(client, p.id) },
     "doc.deleted": { patch: (client, p) => retrospectiveGone(client, p.id) },
   },
+  kept: false,
 });
 
 // Newest lines first; an older page loads only when the reader asks for it.

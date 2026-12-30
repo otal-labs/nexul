@@ -95,7 +95,7 @@ export const useFetchChatUnread = (workspaceId: string | undefined) =>
 
 // Message frames carry the change, so an open thread is patched in place and its page never downloads again; a
 // deleted channel or a lost private one refetches into its error state instead of showing stale messages.
-const messagesQuery = defineQuery({
+export const messagesQuery = defineQuery({
   key: getChatMessagesKey,
   fetch: (conversationId: string | undefined) =>
     api.get<Message[]>(`/api/chat/conversations/${conversationId}/messages?limit=${threadMessageLimit}`),
@@ -119,6 +119,7 @@ const messagesQuery = defineQuery({
         }),
     },
   },
+  kept: (messages) => messages.filter((m) => !m.pending),
 });
 
 export const useFetchMessages = (conversationId: string | undefined) =>
