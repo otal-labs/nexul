@@ -22,6 +22,8 @@ const shownOnTicket = <Input extends { id: string }>(client: QueryClient, fields
   };
   return {
     mutationKey: [changeTicketKey],
+    // One after the other: two moves made offline would otherwise leave at once, and the older could land last.
+    scope: { id: changeTicketKey },
     onMutate: async (input: Input) => {
       const askAgain = await pauseReads(client, { queryKey: [getTicketsByProjectKey] }, recordQueries(getTicketKey, input.id));
       const fields = fieldsOf(input);
