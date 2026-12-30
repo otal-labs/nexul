@@ -1,5 +1,5 @@
-import { useRouter, type Href } from "expo-router";
-import { useCallback } from "react";
+import { useNavigation, useRouter, type Href } from "expo-router";
+import { useCallback, useRef } from "react";
 
 import { NotificationKind, SubjectType } from "@nexul/client-core/notifications";
 
@@ -81,6 +81,8 @@ const emptyMessage = "Assignments, mentions and play runs waiting on you land he
 
 export const InboxScreen = () => {
   const router = useRouter();
+  const navigation = useNavigation();
+  const taps = useRef(0);
   const { data, error, isPending, isRefetching, refetch } = useFetchNotifications();
   const { mutate: markRead } = useMarkNotificationRead();
   const { mutate: markUnread } = useMarkNotificationUnread();
@@ -91,11 +93,13 @@ export const InboxScreen = () => {
 
   const onSelect = useCallback(
     async (notification: Notification) => {
+      const tap = ++taps.current;
       if (!notification.read) markRead(notification.id);
       const target = (await waitingRunRoute(notification, canReadTickets)) ?? subjectRoute(notification, canReadTickets);
-      if (target) router.push(target, { withAnchor: true });
+      // The lookup can take seconds: only the newest tap opens anything, and only while the inbox is still in front.
+      if (target && tap === taps.current && navigation.isFocused()) router.push(target, { withAnchor: true });
     },
-    [markRead, canReadTickets, router],
+    [markRead, canReadTickets, router, navigation],
   );
 
   return (
