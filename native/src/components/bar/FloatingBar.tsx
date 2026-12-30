@@ -2,7 +2,7 @@ import { usePathname } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { useEffect, useState } from "react";
 import { BackHandler, Keyboard, Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import Animated, { FadeIn, FadeOut, useAnimatedStyle, useDerivedValue, withSpring } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useDerivedValue, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable } from "uniwind";
 
@@ -53,6 +53,8 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
   const x = useDerivedValue(() => withSpring(index * slot, settle), [index, slot]);
   const selection = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
 
+  const fade = useAnimatedStyle(() => ({ opacity: withTiming(hidden ? 0 : 1, { duration: hidden ? 100 : 160 }) }), [hidden]);
+
   useEffect(() => {
     if (!open) return;
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -79,48 +81,53 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
       {!hidden && <View pointerEvents="none" style={{ height: bottom + BAR_HEIGHT + (open ? 60 : 36) }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-80% to-background/0" />}
       {/* Under the bar, which stays in reach while the menu is open. */}
       {open && <BarMenu bottom={bottom + BAR_HEIGHT + 10} current={current} work={work} admin={admin} onClose={close} />}
-      {!hidden && (
-        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(100)} pointerEvents="box-none" style={StyleSheet.absoluteFill} className="justify-end">
-          <View pointerEvents="box-none" style={{ paddingBottom: bottom }} className="gap-2 px-4">
-            <OfflineBanner />
-            <DnsTrialBanner />
-            <View pointerEvents="box-none" className="flex-row gap-2.5">
-              <View
-                role="tablist"
-                onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width - 2)}
-                style={{ height: BAR_HEIGHT, padding: PAD }}
-                className={cn("flex-1 flex-row rounded-full", FLOAT)}
-              >
-                {slot > 0 && <Animated.View style={[{ position: "absolute", left: PAD, top: PAD, bottom: PAD, width: slot }, selection]} className="rounded-full bg-float-selected" />}
-                {shown.map((route) => {
-                  const on = route.name === current;
-                  const tab = TABS[route.name];
-                  // Past the four, the switch wears the glyph of the place it opened, beside its own arrows.
-                  const Icon = (tab && (on ? tab.on : tab.icon)) || (on && (place?.on ?? place?.icon ?? (path.startsWith("/more/settings") ? SettingsFilled : AllFilled))) || ChevronsUpDown;
-                  const count = route.name === "inbox" ? (unread?.count ?? 0) : 0;
-                  return (
-                    <Pressable
-                      key={route.key}
-                      role="tab"
-                      aria-selected={on}
-                      aria-expanded={route.name === "more" ? open : undefined}
-                      aria-label={`${tab?.label ?? (on && place ? `${place.label}, open the menu` : "Menu")}${count > 0 ? `, ${count} unread` : ""}`}
-                      onPress={() => press(route.name, route.key)}
-                      onLongPress={() => setOpenOn(path)}
-                      className="flex-1 flex-row items-center justify-center gap-0.5 rounded-full"
-                    >
-                      <Icon size={23} color={String(on ? foreground : soft)} />
-                      {!tab && on && <ChevronsUpDown size={13} color={String(soft)} />}
-                      {count > 0 && <View className="absolute left-1/2 top-2.5 ml-1 size-2.5 rounded-full border-2 border-float bg-brand" />}
-                    </Pressable>
-                  );
-                })}
-              </View>
-              {showNow && <NowOrb />}
+      {/* Hidden and not unmounted: mounting it again on every way back sent its reads again. */}
+      <Animated.View
+        pointerEvents={hidden ? "none" : "box-none"}
+        aria-hidden={hidden}
+        importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
+        style={[StyleSheet.absoluteFill, fade]}
+        className="justify-end"
+      >
+        <View pointerEvents="box-none" style={{ paddingBottom: bottom }} className="gap-2 px-4">
+          <OfflineBanner />
+          <DnsTrialBanner />
+          <View pointerEvents="box-none" className="flex-row gap-2.5">
+            <View
+              role="tablist"
+              onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width - 2)}
+              style={{ height: BAR_HEIGHT, padding: PAD }}
+              className={cn("flex-1 flex-row rounded-full", FLOAT)}
+            >
+              {slot > 0 && <Animated.View style={[{ position: "absolute", left: PAD, top: PAD, bottom: PAD, width: slot }, selection]} className="rounded-full bg-float-selected" />}
+              {shown.map((route) => {
+                const on = route.name === current;
+                const tab = TABS[route.name];
+                // Past the four, the switch wears the glyph of the place it opened, beside its own arrows.
+                const Icon = (tab && (on ? tab.on : tab.icon)) || (on && (place?.on ?? place?.icon ?? (path.startsWith("/more/settings") ? SettingsFilled : AllFilled))) || ChevronsUpDown;
+                const count = route.name === "inbox" ? (unread?.count ?? 0) : 0;
+                return (
+                  <Pressable
+                    key={route.key}
+                    role="tab"
+                    aria-selected={on}
+                    aria-expanded={route.name === "more" ? open : undefined}
+                    aria-label={`${tab?.label ?? (on && place ? `${place.label}, open the menu` : "Menu")}${count > 0 ? `, ${count} unread` : ""}`}
+                    onPress={() => press(route.name, route.key)}
+                    onLongPress={() => setOpenOn(path)}
+                    className="flex-1 flex-row items-center justify-center gap-0.5 rounded-full"
+                  >
+                    <Icon size={23} color={String(on ? foreground : soft)} />
+                    {!tab && on && <ChevronsUpDown size={13} color={String(soft)} />}
+                    {count > 0 && <View className="absolute left-1/2 top-2.5 ml-1 size-2.5 rounded-full border-2 border-float bg-brand" />}
+                  </Pressable>
+                );
+              })}
             </View>
+            {showNow && <NowOrb />}
           </View>
-        </Animated.View>
-      )}
+        </View>
+      </Animated.View>
     </View>
   );
 };

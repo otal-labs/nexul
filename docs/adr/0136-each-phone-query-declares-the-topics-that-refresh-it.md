@@ -71,7 +71,8 @@ Amended 2026-12-30: a return to the front, or to a connection, reads only what t
 screen gets its own query client over the app's one cache (`ScreenReads`, set as each navigator's `screenLayout`), whose
 `refetchOnWindowFocus` and `refetchOnReconnect` ask whether that screen is in front. A hidden screen's queries are marked
 as behind instead, and read once when it is shown; until the server has answered, a query cached until pushed counts as
-stale, so a screen opened anew reads it too. A frame's patch does not clear the mark. This is not `subscribed`: the
+stale, so a screen opened anew reads it too; what nobody had on screen at the return is marked the same way. A frame's
+patch does not clear the mark. This is not `subscribed`: the
 hidden screens stay subscribed to frames, and a tab switch with no return before it reads nothing. A session that has
 visited every tab sends 7 reads on a return instead of 35. The cost is that a hidden screen shows its last answer for a
 round trip when it is opened after a return.

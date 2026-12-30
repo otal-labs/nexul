@@ -1,16 +1,22 @@
-import { QueryClient, type Query } from "@tanstack/react-query";
+import { focusManager, onlineManager, QueryClient, type Query } from "@tanstack/react-query";
 
-// Queries a hidden screen held when the app came back or the connection did, not read since. A frame's patch leaves one in,
-// since what was sent while the socket was closed is still missing from it.
+// Queries not read since the app or its connection came back; a frame's patch leaves one in, since it lacks what was sent while the socket was closed.
 const behind = new WeakSet<object>();
 
 export const isBehind = (query: object): boolean => behind.has(query);
 
-// The app has one client whose cache this follows, from the moment it is made.
-export const followReturns = (client: QueryClient) =>
-  client.getQueryCache().subscribe((event) => {
+// What nobody has on screen at a return is behind too: a query cached until pushed would otherwise open later on what it held before.
+export const followReturns = (client: QueryClient) => {
+  const cache = client.getQueryCache();
+  cache.subscribe((event) => {
     if (event.type === "updated" && event.action.type === "success" && !event.action.manual) behind.delete(event.query);
   });
+  const onReturn = (back: boolean) => {
+    if (back) for (const query of cache.getAll()) if (!query.isActive()) behind.add(query);
+  };
+  focusManager.subscribe(onReturn);
+  onlineManager.subscribe(onReturn);
+};
 
 export interface ScreenReads {
   client: QueryClient;
@@ -18,8 +24,7 @@ export interface ScreenReads {
   catchUp: () => void;
 }
 
-// A client for one screen over the app's own cache. A return reads what the screen in front holds; a hidden one's queries are
-// marked and read when it is shown. TanStack's `subscribed` would read them on every switch instead (ADR 0136).
+// A client for one screen over the app's own cache, so a return reads the screen in front and marks a hidden one's queries for when it is shown (ADR 0136).
 export const screenReads = (app: QueryClient, inFront: () => boolean): ScreenReads => {
   const missed = new Set<object>();
   const onReturn = (query: Query) => {

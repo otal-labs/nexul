@@ -8,7 +8,7 @@ import { api } from "@/api/client";
 import { runStateChanged } from "@/hooks/TrailHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { useServerAnswered } from "@/lib/keptAnswers";
-import { defineQuery } from "@/lib/liveQuery";
+import { defineQuery, untilPushedOptions } from "@/lib/liveQuery";
 import { autoPlayRequest, playRequest, type AutoPlay, type ListedPlay, type PlayType, type WorkspacePlay } from "@/models/Play";
 
 export const getWorkspacePlaysKey = "getWorkspacePlays";
@@ -38,6 +38,12 @@ const workspacePlaysQuery = defineQuery({
 export const useFetchWorkspacePlays = () => {
   const workspaceId = useCurrentWorkspaceId() ?? "";
   return useQuery({ ...workspacePlaysQuery.options(workspaceId), enabled: workspaceId !== "" });
+};
+
+// The bar steps aside for every ticket and thread, and this list is 60 KB in a busy workspace, so showing it again reads it only if something came meanwhile.
+export const useBarPlays = (shown: boolean) => {
+  const workspaceId = useCurrentWorkspaceId() ?? "";
+  return useQuery({ ...workspacePlaysQuery.options(workspaceId), ...untilPushedOptions, enabled: shown && workspaceId !== "" });
 };
 
 // The plays a ticket or doc offers: enabled plays of that type the viewer may run in the project, at the ticket's stage.

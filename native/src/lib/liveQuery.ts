@@ -53,7 +53,7 @@ interface LiveQuery {
   refreshes: Partial<Record<string, LooseRefresh>>;
 }
 
-const untilPushedOptions = {
+export const untilPushedOptions = {
   staleTime: (query: Pick<Query, "queryHash">) => (isRestored(query.queryHash) || isBehind(query) ? 0 : Infinity),
 } as const;
 
