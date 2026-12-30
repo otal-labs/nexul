@@ -182,8 +182,8 @@ as written. In particular:
   `font-display` (Inter Display) is for screen, record, sheet and empty-state titles only, which `Screen`,
   `RecordTitle`, `SheetTitle` and `EmptyState` set themselves. A list waits as a `Skeleton` in its own shape and a record as a
   `RecordSkeleton`, both held back 300ms; `LoadingDisplay` (the mark turning) is for a wait with no shape. An empty
-  list inside a section is one `EmptyRow`. What React Navigation paints itself takes the same tokens
-  through `useNavigationTheme`, never a second color table.
+  list inside a section is one `EmptyRow`. The ground React Navigation paints behind a screen takes
+  its token through `useNavigationTheme`.
 - The theme follows the system by default; the Appearance setting calls
   `Uniwind.setTheme`. Both themes define every token.
 - Offline is a state, not an error: `OfflineBanner` floats over the bar, or over a screen's own footer,
