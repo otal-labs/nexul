@@ -8,6 +8,7 @@ import { ApiError } from "@/api/errors";
 import { useActionState } from "@/hooks/useActionState";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
+import { ascending } from "@/lib/order";
 import { isQueued, type PlayBreaker, type PlayQueue, type PlayQueueItem, type PlayType, type WorkspacePlay } from "@/models/Play";
 import type { RunFrame } from "@/models/Trail";
 
@@ -70,7 +71,7 @@ const workspaceQueuedQuery = defineQuery({
   },
 });
 
-const oldestFirst = (items: PlayQueueItem[]) => [...items].sort((a, b) => a.queued_at.localeCompare(b.queued_at));
+const oldestFirst = (items: PlayQueueItem[]) => [...items].sort((a, b) => ascending(a.queued_at, b.queued_at));
 
 // An older server refuses the workspace's list, so there the plays with an auto play on are asked one by one.
 export const useFetchWorkspaceQueued = (plays: WorkspacePlay[]): PlayQueueItem[] => {

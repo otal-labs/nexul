@@ -1,6 +1,8 @@
 import type { ChatMessage, Conversation, UnreadCounts } from "@nexul/client-core/chat";
 import type { HandoffState } from "@nexul/client-core/handoffs";
 
+import { ascending } from "@/lib/order";
+
 // Stands for a ticket's thread the phone doesn't know yet, which its screen opens.
 export const NEW_THREAD = "new";
 
@@ -63,7 +65,7 @@ export interface ConversationGroup {
 
 // Newest first; an older server says only when a conversation began.
 export const lastActive = (c: Conversation) => c.last_message_at ?? c.created_at;
-const byActivity = (a: Conversation, b: Conversation) => lastActive(b).localeCompare(lastActive(a));
+const byActivity = (a: Conversation, b: Conversation) => ascending(lastActive(b), lastActive(a));
 
 // Voice needs a call UI the phone does not have, and interview and channel threads are reached from their parent on the web.
 export const groupConversations = (conversations: Conversation[]): ConversationGroup[] =>

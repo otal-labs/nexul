@@ -45,6 +45,7 @@ globalThis.requestIdleCallback ??= (run) => {
   run({ didTimeout: false, timeRemaining: () => 0 });
   return 0;
 };
+globalThis.cancelIdleCallback ??= () => undefined;
 
 jest.mock("expo-secure-store", () => {
   const secrets = new Map<string, string>();

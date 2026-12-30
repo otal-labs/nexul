@@ -1,0 +1,35 @@
+diff --git a/build/fork/getStateFromPath.js b/build/fork/getStateFromPath.js
+index 97ef77ac0434d4c5beb2dd60b9dfd383da35f947..d034e5d95a4f738b072c69f3b726f3bcfd9a83fc 100644
+--- a/build/fork/getStateFromPath.js
++++ b/build/fork/getStateFromPath.js
+@@ -151,19 +151,23 @@ segments = []
+  */
+ let cachedConfigResources = [
+     undefined,
+-    prepareConfigResources(),
++    new Map(),
+ ];
+ function getConfigResources(options, 
+ // START FORK
+ previousSegments
+ // END FORK
+ ) {
+-    // START FORK - We need to disable this caching as our configs can change based upon the current state
+-    // if (cachedConfigResources[0] !== options) {
+-    cachedConfigResources = [options, prepareConfigResources(options, previousSegments)];
+-    // }
+-    // END FORK FORK
+-    return cachedConfigResources[1];
++    // Kept per options and previous segments, all that prepareConfigResources reads: it sorts every route and makes a RegExp for each.
++    if (cachedConfigResources[0] !== options) {
++        cachedConfigResources = [options, new Map()];
++    }
++    const key = JSON.stringify(previousSegments);
++    const cached = cachedConfigResources[1];
++    if (!cached.has(key)) {
++        cached.set(key, prepareConfigResources(options, previousSegments));
++    }
++    return cached.get(key);
+ }
+ function prepareConfigResources(options, previousSegments) {
+     if (options) {

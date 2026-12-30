@@ -39,6 +39,8 @@ export const useSessionStore = create<SessionStore>((set) => ({
   host: savedHost,
   signedIn: sessionToken !== null,
   signIn: (host, token) => {
+    // Blank first: a write that fails halfway must not leave the last server's token beside this one's address.
+    SecureStore.setItem(TOKEN_KEY, "");
     SecureStore.setItem(HOST_KEY, host);
     SecureStore.setItem(TOKEN_KEY, token);
     sessionToken = token;

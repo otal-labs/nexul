@@ -22,6 +22,17 @@ const pad = (n: number): string => String(n).padStart(2, "0");
 // 24-hour wall clock, the minute a bot embed's footer names.
 const formatClockTime = (d: Date): string => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
+// One formatter for a whole list, since each is made in Java, and in UTC so it holds when the phone changes zone.
+const dayFormat = (options: Intl.DateTimeFormatOptions) => {
+  let made: Intl.DateTimeFormat | undefined;
+  return (year: number, month: number, day: number): string => {
+    made ??= new Intl.DateTimeFormat(undefined, { ...options, timeZone: "UTC" });
+    return made.format(Date.UTC(year, month, day));
+  };
+};
+const wholeDay = dayFormat({});
+const shortDay = dayFormat({ day: "numeric", month: "short" });
+
 const calendarDay = (d: Date): number => new Date(d).setHours(0, 0, 0, 0);
 
 // Discord's footer form: "Today at 21:11", "Yesterday at 21:11", else the date and the minute.
@@ -31,7 +42,7 @@ export const formatCalendarTime = (iso: string, now: number = Date.now()): strin
   const days = Math.round((calendarDay(new Date(now)) - calendarDay(date)) / DAY_MS);
   if (days === 0) return `Today at ${formatClockTime(date)}`;
   if (days === 1) return `Yesterday at ${formatClockTime(date)}`;
-  return `${date.toLocaleDateString()} ${formatClockTime(date)}`;
+  return `${wholeDay(date.getFullYear(), date.getMonth(), date.getDate())} ${formatClockTime(date)}`;
 };
 
 // The clock time beside a chat author's name.
@@ -70,5 +81,5 @@ export const formatSendTime = (iso: string, now: number = Date.now()): string =>
 // A bare YYYY-MM-DD day as "1 Dec", read as that calendar day rather than UTC midnight, which shows the evening before.
 export const formatShortDay = (day: string): string => {
   const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
-  return new Date(year, month - 1, date).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return shortDay(year, month - 1, date);
 };

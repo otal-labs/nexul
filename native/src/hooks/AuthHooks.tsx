@@ -40,10 +40,15 @@ export const useReportTimezone = (signedIn: boolean) => {
   const reportedFor = useRef<string>(undefined);
 
   useEffect(() => {
-    const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (!me || reportedFor.current === me.user.id || !shouldReportTimezone(me.user.timezone, device)) return;
-    reportedFor.current = me.user.id;
-    report(device);
+    if (!me || reportedFor.current === me.user.id) return;
+    // Asking Java for the zone would hold up the first screen.
+    const idle = requestIdleCallback(() => {
+      const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (!shouldReportTimezone(me.user.timezone, device)) return;
+      reportedFor.current = me.user.id;
+      report(device);
+    });
+    return () => cancelIdleCallback(idle);
   }, [me, report]);
 };
 

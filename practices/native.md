@@ -375,6 +375,19 @@ as written. In particular:
   an app they don't know at 60 Hz. `plugins/withOpenRequests.ts` lets 64 requests to a
   server out at once instead of OkHttp's five, which counts requests over HTTP/2 too, with a
   connection pool as large, or a server without HTTP/2 is dialled again for each burst.
+- `package.json` turns on Reanimated's `ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS`: a frame of an animated opacity or transform
+  goes straight to its view, where it would lay the whole app's tree out again. A tap finds a view where it is
+  drawn, but `measure`, which a Pressable asks whether the finger has left it, lags by about a second, so nothing pressable
+  may come to rest away from where React put it.
+- What the app asks Java for on the JS thread costs far more than the JavaScript around it: a `localeCompare` makes a
+  collator per pair, a `toLocaleDateString` a formatter per call, a secure-store read a decryption. Lint names the
+  replacements (`ascending`, the formats in `src/lib/time.ts`).
+- What a start waits for, in order: Android makes the process, `MainApplication.onCreate`, the update database (published
+  builds alone), every native module of an old-style `ReactPackage`, then the bundle. `plugins/withHuddlesOnDemand.ts`
+  leaves LiveKit's two packages, with WebRTC's 16 MB, until somebody joins a huddle.
+- Expo makes every linked module's definition at each start, used or not, so an unused one is left out under `expo.autolinking`
+  in `package.json`. `@expo/ui`, which only expo-router's Android toolbar asks for, is `scripts/noExpoUi.js` to Metro: drawing
+  that toolbar means taking both back.
 - Before calling native work done: `bun run lint`, `bun run typecheck`,
   `bun run test` are green, and the screen has been opened on an emulator in
   dark and light, at the default and the largest font size, and with Remove

@@ -11,6 +11,8 @@ module.exports = {
   moduleNameMapper: {
     "^@otal-labs/nexul-sdk/events$": "<rootDir>/../sdk/src/events.generated.ts",
     "^@nexul/client-core/(.*)$": "<rootDir>/../client-core/$1",
+    // As metro.config.js has it on Android.
+    "^@expo/ui/jetpack-compose(/.*)?$": "<rootDir>/scripts/noExpoUi.js",
   },
   transformIgnorePatterns: [
     "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind|@rn-primitives|react-native-svg))",

@@ -1,5 +1,6 @@
 import { dayKey, occurrencesByDay, type CalendarRange, type Meeting, type Occurrence } from "@nexul/client-core/calendar";
 
+import { ascending } from "@/lib/order";
 import { formatDayLabel } from "@/lib/time";
 import type { Ticket } from "@/models/Ticket";
 
@@ -56,6 +57,6 @@ export const agendaDays = (range: CalendarRange, due: Ticket[], now: Date): Agen
   }
   return [...byDay.entries()]
     .filter(([, items]) => items.length > 0)
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => ascending(a, b))
     .map(([key, items]) => ({ key, label: formatDayLabel(dateOf(key).toISOString(), now.getTime()), items }));
 };
