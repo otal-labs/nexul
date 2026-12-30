@@ -357,6 +357,20 @@ describe("ChatThreadScreen", () => {
     expect(mockListProps.current).toMatchObject({ initialScrollAtEnd: true, alignItemsAtEnd: true, maintainScrollAtEnd: true });
   });
 
+  test("a composer that grows takes its room from under the last message, never over it", async () => {
+    await renderThread();
+    await screen.findByText("newest");
+    const room = () => (mockListProps.current.ListFooterComponent as { props: { style: { height: number } } }).props.style.height;
+    const grow = (height: number) => fireEvent(screen.getByLabelText("Message"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height } } });
+
+    await grow(96);
+    const before = room();
+    await grow(168);
+
+    expect(before).toBeGreaterThanOrEqual(96);
+    expect(room() - before).toBe(72);
+  });
+
   test("a run of one person's messages shows one name, and a pause of more than five minutes starts a new one", async () => {
     thread = [message("m1", "first", 1), message("m2", "second", 2), message("m3", "third", 3), message("m4", "much later", 14)];
     await renderThread();
