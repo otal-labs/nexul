@@ -12,6 +12,7 @@ const mailPreferenceQuery = defineQuery({
   key: getMailPreferenceKey,
   fetch: () => api.get<MailPreference>("/api/email/preference"),
   refreshes: { "mail.preference_changed": "all" },
+  kept: false,
 });
 
 export const useFetchMailPreference = () => useQuery(mailPreferenceQuery.options());

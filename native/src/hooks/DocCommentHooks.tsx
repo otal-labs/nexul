@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
-import type { Message } from "@/models/Chat";
+import { withoutStepDetail, type Message } from "@/models/Chat";
 
 export const getDocCommentsKey = "getDocComments";
 
@@ -47,6 +47,7 @@ const docCommentsQuery = defineQuery({
       patch: (client, p) => patchComments(client, p.conversation_id, (comments) => comments.filter((c) => c.id !== p.message_id && c.reply_to !== p.message_id)),
     },
   },
+  kept: (list) => ({ ...list, comments: list.comments.map(withoutStepDetail) }),
 });
 
 export const useFetchDocComments = (docId: string | undefined) => useQuery({ ...docCommentsQuery.options(docId), enabled: !!docId });

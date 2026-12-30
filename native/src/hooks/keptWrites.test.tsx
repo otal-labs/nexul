@@ -6,12 +6,16 @@ import { AppState } from "react-native";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { useFetchMessages, usePostMessage } from "@/hooks/ChatHooks";
+import { meQuery } from "@/hooks/AuthHooks";
 import { useFetchShippedDigest, useSetShippedDigest } from "@/hooks/ShippedHooks";
+import { useFetchStack, useFetchStacks } from "@/hooks/StackHooks";
 import { useFetchTicketsByProject, useUpdateTicketStatus } from "@/hooks/TicketHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
+import { myRoleQuery, useFetchMyRole, workspacesQuery } from "@/hooks/WorkspaceHooks";
 import { queryClient } from "@/lib/queryClient";
 import { emptyPhone, keptRows } from "@/lib/sqliteFake";
 import { useSessionStore } from "@/stores/sessionStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("expo-sqlite", () => jest.requireActual<typeof import("@/lib/sqliteFake")>("@/lib/sqliteFake").sqliteFake);
 jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn(() => Promise.resolve()) }));
@@ -148,19 +152,136 @@ test("a change the last account had out is not written as the next account's", a
   expect(keptRows().map((row) => row.hash)).toEqual(['["getShippedDigest"]']);
 });
 
+const role = (permissions: string[], projects: { project_id: string; actions: string[] }[]) => ({ role_name: "Member", roles: [{ id: "r-1", name: "Member", is_owner: false }], permissions, projects });
+const removed = { topic: "access.grant.changed", type: "event", payload: { resource_type: "project", resource_id: "p-1", target: "user", user_id: "alice", role_id: "" } };
+const taskList = ["getTicketsByProject", "p-1"];
+
 // A project taken away: what was kept of it would be on screen again at the next launch.
-test("a change to the viewer's own access takes every kept answer off the disk", async () => {
-  queryClient.setQueryData(["getMe"], { user: { id: "alice" } });
-  jest.mocked(api.get).mockResolvedValue([ticket("todo")]);
-  const { unmount } = await renderHook(() => useFetchTicketsByProject("p-1"), { wrapper });
+describe("a change to the viewer's own access takes every kept answer off the disk", () => {
+  beforeEach(() => queryClient.setQueryData(["getMe"], { user: { id: "alice" } }));
+
+  const readTickets = async () => {
+    jest.mocked(api.get).mockResolvedValue([ticket("todo")]);
+    const screen = await renderHook(() => useFetchTicketsByProject("p-1"), { wrapper });
+    await act(async () => undefined);
+    background();
+    expect(keptRows().map(({ hash }) => hash)).toContain(JSON.stringify(taskList));
+    return screen;
+  };
+
+  test("and no frame writes a list nobody has open back", async () => {
+    await (await readTickets()).unmount();
+
+    await act(async () => dispatch(queryClient)(removed));
+    expect(queryClient.getQueryData(taskList)).toBeUndefined();
+    await act(async () => void queryClient.setQueriesData<unknown[]>({ queryKey: taskList }, (list) => list && [...list, ticket("late")]));
+    background();
+
+    expect(keptRows()).toEqual([]);
+  });
+
+  test("nor a frame on a list that is open and hasn't been read since", async () => {
+    await readTickets();
+    jest.mocked(api.get).mockReturnValue(new Promise(() => undefined));
+
+    await act(async () => dispatch(queryClient)(removed));
+    await act(async () => void queryClient.setQueriesData<unknown[]>({ queryKey: taskList }, (list) => list && [...list, ticket("late")]));
+    background();
+
+    expect(keptRows()).toEqual([]);
+  });
+
+  test("nor a move that was out and is saved after it", async () => {
+    await readTickets();
+    const { promise, resolve } = deferred<unknown>();
+    jest.mocked(api.patch).mockReturnValue(promise);
+    const { result } = await renderHook(() => useUpdateTicketStatus(), { wrapper });
+    await act(async () => result.current.mutate({ id: "t-1", status: "done" }));
+    jest.mocked(api.get).mockReturnValue(new Promise(() => undefined));
+
+    await act(async () => dispatch(queryClient)(removed));
+    await act(async () => resolve(ticket("done")));
+    background();
+
+    expect(keptRows()).toEqual([]);
+  });
+
+  test("nor a read that was asked before it and answers after", async () => {
+    const { promise, resolve } = deferred<unknown>();
+    jest.mocked(api.get).mockReturnValue(promise);
+    await renderHook(() => useFetchTicketsByProject("p-1"), { wrapper });
+
+    // The first load is joined by the refetch the frame asks for, so this answer is from before the change.
+    await act(async () => dispatch(queryClient)(removed));
+    await act(async () => resolve([ticket("todo")]));
+    background();
+
+    expect(keptRows()).toEqual([]);
+  });
+
+  const both = [{ project_id: "p-1", actions: ["tickets:read"] }, { project_id: "p-2", actions: ["tickets:read"] }];
+  test.each([
+    ["the role loses a permission", () => myRoleQuery.options("ws-1"), role(["tickets:read", "docs:read"], []), role(["tickets:read"], [])],
+    ["a project is taken away", () => myRoleQuery.options("ws-1"), role([], both), role([], both.slice(1))],
+    ["a project's actions shrink", () => myRoleQuery.options("ws-1"), role([], both), role([], [{ project_id: "p-1", actions: [] }, ...both.slice(1)])],
+    ["an instance permission goes", () => meQuery.options(), { user: { id: "alice" }, instance_permissions: ["dns:read"] }, { user: { id: "alice" }, instance_permissions: [] }],
+    ["the instance has another owner", () => meQuery.options(), { user: { id: "alice" }, instance_owner: true }, { user: { id: "alice" }, instance_owner: false }],
+    ["a workspace is gone", () => workspacesQuery.options(), [{ id: "ws-1" }, { id: "ws-2" }], [{ id: "ws-1" }]],
+  ])("also when no frame said so and the server's next answer grants less: %s", async (_name, options, before, after) => {
+    const query = options() as ReturnType<typeof meQuery.options>;
+    jest.mocked(api.get).mockResolvedValue(before);
+    await act(async () => void (await queryClient.fetchQuery({ ...query, staleTime: 0 })));
+    await (await readTickets()).unmount();
+
+    // The same answer again takes nothing away.
+    jest.mocked(api.get).mockResolvedValue(structuredClone(before));
+    await act(async () => void (await queryClient.fetchQuery({ ...query, staleTime: 0 })));
+    background();
+    expect(keptRows().some(({ hash }) => hash.includes("getTicketsByProject"))).toBe(true);
+
+    jest.mocked(api.get).mockResolvedValue(after);
+    await act(async () => void (await queryClient.fetchQuery({ ...query, staleTime: 0 })));
+    background();
+
+    expect(keptRows().map(({ hash }) => hash)).toEqual([JSON.stringify(query.queryKey)]);
+  });
+
+  test("and a role frame that narrows what the viewer holds does the same", async () => {
+    let mine = role(["tickets:read", "docs:read"], []);
+    const answers: Record<string, () => unknown> = { "/api/workspaces": () => [{ id: "ws-1" }], "/api/workspaces/ws-1/me": () => mine };
+    jest.mocked(api.get).mockImplementation(async (path: string) => answers[path]?.() ?? [ticket("todo")]);
+    await renderHook(() => useFetchMyRole("ws-1"), { wrapper });
+    const tickets = await renderHook(() => useFetchTicketsByProject("p-1"), { wrapper });
+    await act(async () => undefined);
+    background();
+    expect(keptRows().map(({ hash }) => hash)).toContain(JSON.stringify(taskList));
+    await tickets.unmount();
+    mine = role(["docs:read"], []);
+
+    await act(async () => dispatch(queryClient)({ topic: "role.updated", type: "event", payload: { workspace_id: "ws-1", role_id: "r-1" } }));
+    await act(async () => undefined);
+    background();
+
+    expect(keptRows().map(({ hash }) => hash)).toEqual(['["getMyRole","ws-1"]', '["getWorkspaces"]']);
+  });
+});
+
+test("a stack's variables reach neither the cache nor the disk", async () => {
+  const stack = {
+    id: "s-1", project_id: "p-1", name: "api", slug: "api", machine: "box-1", strategy: "run", managed: true, created_at: "", updated_at: "",
+    env: { DATABASE_URL: "postgres://acme:hunter2@db" },
+    branch_deploy_rules: [{ pattern: "*", overrides: { API_KEY: "hunter2" } }],
+    branch_deployments: [{ id: "s-2", env: { DATABASE_URL: "postgres://acme:hunter2@db" } }],
+    command: ["tunnel", "run", "--token", "hunter2"],
+  };
+  queryClient.setQueryData(["getWorkspaces"], [{ id: "ws-1", name: "Acme" }]);
+  useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
+  jest.mocked(api.get).mockImplementation((path: string) => Promise.resolve(path.startsWith("/api/stacks?") ? [stack] : stack));
+  await renderHook(() => [useFetchStacks(), useFetchStack("s-1")], { wrapper });
   await act(async () => undefined);
-  background();
-  expect(keptRows()).toHaveLength(1);
-  await unmount();
 
-  const removed = { topic: "access.grant.changed", type: "event", payload: { resource_type: "project", resource_id: "p-1", target: "user", user_id: "alice", role_id: "" } };
-  await act(async () => dispatch(queryClient)(removed));
-  background();
-
-  expect(keptRows()).toEqual([]);
+  expect(JSON.stringify(queryClient.getQueriesData({ predicate: ({ queryKey }) => String(queryKey[0]).startsWith("getStack") }))).not.toContain("hunter2");
+  expect(kept<{ name: string }>("getStack")?.name).toBe("api");
+  expect(kept<{ name: string }[]>("getStacks")?.[0]?.name).toBe("api");
+  expect(JSON.stringify(keptRows())).not.toContain("hunter2");
 });
