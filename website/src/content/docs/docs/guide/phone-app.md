@@ -52,9 +52,9 @@ The mark in the circle beside the bar opens **Now**, for whoever may read plays.
 
 ### Inbox
 
-Your [lanes](/docs/guide/docs-tickets-and-board/#needs-you) are on top, side by side: **Needs you**, **Working**, **In review** and **To merge**, each with its count. Tap one to see its tickets. Each row says why the ticket is there and opens it. A play waiting on your answer opens its run, and the pull request icon opens the pull request.
+Your [lanes](/docs/guide/docs-tickets-and-board/#needs-you) are on top, side by side: **Needs you**, **Working**, **In review** and **To merge**, each with its count. Tap one to see its tickets. Each row says why the ticket is there and opens it. A play waiting on your answer opens its run, and the pull request icon opens the pull request. With nothing in any lane, they aren't shown.
 
-Your notifications are below them. The check marks at the top are **Mark all read**. Swipe one to the left to mark just that one read without opening it, or swipe a read one to put it back as unread. A screen reader gets the same as **Mark read** and **Mark unread** actions on the row. Tapping a push notification from another workspace switches the app to that workspace and opens it there.
+Your notifications are below them, under **Today**, **This week** and **Earlier**. Everything about one ticket, doc or stack is one row: its title, then the last thing that happened and when. Opening it marks all of them read. The check marks at the top are **Mark all read**. Swipe one to the left to mark just that one read without opening it, or swipe a read one to put it back as unread. A screen reader gets the same as **Mark read** and **Mark unread** actions on the row. Tapping a push notification from another workspace switches the app to that workspace and opens it there.
 
 Some notices open the thing to decide:
 
@@ -67,7 +67,7 @@ Some notices open the thing to decide:
 
 ### Chat
 
-Your channels, direct messages and threads, those with something unread first. Each kind shows eight, and the line under them opens the rest. Code shows in blocks that scroll. Open an agent's notes, and read a bot's posts with their embeds.
+Your channels, direct messages and threads, those with something unread first and the latest talk on top. Under each name is the last message and who wrote it. Each kind shows eight, and the line under them opens the rest. Code shows in blocks that scroll. Open an agent's notes, and read a bot's posts with their embeds.
 
 - **Under the text field.** **@** puts in `@Agent`, and the clock [schedules the message](/docs/guide/chat-and-voice/#schedule-a-message). With more than one computer, the screen icon picks which one `@Agent` runs on here.
 - **At the top.** The headphones start a [huddle](/docs/guide/chat-and-voice/#huddles). **…** opens the conversation's [**Bots**](/docs/guide/bots/) and your **Scheduled messages**.
@@ -94,7 +94,7 @@ A project's tickets by status. The project's name at the top switches to another
 
 ### A ticket
 
-Under the key and title are the ticket's status, priority, developer, agent, tester, type, release, claim, reporter and labels, then its text. Tap the status, the priority or the [agent](/docs/guide/running-plays/#on-the-phone) to change it, or the release to open it. What you pick shows at once; if the server refuses it, the old value comes back and the ticket says why.
+Under the key and title are the ticket's status, priority, developer, agent, tester, type, release, claim, reporter and labels, then its text. Tap the status, the priority or the [agent](/docs/guide/running-plays/#on-the-phone) to change it, or the release to open it. A priority or agent that isn't set is a plus at the end, with its name. What you pick shows at once; if the server refuses it, the old value comes back and the ticket says why.
 
 **Message the thread**, at the foot, opens the ticket's thread, and **Assign to me** sits beside it while the ticket has no developer. **…** at the top has **Assign to me**, **Merge into…** and **Release claim**, each when it applies. The rest shows under the text only when there is something in it:
 
@@ -150,9 +150,9 @@ A resolved episode has **Write retrospective** for whoever may write docs in the
 ### The rest of the menu
 
 - **Calendar** lists your meetings and the tickets due over the next 30 days, by day and in the phone's own time zone, starting with today. Open a meeting to see who is invited, to **Accept** or **Decline** at its foot, and to read and write its [call notes](/docs/guide/calendar/#call-notes), on a repeating meeting once its occurrence has started, with the tickets and docs they link (linking those stays on the web). **Subscribe**, at the top, makes, resets or turns off your [calendar link](/docs/guide/calendar/#subscribe-from-another-calendar). Creating and changing meetings stays on the web.
-- [**Plays**](/docs/guide/running-plays/#on-the-phone), with what runs now on top, and [**Automations**](/docs/guide/automations/#on-the-phone), read-only, with their runs and steps.
-- **Memories**, for whoever may read them: each one with the line that says which copy agents read, as in [Review memory changes](/docs/guide/memories/#review-memory-changes). Publishing stays on the web.
-- **Computers** lists your [computers](/docs/guide/paired-computers/#add-a-computer) and has **Add a computer** at the foot, with its command and its line for an agent to copy.
+- [**Plays**](/docs/guide/running-plays/#on-the-phone), with what runs now on top, each with what it does and when it last ran, or **Off**; its own page switches it. [**Automations**](/docs/guide/automations/#on-the-phone) are there too, read-only, with their runs and steps.
+- **Memories**, for whoever may read them, by project: each one with the line that says which copy agents read, as in [Review memory changes](/docs/guide/memories/#review-memory-changes). Publishing stays on the web.
+- **Computers** lists your [computers](/docs/guide/paired-computers/#add-a-computer) and has **Add a computer**, the plus at the top, with its command and its line for an agent to copy.
 - **Runners** lists the runners of the machines you are on, each with what it does now.
 
 Under **All**:
