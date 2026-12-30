@@ -14,8 +14,6 @@ jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ id: "d-1" }), useRouter: () => ({ push: mockPush }) }));
 
-// dispatch pulls in useLiveEvents' sessionStore import chain, which wires the query client's online manager
-// to expo-network/expo-secure-store; both are stubbed the same way useLiveEvents.test.tsx does it.
 
 // Jest has no layout pass, so this stand-in renders every row in data order and keeps the props for the
 // follow-the-tail assertion, same approach as ChatThreadScreen's MessageList mock.

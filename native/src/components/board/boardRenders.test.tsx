@@ -18,22 +18,6 @@ jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
 // Every row body draws its stage once per render, so the glyph's call count is the rows' render count.
 jest.mock("@/components/StatusGlyph", () => ({ StatusGlyph: jest.fn(() => null) }));
 
-// Jest has no layout pass, so this stand-in renders the header and every row in data order.
-jest.mock("@legendapp/list/react-native", () => ({
-  LegendList: (props: {
-    data: unknown[];
-    keyExtractor: (item: unknown) => string;
-    renderItem: (info: { item: unknown }) => unknown;
-    ListHeaderComponent?: unknown;
-  }) => {
-    const { Fragment, createElement } = jest.requireActual<typeof import("react")>("react");
-    return [
-      createElement(Fragment, { key: "header" }, props.ListHeaderComponent as never),
-      ...props.data.map((item) => createElement(Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item }) as never)),
-    ];
-  },
-}));
-
 notifyManager.setScheduler((callback) => callback());
 
 const TICKETS = 200;

@@ -15,7 +15,6 @@ jest.mock("@/stores/sessionStore", () => ({
   readSessionToken: () => "ses_abc",
 }));
 jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => () => true , areaAccessNow: () => () => true }));
-jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 
 const get = jest.mocked(api.get);

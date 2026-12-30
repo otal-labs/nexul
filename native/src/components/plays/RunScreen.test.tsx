@@ -25,7 +25,6 @@ jest.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void) => jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
   useLocalSearchParams: () => mockParams,
 }));
-jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 
 // Every step's row reads its words through stepPhrase once per render, so the calls name the steps that were drawn.
 const mockStepsDrawn: string[] = [];

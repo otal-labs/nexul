@@ -2,15 +2,6 @@ import { api } from "@/api/client";
 import { ApiError, errorMessage } from "@/api/errors";
 import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 
-jest.mock("expo-secure-store", () => {
-  const secrets = new Map<string, string>();
-  return {
-    getItem: (key: string) => secrets.get(key) ?? null,
-    setItem: (key: string, value: string) => void secrets.set(key, value),
-    deleteItemAsync: async (key: string) => void secrets.delete(key),
-  };
-});
-
 const mockFetch = jest.fn();
 globalThis.fetch = mockFetch;
 

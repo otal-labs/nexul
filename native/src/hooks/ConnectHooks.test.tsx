@@ -3,15 +3,6 @@ import { exchangeConnectCode, fetchAbout } from "@/api/connect";
 import { connectPhone } from "@/hooks/ConnectHooks";
 import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 
-jest.mock("expo-secure-store", () => {
-  const secrets = new Map<string, string>();
-  return {
-    getItem: (key: string) => secrets.get(key) ?? null,
-    setItem: (key: string, value: string) => void secrets.set(key, value),
-    deleteItemAsync: async (key: string) => void secrets.delete(key),
-  };
-});
-
 jest.mock("@/api/connect", () => ({ fetchAbout: jest.fn(), exchangeConnectCode: jest.fn() }));
 
 jest.mock("@/lib/deviceInfo", () => ({

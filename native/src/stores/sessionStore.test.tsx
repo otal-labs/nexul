@@ -2,17 +2,6 @@ import { queryClient } from "@/lib/queryClient";
 import { useChatDraftStore } from "@/stores/chatDraftStore";
 import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 
-// The store reads the secure store while its module loads, so the fake owns its map inside the hoisted factory.
-jest.mock("expo-secure-store", () => {
-  const secrets = new Map<string, string>();
-  return {
-    secrets,
-    getItem: jest.fn((key: string) => secrets.get(key) ?? null),
-    setItem: (key: string, value: string) => void secrets.set(key, value),
-    deleteItemAsync: (key: string) => Promise.resolve().then(() => void secrets.delete(key)),
-  };
-});
-
 const mockSecureStore = jest.requireMock("expo-secure-store") as { secrets: Map<string, string>; getItem: jest.Mock };
 const mockSecrets = mockSecureStore.secrets;
 

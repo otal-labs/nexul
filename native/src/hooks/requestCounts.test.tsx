@@ -40,7 +40,6 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => jest.requireActual<typeof import("react")>("react").useContext(mockParams),
   Stack: { Screen: () => null },
 }));
-jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 
 // Jest has no layout pass, so the list renders the slice of rows a scroll position would mount, and scrollTo moves it.
 const mockScroll = {
