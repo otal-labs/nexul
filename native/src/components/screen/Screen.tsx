@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BAR_CLEARANCE, BAR_HEIGHT } from "@/components/bar/barSpace";
 import { useHideBar } from "@/components/bar/useHideBar";
+import { OfflineBanner } from "@/components/OfflineBanner";
 import { HeaderTitle } from "@/components/screen/HeaderTitle";
 import { Capsule, CapsuleButton } from "@/components/ui/capsule";
 import { ChevronLeft } from "@/components/ui/glyphs";
@@ -90,8 +91,11 @@ export const Screen = ({ title, root = false, leading, trailing, onTitlePress, t
       {!!footer && (
         <View pointerEvents="box-none" className="absolute inset-x-0 bottom-0">
           <View pointerEvents="none" style={{ height: bottom + 24 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-30% to-background/0" />
-          <View pointerEvents="box-none" style={{ marginBottom: insets.bottom + 8, minHeight: BAR_HEIGHT }} className="flex-row items-center gap-2.5 px-4">
-            {footer}
+          <View pointerEvents="box-none" style={{ marginBottom: insets.bottom + 8 }} className="gap-2 px-4">
+            <OfflineBanner />
+            <View pointerEvents="box-none" style={{ minHeight: BAR_HEIGHT }} className="flex-row items-center gap-2.5">
+              {footer}
+            </View>
           </View>
         </View>
       )}
