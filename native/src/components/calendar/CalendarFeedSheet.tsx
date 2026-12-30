@@ -43,7 +43,7 @@ export const CalendarFeedSheet = () => {
     <SheetBody className="gap-4 px-5">
       <SheetTitle title="Subscribe in your calendar" className="px-0 pb-0" />
       <ScrollView style={{ height }} contentContainerClassName="gap-4">
-        <Text className="text-row text-muted-foreground">{CALENDAR_FEED_LEAD}</Text>
+        <Text className="text-body text-soft-foreground">{CALENDAR_FEED_LEAD}</Text>
         {feed.isPending && <LoadingDisplay message="Loading your calendar link" />}
         {feed.error && <ErrorDisplay error={feed.error} className="px-0" />}
         {(make.error ?? remove.error) && <ErrorDisplay error={make.error ?? remove.error} className="px-0" />}
@@ -55,7 +55,7 @@ export const CalendarFeedSheet = () => {
         )}
         {feed.data?.on && !confirming && (
           <View className="gap-2">
-            {feed.data.created_at && <Text className="text-xs text-muted-foreground">On since {formatDayLabel(feed.data.created_at)}</Text>}
+            {feed.data.created_at && <Text className="text-row text-muted-foreground">On since {formatDayLabel(feed.data.created_at)}</Text>}
             <View className="flex-row flex-wrap gap-2">
               <Button variant="outline" size="sm" aria-busy={make.isPending} disabled={busy} onPress={() => setConfirming(CALENDAR_FEED_RESET)}>
                 <Text>{make.isPending ? "Resetting…" : "Reset link"}</Text>
@@ -67,9 +67,9 @@ export const CalendarFeedSheet = () => {
           </View>
         )}
         {feed.data?.on && confirming && (
-          <View className="gap-2">
-            <Text className="text-row font-medium">{confirming.title}</Text>
-            <Text className="text-xs text-muted-foreground">{confirming.message}</Text>
+          <View className="gap-3 rounded-xl bg-popover-card p-4">
+            <Text className="text-body font-medium">{confirming.title}</Text>
+            <Text className="-mt-2 text-label text-muted-foreground">{confirming.message}</Text>
             <View className="flex-row flex-wrap gap-2">
               <Button size="sm" variant={confirming === CALENDAR_FEED_OFF ? "destructive" : "default"} onPress={confirm}>
                 <Text>{confirming.confirmLabel}</Text>

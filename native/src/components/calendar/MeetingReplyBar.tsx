@@ -1,70 +1,54 @@
 import { View } from "react-native";
-import { useCSSVariable } from "uniwind";
 
-import { myReply, type Meeting, type Reply } from "@nexul/client-core/calendar";
+import type { Meeting, Reply } from "@nexul/client-core/calendar";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Button } from "@/components/ui/button";
+import { FLOAT } from "@/components/ui/capsule";
 import { Check, X } from "@/components/ui/glyphs";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { useFetchMe } from "@/hooks/AuthHooks";
 import { useReplyToMeeting } from "@/hooks/CalendarHooks";
 import { cn } from "@/lib/utils";
 
 type Answer = Exclude<Reply, "pending">;
 
-const STATUS: Record<Reply, { text: string; dot: string }> = {
-  pending: { text: "You haven't replied", dot: "bg-muted-foreground" },
-  accepted: { text: "You accepted", dot: "bg-success" },
-  declined: { text: "You declined", dot: "bg-destructive" },
-};
+const ANSWERS = [
+  { value: "declined", label: "Decline", icon: X },
+  { value: "accepted", label: "Accept", icon: Check },
+] as const satisfies { value: Answer; label: string; icon: typeof Check }[];
 
-interface ReplyButtonProps {
-  label: string;
-  icon: typeof Check;
-  chosen: boolean;
-  pending: boolean;
-  busy: boolean;
-  onPress: () => void;
+interface MeetingReplyBarProps {
+  meeting: Meeting;
+  userId: string;
+  reply: Reply;
 }
 
-// The answer already given is the filled button, and pressing it again does nothing.
-const ReplyButton = ({ label, icon: Icon, chosen, pending, busy, onPress }: ReplyButtonProps) => {
-  const [foreground, brandForeground] = useCSSVariable(["--color-foreground", "--color-brand-foreground"]);
+// The invitee's answer, within a thumb's reach; it covers every occurrence of a repeating meeting. Accept is the ember until
+// there is an answer; the one given then wears its mark, and pressing it again does nothing.
+export const MeetingReplyBar = ({ meeting, userId, reply }: MeetingReplyBarProps) => {
+  const { mutate, error } = useReplyToMeeting(meeting.id, userId);
   return (
-    <Button
-      variant={chosen ? "default" : "outline"}
-      className="flex-1"
-      accessibilityState={{ selected: chosen }}
-      disabled={pending}
-      aria-busy={busy}
-      onPress={() => !chosen && onPress()}
-    >
-      <Icon size={16} color={String(chosen ? brandForeground : foreground)} />
-      <Text>{label}</Text>
-    </Button>
-  );
-};
-
-// Only an invitee replies; the reply covers every occurrence of a repeating meeting.
-export const MeetingReplyBar = ({ meeting }: { meeting: Meeting }) => {
-  const { data: me } = useFetchMe(true);
-  const { mutate, isPending, variables, error } = useReplyToMeeting();
-  const current = me && myReply(meeting, me.user.id);
-  if (!current) return null;
-  const status = STATUS[current];
-  const answer = (reply: Answer) => () => mutate({ id: meeting.id, reply });
-  return (
-    <View className="gap-3">
-      <View className="flex-row items-center gap-2 px-1">
-        <View className={cn("size-2 rounded-full", status.dot)} />
-        <Text className="text-sm">{status.text}</Text>
+    <View pointerEvents="box-none" className="min-w-0 flex-1 gap-2">
+      {error && <ErrorDisplay error={error} className={cn("rounded-2xl px-4 py-2.5", FLOAT)} />}
+      <View className="flex-row gap-2.5">
+        {ANSWERS.map(({ value, label, icon }) => {
+          const asked = reply === "pending" && value === "accepted";
+          const chosen = reply === value;
+          return (
+            <Button
+              key={value}
+              variant={asked ? "default" : "outline"}
+              className={cn("h-[58px] flex-1", !asked && FLOAT)}
+              accessibilityState={{ selected: chosen }}
+              onPress={() => !chosen && mutate(value)}
+            >
+              {chosen && <Icon as={icon} className="size-[18px]" />}
+              <Text className={cn(reply !== "pending" && !chosen && "text-muted-foreground")}>{label}</Text>
+            </Button>
+          );
+        })}
       </View>
-      <View className="flex-row gap-2">
-        <ReplyButton label="Accept" icon={Check} chosen={current === "accepted"} pending={isPending} busy={isPending && variables.reply === "accepted"} onPress={answer("accepted")} />
-        <ReplyButton label="Decline" icon={X} chosen={current === "declined"} pending={isPending} busy={isPending && variables.reply === "declined"} onPress={answer("declined")} />
-      </View>
-      {error && <ErrorDisplay error={error} className="px-0" />}
     </View>
   );
 };

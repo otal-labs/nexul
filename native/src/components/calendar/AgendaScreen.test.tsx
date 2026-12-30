@@ -43,7 +43,7 @@ const serve = (path: string) => {
   if (path === `/api/tickets/due?workspace_id=ws-1&from=${window.fromDay}&to=${window.toDay}`) {
     return dueFailure ? Promise.reject(dueFailure) : Promise.resolve({ items: dueItems });
   }
-  if (path === "/api/projects/p-1") return Promise.resolve({ id: "p-1", name: "Nexul", prefix: "NEX" });
+  if (path === "/api/projects?workspace_id=ws-1") return Promise.resolve([{ id: "p-1", name: "Nexul", prefix: "NEX" }]);
   if (path === "/api/chat/conversations?workspace_id=ws-1") return Promise.resolve([{ id: "vc-1", workspace_id: "ws-1", kind: "voice_channel", name: "Standup room" }]);
   return Promise.reject(new Error(`unexpected GET ${path}`));
 };

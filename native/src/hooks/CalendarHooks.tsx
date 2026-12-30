@@ -13,6 +13,7 @@ import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
 import { recordQueries } from "@/lib/queryClient";
 import { agendaWindow, dateOf } from "@/lib/agenda";
+import { shownAtOnce } from "@/lib/shownAtOnce";
 import type { Ticket } from "@/models/Ticket";
 import { useToday } from "@/stores/clockStore";
 
@@ -49,7 +50,7 @@ export const useFetchMeetings = () => {
   return useQuery({ ...meetingsQuery.options(workspaceId, from, to), enabled: !!workspaceId });
 };
 
-const meetingQuery = defineQuery({
+export const meetingQuery = defineQuery({
   key: getMeetingKey,
   fetch: (id: string | undefined) => api.get<Meeting>(`/api/meetings/${encodeURIComponent(id ?? "")}`),
   refreshes: {
@@ -97,12 +98,17 @@ export const useFetchDueTickets = () => {
   return useQuery({ ...dueTicketsQuery.options(workspaceId, fromDay, toDay), enabled: !!workspaceId });
 };
 
-// The reply comes back as the whole meeting, so the open screen takes it without another request.
-export const useReplyToMeeting = () => {
+const withReply = (meeting: Meeting, userId: string, reply: Reply): Meeting => ({
+  ...meeting,
+  invitees: meeting.invitees.map((invitee) => (invitee.user_id === userId ? { ...invitee, reply } : invitee)),
+});
+
+// The reply shows on the tap and goes back if it is refused; the answer is the whole meeting, so the open screen takes it.
+export const useReplyToMeeting = (meetingId: string, userId: string) => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("none", ({ id, reply }: { id: string; reply: Exclude<Reply, "pending"> }) =>
-      api.put<Meeting>(`/api/meetings/${id}/reply`, { reply })),
+    mutationFn: requires("none", (reply: Exclude<Reply, "pending">) => api.put<Meeting>(`/api/meetings/${meetingId}/reply`, { reply })),
+    ...shownAtOnce(client, [getMeetingKey, meetingId], (meeting: Meeting, reply: Exclude<Reply, "pending">) => withReply(meeting, userId, reply)),
     onSuccess: (meeting) => client.setQueryData([getMeetingKey, meeting.id], meeting),
   });
 };

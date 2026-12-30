@@ -1,18 +1,19 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 
 import { callNotesWording, takesCallNotes, type Meeting } from "@nexul/client-core/calendar";
 import { mentionChipText, type MentionRef } from "@nexul/client-core/mention";
 
 import { MessageBody } from "@/components/chat/MessageBody";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { SectionHead } from "@/components/SectionHead";
+import { Row } from "@/components/Row";
 import { Button } from "@/components/ui/button";
-import { FileText, Lock, NotebookPen, SquareKanban } from "@/components/ui/glyphs";
+import { FileText, Lock, SquareKanban, TriangleAlert } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
+import { Well } from "@/components/Well";
 import { callNotesConflict, useSaveCallNotes } from "@/hooks/CalendarHooks";
 import { useResolveMentions } from "@/hooks/MentionHooks";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
@@ -32,16 +33,17 @@ const CallNoteLinks = ({ links }: { links: MentionRef[] }) => {
         const locked = !!chips && !chip?.can_open;
         const mark = locked ? Lock : link.type === "ticket" ? SquareKanban : FileText;
         return (
-          <Pressable
+          <Row
             key={`${link.type}:${link.id}`}
-            role={opens ? "link" : undefined}
-            disabled={!opens}
-            onPress={() => router.push(link.type === "ticket" ? `/board/ticket/${link.id}` : `/more/docs/${link.id}`)}
-            className="min-h-11 flex-row items-center gap-2 rounded-md active:bg-accent"
-          >
-            <Icon as={mark} size={16} className="text-muted-foreground" />
-            <Text className={opens ? "shrink text-row" : "shrink text-row text-muted-foreground"}>{text}</Text>
-          </Pressable>
+            inset
+            quiet={!opens}
+            leading={<Icon as={mark} className="size-5 text-muted-foreground" />}
+            title={text}
+            {...(opens && {
+              role: "link" as const,
+              onPress: () => router.push(link.type === "ticket" ? `/board/ticket/${link.id}` : `/more/docs/${link.id}`),
+            })}
+          />
         );
       })}
     </View>
@@ -50,13 +52,13 @@ const CallNoteLinks = ({ links }: { links: MentionRef[] }) => {
 
 // Someone saved while this person was writing: their notes above the draft, which stays in the box until saved again.
 const ConflictNotice = ({ theirs }: { theirs: Meeting }) => (
-  <View role="alert" className="gap-2 rounded-xl border border-border bg-surface-2 p-4">
+  <View role="alert" className="gap-2 rounded-lg bg-secondary p-4">
     <View className="flex-row items-start gap-2.5">
-      <View className="mt-1.5 size-2.5 rounded-full bg-warning-mark" />
+      <Icon as={TriangleAlert} className="mt-0.5 size-[18px] text-warning" />
       <Text className="flex-1 font-semibold">{callNotesWording.conflictTitle}</Text>
     </View>
-    <Text className="text-sm text-muted-foreground">{callNotesWording.conflictBody}</Text>
-    {theirs.call_notes ? <MessageBody body={theirs.call_notes} /> : <Text className="text-sm text-muted-foreground">{callNotesWording.cleared}</Text>}
+    <Text className="text-label text-muted-foreground">{callNotesWording.conflictBody}</Text>
+    {theirs.call_notes ? <MessageBody body={theirs.call_notes} /> : <Text className="text-label text-muted-foreground">{callNotesWording.cleared}</Text>}
   </View>
 );
 
@@ -94,7 +96,7 @@ const CallNotesEditor = ({ meeting, slot, onDone }: CallNotesEditorProps) => {
     );
 
   return (
-    <View className="gap-3">
+    <View className="gap-3 px-4 pb-3 pt-1">
       {theirs && <ConflictNotice theirs={theirs} />}
       <Textarea aria-label="What the call decided" placeholder="Decisions, action items, who does what" value={draft} onChangeText={setDraft} />
       {save.error && !conflict && <ErrorDisplay error={save.error} className="px-0" />}
@@ -125,20 +127,24 @@ export const CallNotesSection = ({ meeting, slot }: CallNotesSectionProps) => {
   const links = meeting.call_note_links ?? [];
   const empty = notes === "" && links.length === 0;
   return (
-    <View aria-label="Call notes" className="gap-2">
-      <View className="min-h-11 flex-row items-center justify-between gap-2">
-        <SectionHead>Call notes</SectionHead>
-        {!editing && (
-          <Button variant="ghost" size="sm" onPress={() => setEditing(true)}>
-            <Icon as={NotebookPen} size={16} className="text-muted-foreground" />
+    <Well
+      title="Call notes"
+      trailing={
+        !editing && (
+          <Button variant="ghost" size="sm" className="-mr-3" onPress={() => setEditing(true)}>
             <Text>{empty ? "Write notes" : "Edit notes"}</Text>
           </Button>
-        )}
-      </View>
+        )
+      }
+    >
       {editing && <CallNotesEditor meeting={meeting} slot={slot} onDone={() => setEditing(false)} />}
-      {!editing && empty && <Text className="text-sm text-muted-foreground">{callNotesWording.empty}</Text>}
-      {!editing && notes !== "" && <MessageBody body={notes} />}
+      {!editing && empty && <Text className="px-4 pb-3 text-label text-muted-foreground">{callNotesWording.empty}</Text>}
+      {!editing && notes !== "" && (
+        <View className="px-4 pb-3">
+          <MessageBody body={notes} />
+        </View>
+      )}
       {links.length > 0 && <CallNoteLinks links={links} />}
-    </View>
+    </Well>
   );
 };

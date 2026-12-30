@@ -73,18 +73,15 @@ describe("MeetingScreen", () => {
     expect(await screen.findByText("This meeting doesn't exist, or you're not in it.")).toBeTruthy();
   });
 
-  test("shows the title, repeat, organiser, notes and the invitees grouped by their reply", async () => {
+  test("shows the title, repeat, organiser, notes and what each invitee replied", async () => {
     await renderScreen();
 
     expect(await screen.findByText("Sprint planning")).toBeTruthy();
     expect(screen.getByText("Weekly")).toBeTruthy();
     expect(screen.getByText("Bring the estimates.")).toBeTruthy();
     expect(await screen.findByText("Ana")).toBeTruthy();
-    expect(screen.getByText("Accepted · 1")).toBeTruthy();
-    expect(screen.getByText("Declined · 1")).toBeTruthy();
-    expect(screen.getByText("No reply · 1")).toBeTruthy();
-    expect(screen.getByText("Bo")).toBeTruthy();
-    expect(screen.getByText("Cy")).toBeTruthy();
+    expect(screen.getByText("1 of 3 accepted")).toBeTruthy();
+    expect(["Bo, Accepted", "Oscar, No reply", "Cy, Declined"].map((name) => screen.getByLabelText(name))).toHaveLength(3);
   });
 
   test("a link meeting opens the link in the browser", async () => {
