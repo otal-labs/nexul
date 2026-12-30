@@ -25,7 +25,7 @@ const docsQuery = defineQuery({
 export const useFetchDocsByProject = (projectId: string | undefined) =>
   useQuery({ ...docsQuery.options(projectId), enabled: !!projectId });
 
-const docQuery = defineQuery({
+export const docQuery = defineQuery({
   key: getDocKey,
   fetch: (id: string | undefined) => api.get<Doc>(`/api/docs/${id}`),
   refreshes: {

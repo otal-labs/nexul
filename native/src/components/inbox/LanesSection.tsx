@@ -16,7 +16,9 @@ import { CircleQuestionMark, GitPullRequest } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
+import { ticketQuery } from "@/hooks/TicketHooks";
 import { useFetchLane } from "@/hooks/TicketLaneHooks";
+import { useReadAhead } from "@/lib/readAhead";
 import { laneRowRoute, type LaneTicket } from "@/models/TicketLane";
 
 const FIRST = 5;
@@ -37,6 +39,12 @@ const LaneMark = ({ item }: { item: LaneItem<LaneTicket> }) => {
 const LaneRow = ({ item, prefix }: { item: LaneItem<LaneTicket>; prefix: string | undefined }) => {
   const router = useRouter();
   const { ticket, pr } = item;
+  const readAhead = useReadAhead();
+  const route = laneRowRoute(item);
+  const open = () => {
+    if (route.startsWith("/board/ticket/")) readAhead(ticketQuery.options(ticket.id, ""));
+    router.push(route as Href, { withAnchor: true });
+  };
   const key = prefix ? `${prefix}-${ticket.number}` : `#${ticket.number}`;
   const why = `${laneWhy({ ...item, claim: ticket.claim })}${pr ? ` #${pr.number}` : ""}`;
   return (
@@ -47,7 +55,7 @@ const LaneRow = ({ item, prefix }: { item: LaneItem<LaneTicket>; prefix: string 
         leading={<LaneMark item={item} />}
         title={ticket.title}
         sub={`${key} · ${why}`}
-        onPress={() => router.push(laneRowRoute(item) as Href, { withAnchor: true })}
+        onPress={open}
       />
       {pr && (
         <Pressable

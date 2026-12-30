@@ -8,7 +8,8 @@ import { PersonAvatar } from "@/components/PersonAvatar";
 import { FileText, Hash, Lock, SquareKanban, Users } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { UnreadBadge } from "@/components/UnreadBadge";
-import { useConversationLabel } from "@/hooks/ChatHooks";
+import { messagesQuery, useConversationLabel } from "@/hooks/ChatHooks";
+import { useReadAhead } from "@/lib/readAhead";
 import { cn } from "@/lib/utils";
 
 interface ConversationRowProps {
@@ -44,11 +45,16 @@ export const ConversationRow = ({ conversation, unreadCount, dmCtx }: Conversati
   const router = useRouter();
   const label = useConversationLabel(conversation, dmCtx);
   const unread = unreadCount > 0;
+  const readAhead = useReadAhead();
+  const open = () => {
+    readAhead(messagesQuery.options(conversation.id));
+    router.push({ pathname: "/chat/[id]", params: { id: conversation.id } });
+  };
   return (
     <Pressable
       role="button"
       aria-label={conversation.private ? `${label}, private` : label}
-      onPress={() => router.push({ pathname: "/chat/[id]", params: { id: conversation.id } })}
+      onPress={open}
       className="min-h-[52px] flex-row items-center gap-3.5 px-5 py-2.5 active:bg-accent"
     >
       <ConversationMark conversation={conversation} dmCtx={dmCtx} />

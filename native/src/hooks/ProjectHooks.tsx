@@ -51,6 +51,7 @@ const projectMailAddressQuery = defineQuery({
   key: getProjectMailAddressKey,
   fetch: (projectId: string) => api.get<ProjectMailAddress>(`/api/projects/${projectId}/mail-address`),
   refreshes: { "project.mail_address_changed": { key: (p) => p.project_id } },
+  kept: false,
 });
 
 export const useFetchProjectMailAddress = (projectId: string) => useQuery(projectMailAddressQuery.options(projectId));

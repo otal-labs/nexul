@@ -9,7 +9,9 @@ import { Well } from "@/components/Well";
 import { GitMerge } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { ticketQuery } from "@/hooks/TicketHooks";
 import { useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
+import { useReadAhead } from "@/lib/readAhead";
 
 export type MergeAction = "merge" | "unmerge" | "dismiss";
 
@@ -34,7 +36,11 @@ interface TicketMergeSectionProps {
 export const TicketMergeSection = ({ ticketId, projectId }: TicketMergeSectionProps) => {
   const router = useRouter();
   const { data: links } = useFetchTicketLinkSet(ticketId);
-  const open = (id: string) => router.push(`/board/ticket/${id}`);
+  const readAhead = useReadAhead();
+  const open = (id: string) => {
+    readAhead(ticketQuery.options(id, ""));
+    router.push(`/board/ticket/${id}`);
+  };
   const sheet = (params: MergeSheetParams) => router.push({ pathname: "/board/merge", params: { ...params } });
   if (!links) return null;
   const into = links.merged_into;

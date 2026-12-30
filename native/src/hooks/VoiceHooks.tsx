@@ -22,6 +22,7 @@ const voiceOccupancyQuery = defineQuery({
     },
   },
   untilPushed: true,
+  kept: false,
 });
 
 const NOBODY: VoiceOccupant[] = [];

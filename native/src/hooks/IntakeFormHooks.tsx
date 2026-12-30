@@ -14,6 +14,7 @@ const intakeFormQuery = defineQuery({
   key: getIntakeFormKey,
   fetch: (projectId: string) => api.get<IntakeForm>(`/api/projects/${projectId}/intake-form`),
   refreshes: { "ticket.intake_form_changed": { key: (p) => p.project_id } },
+  kept: false,
 });
 
 export const useFetchIntakeForm = (projectId: string) =>

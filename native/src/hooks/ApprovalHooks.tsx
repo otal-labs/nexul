@@ -17,6 +17,7 @@ const tokenApprovalsQuery = defineQuery({
     "approval.decided": { key: (p) => p.token_id },
   },
   untilPushed: true,
+  kept: false,
 });
 
 export const useFetchTokenApprovals = (tokenId: string) => useQuery({ ...tokenApprovalsQuery.options(tokenId), enabled: !!tokenId });

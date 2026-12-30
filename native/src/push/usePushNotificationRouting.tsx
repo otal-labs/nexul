@@ -14,7 +14,8 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 // The same answer the Inbox's useAreaAccess gives, for the workspace the notification belongs to.
 const canReadTickets = async (workspaceId: string): Promise<boolean> => {
-  const role = await queryClient.ensureQueryData(myRoleQuery.options(workspaceId));
+  // Fetches only a role that is missing or kept from an earlier launch, which may be from before this project was theirs.
+  const role = await queryClient.fetchQuery(myRoleQuery.options(workspaceId));
   return projectPermissions(role, undefined).includes(AREA_PERMISSION.tickets);
 };
 

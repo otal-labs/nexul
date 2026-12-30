@@ -14,6 +14,7 @@ const docShareLinksQuery = defineQuery({
   key: getDocShareLinksKey,
   fetch: (docId: string | undefined) => api.get<DocShareLink[]>(`/api/docs/${docId}/share-links`),
   refreshes: { "doc.share_link.created": ofDoc, "doc.share_link.revoked": ofDoc },
+  kept: false,
 });
 
 export const useFetchDocShareLinks = (docId: string | undefined) => useQuery({ ...docShareLinksQuery.options(docId), enabled: !!docId });

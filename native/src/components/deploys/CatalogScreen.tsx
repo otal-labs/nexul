@@ -12,14 +12,20 @@ import { RefreshList } from "@/components/RefreshList";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SwitchChip } from "@/components/SwitchChip";
 import { ClipboardCheck } from "@/components/ui/glyphs";
-import { useFetchCatalog } from "@/hooks/StackHooks";
+import { stackQuery, useFetchCatalog } from "@/hooks/StackHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
+import { useReadAhead } from "@/lib/readAhead";
 
 const NO_FILTER = { query: "", projectId: "", health: "" } as const;
 
 // Every stack the viewer reads with its health and score; a chip per rule some stack misses narrows the list to those stacks.
 export const CatalogScreen = () => {
   const router = useRouter();
+  const readAhead = useReadAhead();
+  const open = (id: string) => {
+    readAhead(stackQuery.options(id));
+    router.push(`/deploys/stack/${id}`);
+  };
   const workspace = useSelectedWorkspace();
   const { data, error, isPending, isRefetching, refetch } = useFetchCatalog();
   const [failing, setFailing] = useState<ScorecardRule | "">("");
@@ -68,7 +74,7 @@ export const CatalogScreen = () => {
             </View>
           }
           contentContainerClassName="pb-6"
-          renderItem={({ item }) => <CatalogRow entry={item} onOpen={() => router.push(`/deploys/stack/${item.id}`)} />}
+          renderItem={({ item }) => <CatalogRow entry={item} onOpen={() => open(item.id)} />}
           refreshControl={<RefreshList refreshing={isRefetching} onRefresh={() => void refetch()} />}
         />
       )}

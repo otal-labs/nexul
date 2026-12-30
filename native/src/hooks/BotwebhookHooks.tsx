@@ -20,6 +20,7 @@ const botwebhooksQuery = defineQuery({
     "botwebhook.restored": { key: (p) => p.conversation_id },
     "access.grant.changed": { key: (p) => p.resource_id },
   },
+  kept: false,
 });
 
 // The deleted list is for botwebhook:write only, so it is asked for only when the viewer holds it.

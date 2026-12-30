@@ -71,7 +71,7 @@ export const useFetchCatalog = () => {
 };
 
 // The read carries the stack's open outages and error-rate episode, so a service going down, coming back or turning unhealthy and the error rate crossing or recovering refetch the stack they name, and so do a change in the value of a secret it references and a runbook linked or unlinked.
-const stackQuery = defineQuery({
+export const stackQuery = defineQuery({
   key: getStackKey,
   fetch: (id: string | undefined) => api.get<Stack>(`/api/stacks/${id}`),
   refreshes: {

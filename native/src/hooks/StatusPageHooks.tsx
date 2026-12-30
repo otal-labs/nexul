@@ -12,6 +12,7 @@ const statusPageQuery = defineQuery({
   key: getStatusPageKey,
   fetch: (projectId: string | undefined) => api.get<StatusPageView>(`/api/projects/${projectId}/status-page`),
   refreshes: { "stack.status_page_changed": { key: (p) => p.project_id } },
+  kept: false,
 });
 
 export const useFetchStatusPage = (projectId: string | undefined) =>
