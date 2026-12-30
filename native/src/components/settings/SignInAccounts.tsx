@@ -14,7 +14,7 @@ export const SignInAccounts = () => {
       {data && data.identities.length > 0 && (
         <Group>
           {data.identities.map((identity) => (
-            <Row key={identity.provider} title={`${providerLabel[identity.provider] ?? identity.provider} sign-in`} trailing={<Text className="text-body text-muted-foreground">{identity.username || identity.login || identity.name}</Text>} />
+            <Row key={identity.provider} title={`${providerLabel[identity.provider] ?? identity.provider} sign-in`} trailing={<Text className="text-body text-soft-foreground">{identity.username || identity.login || identity.name}</Text>} />
           ))}
         </Group>
       )}

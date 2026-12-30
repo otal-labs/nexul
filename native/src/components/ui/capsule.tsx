@@ -20,7 +20,7 @@ interface CapsuleButtonProps {
   size?: number;
 }
 
-export const CapsuleButton = ({ icon: Icon, label, onPress, disabled = false, size = 21 }: CapsuleButtonProps) => {
+export const CapsuleButton = ({ icon: Icon, label, onPress, disabled = false, size = 22 }: CapsuleButtonProps) => {
   const [foreground, faint] = useCSSVariable(["--color-foreground", "--color-faint"]);
   return (
     <Pressable

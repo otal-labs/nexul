@@ -59,7 +59,7 @@ const Entry = ({ icon: Icon, label, selected = false, onPress }: EntryProps) => 
       onPress={onPress}
       className={cn("min-h-12 flex-row items-center gap-3 rounded-full px-3.5 active:bg-accent", selected && "bg-float-selected")}
     >
-      <Icon size={21} color={String(foreground)} />
+      <Icon size={23} color={String(foreground)} />
       <Text numberOfLines={1} className="min-w-0 flex-1 text-body font-medium">
         {label}
       </Text>
@@ -92,7 +92,7 @@ export const BarMenu = ({ bottom, inset, work, admin, onClose }: BarMenuProps) =
         style={{ position: "absolute", left: 16, right: 16 + inset, bottom, paddingBottom: BAR_HEIGHT, maxHeight: height - insets.top - bottom - 24, transformOrigin: "bottom" }}
         className={cn("overflow-hidden rounded-2xl", FLOAT)}
       >
-        <ScrollView bounces={false} contentContainerClassName="p-2" className="border-b border-border">
+        <ScrollView bounces={false} contentContainerClassName="p-2">
           <View className="flex-row items-center pb-1.5">
             <Pressable role="button" aria-label={`${workspace?.name ?? "Workspace"}, switch workspace`} onPress={go("/more/settings/workspace")} className="min-h-12 min-w-0 flex-1 flex-row items-center gap-3 rounded-full px-3.5 active:bg-accent">
               <SeededTile seed={workspace?.id ?? ""} className="size-[21px] rounded-sm">
@@ -106,10 +106,10 @@ export const BarMenu = ({ bottom, inset, work, admin, onClose }: BarMenuProps) =
               <ChevronsUpDown size={15} color={String(muted)} />
             </Pressable>
             <Pressable role="button" aria-label="Search" onPress={go("/more/search")} className="size-12 items-center justify-center rounded-full active:bg-accent">
-              <Search size={21} color={String(foreground)} />
+              <Search size={23} color={String(foreground)} />
             </Pressable>
             <Pressable role="button" aria-label="Your settings" onPress={go("/more/settings")} className="size-12 items-center justify-center rounded-full active:bg-accent">
-              <Settings size={21} color={String(foreground)} />
+              <Settings size={23} color={String(foreground)} />
             </Pressable>
           </View>
           {work.map((d) => (
@@ -117,6 +117,7 @@ export const BarMenu = ({ bottom, inset, work, admin, onClose }: BarMenuProps) =
           ))}
           <Entry icon={atAll ? AllFilled : LayoutGrid} label="All" selected={atAll} onPress={go("/more")} />
         </ScrollView>
+        <View className="mx-5 h-px bg-border" />
       </Animated.View>
     </View>
   );

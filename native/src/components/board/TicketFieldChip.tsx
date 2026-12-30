@@ -6,6 +6,7 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { Chip } from "@/components/Chip";
 import { Text } from "@/components/ui/text";
 import { useActionState } from "@/hooks/useActionState";
+import { cn } from "@/lib/utils";
 import type { Ticket } from "@/models/Ticket";
 
 interface TicketFieldChipProps {
@@ -15,7 +16,8 @@ interface TicketFieldChipProps {
   name: string;
   // The field and its value as a screen reader says them, "Status, In review".
   reads: string;
-  label: string;
+  // Left out where the glyph alone says it.
+  label?: string;
   leading: ReactNode;
   onPress: () => void;
 }
@@ -36,14 +38,16 @@ export const TicketFieldChip = ({ ticket, permission, verb, name, reads, label, 
           size="sm"
           // The touch area reaches 44pt past the chip's 28.
           hitSlop={{ top: 8, bottom: 8 }}
-          className="min-h-7 max-w-full shrink py-0.5 pl-1.5 pr-2.5"
+          className={cn("min-h-7 max-w-full shrink py-0.5 pl-1.5", label ? "pr-2.5" : "pr-1.5")}
           aria-label={`${reads}${state === "live" ? ". Change" : ""}`}
           onPress={onPress}
         >
           {leading}
-          <Text numberOfLines={1} className="shrink text-label font-medium">
-            {label}
-          </Text>
+          {!!label && (
+            <Text numberOfLines={1} className="shrink text-label font-medium">
+              {label}
+            </Text>
+          )}
         </ActionButton>
       )}
     </>

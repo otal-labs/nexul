@@ -39,7 +39,7 @@ export const PlaysFeed = ({ plays, header, refreshing, onRefresh }: PlaysFeedPro
         <>
           {header}
           {busy && (
-            <View className="gap-3.5 px-5 pb-2 pt-3">
+            <View className="gap-3.5 px-5 pb-2">
               <NowRuns plays={plays} />
             </View>
           )}

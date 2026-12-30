@@ -99,7 +99,7 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
               style={{ height: BAR_HEIGHT, padding: PAD }}
               className={cn("flex-1 flex-row rounded-full", !open && FLOAT)}
             >
-              {slot > 0 && <Animated.View style={[{ position: "absolute", left: PAD, top: PAD, bottom: PAD, width: slot }, selection]} className="rounded-full bg-float-selected" />}
+              {slot > 0 && <Animated.View style={[{ position: "absolute", left: PAD, top: PAD, bottom: PAD, width: slot }, selection]} className="rounded-full bg-linear-to-b from-float-selected to-float-selected-low" />}
               {shown.map((route) => {
                 const on = route.name === current;
                 const tab = TABS[route.name];

@@ -4,6 +4,7 @@ import { memo } from "react";
 
 import { DeployMark } from "@/components/deploys/DeployMark";
 import { Row } from "@/components/Row";
+import { When } from "@/components/When";
 import { formatCalendarTime } from "@/lib/time";
 import { deployTitle, type Deploy } from "@/models/Stack";
 
@@ -26,7 +27,7 @@ const DeployRowView = ({ deploy, starter, inset = false, onOpen }: DeployRowProp
       leading={<DeployMark status={deploy.status} />}
       title={deployTitle(deploy)}
       sub={words}
-      when={deploy.created_at}
+      end={<When iso={deploy.created_at} />}
       onPress={() => onOpen(deploy)}
     />
   );

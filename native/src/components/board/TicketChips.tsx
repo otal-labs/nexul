@@ -49,7 +49,6 @@ export const TicketChips = ({ ticket, status }: { ticket: Ticket; status: BoardS
           verb="set a ticket's priority"
           name="Change priority"
           reads={`Priority, ${priorityLabel(priority)}`}
-          label={priorityLabel(priority)}
           leading={<PriorityIcon priority={priority} className="size-4" />}
           onPress={() => router.push({ pathname: "/board/priority-picker", params: { ticketId: ticket.id } })}
         />
