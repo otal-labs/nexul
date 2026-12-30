@@ -2,9 +2,11 @@ import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { Text } from "@/components/ui/text";
+import { cn } from "@/lib/utils";
 
 interface HeaderTitleProps {
   title: string;
+  note?: string | undefined;
   leading?: ReactNode;
   trailing?: ReactNode;
   onPress?: (() => void) | undefined;
@@ -12,13 +14,20 @@ interface HeaderTitleProps {
 }
 
 // A tab root's name, large at the left; the whole of it is the switch where the screen has one.
-export const HeaderTitle = ({ title, leading, trailing, onPress, hint }: HeaderTitleProps) => {
+export const HeaderTitle = ({ title, note, leading, trailing, onPress, hint }: HeaderTitleProps) => {
   const name = (
     <>
       {leading}
-      <Text role="heading" numberOfLines={1} maxFontSizeMultiplier={1.3} className="shrink font-display text-screen-title tracking-[-0.4px]">
-        {title}
-      </Text>
+      <View className="shrink">
+        <Text role="heading" numberOfLines={1} maxFontSizeMultiplier={1.3} className={cn("font-display", note ? "text-sheet-title" : "text-screen-title tracking-[-0.4px]")}>
+          {title}
+        </Text>
+        {!!note && (
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className="-mt-0.5 text-row text-muted-foreground">
+            {note}
+          </Text>
+        )}
+      </View>
       {trailing}
     </>
   );

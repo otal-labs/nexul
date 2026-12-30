@@ -1,4 +1,3 @@
-import * as Application from "expo-application";
 import { useRouter } from "expo-router";
 
 import { Group } from "@/components/Group";
@@ -9,7 +8,6 @@ import { ShippedDigestCard } from "@/components/settings/ShippedDigestCard";
 import { SignInAccounts } from "@/components/settings/SignInAccounts";
 import { SignOutButton } from "@/components/settings/SignOutButton";
 import { Screen, ScreenScroll } from "@/components/screen/Screen";
-import { Text } from "@/components/ui/text";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { appearanceLabel, useAppearanceStore } from "@/stores/appearanceStore";
 
@@ -31,7 +29,6 @@ export const SettingsScreen = () => {
         <MissedMailSection />
         <SignInAccounts />
         <SignOutButton />
-        <Text className="pt-6 text-center text-row text-muted-foreground">{`Nexul ${Application.nativeApplicationVersion ?? "dev"}`}</Text>
       </ScreenScroll>
     </Screen>
   );

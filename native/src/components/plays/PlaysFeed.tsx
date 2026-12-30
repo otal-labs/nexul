@@ -34,8 +34,8 @@ export const PlaysFeed = ({ plays, header, refreshing, onRefresh }: PlaysFeedPro
       ListHeaderComponent={
         <>
           {header}
-          <View className="gap-3.5 px-4 py-2">
-            <NowRuns plays={plays} empty={<Text className="px-1 text-label text-muted-foreground">Nothing running</Text>} />
+          <View className="gap-3.5 px-5 pb-2 pt-3">
+            <NowRuns plays={plays} />
           </View>
           <SectionHead trailing={String(plays.length)}>Plays</SectionHead>
         </>

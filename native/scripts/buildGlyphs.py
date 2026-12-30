@@ -113,6 +113,20 @@ ROCKET = [
     "M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05z",
 ]
 
+GEAR = (
+    "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 "
+    "2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831"
+    "A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915z"
+)
+PAGE = "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+BOLT = (
+    "M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9"
+    "A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"
+)
+LAPTOP = (
+    "M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"
+)
+
 
 def filled(*outlines):
     return union(*(p for d in outlines for p in (shape(d), stroke(d))))
@@ -139,6 +153,15 @@ OWN = {
     # Lucide's own check and minus go thin inside a 12 to 14px box.
     "check-bold": stroke("M20 6 9 17l-5-5", 3.5),
     "minus-bold": stroke("M5 12h14", 3.5),
+    "settings-filled": cut(filled(GEAR), disc(3)),
+    "docs-filled": cut(filled(PAGE), stroke("M16 13H8"), stroke("M16 17H8"), stroke("M10 9H8")),
+    "calendar-filled": cut(union(box(2, 2, 20, 20, 3), stroke("M8 2v2M16 2v2")), stroke("M6.5 9h11"), disc(1.25, 8, 15), disc(1.25, 12, 15), disc(1.25, 16, 15)),
+    "plays-filled": filled(BOLT),
+    "automations-filled": union(box(2, 2, 10, 10, 3), box(12, 12, 10, 10, 3), stroke("M7 11v4a2 2 0 0 0 2 2h4")),
+    "memories-filled": cut(union(disc(4, 9, 5), disc(4, 15, 5), disc(5, 6.5, 8.5), disc(5, 17.5, 8.5), disc(5, 6, 13), disc(5, 18, 13), disc(5, 8, 18), disc(5, 16, 18), box(5, 5, 14, 14, 2)), stroke("M12 19V5", 1.75)),
+    "computers-filled": cut(filled(LAPTOP), stroke("M5.5 16h13")),
+    "runners-filled": cut(union(box(1, 1, 22, 10, 3), box(1, 13, 22, 10, 3)), disc(1.25, 6, 6), disc(1.25, 6, 18)),
+    "all-filled": union(*(box(x, y, 9, 9, 2) for x in (2, 13) for y in (2, 13))),
 }
 
 

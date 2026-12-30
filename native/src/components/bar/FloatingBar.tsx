@@ -14,7 +14,7 @@ import { DnsTrialBanner } from "@/components/DnsTrialBanner";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { FLOAT } from "@/components/ui/capsule";
 import {
-  ChevronsUpDown, LayoutGrid, Settings, Inbox, InboxFilled, ChatFilled, BoardFilled, DeploysFilled, MessageSquare, Rocket, SquareKanban, type Glyph,
+  AllFilled, ChevronsUpDown, SettingsFilled, Inbox, InboxFilled, ChatFilled, BoardFilled, DeploysFilled, MessageSquare, Rocket, SquareKanban, type Glyph,
 } from "@/components/ui/glyphs";
 import { useFetchUnreadCount } from "@/hooks/NotificationHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
@@ -76,7 +76,7 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
   const bottom = insets.bottom + 8;
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {!hidden && <View pointerEvents="none" style={{ height: bottom + BAR_HEIGHT + 26 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-75% to-background/0" />}
+      {!hidden && <View pointerEvents="none" style={{ height: bottom + BAR_HEIGHT + (open ? 60 : 36) }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-80% to-background/0" />}
       {/* Under the bar, which stays in reach while the menu is open. */}
       {open && <BarMenu bottom={bottom + BAR_HEIGHT + 10} current={current} work={work} admin={admin} onClose={close} />}
       {!hidden && (
@@ -96,7 +96,7 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
                   const on = route.name === current;
                   const tab = TABS[route.name];
                   // Past the four, the switch wears the glyph of the place it opened, beside its own arrows.
-                  const Icon = (tab && (on ? tab.on : tab.icon)) || (on && (place?.icon ?? (path.startsWith("/more/settings") ? Settings : LayoutGrid))) || ChevronsUpDown;
+                  const Icon = (tab && (on ? tab.on : tab.icon)) || (on && (place?.on ?? place?.icon ?? (path.startsWith("/more/settings") ? SettingsFilled : AllFilled))) || ChevronsUpDown;
                   const count = route.name === "inbox" ? (unread?.count ?? 0) : 0;
                   return (
                     <Pressable

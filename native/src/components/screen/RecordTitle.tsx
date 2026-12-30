@@ -32,6 +32,7 @@ export const RecordTitle = ({ title, eyebrow, meta, leading, className }: Record
       {leading}
       <Text
         role="heading"
+        textBreakStrategy="simple"
         numberOfLines={4}
         className={cn("shrink font-display", sizeFor(title.length))}
       >

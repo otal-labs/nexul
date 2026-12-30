@@ -40,7 +40,7 @@ export const NowSheet = () => {
   return (
     <SheetBody>
       <SheetTitle title="Now" />
-      <ScrollView style={{ maxHeight: height * 0.66 }} contentContainerClassName="gap-3 px-3 pb-1" keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ maxHeight: height * 0.66 }} contentContainerClassName="gap-3 px-5 pb-1" keyboardShouldPersistTaps="handled">
         {isPending && <Skeleton message="Loading what runs now" rows={3} mark={20} sub />}
         {error && <ErrorDisplay error={error} />}
         {plays && <NowRuns plays={plays} inSheet empty={<NothingRunning />} />}

@@ -21,7 +21,7 @@ export const SettingsRow = ({ label, meta, icon, picks = false, onPress }: Setti
     trailing={
       <>
         {!!meta && (
-          <Text numberOfLines={1} className="max-w-[60%] text-label text-muted-foreground">
+          <Text numberOfLines={1} className="max-w-[60%] text-body text-muted-foreground">
             {meta}
           </Text>
         )}

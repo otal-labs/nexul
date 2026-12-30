@@ -5,7 +5,6 @@ import { DocsFeed } from "@/components/docs/DocsFeed";
 import { DocTrashLink } from "@/components/docs/DocTrashLink";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { PlaceNote } from "@/components/screen/PlaceNote";
 import { Screen, ScreenFill } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { CapsuleButton } from "@/components/ui/capsule";
@@ -40,7 +39,6 @@ export const DocsListScreen = () => {
   const listed = activeProjectId && docs && docs.length > 0;
   const header = (
     <>
-      <PlaceNote parts={[activeProject?.name]} />
       {error && <ErrorDisplay error={error} />}
     </>
   );
@@ -49,6 +47,7 @@ export const DocsListScreen = () => {
     <Screen
       place
       title="Docs"
+      note={activeProject?.name}
       actions={projects && projects.length > 1 && <CapsuleButton icon={ChevronsUpDown} label="Change project" onPress={() => router.push("/more/docs/pick-project")} />}
     >
       {!listed && (

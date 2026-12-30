@@ -34,14 +34,14 @@ const ROW = `${ticketRowClass} active:bg-accent`;
 const NO_MOVES: { name: string; label: string }[] = [];
 const HELD = `${ticketRowClass} opacity-35`;
 
-// One line: the stage, the title, and at the right only what changes what you would do next.
+// One line: the stage, the title, and at the right only what changes what you would do next; while an agent works on it, its priority changes nothing.
 export const TicketRowBody = ({ ticket, stage, person, proven, agent }: TicketRowBodyProps) => (
   <>
     <StatusGlyph kind={stage} size={20} />
     <Text numberOfLines={titleLines()} className="min-w-0 flex-1 text-body font-medium">
       {ticket.title}
     </Text>
-    <PriorityMark priority={ticketPriority(ticket)} />
+    {!agent && <PriorityMark priority={ticketPriority(ticket)} />}
     <ClaimMark claim={ticket.claim} />
     {proven && <Icon as={ShieldCheck} className="size-[18px] text-success" />}
     {agent && <Orbit size={18} live />}

@@ -41,6 +41,7 @@
 /* Shadows differ per mode, so the utility reads the mode's value below. */
 @theme inline {
   --shadow-float: var(--shadow-float);
+  --shadow-tab: var(--shadow-tab);
 }
 
 @layer theme {
@@ -56,7 +57,7 @@
       --color-card-foreground: oklch(0.97 0.002 285);
       --color-float: oklch(0.238 0.005 285);
       --color-float-selected: oklch(0.325 0.006 285);
-      --color-float-edge: oklch(1 0 0 / 0.045);
+      --color-float-edge: oklch(1 0 0 / 0);
       --color-popover: oklch(0.205 0.005 285);
       --color-popover-foreground: oklch(0.97 0.002 285);
       --color-popover-card: oklch(0.255 0.005 285);
@@ -88,6 +89,7 @@
       --color-scrim: oklch(0 0 0 / 0.4);
 
       --shadow-float: 0 8px 24px oklch(0 0 0 / 0.5);
+      --shadow-tab: 0 2px 8px oklch(0 0 0 / 0.4);
     }
 
     @variant light {
@@ -132,6 +134,7 @@
       --color-scrim: oklch(0 0 0 / 0.06);
 
       --shadow-float: 0 4px 36px oklch(0.2 0.02 285 / 0.13);
+      --shadow-tab: 0 1px 9px oklch(0.2 0.02 285 / 0.13);
     }
   }
 }

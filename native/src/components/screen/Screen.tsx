@@ -35,6 +35,8 @@ interface ScreenProps {
   root?: boolean;
   // A pushed screen that is a place and not a record: its name stands large beside the way back.
   place?: boolean;
+  // Whose place it is, under its name: the project, the stack.
+  note?: string | undefined;
   // Beside a root's title: the board's project mark and its switcher.
   leading?: ReactNode;
   trailing?: ReactNode;
@@ -50,7 +52,7 @@ interface ScreenProps {
 }
 
 // Every screen: content from edge to edge, a header and a footer that float over it, and the room both need.
-export const Screen = ({ title, eyebrow, root = false, place = false, leading, trailing, onTitlePress, titleHint, actions, center, footer, children }: ScreenProps) => {
+export const Screen = ({ title, eyebrow, root = false, place = false, note, leading, trailing, onTitlePress, titleHint, actions, center, footer, children }: ScreenProps) => {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -83,7 +85,7 @@ export const Screen = ({ title, eyebrow, root = false, place = false, leading, t
             </Capsule>
           )}
           {(root || place) && (
-            <HeaderTitle title={title} leading={leading} trailing={trailing} onPress={onTitlePress} hint={titleHint} />
+            <HeaderTitle title={title} note={note} leading={leading} trailing={trailing} onPress={onTitlePress} hint={titleHint} />
           )}
           {!root && !place && (
             <View pointerEvents="box-none" className="min-w-0 flex-1 pl-1">
@@ -107,7 +109,7 @@ export const Screen = ({ title, eyebrow, root = false, place = false, leading, t
       </View>
       {!!footer && (
         <View pointerEvents="box-none" className="absolute inset-x-0 bottom-0">
-          <View pointerEvents="none" style={{ height: bottom + 14 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-75% to-background/0" />
+          <View pointerEvents="none" style={{ height: bottom + 22 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-80% to-background/0" />
           <View
             pointerEvents="box-none"
             onLayout={(e: LayoutChangeEvent) => setFooterHeight(Math.round(e.nativeEvent.layout.height))}
