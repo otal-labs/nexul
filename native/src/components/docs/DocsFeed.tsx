@@ -22,9 +22,9 @@ export const DocsFeed = ({ docs, folders, header, footer, refreshing, onRefresh,
   const { progressViewOffset, ...list } = useScreenList();
   const rows = useMemo(() => docListRows(docs, folders), [docs, folders]);
   const renderItem = useCallback(
-    ({ item }: { item: DocListRow }) => (
+    ({ item, index }: { item: DocListRow; index: number }) => (
       <>
-        {item.kind === "folder" && <SectionHead trailing={String(item.count)}>{item.name}</SectionHead>}
+        {item.kind === "folder" && <SectionHead ruled={index > 0} trailing={String(item.count)}>{item.name}</SectionHead>}
         {item.kind === "doc" && <DocRow doc={item.doc} onPress={onSelect} />}
       </>
     ),

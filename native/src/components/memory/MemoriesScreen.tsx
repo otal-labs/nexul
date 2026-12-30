@@ -62,9 +62,9 @@ const MemoriesFeed = ({ memories, error }: { memories: Memory[]; error: Error | 
   const rows = useMemo(() => memoryRows(memories, projects), [memories, projects]);
   const open = useCallback((id: string) => router.push(`/more/memories/${id}`), [router]);
   const renderItem = useCallback(
-    ({ item }: { item: MemoryListRow }) => (
+    ({ item, index }: { item: MemoryListRow; index: number }) => (
       <>
-        {"head" in item && <SectionHead trailing={String(item.count)}>{item.head}</SectionHead>}
+        {"head" in item && <SectionHead ruled={index > 0} trailing={String(item.count)}>{item.head}</SectionHead>}
         {"memory" in item && <MemoryRow memory={item.memory} onOpen={open} />}
       </>
     ),

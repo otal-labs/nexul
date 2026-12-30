@@ -40,21 +40,21 @@ const conversationsQuery = defineQuery({
     // A private channel the viewer lost drops from the list.
     "chat.conversation.members_changed": { key: (p) => p.workspace_id },
     // The frame carries the new title, so a rename retitles its doc thread in place and the list never downloads again.
-    "doc.updated": { patch: (client, p) => retitleThreads(client, (c) => c.doc_id === p.doc.id && c.doc_title !== p.doc.title, { doc_title: p.doc.title }) },
+    "doc.updated": { patch: (client, p) => patchListed(client, (c) => c.doc_id === p.doc.id && c.doc_title !== p.doc.title, () => ({ doc_title: p.doc.title })) },
     "ticket.updated": {
       patch: (client, p) =>
-        retitleThreads(client, (c) => c.ticket_id === p.ticket.id && !!c.ticket_title && !!p.ticket.title && c.ticket_title !== p.ticket.title, { ticket_title: p.ticket.title }),
+        patchListed(client, (c) => c.ticket_id === p.ticket.id && !!c.ticket_title && !!p.ticket.title && c.ticket_title !== p.ticket.title, () => ({ ticket_title: p.ticket.title })),
     },
     // The list shows each conversation's last line, which the frame carries.
     "chat.message.created": {
       patch: (client, { message }) =>
-        retitleThreads(client, (c) => c.id === message.conversation_id, {
+        patchListed(client, (c) => c.id === message.conversation_id, () => ({
           last_message: messageLine(message.body),
           last_message_at: message.created_at,
           last_author_id: message.author_id,
           last_author_kind: message.author_kind as AuthorKind,
           last_author_name: message.author_name,
-        }),
+        })),
     },
     // A ticket's thread follows it into another workspace, so the list showing it and the one gaining it reread.
     "ticket.project_changed": { patch: (client, p) => rereadMovedThread(client, p.ticket_id) },
@@ -68,8 +68,8 @@ const rereadMovedThread = (client: QueryClient, ticketId: string) => {
   void client.invalidateQueries({ queryKey: [getChatConversationsKey], predicate: () => listed });
 };
 
-const retitleThreads = (client: QueryClient, about: (c: Conversation) => boolean, change: Partial<Conversation>) =>
-  client.setQueriesData<Conversation[]>({ queryKey: [getChatConversationsKey] }, (list) => (list?.some(about) ? list.map((c) => (about(c) ? { ...c, ...change } : c)) : list));
+const patchListed = (client: QueryClient, about: (c: Conversation) => boolean, change: () => Partial<Conversation>) =>
+  client.setQueriesData<Conversation[]>({ queryKey: [getChatConversationsKey] }, (list) => (list?.some(about) ? list.map((c) => (about(c) ? { ...c, ...change() } : c)) : list));
 
 export const useFetchConversations = (workspaceId: string | undefined) =>
   useQuery({ ...conversationsQuery.options(workspaceId), enabled: !!workspaceId });

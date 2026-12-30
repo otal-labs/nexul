@@ -27,9 +27,9 @@ export const NotificationFeed = ({ notifications, lanes, empty, refreshing, onRe
   const today = useClockStore((s) => new Date(s.now).setHours(0, 0, 0, 0));
   const rows = useMemo(() => noticeFeed(notifications, today), [notifications, today]);
   const renderItem = useCallback(
-    ({ item }: { item: FeedRow }) => (
+    ({ item, index }: { item: FeedRow; index: number }) => (
       <>
-        {item.kind === "head" && <SectionHead>{item.title}</SectionHead>}
+        {item.kind === "head" && <SectionHead ruled={index > 0}>{item.title}</SectionHead>}
         {item.kind === "notice" && <NotificationRow notification={item.latest} unread={item.unread} onPress={onSelect} onMarkRead={onMarkRead} onMarkUnread={onMarkUnread} />}
       </>
     ),

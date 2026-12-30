@@ -33,9 +33,9 @@ export const ConversationsFeed = ({ workspaceId, conversations, error }: Convers
   const dmCtx = useMemo<DMLabelContext>(() => ({ currentUserId: meId, resolvePerson }), [meId, resolvePerson]);
 
   const renderItem = useCallback(
-    ({ item }: { item: ConversationListRow }) => (
+    ({ item, index }: { item: ConversationListRow; index: number }) => (
       <>
-        {item.kind === "head" && <SectionHead trailing={item.count === undefined ? undefined : String(item.count)}>{item.title}</SectionHead>}
+        {item.kind === "head" && <SectionHead ruled={index > 0} trailing={item.count === undefined ? undefined : String(item.count)}>{item.title}</SectionHead>}
         {item.kind === "conversation" && <ConversationRow conversation={item.conversation} unreadCount={item.unread} dmCtx={dmCtx} />}
         {item.kind === "more" && (
           <Pressable
