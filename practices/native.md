@@ -13,7 +13,7 @@ documentation disagree on an API, the documentation wins.
 | Router | Expo Router | File routes under `src/app`; typed routes on |
 | Language | TypeScript strict | Same flag set as `web/`: `strict`, `verbatimModuleSyntax`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` |
 | Styling | Uniwind on Tailwind v4 | `className` on React Native views; tokens in `src/global.css` |
-| UI primitives | react-native-reusables, Uniwind flavour | Installed through the shadcn CLI into `src/components/ui/` |
+| UI primitives | react-native-reusables, Uniwind flavour | Installed through the shadcn CLI into `src/components/ui/`, then cut to the variants and props the app uses |
 | Icons | `Nexul Glyphs`, our own font | The web's lucide icons and our own marks (the stages, the priorities, the bar's filled icons), one glyph each, imported from `src/components/ui/glyphs.tsx`; built by `scripts/buildGlyphs.py`. `react-native-svg` draws only what isn't an icon: a sparkline, a provider's mark |
 | Lists | `@legendapp/list` | `LegendList` for anything that can outgrow a screen, with `keyExtractor`, `estimatedItemSize`, a `useCallback` `renderItem` and `memo` rows fed stable props |
 | Server state | TanStack Query | Online manager on `expo-network`, focus manager on `AppState`, wired once in `src/lib/queryClient.ts` and the root layout |
@@ -390,7 +390,7 @@ as written. In particular:
   version. A published update never reaches a build with a different version.
 - Adding a primitive: `bunx shadcn@latest add` with the Uniwind item from the
   react-native-reusables registry. Registry files execute in this project's
-  tokens; a customised primitive is diffed, never overwritten wholesale.
+  tokens; a customised primitive is diffed, never overwritten wholesale. Its web classes and unused variants go.
 
 ## 7. Releasing the app and publishing updates
 

@@ -7,99 +7,52 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { haptics } from '@/lib/haptics';
 import { ease, useReducedMotion } from '@/lib/motion';
 
-const buttonVariants = cva(
-  cn(
-    'group shrink-0 flex-row items-center justify-center gap-2 rounded-full',
-    Platform.select({
-      web: "focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive whitespace-nowrap outline-none transition-all focus-visible:ring-[3px] disabled:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
-    })
-  ),
-  {
-    variants: {
-      variant: {
-        default: cn(
-          'bg-brand active:bg-brand/85',
-          Platform.select({ web: 'hover:bg-brand/90' })
-        ),
-        destructive: cn(
-          'bg-destructive-fill active:bg-destructive-fill/85',
-          Platform.select({
-            web: 'hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
-          })
-        ),
-        outline: cn(
-          'bg-secondary active:bg-secondary/70',
-          Platform.select({
-            web: 'hover:bg-accent dark:hover:bg-input/50',
-          })
-        ),
-        secondary: cn(
-          'bg-card active:bg-accent',
-          Platform.select({ web: 'hover:bg-secondary/80' })
-        ),
-        ghost: cn(
-          'active:bg-accent',
-          Platform.select({ web: 'hover:bg-accent dark:hover:bg-accent/50' })
-        ),
-        link: '',
-      },
-      size: {
-        default: cn('min-h-12.5 px-6 py-2', Platform.select({ web: 'has-[>svg]:px-3' })),
-        sm: cn('min-h-10 gap-1.5 px-4 py-1.5', Platform.select({ web: 'has-[>svg]:px-2.5' })),
-        lg: cn('min-h-14 px-7 py-2', Platform.select({ web: 'has-[>svg]:px-4' })),
-        icon: 'h-11 w-11',
-      },
+const buttonVariants = cva('group shrink-0 flex-row items-center justify-center gap-2 rounded-full', {
+  variants: {
+    variant: {
+      default: 'bg-brand active:bg-brand/85',
+      destructive: 'bg-destructive-fill active:bg-destructive-fill/85',
+      outline: 'bg-secondary active:bg-secondary/70',
+      ghost: 'active:bg-accent',
     },
-    defaultVariants: {
-      variant: 'default',
-      size: 'default',
+    size: {
+      default: 'min-h-12.5 px-6 py-2',
+      sm: 'min-h-10 gap-1.5 px-4 py-1.5',
+      lg: 'min-h-14 px-7 py-2',
     },
-  }
-);
+  },
+  defaultVariants: {
+    variant: 'default',
+    size: 'default',
+  },
+});
 
-const buttonTextVariants = cva(
-  cn(
-    'text-foreground text-body font-semibold',
-    Platform.select({ web: 'pointer-events-none transition-colors' })
-  ),
-  {
-    variants: {
-      variant: {
-        default: 'text-brand-foreground font-semibold',
-        destructive: 'text-white font-semibold',
-        outline: cn(
-          'group-active:text-accent-foreground',
-          Platform.select({ web: 'group-hover:text-accent-foreground' })
-        ),
-        secondary: 'text-secondary-foreground',
-        ghost: 'group-active:text-accent-foreground',
-        link: cn(
-          'text-primary group-active:underline',
-          Platform.select({ web: 'underline-offset-4 hover:underline group-hover:underline' })
-        ),
-      },
-      size: {
-        default: '',
-        sm: 'text-label',
-        lg: '',
-        icon: '',
-      },
+const buttonTextVariants = cva('text-foreground text-body font-semibold', {
+  variants: {
+    variant: {
+      default: 'text-brand-foreground',
+      destructive: 'text-white',
+      outline: 'group-active:text-accent-foreground',
+      ghost: 'group-active:text-accent-foreground',
     },
-    defaultVariants: {
-      variant: 'default',
-      size: 'default',
+    size: {
+      default: '',
+      sm: 'text-label',
+      lg: '',
     },
-  }
-);
+  },
+  defaultVariants: {
+    variant: 'default',
+    size: 'default',
+  },
+});
 
 // A disabled button keeps its shape in the neutral fill and takes muted ink; never a lower opacity.
 const disabledFill: Record<NonNullable<VariantProps<typeof buttonVariants>['variant']>, string> = {
   default: 'bg-card active:bg-card',
   destructive: 'bg-card active:bg-card',
-  secondary: 'bg-card active:bg-card',
   outline: 'bg-card active:bg-card',
   ghost: '',
-  link: '',
 };
 
 type ButtonProps = Omit<React.ComponentProps<typeof Pressable>, 'ref'> &
@@ -144,5 +97,5 @@ function Button({ className, variant, size, onPress, onPressIn, onPressOut, disa
   );
 }
 
-export { Button, buttonTextVariants, buttonVariants };
+export { Button };
 export type { ButtonProps };

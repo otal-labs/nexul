@@ -19,7 +19,7 @@ export const RefusedSignOut = () => {
       )}
       {confirming && (
         <>
-          <Text variant="muted">You will need to scan the code again from Devices to reconnect.</Text>
+          <Text className="text-sm text-muted-foreground">You will need to scan the code again from Devices to reconnect.</Text>
           <Button variant="destructive" aria-busy={signOut.isPending} onPress={() => signOut.mutate()}>
             <Text>{signOut.isPending ? "Signing out…" : "Confirm sign out"}</Text>
           </Button>
