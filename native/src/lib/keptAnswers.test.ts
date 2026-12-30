@@ -7,9 +7,10 @@ import { emptyPhone, keptFile, keptRows } from "@/lib/sqliteFake";
 
 jest.mock("expo-sqlite", () => jest.requireActual<typeof import("@/lib/sqliteFake")>("@/lib/sqliteFake").sqliteFake);
 
-const mockApp = { build: "12", updateId: "update-1" };
+const mockApp = { build: "12", updateId: "update-1" as string | null, builtAt: undefined as string | undefined };
 jest.mock("expo-application", () => ({ nativeBuildVersion: mockApp.build }));
 jest.mock("expo-updates", () => ({ updateId: mockApp.updateId }));
+jest.mock("expo-constants", () => ({ __esModule: true, default: { expoConfig: { extra: { builtAt: mockApp.builtAt } } } }));
 
 // The app going to the background, for the newest launch.
 const mockAppState = { change: (_status: string) => undefined as void };
@@ -84,8 +85,7 @@ let warn: jest.SpyInstance;
 beforeEach(() => {
   jest.useFakeTimers({ now: new Date("2026-12-30T10:00:00Z") });
   emptyPhone();
-  mockApp.build = "12";
-  mockApp.updateId = "update-1";
+  Object.assign(mockApp, { build: "12", updateId: "update-1", builtAt: undefined });
   warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
@@ -168,6 +168,68 @@ describe("what is written", () => {
     expect(JSON.parse(keptRows()[0]?.json ?? "")).toEqual(rows("word ".repeat(200)));
   });
 
+  test("a thread that never goes quiet is written every 30 seconds, not once per change and not never", async () => {
+    const app = launch();
+    app.fetch.mockResolvedValue(rows(""));
+    app.open(app.plain.options("w1"));
+    await settle();
+    app.background();
+    const key = app.plain.options("w1").queryKey;
+    const stringify = jest.spyOn(JSON, "stringify");
+
+    for (let i = 1; i <= 65; i++) {
+      app.client.setQueryData(key, rows(`change ${i}`));
+      await jest.advanceTimersByTimeAsync(1_000);
+    }
+
+    expect(stringify.mock.calls.filter(([value]) => Array.isArray(value) && typeof value[0] === "object")).toHaveLength(2);
+    stringify.mockRestore();
+  });
+
+  test("an answer that was over the limit is not turned into JSON again after every change", async () => {
+    const app = launch();
+    app.fetch.mockResolvedValue(rows("x".repeat(1_600_000)));
+    app.open(app.plain.options("w1"));
+    await settle();
+    app.background();
+    const stringify = jest.spyOn(JSON, "stringify");
+    app.client.setQueryData(app.plain.options("w1").queryKey, rows("y".repeat(1_600_000)));
+    app.background();
+
+    expect(stringify.mock.calls.filter(([value]) => Array.isArray(value) && typeof value[0] === "object")).toEqual([]);
+    stringify.mockRestore();
+  });
+
+  test("past 40 MB the least recently used go first", async () => {
+    const app = launch();
+    app.fetch.mockImplementation(async (id) => rows(id + "x".repeat(1_400_000)));
+    for (let i = 0; i < 40; i++) {
+      app.open(app.plain.options(`n${i}`)).close();
+      await jest.advanceTimersByTimeAsync(10);
+      app.background();
+    }
+
+    const kept = keptRows();
+    expect(kept.reduce((total, row) => total + row.json.length, 0)).toBeLessThanOrEqual(40_000_000);
+    expect(kept.map((row) => row.hash)).toContain('["getRows","n39"]');
+    expect(kept.map((row) => row.hash)).not.toContain('["getRows","n0"]');
+    expect(kept.length).toBeGreaterThan(20);
+  });
+
+  test("an answer that can't be written costs only itself", async () => {
+    const app = launch();
+    app.fetch.mockResolvedValue(rows("Ship it"));
+    const circular: Row & { self?: unknown } = { id: "r1", title: "loop" };
+    circular.self = circular;
+    app.open(app.plain.options("w1"));
+    app.open(app.plain.options("w2"));
+    await settle();
+    app.client.setQueryData(app.plain.options("w1").queryKey, [circular]);
+    app.background();
+
+    expect(keptRows().map((row) => row.hash)).toEqual(['["getRows","w2"]']);
+  });
+
   test("a refetch that answers the same writes nothing", async () => {
     await keepRows();
     await jest.advanceTimersByTimeAsync(60_000);
@@ -238,7 +300,7 @@ describe("whose answers they are", () => {
     app.open(app.plain.options("w2"));
 
     app.kept.keepAnswersOf(null);
-    app.kept.dropAnswers();
+    app.kept.dropAnswers(app.client);
     expect(existsSync(keptFile)).toBe(false);
 
     answer(rows("late"));
@@ -253,7 +315,7 @@ describe("whose answers they are", () => {
     // No journal can be made and no file deleted, so neither half of the wipe works.
     chmodSync(path.dirname(keptFile), 0o555);
     app.kept.keepAnswersOf(null);
-    app.kept.dropAnswers();
+    app.kept.dropAnswers(app.client);
     chmodSync(path.dirname(keptFile), 0o755);
     expect(keptRows()).toHaveLength(2);
 
@@ -272,6 +334,45 @@ describe("whose answers they are", () => {
     const app = launch();
 
     expect(app.open(app.plain.options("w1")).first).toBeUndefined();
+  });
+
+  test("a build without an update of its own reads nothing another such build wrote, and one that can't be told apart keeps nothing", async () => {
+    Object.assign(mockApp, { updateId: null, builtAt: "10:00" });
+    await keepRows();
+    expect(keptRows()).toHaveLength(2);
+    const same = launch();
+    expect(same.open(same.plain.options("w1")).first).toEqual(rows("Ship it"));
+
+    mockApp.builtAt = "11:00";
+    const next = launch();
+    expect(next.open(next.plain.options("w1")).first).toBeUndefined();
+
+    emptyPhone();
+    mockApp.builtAt = undefined;
+    await keepRows();
+    expect(keptRows()).toEqual([]);
+  });
+
+  test("an answer refused after it was read is kept again once the server gives the same", async () => {
+    const app = await keepRows();
+    const { queryKey } = app.plain.options("w1");
+    app.fetch.mockRejectedValue(new app.ApiError(404, null, "refused"));
+    await app.client.invalidateQueries({ queryKey });
+    app.fetch.mockResolvedValue(rows("Ship it"));
+    await app.client.invalidateQueries({ queryKey });
+    app.background();
+
+    expect(keptRows().map((row) => row.hash)).toContain('["getRows","w1"]');
+  });
+
+  test("an answer refused after it was read is not written back by a change", async () => {
+    const app = await keepRows();
+    const { queryKey } = app.plain.options("w1");
+    app.fetch.mockRejectedValue(new app.ApiError(403, null, "refused"));
+    await app.client.invalidateQueries({ queryKey });
+    app.client.setQueryData(queryKey, (old: Row[] | undefined) => old && [...old, { id: "r9", title: "from a frame" }]);
+    app.background();
+    expect(keptRows().map((row) => row.hash)).toEqual(['["getPushedRows","w1"]']);
   });
 
   test.each([401, 403, 404])("a %i takes a kept answer off the screen and the disk", async (status) => {

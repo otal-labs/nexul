@@ -16,21 +16,39 @@ behind it.
   waits for the server's own answer, since which write changed which query isn't known. Messages still being sent are left
   out of their thread.
 - **Nothing is written per change.** Changed queries are gathered and written in one transaction once the cache has been
-  quiet for two seconds, and when the app goes to the background. A reply that streams in is turned into JSON once.
-- **`kept: false` leaves a query off**: one with a secret or an address that is a credential, a live log, a search, and an
-  answer that is wrong when it is late (who is in a call, an approval, a row a switch sends back whole).
+  quiet for two seconds, after 30 seconds where it never is, and when the app goes to the background. A frame only notes
+  that a query changed.
+- **`kept: false` leaves a query off**: one with a secret or an address that is a credential, a live log or transcript, a
+  search, and an answer that is wrong when it is late (who is in a call, an approval, a row an edit sends back whole).
   `hooks/liveTopics.test.ts` lists each with its reason, so a new one is a decision.
+- **What is kept is what the phone shows, not what the server sent.** A server's answer holds more than the phone's type
+  names: a stack carries its variables' values for whoever may write it. Where the server's struct has such a field, the
+  definition names the ones it keeps (`only`, `lib/keptParts.ts`), and the type makes that list complete. Stacks are cut
+  down as they arrive, so the cache holds no value either. Tool arguments and output, healthcheck output, a meeting's link,
+  a published folder's address and an automation's settings are left out the same way. Under that, the writer drops any
+  field named like a secret (`token`, `env`, `password`…), and `hooks/keptFields.test.ts` gives every kept definition an
+  answer full of them. A secret somebody typed into a message, a doc or a ticket is kept with it.
 - **They belong to one sign-in.** Signing out deletes the rows and then the file before it returns, and signing in does so
   again. Each row also carries the server's address and 64 bits taken from the session's token, so what a failed delete left
   is read by nobody else. The token itself stays in the secure store.
-- **A refusal takes the answer away.** On a 401, 403 or 404 the row goes, and so does what is on screen if the server had
-  not confirmed it. A change to the viewer's own access deletes everything kept. A phone that is offline when a project is
-  taken away still shows what it had read of it, until it connects.
+- **Losing access takes the answers away, as far as the phone can know.**
+  - A 401, 403 or 404 deletes that row, and what is on screen if the server had not confirmed it this launch.
+  - Everything kept goes when a frame says the viewer's own access changed, and when `/me`, the workspaces or the viewer's
+    role in a workspace is read and grants less than the time before: a permission, a project, an action in one, a
+    workspace. The last covers a change made while the socket was closed. A read that was out by then, a patch, and a write
+    that settles later can't bring anything back; only an answer asked for afterwards is kept.
+  - A rule on one record (a private channel, a folder, a stack) shows in none of those. With no frame, such a record stays
+    on disk until it is opened, when the server refuses it, or until it is 30 days unused. The same goes for a role in a
+    workspace the viewer hasn't opened since.
+  - A phone that is offline shows what it had read until it connects, and one opened after a change made while it was closed
+    shows it until the first answers arrive.
 - **An update starts with nothing.** Rows carry the build and the id of the update over the air, because nothing proves that
-  JSON written by older code still has the shape newer code reads. The first start after an update shows loaders once.
-- **It is bounded.** An answer over 1.5 MB is not kept, one unused for 30 days goes, and past 400 the least recently used go
-  first. This is done with a write, never at the start.
+  JSON written by older code still has the shape newer code reads. The first start after an update shows loaders once. A
+  build without updates is told from the next by when its config was made (`extra.builtAt`); with neither, nothing is kept.
+- **It is bounded.** An answer over 1.5 MB is not kept, nor tried again that launch; one unused for 30 days goes, and past
+  400 answers or about 40 MB the least recently used go first. This is done with a write, never at the start.
 - **A store that fails is an empty one.** On any database error the file is deleted and nothing is kept until the next launch.
+  An answer that can't be turned into JSON costs only itself.
 
 The file is not encrypted. It is in the app's private storage, which the phone encrypts at rest and no other app can read.
 A key for it would sit in the same phone's keystore, and decrypting would cost the start what the file saves. Android makes no

@@ -6,6 +6,7 @@ import { hasPermission } from "@nexul/client-core/permissions";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
+import { grantsLess } from "@/lib/keptAnswers";
 import { defineQuery } from "@/lib/liveQuery";
 import type { Identity, MeResponse } from "@/models/User";
 
@@ -18,6 +19,8 @@ export const meQuery = defineQuery({
   fetch: () => api.get<MeResponse>("/api/auth/me"),
   refreshes: { "account.profile_updated": "all" },
   untilPushed: true,
+  narrows: (before, after) =>
+    (before.instance_owner === true && after.instance_owner !== true) || grantsLess(before.instance_permissions, after.instance_permissions),
 });
 
 export const useFetchMe = (signedIn: boolean) => useQuery({ ...meQuery.options(), enabled: signedIn });

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
+import { only, type Parts } from "@/lib/keptParts";
 import { defineQuery } from "@/lib/liveQuery";
 import type { Automation } from "@/models/Automation";
 
@@ -11,10 +12,16 @@ export const getAutomationKey = "getAutomation";
 export const getAutomationRunsKey = "getAutomationRuns";
 export const getAutomationRunKey = "getAutomationRun";
 
+// The server also sends the values its settings were filled in with, and the defaults its runs by hand start from.
+const automationParts: Parts<Automation> = {
+  id: true, workspace_id: true, name: true, description: true, kind: true, enabled: true, creator_inactive: true, subscriptions: true, run_inputs: false, last_run: true,
+};
+
 const automationsQuery = defineQuery({
   key: getAutomationsKey,
   fetch: (workspaceId: string | undefined) => api.get<Automation[]>(`/api/automations?workspace_id=${encodeURIComponent(workspaceId ?? "")}`),
   refreshes: { "automation.changed": { key: (p) => p.workspace_id } },
+  kept: only<Automation[]>(automationParts),
 });
 
 export const useFetchAutomations = () => {
@@ -31,6 +38,7 @@ const automationQuery = defineQuery({
       patch: (client, p) => void client.invalidateQueries({ queryKey: [getAutomationKey, p.automation_id], exact: true }),
     },
   },
+  kept: only<Automation>(automationParts),
 });
 
 export const useFetchAutomation = (id: string) => useQuery({ ...automationQuery.options(id), enabled: !!id });

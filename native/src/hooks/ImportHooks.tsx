@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 
 import { api } from "@/api/client";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
+import { only } from "@/lib/keptParts";
 import { defineQuery } from "@/lib/liveQuery";
 
 export const getImportsKey = "getImports";
@@ -17,6 +18,14 @@ const importsQuery = defineQuery({
   fetch: (workspaceId: string | undefined) => api.get<Import[]>(`/api/imports?workspace_id=${encodeURIComponent(workspaceId ?? "")}`),
   refreshes: { "import.progress": { patch: (client, payload) => putImport(client, payload.import as Import) } },
   untilPushed: true,
+  // The server also sends where the source is read from next.
+  kept: only<Import[]>({
+    id: true, workspace_id: true, project_id: true, source: true, from: true, state: true, created_by: true, total: true, done: true, failed: true, created_at: true, updated_at: true,
+    report: {
+      tickets: true, comments: true, docs: true, channels: true, messages: true, authors: true, archived: true, people: true, statuses: true, skipped: true, files_copied: true,
+      files_linked: true, unsupported: true, relations_skipped: true, shortened: true, failures: true, error: true,
+    },
+  }),
 });
 
 // The workspace's latest imports, newest first; the Owner alone may read them.

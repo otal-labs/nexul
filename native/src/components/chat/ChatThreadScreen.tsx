@@ -16,7 +16,8 @@ import { Screen, ScreenFill } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { CapsuleButton, FLOAT } from "@/components/ui/capsule";
 import { Ellipsis, MessagesSquare } from "@/components/ui/glyphs";
-import { useFetchMessages, useMarkThreadRead } from "@/hooks/ChatHooks";
+import { messagesQuery, useFetchMessages, useMarkThreadRead } from "@/hooks/ChatHooks";
+import { useServerAnswered } from "@/lib/keptAnswers";
 import { cn } from "@/lib/utils";
 import { useMessageEditStore } from "@/stores/messageEditStore";
 
@@ -43,14 +44,15 @@ const ThreadFoot = ({ conversationId, name, error }: ThreadFootProps) => {
 export const ChatThreadScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { data, error, isPending, isFetched } = useFetchMessages(id);
+  const { data, error, isPending } = useFetchMessages(id);
+  const answered = useServerAnswered(messagesQuery.options(id).queryKey);
   const waited = useLoaderShown(isPending);
   // A refetch keeps the last messages; a thread that is gone (deleted, or a private channel the viewer left) drops them.
   const gone = isNotFound(error);
   const messages = gone ? undefined : data;
   const latest = messages?.at(-1);
   // Messages kept from an earlier launch say nothing of what came since, so the thread is read once the server has answered.
-  useMarkThreadRead(id, !isFetched || latest?.pending ? undefined : latest?.id);
+  useMarkThreadRead(id, !answered || latest?.pending ? undefined : latest?.id);
   const { name, kind } = useThreadName(id);
   return (
     <KeyboardRoom>
@@ -81,7 +83,7 @@ export const ChatThreadScreen = () => {
           )}
           {messages && messages.length > 0 && (
             <HandOff after={waited}>
-              <MessageList messages={messages} answered={isFetched} />
+              <MessageList messages={messages} answered={answered} />
             </HandOff>
           )}
         </CalendarTitleContext>

@@ -17,6 +17,7 @@ const stackErrorsQuery = defineQuery({
     "error.group_updated": { key: (p) => p.stack_id },
     "error.regressed": { key: (p) => p.stack_id },
   },
+  kept: false,
 });
 
 export const useFetchStackErrors = (stackId: string | undefined, archived: boolean) =>

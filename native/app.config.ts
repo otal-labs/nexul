@@ -83,7 +83,8 @@ const config: ExpoConfig = {
       codeSigningMetadata: { keyid: "main", alg: "rsa-v1_5-sha256" },
     }),
   },
-  extra: { eas: { projectId: process.env.NEXUL_EAS_PROJECT_ID ?? "" } },
+  // Tells one build from the next where no update id does (ADR 0612).
+  extra: { builtAt: new Date().toISOString(), eas: { projectId: process.env.NEXUL_EAS_PROJECT_ID ?? "" } },
   plugins: [
     "expo-router",
     "./plugins/withReleaseSigning",

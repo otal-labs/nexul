@@ -128,7 +128,7 @@ The Board, Deploys and docs show the projects you're in. Until a project lists y
 
 Tap an image or [drawing](/docs/guide/docs-tickets-and-board/#docs) in a doc, ticket or chat to open it full screen, then pinch or double-tap to zoom. Drawings are drawn and edited on the web. In chat, an image on another site shows as a link that opens it, so reading a message tells no other site.
 
-The app keeps what you last saw on the phone, so a screen you opened before shows at once, even without a connection, and is brought up to date behind it. Logs, searches, approvals and anything with a secret address in it are never kept. What you haven't opened for 30 days goes by itself, signing out deletes all of it, and it is left out of the phone's backups.
+The app keeps what you last saw on the phone, so a screen you opened before shows at once, even without a connection, and is brought up to date behind it. Logs, searches, approvals, a stack's variables and anything with a secret address in it are never kept. What you haven't opened for 30 days goes by itself, signing out deletes all of it, and so does losing access to a project or workspace, as soon as the app hears of it. It is left out of the phone's backups.
 
 While the app is open, everything on it updates as it changes. If the connection drops, the app catches up on what it missed when it reconnects, and again each time you bring it back to the front.
 

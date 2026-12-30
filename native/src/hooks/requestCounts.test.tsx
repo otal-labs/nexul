@@ -5,6 +5,7 @@ import { AppState } from "react-native";
 
 import { api } from "@/api/client";
 import { fetchAbout } from "@/api/connect";
+import { ApiError } from "@/api/errors";
 import { BoardScreen } from "@/components/board/BoardScreen";
 import { TicketScreen } from "@/components/board/TicketScreen";
 import { ChatListScreen } from "@/components/chat/ChatListScreen";
@@ -292,6 +293,37 @@ describe("a cold start with every answer kept", () => {
     // Only the server's own answer says which message was last, so the thread isn't marked read yet.
     expect(jest.mocked(api.post).mock.calls.map(([path]) => path).filter((path) => path.endsWith("/read"))).toEqual([]);
   });
+});
+
+const readsOfThread = () => jest.mocked(api.post).mock.calls.map(([path]) => path).filter((path) => path === "/api/chat/conversations/c1/read");
+
+// What came since the thread was kept is not on screen until the server answers, so neither a failed read nor a frame marks it read.
+test("a kept thread is marked read by the server's answer alone", async () => {
+  const THREAD = "/api/chat/conversations/c1/messages?limit=100";
+  const first = await renderKeptSession();
+  await waitFor(() => expect(first.client.isFetching()).toBe(0));
+  jest.mocked(AppState.addEventListener).mock.calls.forEach(([, change]) => change("background"));
+  await first.unmount();
+  first.client.clear();
+  jest.mocked(api.post).mockClear();
+  const answer = async (path: string) => responses[path];
+  get.mockImplementation(async (path: string) => {
+    if (path === THREAD) throw new ApiError(500, null, "failed");
+    return answer(path);
+  });
+
+  const { client } = await renderKeptSession();
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(screen.getByText("message 39")).toBeTruthy();
+  expect(readsOfThread()).toEqual([]);
+  await act(async () => upsertCachedMessage(client, { ...message(41), author_id: "ana" }));
+  expect(readsOfThread()).toEqual([]);
+
+  get.mockImplementation(answer);
+  await act(async () => void (await client.refetchQueries({ queryKey: ["getChatMessages", "c1"] })));
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(readsOfThread()).toHaveLength(1);
+  emptyPhone();
 });
 
 describe("requests a session sends", () => {

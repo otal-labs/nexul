@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
+import { only } from "@/lib/keptParts";
 import { defineQuery } from "@/lib/liveQuery";
 import type { DocFolder } from "@/models/DocFolder";
 
@@ -13,6 +14,8 @@ const docFoldersQuery = defineQuery({
   key: getDocFoldersKey,
   fetch: (projectId: string | undefined) => api.get<DocFolder[]>(`/api/docs/folders?project_id=${encodeURIComponent(projectId ?? "")}`),
   refreshes: { "doc.folder.created": ofProject, "doc.folder.updated": ofProject, "doc.folder.deleted": ofProject },
+  // A published folder's address is a random one that opens it to whoever holds it.
+  kept: only<DocFolder[]>({ id: true, project_id: true, name: true, parent_id: true, public: false }),
 });
 
 export const useFetchDocFolders = (projectId: string | undefined) => useQuery({ ...docFoldersQuery.options(projectId), enabled: !!projectId });
