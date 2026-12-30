@@ -1,10 +1,10 @@
 import { Stack, useLocalSearchParams } from "expo-router";
-import CircleX from "lucide-react-native/icons/circle-x";
 import { ScrollView, View } from "react-native";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { CircleX } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useAttachmentTrace } from "@/hooks/AttachmentHooks";

@@ -1,7 +1,7 @@
 import type { ClarificationRound } from "@nexul/client-core/clarification";
-import CornerDownRight from "lucide-react-native/icons/corner-down-right";
 import { View } from "react-native";
 
+import { CornerDownRight } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 

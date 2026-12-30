@@ -1,8 +1,9 @@
-import Bot from "lucide-react-native/icons/bot";
 import Svg, { Path } from "react-native-svg";
 import { useCSSVariable, useUniwind } from "uniwind";
 
 import { providerMark, type MarkFill } from "@nexul/client-core/providerMarks";
+
+import { Bot } from "@/components/ui/glyphs";
 
 interface HarnessProviderMarkProps {
   driver: string;

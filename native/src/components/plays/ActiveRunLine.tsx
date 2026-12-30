@@ -1,5 +1,4 @@
 import { useRouter } from "expo-router";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
@@ -7,6 +6,7 @@ import { isTrailActive, runDoing } from "@nexul/client-core/trail";
 
 import { RunStateDot } from "@/components/plays/RunStateDot";
 import { RelativeTime } from "@/components/RelativeTime";
+import { ChevronRight } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useMemberNamer } from "@/hooks/PeopleHooks";
 import { useFetchTargetRuns } from "@/hooks/TrailHooks";

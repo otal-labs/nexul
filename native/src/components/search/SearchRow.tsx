@@ -1,22 +1,15 @@
-import type { LucideIcon } from "lucide-react-native";
-import Box from "lucide-react-native/icons/box";
-import Brain from "lucide-react-native/icons/brain";
-import FileText from "lucide-react-native/icons/file-text";
-import GitPullRequest from "lucide-react-native/icons/git-pull-request";
-import Hash from "lucide-react-native/icons/hash";
-import Package from "lucide-react-native/icons/package";
-import Ticket from "lucide-react-native/icons/ticket";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import type { SearchHit, SearchKind } from "@nexul/client-core/search";
 
+import { Box, Brain, FileText, GitPullRequest, type Glyph, Hash, Package, Ticket } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 
 // The kinds the phone has a screen for; automations stay on the web.
 export const phoneSearchKinds: SearchKind[] = ["ticket", "doc", "pull_request", "stack", "channel", "release", "memory"];
 
-const kindIcon: Partial<Record<SearchKind, LucideIcon>> = { ticket: Ticket, doc: FileText, pull_request: GitPullRequest, stack: Box, channel: Hash, release: Package, memory: Brain };
+const kindIcon: Partial<Record<SearchKind, Glyph>> = { ticket: Ticket, doc: FileText, pull_request: GitPullRequest, stack: Box, channel: Hash, release: Package, memory: Brain };
 
 interface SearchRowProps {
   hit: SearchHit;

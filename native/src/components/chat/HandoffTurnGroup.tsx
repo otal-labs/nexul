@@ -1,7 +1,3 @@
-import ChevronRight from "lucide-react-native/icons/chevron-right";
-import CircleCheck from "lucide-react-native/icons/circle-check";
-import CircleDashed from "lucide-react-native/icons/circle-dashed";
-import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { interpolate, useAnimatedStyle } from "react-native-reanimated";
@@ -11,6 +7,7 @@ import { formatElapsed, groupSteps, listedAct, liveStepLabel, runDirectory, turn
 
 import { HandoffStepGroup } from "@/components/chat/HandoffStepGroup";
 import { Orbit } from "@/components/LoadingDisplay";
+import { ChevronRight, CircleCheck, CircleDashed, TriangleAlert } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useEntrance, useReducedMotion } from "@/lib/motion";

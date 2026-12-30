@@ -1,5 +1,4 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import Package from "lucide-react-native/icons/package";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { EmptyState } from "@/components/EmptyState";
@@ -8,6 +7,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { ReleaseStateMark } from "@/components/release/ReleaseStateMark";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { Package } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchReleases } from "@/hooks/ReleaseHooks";

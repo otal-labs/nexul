@@ -1,6 +1,3 @@
-import Headphones from "lucide-react-native/icons/headphones";
-import Mic from "lucide-react-native/icons/mic";
-import MicOff from "lucide-react-native/icons/mic-off";
 import { useEffect } from "react";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
@@ -10,6 +7,7 @@ import { roomNames, type VoiceOccupant } from "@nexul/client-core/voice";
 
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { Button } from "@/components/ui/button";
+import { Headphones, Mic, MicOff } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { usePersonLookup } from "@/hooks/PeopleHooks";
 import { useHuddleOccupants, useMayHuddle } from "@/hooks/VoiceHooks";

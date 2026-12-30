@@ -1,14 +1,8 @@
-import CircleX from "lucide-react-native/icons/circle-x";
-import FilePen from "lucide-react-native/icons/file-pen";
-import FileSearch from "lucide-react-native/icons/file-search";
-import Plug from "lucide-react-native/icons/plug";
-import SquareTerminal from "lucide-react-native/icons/square-terminal";
-import Wrench from "lucide-react-native/icons/wrench";
-import type { LucideIcon } from "lucide-react-native";
 import { View } from "react-native";
 
 import { groupHeadline, isFailedStep, isMcpTool, listedAct, stepAct, stepPhrase, type ListedAct, type StepAct, type StepGroup, type AgentStep } from "@nexul/client-core/agentSteps";
 
+import { CircleX, FilePen, FileSearch, type Glyph, Plug, SquareTerminal, Wrench } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
@@ -25,7 +19,7 @@ interface HandoffStepGroupProps {
 
 // The web's step icons: a file search for reads, a file pen for edits, a terminal for a command, a plug for an MCP
 // call, a wrench for any other tool.
-const iconOf = (act: StepAct, tool: string | undefined): LucideIcon => {
+const iconOf = (act: StepAct, tool: string | undefined): Glyph => {
   if (act === "explore") return FileSearch;
   if (act === "edit") return FilePen;
   if (act === "command") return SquareTerminal;

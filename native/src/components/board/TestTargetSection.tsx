@@ -1,4 +1,3 @@
-import ExternalLink from "lucide-react-native/icons/external-link";
 import { Linking, Pressable, View } from "react-native";
 
 import { TestTargetKind, noTestTargetLine, targetRunsLine } from "@nexul/client-core/ticketEvidence";
@@ -6,6 +5,7 @@ import { TestTargetKind, noTestTargetLine, targetRunsLine } from "@nexul/client-
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Microheader } from "@/components/Microheader";
+import { ExternalLink } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchTestTarget } from "@/hooks/TicketTestHooks";

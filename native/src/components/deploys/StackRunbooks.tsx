@@ -1,12 +1,11 @@
 import { useRouter } from "expo-router";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
-import FileText from "lucide-react-native/icons/file-text";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import type { Runbook } from "@nexul/client-core/deployStates";
 
 import { Microheader } from "@/components/Microheader";
+import { ChevronRight, FileText } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 

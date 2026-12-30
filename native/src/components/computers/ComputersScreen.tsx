@@ -1,4 +1,3 @@
-import Laptop from "lucide-react-native/icons/laptop";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 
@@ -9,6 +8,7 @@ import { FieldScreen } from "@/components/FieldScreen";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Button } from "@/components/ui/button";
+import { Laptop } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useEnrollComputer, useListComputers } from "@/hooks/ComputerHooks";
 import { computerName, computerStateText, type ComputerEnrollment } from "@/models/Computer";

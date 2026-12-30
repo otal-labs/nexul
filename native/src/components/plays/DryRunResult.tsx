@@ -1,22 +1,17 @@
 import { router } from "expo-router";
-import type { LucideIcon } from "lucide-react-native";
-import CircleCheck from "lucide-react-native/icons/circle-check";
-import CircleDashed from "lucide-react-native/icons/circle-dashed";
-import CircleMinus from "lucide-react-native/icons/circle-minus";
-import CircleX from "lucide-react-native/icons/circle-x";
-import Loader from "lucide-react-native/icons/loader";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { DRY_OUTCOME_WORDS, dryRunDetail, dryRunSummary, type DryOutcome, type DryRun, type DryRunLine } from "@nexul/client-core/dryRun";
 
 import { FoldBar } from "@/components/chat/FoldBar";
+import { CircleCheck, CircleDashed, CircleMinus, CircleX, type Glyph, Loader } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
 // What the queue would do with a ticket, in the web's icons and hues.
-const LOOKS: Record<DryOutcome, { icon: LucideIcon; tone: string }> = {
+const LOOKS: Record<DryOutcome, { icon: Glyph; tone: string }> = {
   start: { icon: CircleCheck, tone: "text-success" },
   wait: { icon: Loader, tone: "text-muted-foreground" },
   not_run: { icon: CircleX, tone: "text-warning" },

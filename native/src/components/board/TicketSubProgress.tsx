@@ -1,8 +1,8 @@
-import ListTree from "lucide-react-native/icons/list-tree";
 import { View } from "react-native";
 
 import type { SubProgress } from "@nexul/client-core/ticketLinks";
 
+import { ListTree } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";

@@ -1,7 +1,3 @@
-import ArrowUp from "lucide-react-native/icons/arrow-up";
-import CalendarClock from "lucide-react-native/icons/calendar-clock";
-import Check from "lucide-react-native/icons/check";
-import Monitor from "lucide-react-native/icons/monitor";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
@@ -12,6 +8,7 @@ import { textMax } from "@nexul/client-core/textLimits";
 
 import { PlayMentionList } from "@/components/chat/PlayMentionList";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { ArrowUp, CalendarClock, Check, Monitor } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useEditMessage, usePostMessage } from "@/hooks/ChatHooks";
 import { useAgentComputer } from "@/hooks/useAgentComputer";

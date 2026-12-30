@@ -1,7 +1,4 @@
 import { useRouter } from "expo-router";
-import Building2 from "lucide-react-native/icons/building-complex";
-import MonitorSmartphone from "lucide-react-native/icons/monitor-smartphone";
-import SunMoon from "lucide-react-native/icons/sun-moon";
 import { ScrollView, View } from "react-native";
 
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -11,6 +8,7 @@ import { ProfileSection } from "@/components/settings/ProfileSection";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 import { ShippedDigestCard } from "@/components/settings/ShippedDigestCard";
 import { SignOutButton } from "@/components/settings/SignOutButton";
+import { BuildingComplex, MonitorSmartphone, SunMoon } from "@/components/ui/glyphs";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { appearanceLabel, useAppearanceStore } from "@/stores/appearanceStore";
 
@@ -27,7 +25,7 @@ export const SettingsScreen = () => {
         <SettingsCard title="This phone">
           <SettingsRow first icon={SunMoon} label="Appearance" meta={appearanceLabel[appearance]} onPress={() => router.push("/more/settings/appearance")} />
           <SettingsRow icon={MonitorSmartphone} label="Devices" onPress={() => router.push("/more/settings/devices")} />
-          <SettingsRow icon={Building2} label="Workspace" meta={workspace?.name ?? ""} onPress={() => router.push("/more/settings/workspace")} />
+          <SettingsRow icon={BuildingComplex} label="Workspace" meta={workspace?.name ?? ""} onPress={() => router.push("/more/settings/workspace")} />
         </SettingsCard>
         <ShippedDigestCard />
         <MissedMailSection />

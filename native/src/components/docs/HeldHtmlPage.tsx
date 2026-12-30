@@ -1,12 +1,10 @@
-import AppWindow from "lucide-react-native/icons/app-window";
-import Code from "lucide-react-native/icons/code";
-import Play from "lucide-react-native/icons/play";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { HtmlPageView } from "@/components/docs/HtmlPageView";
 import { Button } from "@/components/ui/button";
+import { AppWindow, Code, Play } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 
 interface HeldHtmlPageProps {

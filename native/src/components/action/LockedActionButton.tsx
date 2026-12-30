@@ -1,9 +1,9 @@
-import Lock from "lucide-react-native/icons/lock";
 import { useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, View } from "react-native";
 
 import { ReasonPopover, type Anchor } from "@/components/action/ReasonPopover";
 import { Button, type ButtonProps } from "@/components/ui/button";
+import { Lock } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { TextClassContext } from "@/components/ui/text";
 import { cn } from "@/lib/utils";

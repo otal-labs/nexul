@@ -1,11 +1,11 @@
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import QrCode from "lucide-react-native/icons/qr-code";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { FieldScreen } from "@/components/FieldScreen";
 import { NexulMark } from "@/components/NexulMark";
 import { Button } from "@/components/ui/button";
+import { QrCode } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 
 type ConnectParams = {

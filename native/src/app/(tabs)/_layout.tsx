@@ -1,16 +1,12 @@
 import { Tabs } from "expo-router";
 import { Platform, Text } from "react-native";
-import Ellipsis from "lucide-react-native/icons/ellipsis";
-import Inbox from "lucide-react-native/icons/inbox";
-import MessageSquare from "lucide-react-native/icons/message-square";
-import Rocket from "lucide-react-native/icons/rocket";
-import SquareKanban from "lucide-react-native/icons/square-kanban";
 import { useCSSVariable } from "uniwind";
 
 import type { Area } from "@nexul/client-core/permissions";
 
 import { OFFLINE_BANNER_HEIGHT, useIsOffline } from "@/components/OfflineBanner";
 import { TabBar } from "@/components/TabBar";
+import { Ellipsis, Inbox, MessageSquare, Rocket, SquareKanban } from "@/components/ui/glyphs";
 import { unreadBadge, useFetchUnreadCount } from "@/hooks/NotificationHooks";
 import { useAreaAccess, useEnsureWorkspaceSelected } from "@/hooks/WorkspaceHooks";
 

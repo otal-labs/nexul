@@ -1,9 +1,9 @@
 import { useRouter } from "expo-router";
-import FolderLock from "lucide-react-native/icons/folder-lock";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { Button } from "@/components/ui/button";
+import { FolderLock } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 
 // What a screen shows once its project was taken away while it was open (ADR 0148).

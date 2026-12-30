@@ -1,5 +1,4 @@
 import { useRouter, type Href } from "expo-router";
-import GitPullRequest from "lucide-react-native/icons/git-pull-request";
 import { useState } from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
 
@@ -11,6 +10,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Microheader } from "@/components/Microheader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Button } from "@/components/ui/button";
+import { GitPullRequest } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";

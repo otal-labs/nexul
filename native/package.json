@@ -48,7 +48,6 @@
     "expo-task-manager": "~57.0.24",
     "expo-updates": "~57.0.23",
     "livekit-client": "^2.26.3",
-    "lucide-react-native": "^1.96.0",
     "react": "19.2.3",
     "react-native": "0.86.3",
     "react-native-enriched-markdown": "^1.0.2",

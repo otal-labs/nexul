@@ -1,6 +1,4 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import ImageOff from "lucide-react-native/icons/image-off";
-import X from "lucide-react-native/icons/x";
 import { useState } from "react";
 import { Image, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -11,6 +9,7 @@ import { isAttachmentPath } from "@nexul/client-core/chat";
 
 import { Orbit } from "@/components/LoadingDisplay";
 import { Button } from "@/components/ui/button";
+import { ImageOff, X } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ease, useReducedMotion } from "@/lib/motion";

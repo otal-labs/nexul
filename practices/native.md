@@ -14,7 +14,7 @@ documentation disagree on an API, the documentation wins.
 | Language | TypeScript strict | Same flag set as `web/`: `strict`, `verbatimModuleSyntax`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` |
 | Styling | Uniwind on Tailwind v4 | `className` on React Native views; tokens in `src/global.css` |
 | UI primitives | react-native-reusables, Uniwind flavour | Installed through the shadcn CLI into `src/components/ui/` |
-| Icons | lucide-react-native | Same icon set as the web app |
+| Icons | `Nexul Glyphs`, our own font | The web's lucide icons and our own marks, one glyph each, imported from `src/components/ui/glyphs.tsx`; built by `scripts/buildGlyphs.py` |
 | Server state | TanStack Query | Online manager on `expo-network`, focus manager on `AppState`, wired once in `src/lib/queryClient.ts` and the root layout |
 | Client state | Zustand | Persisted through `expo-sqlite/kv-store` via `src/lib/storage.ts`; synchronous, so stores hydrate before first render |
 | Secrets | expo-secure-store | The session token and the instance it belongs to, nothing else; never in a Zustand store. Read once at launch (section 4) |
@@ -287,9 +287,12 @@ as written. In particular:
   (`src/api/client.ts`), so nothing of the earlier account reaches the cache.
   Every secure-store read decrypts on the JS thread, so reading it per
   request stalls each foreground.
-- Icons import by path, `lucide-react-native/icons/<name>`. The package root
-  pulls every icon into the bundle, nearly doubling the module count and the
-  cold start; `no-restricted-imports` in `eslint.config.js` rejects it.
+- An icon is a glyph from `src/components/ui/glyphs.tsx`, one `Text` each. As an
+  SVG view every icon rasterised its own bitmap, three or four to a list row. To
+  add one, name it in `scripts/buildGlyphs.py` and run it; a changed font reaches
+  phones only with a new build, so bump `version`. A glyph is hidden from a screen
+  reader unless it has an `aria-label`. It has no stroke width: a bolder icon is
+  its own glyph (`CheckBold`).
 
 ## 5. Testing
 

@@ -1,9 +1,8 @@
-import ExternalLink from "lucide-react-native/icons/external-link";
-import Globe from "lucide-react-native/icons/globe";
 import { Linking, View } from "react-native";
 
 import { CopyButton } from "@/components/CopyButton";
 import { Button } from "@/components/ui/button";
+import { ExternalLink, Globe } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchDocFolders } from "@/hooks/DocFolderHooks";

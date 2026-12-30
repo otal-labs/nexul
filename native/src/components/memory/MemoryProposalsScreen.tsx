@@ -1,5 +1,4 @@
 import { projectPermissions } from "@nexul/client-core/permissions";
-import Lightbulb from "lucide-react-native/icons/lightbulb";
 import { FlatList, View } from "react-native";
 
 import { EmptyState } from "@/components/EmptyState";
@@ -8,6 +7,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { MemoryProposalCard } from "@/components/memory/MemoryProposalCard";
 import { RefreshList } from "@/components/RefreshList";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { Lightbulb } from "@/components/ui/glyphs";
 import { useFetchMemoryProposals } from "@/hooks/MemoryProposalHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchMyRole } from "@/hooks/WorkspaceHooks";

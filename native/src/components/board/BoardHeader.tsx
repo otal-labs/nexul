@@ -1,12 +1,11 @@
 import { useRouter } from "expo-router";
-import ChevronsUpDown from "lucide-react-native/icons/chevrons-up-down";
-import Settings from "lucide-react-native/icons/settings";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { ProjectMark } from "@/components/ProjectMark";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useProjectSettingsSections } from "@/components/project/ProjectSettingsScreen";
+import { ChevronsUpDown, Settings } from "@/components/ui/glyphs";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import type { Project } from "@/models/Project";
 

@@ -1,8 +1,8 @@
 import { useRouter } from "expo-router";
-import Ticket from "lucide-react-native/icons/ticket";
 import { Pressable, View } from "react-native";
 
 import { StatusTile } from "@/components/StatusTile";
+import { Ticket } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { ticketKey, type Ticket as TicketModel } from "@/models/Ticket";

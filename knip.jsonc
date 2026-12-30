@@ -36,9 +36,7 @@
         "@typescript/native",
         // app.config.ts embeds their font files by path.
         "@expo-google-fonts/inter",
-        "@expo-google-fonts/jetbrains-mono",
-        // jest-expo's jest ships it; jest.config.js reuses it for .mjs, and a second listing could drift from jest's.
-        "babel-jest"
+        "@expo-google-fonts/jetbrains-mono"
       ]
     },
     "client-core": {

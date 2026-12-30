@@ -1,8 +1,8 @@
-import Check from "lucide-react-native/icons/check";
 import type { ReactNode } from "react";
 import { Pressable } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { Check } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { haptics } from "@/lib/haptics";
 import { cn } from "@/lib/utils";

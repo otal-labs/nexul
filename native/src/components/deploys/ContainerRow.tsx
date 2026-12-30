@@ -1,9 +1,9 @@
-import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { outageCause, type DegradedEpisode, type ServiceOutage } from "@nexul/client-core/episode";
 
+import { ChevronRight } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { formatMessageTime } from "@/lib/time";
 import { cn } from "@/lib/utils";

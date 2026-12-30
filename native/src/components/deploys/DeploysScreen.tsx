@@ -1,5 +1,4 @@
 import { useRouter } from "expo-router";
-import Rocket from "lucide-react-native/icons/rocket";
 
 import { StackFeed } from "@/components/deploys/StackFeed";
 import { EmptyState } from "@/components/EmptyState";
@@ -8,6 +7,7 @@ import { HandOff, useLoaderShown } from "@/components/HandOff";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { FieldScreen } from "@/components/FieldScreen";
+import { Rocket } from "@/components/ui/glyphs";
 import { useFetchStacksWithLatestDeploy } from "@/hooks/StackHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 

@@ -1,11 +1,10 @@
-import ChevronDown from "lucide-react-native/icons/chevron-down";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
 
 import type { SubProgress, SubProgressByTicket } from "@nexul/client-core/ticketLinks";
 import { StatusKind } from "@nexul/client-core/boardStage";
 
+import { ChevronDown, ChevronRight } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { TicketType } from "@/hooks/TicketTypeHooks";

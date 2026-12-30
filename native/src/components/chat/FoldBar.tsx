@@ -1,7 +1,7 @@
-import ChevronDown from "lucide-react-native/icons/chevron-down";
 import { Pressable } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { ChevronDown } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 
 interface FoldBarProps {

@@ -1,15 +1,14 @@
-import ChevronRight from "lucide-react-native/icons/chevron-right";
-import type { LucideIcon } from "lucide-react-native";
 import { Pressable } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { ChevronRight, type Glyph } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
 interface SettingsRowProps {
   label: string;
   meta?: string;
-  icon?: LucideIcon;
+  icon?: Glyph;
   first?: boolean;
   onPress: () => void;
 }

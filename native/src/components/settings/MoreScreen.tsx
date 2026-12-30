@@ -1,27 +1,12 @@
 import * as Application from "expo-application";
 import { useRouter } from "expo-router";
-import Activity from "lucide-react-native/icons/activity";
-import BellRing from "lucide-react-native/icons/bell-ring";
-import CalendarDays from "lucide-react-native/icons/calendar-days";
-import DatabaseBackup from "lucide-react-native/icons/database-backup";
-import FileArchive from "lucide-react-native/icons/file-archive";
-import Brain from "lucide-react-native/icons/brain";
-import FileText from "lucide-react-native/icons/file-text";
-import Import from "lucide-react-native/icons/import";
-import Laptop from "lucide-react-native/icons/laptop";
-import Search from "lucide-react-native/icons/search";
-import Server from "lucide-react-native/icons/server";
-import Settings from "lucide-react-native/icons/settings";
-import UserCheck from "lucide-react-native/icons/user-check";
-import ShieldCheck from "lucide-react-native/icons/shield-check";
-import Workflow from "lucide-react-native/icons/workflow";
-import Zap from "lucide-react-native/icons/zap";
 import { ScrollView, View } from "react-native";
 
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SettingsCard } from "@/components/SettingsCard";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 import { FieldScreen } from "@/components/FieldScreen";
+import { Activity, BellRing, Brain, CalendarDays, DatabaseBackup, FileArchive, FileText, Import, Laptop, Search, Server, Settings, ShieldCheck, UserCheck, Workflow, Zap } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useShowAccessReview } from "@/hooks/AccessReviewHooks";
 import { useShowAuditRow } from "@/hooks/AuditChainHooks";

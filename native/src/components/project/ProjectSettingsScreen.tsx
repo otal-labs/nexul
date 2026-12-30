@@ -1,6 +1,4 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import GitBranch from "lucide-react-native/icons/git-branch";
-import Package from "lucide-react-native/icons/package";
 import { ScrollView, View } from "react-native";
 
 import type { Area } from "@nexul/client-core/permissions";
@@ -18,6 +16,7 @@ import { StatusPageSection } from "@/components/project/StatusPageSection";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SettingsCard } from "@/components/SettingsCard";
 import { SettingsRow } from "@/components/settings/SettingsRow";
+import { GitBranch, Package } from "@/components/ui/glyphs";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchSecretScans } from "@/hooks/SecretScanHooks";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";

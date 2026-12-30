@@ -1,13 +1,12 @@
 import { mailLevelLabels } from "@nexul/client-core/mailPreference";
 import { useRouter } from "expo-router";
-import AtSign from "lucide-react-native/icons/at-sign";
-import MailClock from "lucide-react-native/icons/mail-clock";
 import { View } from "react-native";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { SettingsCard } from "@/components/SettingsCard";
 import { SettingsRow } from "@/components/settings/SettingsRow";
+import { AtSign, MailClock } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchMailPreference } from "@/hooks/EmailHooks";
 

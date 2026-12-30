@@ -1,5 +1,3 @@
-import MessagesSquare from "lucide-react-native/icons/messages-square";
-
 import { ConversationsFeed } from "@/components/chat/ConversationsFeed";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -7,6 +5,7 @@ import { HandOff, useLoaderShown } from "@/components/HandOff";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { FieldScreen } from "@/components/FieldScreen";
+import { MessagesSquare } from "@/components/ui/glyphs";
 import { useFetchConversations } from "@/hooks/ChatHooks";
 import { useCurrentWorkspaceId, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 

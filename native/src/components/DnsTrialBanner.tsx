@@ -1,5 +1,3 @@
-import Timer from "lucide-react-native/icons/timer";
-import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import { useEffect, useState } from "react";
 import { AppState, View } from "react-native";
 
@@ -7,6 +5,7 @@ import { trialCountdown, type DnsTrial } from "@nexul/client-core/dnsTrials";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { Timer, TriangleAlert } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useConfirmTrial, useFetchTrials, useRetryTrial } from "@/hooks/DnsTrialHooks";

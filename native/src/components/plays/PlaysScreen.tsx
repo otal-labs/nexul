@@ -1,4 +1,3 @@
-import Zap from "lucide-react-native/icons/zap";
 import { View } from "react-native";
 
 import { AreaGate } from "@/components/AreaGate";
@@ -7,6 +6,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { PlaysFeed } from "@/components/plays/PlaysFeed";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { Zap } from "@/components/ui/glyphs";
 import { useFetchWorkspacePlays } from "@/hooks/PlayHooks";
 
 // Every play the viewer sees, what runs and waits now across them, each play's health and switch.

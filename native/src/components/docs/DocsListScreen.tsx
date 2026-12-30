@@ -1,6 +1,4 @@
 import { useRouter } from "expo-router";
-import ChevronsUpDown from "lucide-react-native/icons/chevrons-up-down";
-import FileText from "lucide-react-native/icons/file-text";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
@@ -10,6 +8,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { ChevronsUpDown, FileText } from "@/components/ui/glyphs";
 import { useFetchDocsByProject } from "@/hooks/DocHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import type { DocListItem } from "@/models/Doc";

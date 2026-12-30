@@ -1,5 +1,3 @@
-import Bot from "lucide-react-native/icons/bot";
-import ShieldCheck from "lucide-react-native/icons/shield-check";
 import { memo, useContext } from "react";
 import { Pressable, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -18,6 +16,7 @@ import { labelDot, labelDotStyle } from "@/components/board/ticketTypeColor";
 import { TicketSubProgress } from "@/components/board/TicketSubProgress";
 import { TicketTypeBadge } from "@/components/board/TicketTypeBadge";
 import { PersonAvatar } from "@/components/PersonAvatar";
+import { Bot, ShieldCheck } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useTicketPersonLookup } from "@/hooks/PeopleHooks";

@@ -30,7 +30,7 @@ const RunRow = ({ run, automationId, first }: { run: AutomationRun; automationId
       onPress={() => router.push(`/more/automations/${automationId}/runs/${run.id}`)}
       className={cn("min-h-[56px] flex-row items-start gap-3 px-4 py-3 active:bg-accent", !first && "border-t border-border")}
     >
-      <Icon as={mark.icon} className={cn("mt-0.5 size-4", mark.className)} aria-hidden />
+      <Icon as={mark.icon} className={cn("mt-0.5 size-4", mark.className)} />
       <View className="min-w-0 flex-1 gap-0.5">
         <Text numberOfLines={1} className="font-mono text-row">
           {runStart(run)}

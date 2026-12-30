@@ -1,6 +1,3 @@
-import CheckCheck from "lucide-react-native/icons/check-check";
-import Circle from "lucide-react-native/icons/circle";
-import Mail from "lucide-react-native/icons/mail";
 import { useRef } from "react";
 import { Pressable, View } from "react-native";
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -11,6 +8,7 @@ import { NotificationKind, notificationTones } from "@nexul/client-core/notifica
 
 import { notificationKindIcon } from "@/components/inbox/notificationKindIcon";
 import { RelativeTime } from "@/components/RelativeTime";
+import { CheckCheck, Circle, Mail } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { UnreadDot } from "@/components/UnreadDot";
 import { cn } from "@/lib/utils";

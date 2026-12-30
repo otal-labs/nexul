@@ -1,8 +1,4 @@
 import { useRouter } from "expo-router";
-import FileText from "lucide-react-native/icons/file-text";
-import Lock from "lucide-react-native/icons/lock";
-import NotebookPen from "lucide-react-native/icons/notebook-pen";
-import SquareKanban from "lucide-react-native/icons/square-kanban";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -13,6 +9,7 @@ import { MessageBody } from "@/components/chat/MessageBody";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Microheader } from "@/components/Microheader";
 import { Button } from "@/components/ui/button";
+import { FileText, Lock, NotebookPen, SquareKanban } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";

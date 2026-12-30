@@ -1,12 +1,12 @@
 import { personLabel } from "@nexul/client-core/person";
 import { useRouter } from "expo-router";
-import FileText from "lucide-react-native/icons/file-text";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { RelativeTime } from "@/components/RelativeTime";
+import { FileText } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useRestoreDocFromTrash } from "@/hooks/DocTrashHooks";
 import { usePersonLookup } from "@/hooks/PeopleHooks";

@@ -1,8 +1,8 @@
-import OctagonPause from "lucide-react-native/icons/octagon-pause";
 import { View } from "react-native";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Button } from "@/components/ui/button";
+import { OctagonPause } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchMe } from "@/hooks/AuthHooks";
@@ -27,7 +27,7 @@ export const BreakerRow = ({ breaker, developerId, first }: BreakerRowProps) => 
   return (
     <View className={cn("gap-2 px-4 py-2.5", !first && "border-t border-border")}>
       <View className="min-h-8 flex-row items-center gap-3">
-        <Icon as={OctagonPause} className="size-4 text-warning" aria-hidden />
+        <Icon as={OctagonPause} className="size-4 text-warning" />
         <View className="min-w-0 flex-1 gap-0.5">
           <Text className="text-body">{`${breaker.play_label} stopped by its loop breaker`}</Text>
           <Text className="text-row text-muted-foreground">{`${breaker.reason} · runs you start still go`}</Text>

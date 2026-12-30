@@ -1,12 +1,12 @@
 import { questionRow, type ClarificationRound } from "@nexul/client-core/clarification";
 import { countLine } from "@nexul/client-core/questionChecklist";
-import ChevronDown from "lucide-react-native/icons/chevron-down";
 import { Pressable, View } from "react-native";
 
 import { AnythingElseBox } from "@/components/docs/clarification/AnythingElseBox";
 import { AnythingElseReply } from "@/components/docs/clarification/AnythingElseReply";
 import { ClarificationQuestionForm } from "@/components/docs/clarification/ClarificationQuestionForm";
 import { ClarificationQuestionRow } from "@/components/docs/clarification/ClarificationQuestionRow";
+import { ChevronDown } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";

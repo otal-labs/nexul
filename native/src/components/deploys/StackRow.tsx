@@ -1,9 +1,9 @@
 import { deployOutcome } from "@nexul/client-core/deployOutcome";
-import Layers from "lucide-react-native/icons/layers";
 import { Pressable, View } from "react-native";
 
 import { RelativeTime } from "@/components/RelativeTime";
 import { StatusTile } from "@/components/StatusTile";
+import { Layers } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { deployStatusDot, type Deploy, type Stack } from "@/models/Stack";
 

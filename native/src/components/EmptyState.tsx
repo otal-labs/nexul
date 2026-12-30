@@ -1,11 +1,10 @@
-import Inbox from "lucide-react-native/icons/inbox";
-import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { interpolate, useAnimatedStyle } from "react-native-reanimated";
 import Svg, { Circle, Defs, LinearGradient, Stop } from "react-native-svg";
 import { useCSSVariable } from "uniwind";
 
+import { type Glyph, Inbox } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useEntrance, useReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -13,7 +12,7 @@ import { cn } from "@/lib/utils";
 interface EmptyStateProps {
   title: string;
   message?: string;
-  icon?: LucideIcon;
+  icon?: Glyph;
   action?: ReactNode;
   // "compact" inside a section: the same mark at 56, an Inter title, since the display face never goes under 20.
   size?: "default" | "compact";
@@ -66,7 +65,7 @@ const useLayer = (duration: number, delay: number, still: boolean, from: { scale
 };
 
 // The icon on two orbits in the light field's colours; on arrival the orbit turns into place, then holds still.
-const OrbitMark = ({ icon: Icon, compact, still }: { icon: LucideIcon; compact: boolean; still: boolean }) => {
+const OrbitMark = ({ icon: Icon, compact, still }: { icon: Glyph; compact: boolean; still: boolean }) => {
   const [muted, brand, cool] = useCSSVariable(["--color-muted-foreground", "--color-brand", "--color-field-cool"]);
   const outer = useLayer(520, 0, still, { scale: 0.92 });
   const inner = useLayer(620, 0, still, { turn: -40, scale: 0.9 });

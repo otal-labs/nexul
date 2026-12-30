@@ -1,8 +1,7 @@
-import Bookmark from "lucide-react-native/icons/bookmark";
-import ChevronDown from "lucide-react-native/icons/chevron-down";
 import { Pressable } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { Bookmark, ChevronDown } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 

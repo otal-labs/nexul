@@ -1,7 +1,7 @@
-import Brain from "lucide-react-native/icons/brain";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { Brain } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 
 interface HandoffThoughtLineProps {

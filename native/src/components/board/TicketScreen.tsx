@@ -1,5 +1,4 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import MessageSquare from "lucide-react-native/icons/message-square";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
@@ -32,6 +31,7 @@ import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { TicketReleaseField } from "@/components/release/TicketReleaseField";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Button } from "@/components/ui/button";
+import { MessageSquare } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { usePersonNamer } from "@/hooks/PeopleHooks";

@@ -1,6 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { Pressable, ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
@@ -15,6 +14,7 @@ import { Microheader } from "@/components/Microheader";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SettingsCard } from "@/components/SettingsCard";
 import { Button } from "@/components/ui/button";
+import { ChevronRight } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchEpisode, useWriteRetrospective, type EpisodeTimeline } from "@/hooks/EpisodeHooks";
 import { usePersonNamer } from "@/hooks/PeopleHooks";

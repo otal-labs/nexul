@@ -1,9 +1,7 @@
-import LockKeyhole from "lucide-react-native/icons/lock-keyhole";
-import LockKeyholeOpen from "lucide-react-native/icons/lock-keyhole-open";
-
 import { claimTitle, claimValue, type TicketClaim } from "@nexul/client-core/ticketClaim";
 
 import { ActionButton } from "@/components/action/ActionButton";
+import { LockKeyhole, LockKeyholeOpen } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
@@ -15,7 +13,6 @@ export const ClaimMark = ({ claim }: { claim?: TicketClaim | undefined }) => {
     <Icon
       as={claim.until ? LockKeyhole : LockKeyholeOpen}
       className={cn("size-3.5", claim.until ? "text-muted-foreground" : "text-warning")}
-      role="img"
       aria-label={claimTitle(claim)}
     />
   );

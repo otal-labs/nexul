@@ -1,9 +1,8 @@
 import { useRouter } from "expo-router";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
-import Trash2 from "lucide-react-native/icons/trash-2";
 import { Pressable } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { ChevronRight, Trash2 } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useActionState } from "@/hooks/useActionState";
 import { useFetchDocTrash } from "@/hooks/DocTrashHooks";

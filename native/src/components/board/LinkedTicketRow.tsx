@@ -1,18 +1,15 @@
-import CircleCheck from "lucide-react-native/icons/circle-check";
-import Circle from "lucide-react-native/icons/circle";
-import GitMerge from "lucide-react-native/icons/git-merge";
-import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { linkedTicketKey, linkedTicketState, type LinkedTicket, type LinkedTicketState } from "@nexul/client-core/ticketLinks";
 
+import { Circle, CircleCheck, GitMerge, type Glyph } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
 // The web's link marks: done is a success check, merged the merged hue, anything else a muted circle.
-const MARKS: Record<LinkedTicketState, { icon: LucideIcon; color: string }> = {
+const MARKS: Record<LinkedTicketState, { icon: Glyph; color: string }> = {
   done: { icon: CircleCheck, color: "text-success" },
   merged: { icon: GitMerge, color: "text-merged" },
   waiting: { icon: Circle, color: "text-muted-foreground" },

@@ -1,4 +1,3 @@
-import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
@@ -8,6 +7,7 @@ import { handoffsSpanSeconds, handoffTally, subAgentCount } from "@nexul/client-
 
 import { HandoffRow } from "@/components/chat/HandoffRow";
 import { HarnessProviderMark } from "@/components/chat/HarnessProviderMark";
+import { ChevronRight } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 import type { Handoff, Message } from "@/models/Chat";

@@ -1,5 +1,4 @@
 import { useRouter } from "expo-router";
-import GitMerge from "lucide-react-native/icons/git-merge";
 import { View } from "react-native";
 
 import { linkedTicketKey } from "@nexul/client-core/ticketLinks";
@@ -7,6 +6,7 @@ import { linkedTicketKey } from "@nexul/client-core/ticketLinks";
 import { ActionButton } from "@/components/action/ActionButton";
 import { LinkedTicketRow } from "@/components/board/LinkedTicketRow";
 import { SettingsCard } from "@/components/SettingsCard";
+import { GitMerge } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";

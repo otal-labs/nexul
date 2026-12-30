@@ -1,5 +1,4 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import Bot from "lucide-react-native/icons/bot";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 
@@ -12,6 +11,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Button } from "@/components/ui/button";
+import { Bot } from "@/components/ui/glyphs";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";

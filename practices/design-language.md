@@ -385,8 +385,8 @@ icons beside it, or it reads heavier. Stroked icons draw at 1.75 on the web
 app and the site, set once (`LucideProvider` in `web/src/App.tsx`, one
 `.lucide[stroke-width="2"]` rule in `website/src/styles/tokens.css`); an icon
 that sets its own `strokeWidth`, like the bold checks at 3, keeps it. The phone
-keeps the library's 2: its icons import by path, and the provider that sets a
-default is only exported from the barrel the app must not load.
+keeps the library's 2: its icons are glyphs of a font built from the library's
+own, at that weight.
 
 ### Do and don't
 

@@ -1,4 +1,3 @@
-import Trash2 from "lucide-react-native/icons/trash-2";
 import { FlatList, View } from "react-native";
 
 import { DocTrashRow } from "@/components/docs/DocTrashRow";
@@ -7,6 +6,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RefreshList } from "@/components/RefreshList";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { Trash2 } from "@/components/ui/glyphs";
 import { useFetchDocTrash } from "@/hooks/DocTrashHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 

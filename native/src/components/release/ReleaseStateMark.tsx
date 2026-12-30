@@ -1,9 +1,8 @@
-import CircleCheck from "lucide-react-native/icons/circle-check";
-import CircleDashed from "lucide-react-native/icons/circle-dashed";
 import { View } from "react-native";
 
 import { releaseStateLabel, type ReleaseState } from "@nexul/client-core/releases";
 
+import { CircleCheck, CircleDashed } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 

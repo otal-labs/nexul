@@ -1,5 +1,4 @@
 import { useRouter, type Href } from "expo-router";
-import Inbox from "lucide-react-native/icons/inbox";
 
 import { NotificationKind, SubjectType } from "@nexul/client-core/notifications";
 
@@ -11,6 +10,7 @@ import { LanesSection } from "@/components/inbox/LanesSection";
 import { NotificationFeed } from "@/components/inbox/NotificationFeed";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { FieldScreen } from "@/components/FieldScreen";
+import { Inbox } from "@/components/ui/glyphs";
 import { useFetchNotifications, useMarkNotificationRead, useMarkNotificationUnread } from "@/hooks/NotificationHooks";
 import { fetchOwnWaitingRun } from "@/hooks/TrailHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";

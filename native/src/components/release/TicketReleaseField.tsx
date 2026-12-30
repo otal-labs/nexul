@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { Pressable } from "react-native";
 
+import { ChevronRight } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchTicketRelease } from "@/hooks/ReleaseHooks";

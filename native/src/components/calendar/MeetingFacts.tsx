@@ -1,4 +1,3 @@
-import ExternalLink from "lucide-react-native/icons/external-link";
 import { Linking, Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
@@ -6,6 +5,7 @@ import { isCancelled, lastRepeatDay, REPEAT_LABELS, type Meeting } from "@nexul/
 
 import { MeetingPerson } from "@/components/calendar/MeetingPerson";
 import { FactRow } from "@/components/FactRow";
+import { ExternalLink } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useMeetingPlace } from "@/hooks/CalendarHooks";
 import { formatDayLabel } from "@/lib/time";
