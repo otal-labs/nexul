@@ -15,7 +15,7 @@ import { taskStarts } from "@/models/TaskList";
 // A fenced block keeps its lines as typed and scrolls sideways rather than wrapping.
 const MessageCode = ({ code, prose }: { code: string; prose: Prose }) => (
   <View className={cn("rounded-lg bg-card px-3.5 py-2.5", prose === "reader" ? "mb-5 mt-4" : "my-1.5")}>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} fadingEdgeLength={28}>
       <Text className="font-mono text-row leading-5">{code}</Text>
     </ScrollView>
   </View>

@@ -9,13 +9,14 @@ import { useFetchStackStats } from "@/hooks/StackHooks";
 
 interface FigureProps {
   label: string;
-  value: string;
-  unit: string;
+  // Left out while it loads, so the well holds its place with its name on.
+  value?: string;
+  unit?: string;
   children?: ReactNode;
 }
 
-const Figure = ({ label, value, unit, children }: FigureProps) => (
-  <View accessible aria-label={`${label} ${value}${unit}, over the last hour`} className="h-[118px] flex-1 rounded-xl bg-card px-4 py-3">
+const Figure = ({ label, value = "", unit = "", children }: FigureProps) => (
+  <View accessible aria-label={value ? `${label} ${value}${unit}, over the last hour` : `Loading ${label}`} className="h-[118px] flex-1 rounded-xl bg-card px-4 py-3">
     <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className="text-row font-medium text-muted-foreground">
       {label}
     </Text>
@@ -49,8 +50,8 @@ export const StackFigures = ({ stackId }: { stackId: string }) => {
   if (!isPending && !data?.services.length) return null;
   return (
     <View className="flex-row gap-2.5">
-      {isPending && <View className="h-[118px] flex-1 rounded-xl bg-card" />}
-      {isPending && <View className="h-[118px] flex-1 rounded-xl bg-card" />}
+      {isPending && <Figure label="CPU" />}
+      {isPending && <Figure label="Memory" />}
       {data && <Figures stats={data} />}
     </View>
   );

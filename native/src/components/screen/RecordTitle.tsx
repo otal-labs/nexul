@@ -16,7 +16,7 @@ interface RecordTitleProps {
 
 // The top of a pushed screen's content; the header takes the title over once it scrolls away.
 export const RecordTitle = ({ title, eyebrow, meta, leading, className }: RecordTitleProps) => (
-  <View className={cn("gap-1 px-5 pb-4 pt-1", className)}>
+  <View className={cn("gap-1 px-5 pb-4 pt-2.5", className)}>
     {!!eyebrow && (
       <Text numberOfLines={1} className="text-row font-medium text-muted-foreground">
         {eyebrow}

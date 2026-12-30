@@ -23,7 +23,7 @@ export const ShippedDigestCard = () => {
             <ActionSwitch permission={[]} label="Weekly digest" value={data.on} disabled={set.isPending} onValueChange={(on) => set.mutate(on)} />
           </View>
           <Text className="pr-14 text-row text-muted-foreground">
-            Each Monday, one inbox item per project listing last week&apos;s finished tickets and deploys, only what you can open.
+            Each Monday, what each project shipped last week, in your Inbox.
           </Text>
           {set.error && <ErrorDisplay error={set.error} className="px-0" />}
         </View>

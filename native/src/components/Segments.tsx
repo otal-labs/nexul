@@ -51,6 +51,7 @@ export const Segments = <T extends string>({ segments, value, onChange, label, c
       role="tablist"
       aria-label={label}
       showsHorizontalScrollIndicator={false}
+      fadingEdgeLength={28}
       className={cn("grow-0", className)}
       contentContainerClassName="px-3 pb-1.5 pt-1"
     >
