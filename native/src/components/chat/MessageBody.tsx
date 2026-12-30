@@ -9,11 +9,12 @@ import { MessageMarkdown, type Prose, type TaskPress } from "@/components/chat/M
 import { MessageTrace } from "@/components/chat/MessageTrace";
 import { HeldHtmlPage } from "@/components/docs/HeldHtmlPage";
 import { Text } from "@/components/ui/text";
+import { cn } from "@/lib/utils";
 import { taskStarts } from "@/models/TaskList";
 
 // A fenced block keeps its lines as typed and scrolls sideways rather than wrapping.
-const MessageCode = ({ code }: { code: string }) => (
-  <View className="rounded-lg bg-card px-3.5 py-2.5">
+const MessageCode = ({ code, prose }: { code: string; prose: Prose }) => (
+  <View className={cn("rounded-lg bg-card px-3.5 py-2.5", prose === "reader" ? "mb-5 mt-4" : "my-1.5")}>
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
       <Text className="font-mono text-row leading-5">{code}</Text>
     </ScrollView>
@@ -38,7 +39,7 @@ const MessageSegment = ({ segment, pageAuthor, onTaskPress, prose, mentions }: M
   <>
     {segment.kind === "image" && <MessageImage src={segment.src} alt={segment.alt} />}
     {segment.kind === "code" && pageAuthor !== undefined && segment.page && <HeldHtmlPage code={segment.code} author={pageAuthor} maxHeight={STREAM_MAX_HEIGHT} />}
-    {segment.kind === "code" && !(pageAuthor !== undefined && segment.page) && <MessageCode code={segment.code} />}
+    {segment.kind === "code" && !(pageAuthor !== undefined && segment.page) && <MessageCode code={segment.code} prose={prose} />}
     {segment.kind === "text" && <MessageMarkdown markdown={segment.text} onTaskPress={onTaskPress} prose={prose} mentions={mentions} />}
     {segment.kind === "file" && !isTraceName(segment.name) && <MessageMarkdown markdown={`[${markdownText(segment.name)}](${segment.src})`} prose={prose} />}
     {segment.kind === "file" && isTraceName(segment.name) && (
