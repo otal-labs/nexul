@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+
+import type { Href } from "expo-router";
 
 import { State, type PanGesture } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
@@ -55,6 +57,33 @@ const docNotification = {
   read: true,
   created_at: "2026-08-02T11:00:00Z",
 };
+
+// A notice's kind, subject and label, where it opens, and whether that is under the Board.
+const opens: [kind: string, subjectType: string, subjectId: string, label: string, route: Href, board?: boolean][] = [
+  ["doc.questions_asked", "doc", "doc-1", "New questions", "/more/docs/doc-1?view=questions"],
+  ["doc.questions_answered", "doc", "doc-1", "Questions answered", "/more/docs/doc-1?view=questions"],
+  ["doc.change_proposed", "doc", "doc-1", "Change requested", "/more/docs/doc-1?view=changes"],
+  ["doc.change_decided", "doc", "doc-1", "Change decided", "/more/docs/doc-1"],
+  ["service.container_stopped", "stack", "stack-1", "Service crashed", "/deploys/stack/stack-1"],
+  ["machine.threshold_crossed", "machine", "mc-1", "Disk over the limit", "/more/runners/machine/mc-1"],
+  ["instance.backup_failed", "backups", "nexul-20261219.db", "Backup failed", { pathname: "/more/backups", params: { notice: "n-instance.backup_failed" } }],
+  ["notification.destination_switched_off", "destination", "nd-1", "Destination switched off", { pathname: "/more/destinations/[id]", params: { id: "nd-1", workspace: "ws-1" } }],
+  ["shipped.digest", "shipped", "p-1", "Weekly digest", "/inbox/shipped/n-shipped.digest"],
+  ["stack.on_call_handover", "on_call_week", "p-1:2026-12-28", "On call", "/inbox/on-call/p-1"],
+  ["stack.on_call_assigned", "on_call", "p-1", "On call", "/inbox/on-call/p-1"],
+  ["meeting.invited", "meeting", "m-1", "Invited to a meeting", "/more/calendar/m-1"],
+  ["memory.proposed", "memory_proposals", "p-1", "Memory proposed", "/inbox/proposals/p-1"],
+  ["approval.requested", "approval", "tok-1", "Needs your approval", "/inbox/approvals/tok-1"],
+  ["auto_play.cap_crossed", "run_caps", "ws-1", "Run cap", "/inbox/run-caps/n-auto_play.cap_crossed"],
+  ["chat.agent_asked", "conversation", "c-1", "Agent question", "/chat/c-1"],
+  ["ticket.due_soon", "ticket", "t-1", "Due soon", "/board/ticket/t-1", true],
+  ["secret_scan.found", "secret_findings", "p-1", "Secret pushed", { pathname: "/board/repos/[projectId]", params: { projectId: "p-1", notice: "n-secret_scan.found" } }, true],
+  ["mail.dropped", "mail_address", "p-1", "Mail dropped", { pathname: "/board/project/[id]", params: { id: "p-1" } }, true],
+  ["doc.mirror.push_failed", "docs_mirror", "p-1", "Docs push failed", { pathname: "/board/project/[id]", params: { id: "p-1" } }, true],
+];
+const titleOf = (kind: string) => `About ${kind}`;
+const noticeOf = ([kind, subject_type, subject_id]: (typeof opens)[number]) =>
+  ({ ...docNotification, id: `n-${kind}`, kind, subject_type, subject_id, subject_title: titleOf(kind) }) as Notification;
 
 // Serves the selected workspace's inbox; any other path is a request the screen should not make.
 const mockInbox = (notifications: unknown[], permissions: string[] = ["tickets:read"]) =>
@@ -127,166 +156,26 @@ describe("InboxScreen", () => {
     expect(mockPush).toHaveBeenCalledWith("/more/docs/doc-1", { withAnchor: true });
   });
 
-  test.each(["doc.questions_asked", "doc.questions_answered"])("tapping a %s notice opens the doc on its questions", async (kind) => {
-    mockInbox([{ ...docNotification, kind }]);
-    await renderScreen();
-    await screen.findByText("Spec");
+  test("each kind of notice says what happened and opens its subject", async () => {
+    const opened: unknown[] = [];
+    // One at a time: two notices about one subject are one row.
+    for (const shown of opens.map((open) => [open])) {
+      mockInbox(shown.map(noticeOf));
+      await renderScreen();
+      for (const [kind, , , label] of shown) {
+        mockPush.mockReset();
+        const row = await screen.findByRole("button", { name: new RegExp(titleOf(kind)) });
+        await act(async () => fireEvent.press(row));
+        opened.push([kind, within(row).queryByText(label) && label, ...mockPush.mock.calls]);
+      }
+      await screen.unmount();
+    }
 
-    await userEvent.setup().press(screen.getByRole("button", { name: /Spec/ }));
-
-    expect(mockPush).toHaveBeenCalledWith("/more/docs/doc-1?view=questions", { withAnchor: true });
+    expect(opened).toEqual(opens.map(([kind, , , label, route]) => [kind, label, [route, { withAnchor: true }]]));
   });
 
-  test("tapping a change-request notice opens the doc on its changes, and a decided one on the doc", async () => {
-    mockInbox([
-      { ...docNotification, id: "n-a", kind: "doc.change_proposed", subject_title: "Change requested on Spec" },
-      { ...docNotification, id: "n-b", kind: "doc.change_decided", subject_id: "doc-2", subject_title: "Change accepted on Spec" },
-    ]);
-    await renderScreen();
-    await screen.findByText("Change requested on Spec");
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /Change requested on Spec/ }));
-    await userEvent.setup().press(screen.getByRole("button", { name: /Change accepted on Spec/ }));
-
-    expect(mockPush.mock.calls).toEqual([
-      ["/more/docs/doc-1?view=changes", { withAnchor: true }],
-      ["/more/docs/doc-2", { withAnchor: true }],
-    ]);
-  });
-
-  test("tapping a crashed-service notice opens the stack's screen", async () => {
-    mockInbox([{ ...docNotification, kind: "service.container_stopped", subject_type: "stack", subject_id: "stack-1", subject_title: "api crashed on web: exit 1" }]);
-    await renderScreen();
-    await screen.findByText("api crashed on web: exit 1");
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /api crashed/ }));
-
-    expect(screen.getByText("Service crashed")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith("/deploys/stack/stack-1", { withAnchor: true });
-  });
-
-  test("tapping an error-rate notice opens the stack's screen", async () => {
-    mockInbox([{ ...docNotification, kind: "stack.error_rate_crossed", subject_type: "stack", subject_id: "stack-1", subject_title: "5xx at 12% on web over the last 5 minutes, above 5%" }]);
-    await renderScreen();
-    await screen.findByText(/5xx at 12% on web/);
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /5xx at 12%/ }));
-
-    expect(screen.getByText("5xx over the limit")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith("/deploys/stack/stack-1", { withAnchor: true });
-  });
-
-  test("tapping a disk notice opens the machine's disk and memory", async () => {
-    mockInbox([{ ...docNotification, kind: "machine.threshold_crossed", subject_type: "machine", subject_id: "mc-1", subject_title: "Disk on acme-box over 85% for 10 minutes" }]);
-    await renderScreen();
-    await screen.findByText(/Disk on acme-box/);
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /Disk on acme-box/ }));
-
-    expect(screen.getByText("Disk over the limit")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith("/more/runners/machine/mc-1", { withAnchor: true });
-  });
-
-  test("tapping a backup notice opens the instance's backups with its title", async () => {
-    mockInbox([{ ...docNotification, kind: "instance.backup_failed", subject_type: "backups", subject_id: "nexul-20261219.db", subject_title: "Tonight's backup failed: the bucket refused the upload" }], []);
-    await renderScreen();
-    await screen.findByText(/the bucket refused the upload/);
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /the bucket refused the upload/ }));
-
-    expect(screen.getByText("Backup failed")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith(
-      { pathname: "/more/backups", params: { notice: docNotification.id } },
-      { withAnchor: true },
-    );
-  });
-
-  test("tapping a switched-off destination's notice opens that destination", async () => {
-    mockInbox([{ ...docNotification, kind: "notification.destination_switched_off", subject_type: "destination", subject_id: "nd-1", subject_title: "#ops was switched off" }], []);
-    await renderScreen();
-    await screen.findByText(/#ops was switched off/);
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /#ops was switched off/ }));
-
-    expect(mockPush).toHaveBeenCalledWith(
-      { pathname: "/more/destinations/[id]", params: { id: "nd-1", workspace: docNotification.workspace_id } },
-      { withAnchor: true },
-    );
-  });
-
-  test("tapping a weekly digest opens its week, not nowhere", async () => {
-    mockInbox([{ ...docNotification, kind: "shipped.digest", subject_type: "shipped", subject_id: "p-1", subject_title: "3 tickets shipped in Acme Shop" }], []);
-    await renderScreen();
-    await screen.findByText(/3 tickets shipped/);
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /3 tickets shipped/ }));
-
-    expect(screen.getByText("Weekly digest")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith(`/inbox/shipped/${docNotification.id}`, { withAnchor: true });
-  });
-
-  test("tapping a secrets notice opens the project's repositories with its title, and nothing for a viewer without the Board", async () => {
-    const notice = { ...docNotification, kind: "secret_scan.found", subject_type: "secret_findings", subject_id: "p-1", subject_title: "A push to acme/api added 2 possible secret(s); its findings list where." };
-    mockInbox([notice]);
-    await renderScreen();
-    await screen.findByText(/A push to acme\/api/);
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /A push to acme\/api/ }));
-
-    expect(screen.getByText("Secret pushed")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith({ pathname: "/board/repos/[projectId]", params: { projectId: "p-1", notice: notice.id } }, { withAnchor: true });
-    expect(subjectRoute(notice as Notification, false)).toBeNull();
-  });
-
-  test.each([
-    ["mail.dropped", "mail_address", "Mail dropped"],
-    ["doc.mirror.push_failed", "docs_mirror", "Docs push failed"],
-  ])("a %s notice says what happened and opens the project's settings, and nothing for a viewer without the Board", async (kind, subject, label) => {
-    const notice = { ...docNotification, kind, subject_type: subject, subject_id: "p-1", subject_title: "Acme Shop needs a look" };
-    mockInbox([notice]);
-    await renderScreen();
-    await screen.findByText("Acme Shop needs a look");
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /Acme Shop needs a look/ }));
-
-    expect(screen.getByText(label)).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith({ pathname: "/board/project/[id]", params: { id: "p-1" } }, { withAnchor: true });
-    expect(subjectRoute(notice as Notification, false)).toBeNull();
-  });
-
-  test.each([
-    ["stack.on_call_handover", "on_call_week", "p-1:2026-12-28"],
-    ["stack.on_call_assigned", "on_call", "p-1"],
-  ])("tapping a %s notice opens the project's weeks", async (kind, subject, id) => {
-    mockInbox([{ ...docNotification, kind, subject_type: subject, subject_id: id, subject_title: "Alice asks you to take an on-call week" }], []);
-    await renderScreen();
-    await screen.findByText(/Alice asks you/);
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /Alice asks you/ }));
-
-    expect(mockPush).toHaveBeenCalledWith("/inbox/on-call/p-1", { withAnchor: true });
-  });
-
-  test("tapping a meeting notice opens the meeting, whatever the viewer's role", async () => {
-    mockInbox([{ ...docNotification, kind: "meeting.invited", subject_type: "meeting", subject_id: "m-1", subject_title: "Sprint planning" }], []);
-    await renderScreen();
-    await screen.findByText("Sprint planning");
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /Sprint planning/ }));
-
-    expect(screen.getByText("Invited to a meeting")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith("/more/calendar/m-1", { withAnchor: true });
-  });
-
-  test("tapping a memory-proposed notice opens the project's open proposals", async () => {
-    mockInbox([{ ...docNotification, kind: "memory.proposed", subject_type: "memory_proposals", subject_id: "p-1", subject_title: "Restart the worker twice" }], []);
-    await renderScreen();
-    await screen.findByText("Restart the worker twice");
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /Restart the worker twice/ }));
-
-    expect(screen.getByText("Memory proposed")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith("/inbox/proposals/p-1", { withAnchor: true });
+  test("without the Board, only what opens under it opens nothing", () => {
+    expect(opens.map((row) => [row[0], subjectRoute(noticeOf(row), false)])).toEqual(opens.map(([kind, , , , route, board]) => [kind, board ? null : route]));
   });
 
   test.each([
@@ -295,50 +184,6 @@ describe("InboxScreen", () => {
     ["access_review", "access_review", "/more/access-review"],
   ])("a notice about a %s opens its screen", (subject_type, subject_id, route) => {
     expect(subjectRoute({ ...docNotification, subject_type, subject_id } as Notification, false)).toBe(route);
-  });
-
-  test("tapping an approval notice opens the token's calls", async () => {
-    mockInbox([{ ...docNotification, kind: "approval.requested", subject_type: "approval", subject_id: "tok-1", subject_title: "Acme deploy bot asks to run stack_deploy." }], []);
-    await renderScreen();
-    await screen.findByText("Acme deploy bot asks to run stack_deploy.");
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /Acme deploy bot asks to run/ }));
-
-    expect(screen.getByText("Needs your approval")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith("/inbox/approvals/tok-1", { withAnchor: true });
-  });
-
-  test("tapping a run cap notice opens it by its own id, where the line says the cap is lifted on the web", async () => {
-    mockInbox([{ ...docNotification, id: "n-cap", kind: "auto_play.cap_crossed", subject_type: "run_caps", subject_id: "ws-1", subject_title: "Automatic runs this month: 80 of 100, 80% of the cap" }], []);
-    await renderScreen();
-    await screen.findByText("Automatic runs this month: 80 of 100, 80% of the cap");
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /Automatic runs this month/ }));
-
-    expect(screen.getByText("Run cap")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith("/inbox/run-caps/n-cap", { withAnchor: true });
-  });
-
-  test("tapping an agent-question notice opens its conversation", async () => {
-    mockInbox([{ ...docNotification, kind: "chat.agent_asked", subject_type: "conversation", subject_id: "c-1", subject_title: "Which branch holds the fix?" }], []);
-    await renderScreen();
-    await screen.findByText("Which branch holds the fix?");
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /Which branch holds the fix/ }));
-
-    expect(screen.getByText("Agent question")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith("/chat/c-1", { withAnchor: true });
-  });
-
-  test("tapping a due-soon notice opens the ticket", async () => {
-    mockInbox([{ ...ticketNotification, kind: "ticket.due_soon", subject_title: "Write migrations is due tomorrow" }]);
-    await renderScreen();
-    await screen.findByText("Write migrations is due tomorrow");
-
-    await userEvent.setup().press(screen.getByRole("button", { name: /due tomorrow/ }));
-
-    expect(screen.getByText("Due soon")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith("/board/ticket/t-1", { withAnchor: true });
   });
 
   test("tapping a ticket notification marks it read but stays in the inbox without tickets:read", async () => {

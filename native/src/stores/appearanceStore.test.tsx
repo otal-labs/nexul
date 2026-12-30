@@ -30,10 +30,6 @@ describe("appearanceStore", () => {
 
     expect(mockUniwind.Uniwind.setTheme).toHaveBeenCalledWith("dark");
     expect(useAppearanceStore.getState().appearance).toBe("dark");
-  });
-
-  test("persists across a fresh read of the store", () => {
-    useAppearanceStore.getState().setAppearance("light");
 
     const persisted = JSON.parse(
       (jest.requireMock("expo-sqlite/kv-store") as { default: { getItemSync: (k: string) => string | null } }).default.getItemSync(
@@ -41,6 +37,6 @@ describe("appearanceStore", () => {
       ) ?? "null",
     );
 
-    expect(persisted.state.appearance).toBe("light");
+    expect(persisted.state.appearance).toBe("dark");
   });
 });

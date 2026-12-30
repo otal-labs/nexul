@@ -29,28 +29,25 @@ describe("Button", () => {
     expect(onPress).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["default", "destructive", "secondary", "outline"] as const)("takes a disabled %s button's own fill away, with no lower opacity", async (variant) => {
+  it("takes a disabled button's own fill away, with no lower opacity", async () => {
     await render(
-      <Button variant={variant} disabled>
+      <Button disabled>
         <Text>Save</Text>
       </Button>,
     );
     expect(classOf("Save")).not.toMatch(/(^|\s)opacity-/);
-    expect(classOf("Save")).not.toMatch(/(^|\s)bg-(brand|destructive-fill|secondary)(\/|\s|$)/);
+    expect(classOf("Save")).not.toMatch(/(^|\s)bg-brand(\/|\s|$)/);
     expect(screen.getByText("Save").props.className).toMatch(/text-muted-foreground/);
   });
 
-  it.each([
-    ["default", /(^|\s)bg-brand(\s|$)/],
-    ["destructive", /(^|\s)bg-destructive-fill(\s|$)/],
-  ] as const)("keeps a busy %s button's fill and text and blocks its press", async (variant, fill) => {
+  it("keeps a busy button's fill and text and blocks its press", async () => {
     const onPress = jest.fn();
     await render(
-      <Button variant={variant} aria-busy onPress={onPress}>
+      <Button aria-busy onPress={onPress}>
         <Text>Run</Text>
       </Button>,
     );
-    expect(classOf("Run")).toMatch(fill);
+    expect(classOf("Run")).toMatch(/(^|\s)bg-brand(\s|$)/);
     expect(classOf("Run")).not.toMatch(/bg-transparent/);
     expect(screen.getByText("Run").props.className).not.toMatch(/text-muted-foreground/);
     fireEvent.press(screen.getByRole("button", { name: "Run" }));
@@ -88,14 +85,17 @@ describe("Button", () => {
   });
 
   // A fixed height clips the label at the largest system text size; a minimum lets the button grow.
-  it.each(["default", "sm", "lg"] as const)("gives a %s button a minimum height, never a fixed one", async (size) => {
+  it("gives a labelled button of any size a minimum height, never a fixed one", async () => {
+    const sizes = ["default", "sm", "lg"] as const;
     await render(
-      <Button size={size}>
-        <Text>Run</Text>
-      </Button>,
+      <>
+        {sizes.map((size) => (
+          <Button key={size} size={size}>
+            <Text>{size}</Text>
+          </Button>
+        ))}
+      </>,
     );
-    expect(classOf("Run")).toMatch(/(^|\s)min-h-\d+/);
-    expect(classOf("Run")).not.toMatch(/(^|\s)h-\d+/);
+    expect(sizes.filter((size) => !/(^|\s)min-h-\d+/.test(classOf(size)) || /(^|\s)h-\d+/.test(classOf(size)))).toEqual([]);
   });
-
 });

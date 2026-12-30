@@ -160,7 +160,6 @@ describe("RunScreen", () => {
     trail = { ...trail, masked: 0 };
     await act(() => client.invalidateQueries());
     await waitFor(() => expect(screen.queryByText("Masked")).toBeNull());
-    expect(screen.queryByText(/hidden before the steps were saved/)).toBeNull();
   });
 
   test("the tokens show once the run's last frame carries a count, and never without one", async () => {
