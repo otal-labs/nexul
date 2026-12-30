@@ -7,6 +7,7 @@ import { ApiError } from "@/api/errors";
 import { ComputersScreen } from "@/components/computers/ComputersScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
 import type { Computer, ComputerEnrollment } from "@/models/Computer";
+import { useClockStore } from "@/stores/clockStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn() }) }));
@@ -163,4 +164,18 @@ describe("ComputersScreen", () => {
     expect(screen.getByRole("button", { name: "Make a new command" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add a computer" })).toBeNull();
   });
+});
+
+test("how long ago an offline computer was seen moves with the clock", async () => {
+  const now = jest.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-30T10:05:00Z"));
+  useClockStore.getState().tick();
+  computers = [{ ...laptop, runner: { connected: false, last_seen: "2026-12-30T10:00:00Z" } }];
+  await renderScreen();
+  expect(await screen.findByText("Offline · seen 5m ago")).toBeTruthy();
+
+  now.mockReturnValue(Date.parse("2026-12-30T12:05:00Z"));
+  await act(async () => useClockStore.getState().tick());
+
+  expect(screen.getByText("Offline · seen 2h ago")).toBeTruthy();
+  now.mockRestore();
 });
