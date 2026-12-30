@@ -4,15 +4,16 @@ import { PRIORITIES, priorityKey, priorityLabel, ticketPriority, type TicketPrio
 
 import { PriorityIcon } from "@/components/board/PriorityIcon";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { PickerRow } from "@/components/PickerRow";
 import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
+import { Skeleton } from "@/components/Skeleton";
 import { useFetchProject } from "@/hooks/ProjectHooks";
-import { useFetchTicket, useSetTicketPriority } from "@/hooks/TicketHooks";
+import { useSetTicketPriority } from "@/hooks/TicketChangeHooks";
+import { useFetchTicket } from "@/hooks/TicketHooks";
 import { ticketKey } from "@/models/Ticket";
 
-// Five fixed levels, highest first, the web's picker; No priority clears it.
+// Five fixed levels, highest first; No priority clears it. A pick closes the sheet at once, and the ticket under it says why one was refused.
 export const PriorityPickerScreen = () => {
   const router = useRouter();
   const { ticketId } = useLocalSearchParams<{ ticketId: string }>();
@@ -22,23 +23,21 @@ export const PriorityPickerScreen = () => {
   const current = ticket && ticketPriority(ticket);
 
   const pick = (priority: TicketPriority) => {
-    if (priority === current) return router.back();
-    setPriority.mutate({ id: ticketId, priority }, { onSuccess: () => router.back() });
+    if (priority !== current) setPriority.mutate({ id: ticketId, priority });
+    router.back();
   };
 
   return (
     <SheetBody role="radiogroup">
       <SheetTitle title={ticket ? `Priority · ${ticketKey(ticket, project?.prefix)}` : "Priority"} />
-      {isPending && <LoadingDisplay />}
+      {isPending && <Skeleton message="Loading the ticket" rows={5} />}
       {error && <ErrorDisplay error={error} />}
-      {setPriority.error && <ErrorDisplay error={setPriority.error} />}
       {ticket &&
         PRIORITIES.map((priority) => (
           <PickerRow
             key={priorityKey(priority)}
             label={priorityLabel(priority)}
             selected={priority === current}
-            disabled={setPriority.isPending}
             onPress={() => pick(priority)}
             leading={<PriorityIcon priority={priority} />}
           />

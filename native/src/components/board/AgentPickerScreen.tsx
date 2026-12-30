@@ -2,10 +2,12 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScrollView } from "react-native";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { PickerRow } from "@/components/PickerRow";
 import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
+import { Skeleton } from "@/components/Skeleton";
+import { Bot } from "@/components/ui/glyphs";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchTicketThreadPlays } from "@/hooks/PlayHooks";
@@ -37,17 +39,17 @@ export const AgentPickerScreen = () => {
   return (
     <SheetBody role="radiogroup">
       <SheetTitle title={ticket ? `Agent · ${ticketKey(ticket, project?.prefix)}` : "Agent"} />
-      {(isPending || (ticket && !plays && !playsError)) && <LoadingDisplay />}
+      {(isPending || (ticket && !plays && !playsError)) && <Skeleton message="Loading the plays" rows={4} />}
       {(error ?? playsError) && <ErrorDisplay error={error ?? playsError} />}
       {(assign.error ?? cancel.error) && <ErrorDisplay error={assign.error ?? cancel.error} />}
-      {plays?.length === 0 && <Text className="px-5 pb-4 text-sm text-muted-foreground">No ticket play you may run in this project.</Text>}
+      {plays?.length === 0 && <Text className="px-5 pb-4 text-label text-muted-foreground">No ticket play you may run in this project.</Text>}
       {plays && plays.length > 0 && (
         <>
-          <Text className="px-5 pb-2 text-sm text-muted-foreground">Runs on your own computer.</Text>
+          <Text className="px-5 pb-2 text-label text-muted-foreground">Runs on your own computer.</Text>
           <ScrollView className="max-h-96">
-            {mine && <PickerRow label="No agent" selected={false} disabled={busy} onPress={() => cancel.mutate(mine.id, { onSuccess: () => router.back() })} />}
+            {mine && <PickerRow label="No agent" selected={false} disabled={busy} leading={<Icon as={Bot} className="size-5 text-muted-foreground" />} onPress={() => cancel.mutate(mine.id, { onSuccess: () => router.back() })} />}
             {plays.map((play) => (
-              <PickerRow key={play.id} label={play.label} selected={play.id === mine?.play_id} disabled={busy} onPress={() => pick(play.id)} />
+              <PickerRow key={play.id} label={play.label} selected={play.id === mine?.play_id} disabled={busy} leading={<Icon as={Bot} className="size-5 text-soft-foreground" />} onPress={() => pick(play.id)} />
             ))}
           </ScrollView>
         </>

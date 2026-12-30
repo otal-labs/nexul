@@ -28,7 +28,13 @@ export const Chip = ({ label, leading, children, ghost = false, className, onPre
       {children}
     </>
   );
-  if (!onPress) return <View className={frame}>{body}</View>;
+  const spoken = press["aria-label"];
+  if (!onPress)
+    return (
+      <View accessible={!!spoken} aria-label={spoken} className={frame}>
+        {body}
+      </View>
+    );
   return (
     <Pressable role="button" onPress={onPress} hitSlop={{ top: 6, bottom: 6 }} className={cn(frame, "active:opacity-60")} {...press}>
       {body}

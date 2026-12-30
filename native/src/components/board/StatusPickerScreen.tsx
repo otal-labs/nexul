@@ -1,17 +1,17 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { FlatList, View } from "react-native";
+import { ScrollView, useWindowDimensions } from "react-native";
 
-import { SheetBody } from "@/components/SheetBody";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { PickerRow } from "@/components/PickerRow";
+import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
-import { statusStageDot } from "@/models/Status";
-import { ticketKey } from "@/models/Ticket";
+import { Skeleton } from "@/components/Skeleton";
+import { StatusGlyph } from "@/components/StatusGlyph";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
-import { useFetchTicket, useUpdateTicketStatus } from "@/hooks/TicketHooks";
-import { cn } from "@/lib/utils";
+import { useUpdateTicketStatus } from "@/hooks/TicketChangeHooks";
+import { useFetchTicket } from "@/hooks/TicketHooks";
+import { ticketKey } from "@/models/Ticket";
 
 type StatusPickerParams = {
   ticketId: string;
@@ -19,34 +19,33 @@ type StatusPickerParams = {
   currentStatusId?: string;
 };
 
+// A pick closes the sheet at once; the ticket under it already shows the new status, or says why it was refused.
 export const StatusPickerScreen = () => {
   const router = useRouter();
+  const { height } = useWindowDimensions();
   const { ticketId, projectId, currentStatusId } = useLocalSearchParams<StatusPickerParams>();
-  const { data: statuses, error: statusesError, isPending } = useFetchProjectStatuses(projectId);
+  const { data: statuses, error, isPending } = useFetchProjectStatuses(projectId);
   const { data: ticket } = useFetchTicket(ticketId);
   const { data: project } = useFetchProject(projectId);
   const updateStatus = useUpdateTicketStatus();
+  const current = ticket?.status ?? currentStatusId;
+
+  const pick = (status: string) => {
+    if (status !== current) updateStatus.mutate({ id: ticketId, status });
+    router.back();
+  };
 
   return (
     <SheetBody role="radiogroup">
       <SheetTitle title={ticket ? `Status · ${ticketKey(ticket, project?.prefix)}` : "Status"} />
-      {isPending && <LoadingDisplay />}
-      {statusesError && <ErrorDisplay error={statusesError} />}
-      {updateStatus.error && <ErrorDisplay error={updateStatus.error} />}
+      {isPending && <Skeleton message="Loading statuses" rows={5} />}
+      {error && !statuses && <ErrorDisplay error={error} />}
       {statuses && (
-        <FlatList
-          data={statuses}
-          keyExtractor={(s) => s.id}
-          renderItem={({ item }) => (
-            <PickerRow
-              label={item.name}
-              selected={item.id === currentStatusId}
-              disabled={updateStatus.isPending}
-              onPress={() => updateStatus.mutate({ id: ticketId, status: item.id }, { onSuccess: () => router.back() })}
-              leading={<View className={cn("size-2.5 rounded-full", statusStageDot(item.kind))} />}
-            />
-          )}
-        />
+        <ScrollView style={{ maxHeight: height * 0.6 }}>
+          {statuses.map((status) => (
+            <PickerRow key={status.id} label={status.name} selected={status.id === current} onPress={() => pick(status.id)} leading={<StatusGlyph kind={status.kind} />} />
+          ))}
+        </ScrollView>
       )}
     </SheetBody>
   );

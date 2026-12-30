@@ -30,11 +30,11 @@ export const DocMenuSheet = () => {
       <SheetTitle title={doc?.title ?? "Doc"} />
       <View className="gap-3 px-3">
         <Well className="bg-popover-card">
-          <ActionRow permission="docs:thread" projectId={projectId} verb="comment on docs" icon={MessageSquare} label="Comment on a passage" onPress={comment} />
-          <Row inset leading={<Icon as={Zap} className="size-5 text-soft-foreground" />} title="Plays and runs" onPress={plays} />
+          <ActionRow permission="docs:thread" projectId={projectId} verb="comment on docs" icon={MessageSquare} name="Comment on a passage" onPress={comment} />
+          <Row inset leading={<Icon as={Zap} className="size-[21px] text-soft-foreground" />} title="Plays and runs" onPress={plays} />
           <Row
             inset
-            leading={<Icon as={Link2} className="size-5 text-soft-foreground" />}
+            leading={<Icon as={Link2} className="size-[21px] text-soft-foreground" />}
             title="Share link"
             onPress={() => router.replace({ pathname: "/more/docs/share", params })}
           />
@@ -43,7 +43,7 @@ export const DocMenuSheet = () => {
             projectId={projectId}
             verb="report problems"
             icon={Flag}
-            label="Report a problem"
+            name="Report a problem"
             onPress={() => router.replace({ pathname: "/more/docs/report", params })}
           />
         </Well>

@@ -8,7 +8,8 @@ import { COLUMNS, livePlans, orderSteps, playLivePlan, ticketSteps, type Loaded,
 import { api } from "@/api/client";
 import { getChatMessagesKey } from "@/hooks/ChatHooks";
 import { getProjectStatusesKey } from "@/hooks/StatusHooks";
-import { getTicketKey, useFetchBoardTickets, useUpdateTicketStatus } from "@/hooks/TicketHooks";
+import { useUpdateTicketStatus } from "@/hooks/TicketChangeHooks";
+import { getTicketKey, useFetchBoardTickets } from "@/hooks/TicketHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
 
 jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));

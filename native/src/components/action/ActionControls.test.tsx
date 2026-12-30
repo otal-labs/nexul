@@ -89,7 +89,7 @@ test("a tap on a locked button opens a popover that says why", async () => {
 test("a locked row of a sheet shows its reason and offers nothing to press", async () => {
   me = { role_name: "Junior Developer", permissions: [], show_locked_actions: true };
   const onPress = jest.fn();
-  await renderControl(<ActionRow permission="roles:delete" icon={Trash2} label="Delete role" onPress={onPress} />);
+  await renderControl(<ActionRow permission="roles:delete" icon={Trash2} name="Delete role" onPress={onPress} />);
 
   const row = await screen.findByRole("button", { name: "Delete role" });
   await userEvent.press(row);

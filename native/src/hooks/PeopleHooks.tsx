@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import { findPerson, memberName, personLabel, type PeopleList, type Person } from "@nexul/client-core/person";
 import { findTicketPerson, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
@@ -55,8 +56,8 @@ export const useMemberNamer = (workspaceId: string | undefined) => {
   return (userId: string): string => memberName(data?.people, userId);
 };
 
-// A ticket's developer or tester in the workspace's directory.
+// A ticket's developer or tester in the workspace's directory; stable, so a board names its rows' people once.
 export const useTicketPersonLookup = (workspaceId: string | undefined) => {
   const { data } = useWorkspacePeople(workspaceId);
-  return (ref: TicketPersonRef): Person => findTicketPerson(data?.people, ref);
+  return useCallback((ref: TicketPersonRef): Person => findTicketPerson(data?.people, ref), [data]);
 };
