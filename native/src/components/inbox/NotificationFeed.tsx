@@ -8,7 +8,7 @@ import { NotificationRow } from "@/components/inbox/NotificationRow";
 import { RefreshList } from "@/components/RefreshList";
 import { useScreenList } from "@/components/screen/Screen";
 import { SectionHead } from "@/components/SectionHead";
-import { noticeFeed, type FeedRow, type Notification } from "@/models/Notification";
+import { noticeFeed, noticeKey, type FeedRow, type Notification } from "@/models/Notification";
 import { useClockStore } from "@/stores/clockStore";
 
 interface NotificationFeedProps {
@@ -46,7 +46,7 @@ export const NotificationFeed = ({ notifications, lanes, empty, refreshing, onRe
             {...list}
             className="flex-1"
             data={rows}
-            keyExtractor={(row) => (row.kind === "head" ? row.title : `${row.latest.subject_type}:${row.latest.subject_id}`)}
+            keyExtractor={(row) => (row.kind === "head" ? row.title : noticeKey(row.latest))}
             // The server sends fifty at most, so every row stays mounted: rebuilding one mid-fling cost more than keeping it.
             initialNumToRender={8}
             removeClippedSubviews={false}

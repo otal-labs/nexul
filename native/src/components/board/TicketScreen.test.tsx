@@ -28,6 +28,7 @@ let mockParams: Record<string, string>;
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush, back: mockBack }),
   useLocalSearchParams: () => mockParams,
+  useNavigation: () => ({ isFocused: () => true }),
 }));
 
 const me = { user: { id: "u1", login: "oscar", name: "Oscar" } };

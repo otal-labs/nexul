@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 
 import { TicketFooter } from "@/components/board/TicketFooter";
 import { TicketRecord } from "@/components/board/TicketRecord";
@@ -22,6 +22,7 @@ const GONE = "This ticket doesn't exist or was deleted.";
 
 export const TicketScreen = () => {
   const router = useRouter();
+  const navigation = useNavigation();
   const { id, workspace } = useLocalSearchParams<{ id: string; workspace?: string }>();
   const { data: ticket, error, isPending, isPlaceholderData } = useFetchTicket(id, workspace);
   const { data: project } = useFetchProject(ticket?.project_id);
@@ -32,7 +33,7 @@ export const TicketScreen = () => {
   const hasActions = useActionState({ permission: "tickets:write", projectId: ticket?.project_id }).state !== "hidden";
 
   const openThread = () => {
-    if (!ticket) return;
+    if (!ticket || !navigation.isFocused()) return;
     const known = knownTicketThread(client, workspaceId, ticket.id);
     if (known) readAhead(messagesQuery.options(known));
     router.push({ pathname: "/chat/[id]", params: known ? { id: known } : { id: NEW_THREAD, ticket: ticket.id } }, { withAnchor: true });

@@ -42,9 +42,9 @@ export const screenReads = (app: QueryClient, inFront: () => boolean): ScreenRea
   return {
     client,
     catchUp: () => {
-      const late = new Set(missed);
-      missed.clear();
-      if (late.size > 0) void client.refetchQueries({ type: "active", predicate: (query) => late.has(query) && behind.has(query) }, { cancelRefetch: false });
+      // One that is still behind after a failed read stays, to be asked for when the screen is next shown.
+      for (const query of missed) if (!behind.has(query)) missed.delete(query);
+      if (missed.size > 0) void client.refetchQueries({ type: "active", predicate: (query) => missed.has(query) }, { cancelRefetch: false });
     },
   };
 };

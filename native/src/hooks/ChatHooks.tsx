@@ -47,7 +47,14 @@ const conversationsQuery = defineQuery({
     },
     // The last line follows its message: an edit or a deletion of it reads the list again, any other leaves it alone.
     "chat.message.updated": { patch: (client, { message }) => rereadLastLine(client, message.conversation_id, message.created_at) },
-    "chat.message.deleted": { patch: (client, p) => rereadLastLine(client, p.conversation_id) },
+    "chat.message.deleted": {
+      patch: (client, p) => {
+        // Its words go at once, from a list no screen has open and from the phone's disk; the next read brings the line before it.
+        const shown = client.getQueriesData<Conversation[]>({ queryKey: [getChatConversationsKey] }).some(([, list]) => list?.some((c) => c.id === p.conversation_id && !!c.last_message));
+        patchListed(client, (c) => c.id === p.conversation_id, () => ({ last_message: "" }));
+        void client.invalidateQueries({ queryKey: [getChatConversationsKey], predicate: () => shown });
+      },
+    },
     // The list shows each conversation's last line, which the frame carries.
     "chat.message.created": {
       patch: (client, { message }) =>
@@ -71,10 +78,10 @@ const rereadMovedThread = (client: QueryClient, ticketId: string) => {
   void client.invalidateQueries({ queryKey: [getChatConversationsKey], predicate: () => listed });
 };
 
-const rereadLastLine = (client: QueryClient, conversationId: string, at?: string) => {
+const rereadLastLine = (client: QueryClient, conversationId: string, at: string) => {
   const listed = client
     .getQueriesData<Conversation[]>({ queryKey: [getChatConversationsKey] })
-    .some(([, list]) => list?.some((c) => c.id === conversationId && !!c.last_message && (!at || c.last_message_at === at)));
+    .some(([, list]) => list?.some((c) => c.id === conversationId && c.last_message_at === at));
   void client.invalidateQueries({ queryKey: [getChatConversationsKey], predicate: () => listed });
 };
 

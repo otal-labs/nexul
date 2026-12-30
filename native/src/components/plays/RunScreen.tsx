@@ -128,11 +128,15 @@ const FindWaitingRun = ({ tab, type, target }: FindRunProps) => {
   const router = useRouter();
   const navigation = useNavigation();
   const [none, setNone] = useState(false);
+  const [failed, setFailed] = useState<Error>();
   const instead = runTargetRoute(tab, type, target);
   useEffect(() => {
     let open = true;
     void fetchOwnWaitingRun(type, target)
-      .catch(() => undefined)
+      .catch((error: Error) => {
+        if (open) setFailed(error);
+        return undefined;
+      })
       .then((run) => {
         if (!open) return;
         if (run) return navigation.setParams({ id: run.id } as never);
@@ -155,7 +159,8 @@ const FindWaitingRun = ({ tab, type, target }: FindRunProps) => {
     <Screen title="Run">
       <ScreenFill>
         {(!none || instead) && <RecordSkeleton message="Loading the run" />}
-        {none && !instead && <EmptyState icon={CircleQuestionMark} title="Nothing to answer" message="The question was answered, or its run has ended." />}
+        {none && !instead && failed && <ErrorDisplay error={failed} />}
+        {none && !instead && !failed && <EmptyState icon={CircleQuestionMark} title="Nothing to answer" message="The question was answered, or its run has ended." />}
       </ScreenFill>
     </Screen>
   );

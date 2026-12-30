@@ -1,4 +1,4 @@
-import { useRouter, type Href } from "expo-router";
+import { type Href, useNavigation, useRouter } from "expo-router";
 import { useCallback } from "react";
 
 import { NotificationKind, SubjectType } from "@nexul/client-core/notifications";
@@ -86,6 +86,7 @@ const emptyMessage = "Assignments, mentions and play runs waiting on you land he
 
 export const InboxScreen = () => {
   const router = useRouter();
+  const navigation = useNavigation();
   const readAhead = useReadAhead();
   const { data, error, isPending, isRefetching, refetch } = useFetchNotifications();
   const readAll = useMarkSubjectRead();
@@ -98,13 +99,15 @@ export const InboxScreen = () => {
   const unreadAgain = useCallback((notification: Notification) => markUnread(notification.id), [markUnread]);
   const onSelect = useCallback(
     (notification: Notification) => {
+      // A second tap can land before the first one's screen covers the list.
+      if (!navigation.isFocused()) return;
       const target = noticeRoute(notification, canReadTickets);
       const ticket = noticeTicket(notification);
       if (target && ticket) readAhead(ticketQuery.options(ticket, ""));
       if (target) router.push(target, { withAnchor: true });
       readAll(notification);
     },
-    [readAll, canReadTickets, router, readAhead],
+    [readAll, canReadTickets, router, navigation, readAhead],
   );
 
   return (

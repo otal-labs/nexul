@@ -18,8 +18,11 @@ jest.mock("@/api/client", () => ({
 
 const mockPush = jest.fn();
 const mockRouter = { push: mockPush };
+let mockFocused = true;
+const mockNavigation = { isFocused: () => mockFocused };
 jest.mock("expo-router", () => ({
   useRouter: () => mockRouter,
+  useNavigation: () => mockNavigation,
 }));
 
 // Every row draws one disc each time it renders.
@@ -143,6 +146,19 @@ describe("InboxScreen", () => {
 
     expect(api.post).toHaveBeenCalledWith(path);
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  test("a second tap, landing before the first one's screen covers the list, opens nothing more", async () => {
+    mockInbox([docNotification]);
+    await renderScreen();
+    const row = await screen.findByRole("button", { name: /Spec/ });
+
+    await act(async () => fireEvent.press(row));
+    mockFocused = false;
+    await act(async () => fireEvent.press(row));
+    mockFocused = true;
+
+    expect(mockPush).toHaveBeenCalledTimes(1);
   });
 
   test("tapping an already-read row opens its subject without marking read again", async () => {

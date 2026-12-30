@@ -8,12 +8,18 @@ import { readsPerScreen } from "@/components/screen/ScreenReads";
 import { followReturns } from "@/lib/returnReads";
 
 const reads: string[] = [];
+let failing = false;
+const read = (name: string) => {
+  reads.push(name);
+  if (failing) throw new Error("503");
+  return reads.length;
+};
 const Reader = ({ name }: { name: string }) => {
-  useQuery({ queryKey: [name], queryFn: () => reads.push(name) });
+  useQuery({ queryKey: [name], queryFn: () => read(name) });
   return <Text>{`on ${name}`}</Text>;
 };
 
-const client = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: "always" } } });
+const client = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: "always", retry: false } } });
 followReturns(client);
 
 const TabStack = () => <Stack screenLayout={readsPerScreen} />;
@@ -58,4 +64,13 @@ test("a return reads the screen in front, a tab left behind reads its top screen
 
   expect({ back, shown, under }).toEqual({ back: ["inbox"], shown: ["ticket"], under: ["board"] });
   expect(await readsDuring(() => router.navigate("/inbox"))).toEqual([]);
+
+  // A read refused as the screen is shown is asked for again the next time it is.
+  await readsDuring(() => [false, true].forEach((front) => focusManager.setFocused(front)));
+  failing = true;
+  const refused = await readsDuring(() => router.navigate("/board"));
+  failing = false;
+  await settle(() => router.navigate("/inbox"));
+  const again = await readsDuring(() => router.navigate("/board"));
+  expect({ refused, again }).toEqual({ refused: ["board"], again: ["board"] });
 });

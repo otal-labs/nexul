@@ -21,22 +21,39 @@ export interface UnreadCount {
   count: number;
 }
 
-const sameSubject = (a: Notification, b: Notification) => a.subject_type === b.subject_type && a.subject_id === b.subject_id;
+// Plain news, where the newest word makes the older ones history.
+const NEWS: ReadonlySet<NotificationKind> = new Set([
+  NotificationKind.PlayRunFinished,
+  NotificationKind.TicketStatusChanged,
+  NotificationKind.DocCreated,
+  NotificationKind.DocUpdated,
+  NotificationKind.MemoryUpdated,
+]);
 
-export const noticesAbout = (notifications: Notification[], notice: Notification) => notifications.filter((n) => sameSubject(n, notice));
+// The row a notice stands in: news about one thing shares a row, and a run's question shares one with its own reminders.
+// Anything else asks or tells its reader something of its own, so nothing newer may cover it or mark it read.
+export const noticeKey = (notice: Notification): string => {
+  if (NEWS.has(notice.kind)) return `${notice.subject_type}:${notice.subject_id}`;
+  return notice.kind === NotificationKind.PlayRunWaiting ? `${notice.kind}:${notice.subject_id}` : notice.id;
+};
+
+export const noticesAbout = (notifications: Notification[], notice: Notification) => {
+  const key = noticeKey(notice);
+  return notifications.filter((n) => noticeKey(n) === key);
+};
 
 export interface NoticeRow {
   kind: "notice";
   latest: Notification;
-  // Any notice about the same thing still is.
+  // Any notice in the row still is.
   unread: boolean;
 }
 
-// One row per thing a notice is about, at its newest word: a ticket worked on all day is one row and not ten.
+// The notices as rows, each at its newest word: a ticket worked on all day is one row of news and not ten.
 const noticeRows = (notifications: Notification[]): NoticeRow[] => {
   const rows = new Map<string, NoticeRow>();
   for (const notice of notifications) {
-    const key = `${notice.subject_type}:${notice.subject_id}`;
+    const key = noticeKey(notice);
     const row = rows.get(key);
     if (!row) rows.set(key, { kind: "notice", latest: notice, unread: !notice.read });
     if (row && !notice.read) row.unread = true;
