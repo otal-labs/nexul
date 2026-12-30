@@ -313,6 +313,17 @@ as written. In particular:
 - `src/hooks/requestCounts.test.tsx` mounts a session that has visited every
   tab and counts the requests a foreground, a chat scroll and a ticket frame
   send. A change that moves a count updates the test on purpose.
+- What a list costs is what each row mounts, measured on a release build at a heavy user's size (1,400 tickets, a
+  400-message thread): a hook that opens a query in a row opens it a hundred times, so the list looks people and access
+  up once and hands them down (`MessageList`, `areaAccessNow` for a press); a gesture belongs to the list, which asks the
+  touched row what it is (`useBoardGesture`); rows with no state of their own are recycled (`recycleItems`,
+  `getItemType`); and text with nothing to mark up skips the markdown view (`MARKED` in `MessageMarkdown`). A list the
+  server caps at a screen or two whose rows swipe, the Inbox, is a `FlatList` that keeps every row.
+- Nothing on a screen moves without a stop while nobody touches it: a mark that turned as long as a play ran had the phone
+  draw 77 frames a second. `Orbit` turns once every 7 seconds; only a loader spins (`Orbit.test.tsx`).
+- Compare two builds by CPU time per thread (`/proc/<pid>/task/*/stat`) over the same flings, not by frame times: the
+  emulator paints in software, which swamps them. After a change to `global.css` alone, delete
+  `android/app/build/generated/assets/react`, or Gradle packs the last bundle again.
 - Interaction state that many rows read (the board's lifted row in
   `boardDrag.tsx`) lives in a small store each row selects from, so a drag
   re-renders the rows it touches, not the whole board.

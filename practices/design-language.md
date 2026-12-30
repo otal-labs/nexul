@@ -3200,7 +3200,7 @@ Type. Inter, and `Inter Display`, a static cut at optical size 32 and weight 600
 
 - **Screen.** Content runs under the status bar and to the bottom edge. The header is 56pt: a tab's name large at the
   left, or a back capsule; actions in one capsule at the right, two and then `…`. The ground fades in behind the header
-  and the bar, so nothing is cut by a line. A pushed screen's title stands in its content, and the header takes it over
+  and the bar, so nothing is cut by a line; it is solid behind a control, since a row half seen between two of them reads as a fault. A pushed screen's title stands in its content, and the header takes it over
   once it has scrolled away.
 - **The bar.** A 58pt pill with Inbox, Chat, Board, Deploys and the switch, 8pt over the phone's own inset; the current
   place is a lighter pill and a filled glyph, and the switch wears the glyph of the place opened from the menu. A screen with a footer of its own (a composer, a record's main acts) puts it
@@ -3212,13 +3212,16 @@ Type. Inter, and `Inter Display`, a static cut at optical size 32 and weight 600
 - **Sheets.** A panel 8pt in from the edges with a 32pt corner; a choice in it is a 50pt row, checked in ember.
 - **Wells** have a 20pt corner and stand 14pt apart, 16pt from the edge. A record's properties are chips in one well under
   its title, reaching 8pt past the text; a person, priority or agent that
-  isn't set is a ghost chip that names it, and a type or release that isn't set is left out.
+  isn't set is its glyph alone, named only for a screen reader, and a type or release that isn't set is left out.
 
 ### Phone lists and chat
 
 - A row is 48pt: a mark, one line, and at the right only what changes what the reader would do. A second line where it
   does. Keys, types and labels live on the record, and in the row's accessibility label.
 - A ticket's stage is a ring that fills: dashed, half, three quarters, a dot in its middle, then a solid disc with a check.
+- The board leads with what is under way: progress, review, testing, then the backlog, and done last.
+- Titles share one left edge down a screen, whatever mark stands before them, and take a second line once the reader's text size passes 1.25.
+- An unread count is ember where something was sent to the viewer, and the quiet fill in a channel.
 - A state that needs a word is a glyph on a disc tinted with its own hue at 15%.
 - Ways to look at one list are segments over it, with a count where it tells something; the pill slides to the one in force.
 - The first answer on its way is a skeleton in the list's own shape, still, held back 300ms. The mark turning is the only
@@ -3248,6 +3251,8 @@ segment's pill and a mark that changes; a dragged ticket keeps the finger's own 
 | Late content | rises 6pt over 200ms where the skeleton stood; nothing already kept on the phone animates in |
 | The mark while a play runs | one eased turn of 1.1s every 7s, then rest; only a loader turns without a stop, since a mark that never rested had the phone draw every frame |
 | Reduced motion | springs jump, the mark holds still, everything else is a fade of 150ms at most |
+
+An answer to a question wears the question's own tint, and the field beside it the ground, so a choice never looks like an input.
 
 Rejected: a crossfade between tabs (paid on every switch, says nothing), rows arriving one after another, a shimmer over
 the skeleton, blur behind the floating controls.
