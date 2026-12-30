@@ -5,7 +5,7 @@ import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
 import { api } from "@/api/client";
 import { BoardScreen } from "@/components/board/BoardScreen";
-import { useTicketPersonLookup } from "@/hooks/PeopleHooks";
+import { StatusGlyph } from "@/components/StatusGlyph";
 import { getTicketsByProjectKey } from "@/hooks/TicketHooks";
 import { useBoardStore } from "@/stores/boardStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -20,11 +20,8 @@ jest.mock("expo-sqlite/kv-store", () => ({
   default: { getItemSync: () => null, setItemSync: jest.fn(), removeItemSync: jest.fn() },
 }));
 
-// Every row body resolves its person once per render, so the lookup's call count is the rows' render count.
-jest.mock("@/hooks/PeopleHooks", () => ({
-  ...jest.requireActual<typeof import("@/hooks/PeopleHooks")>("@/hooks/PeopleHooks"),
-  useTicketPersonLookup: jest.fn(() => ({ login }: { login: string }) => ({ user_id: login, login, display_name: login, avatar_url: "" })),
-}));
+// Every row body draws its stage once per render, so the glyph's call count is the rows' render count.
+jest.mock("@/components/StatusGlyph", () => ({ StatusGlyph: jest.fn(() => null) }));
 
 // Jest has no layout pass, so this stand-in renders the header and every row in data order.
 jest.mock("@legendapp/list/react-native", () => ({
@@ -109,7 +106,7 @@ test("one ticket.updated frame re-renders the changed row and scans the board's 
   await screen.findByText("Ticket 0");
   await act(async () => {});
 
-  const rowRenders = jest.mocked(useTicketPersonLookup);
+  const rowRenders = jest.mocked(StatusGlyph);
   const rendersBefore = rowRenders.mock.calls.length;
   labelReads = 0;
   titles[0] = "Ticket 0, renamed";
