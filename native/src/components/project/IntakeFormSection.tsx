@@ -13,7 +13,7 @@ import {
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { AddressRow } from "@/components/project/AddressRow";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -29,7 +29,7 @@ export const IntakeFormSection = ({ projectId }: { projectId: string }) => {
   const proxyUntrusted = useFetchProxyUntrusted(publish.state === "live").data;
   return (
     <View className="gap-2">
-      <Microheader className="px-1">Intake form</Microheader>
+      <SectionHead className="px-1">Intake form</SectionHead>
       {isPending && <LoadingDisplay message="Loading the intake form" />}
       {error && <ErrorDisplay error={error} className="px-0" />}
       {proxyUntrusted && (

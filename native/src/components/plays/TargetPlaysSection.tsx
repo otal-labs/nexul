@@ -7,7 +7,7 @@ import { BreakerRow } from "@/components/plays/BreakerRow";
 import { PlayStartRow } from "@/components/plays/PlayStartRow";
 import { QueuedRunRow } from "@/components/plays/QueuedRunRow";
 import { RunRow } from "@/components/plays/RunRow";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { useFetchApplicablePlays } from "@/hooks/PlayHooks";
 import { useFetchPlayQueue } from "@/hooks/PlayQueueHooks";
 import { useFetchTargetRuns } from "@/hooks/TrailHooks";
@@ -36,33 +36,33 @@ export const TargetPlaysSection = ({ targetType, targetId, projectId, stage, tab
   return (
     <View className="gap-5">
       {runnable.length > 0 && (
-        <SettingsCard title="Plays">
+        <Well title="Plays">
           {runnable.map((play, i) => (
             <PlayStartRow key={play.id} play={play} targetType={targetType} targetId={targetId} projectId={projectId} stage={stage} tab={tab} first={i === 0} />
           ))}
-        </SettingsCard>
+        </Well>
       )}
       {breakers.length > 0 && (
-        <SettingsCard title="Stopped">
+        <Well title="Stopped">
           {breakers.map((breaker, i) => (
             <BreakerRow key={breaker.id} breaker={breaker} developerId={developerId} first={i === 0} />
           ))}
-        </SettingsCard>
+        </Well>
       )}
       {queued.length > 0 && (
-        <SettingsCard title="Queued">
+        <Well title="Queued">
           {queued.map((item, i) => (
             <QueuedRunRow key={item.id} item={item} title={item.play_label} first={i === 0} />
           ))}
-        </SettingsCard>
+        </Well>
       )}
       {error && <ErrorDisplay error={error} className="px-0" />}
       {runs && runs.length > 0 && (
-        <SettingsCard title="Runs">
+        <Well title="Runs">
           {runs.map((run, i) => (
             <RunRow key={run.id} run={run} title={run.play_label} tab={tab} first={i === 0} />
           ))}
-        </SettingsCard>
+        </Well>
       )}
     </View>
   );

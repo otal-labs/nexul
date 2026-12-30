@@ -16,7 +16,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Text } from "@/components/ui/text";
 import { useFetchPlayTraces, useSetPlayTraces } from "@/hooks/PlayTracesHooks";
 
@@ -27,7 +27,7 @@ const PlayTracesBody = ({ traces }: { traces: PlayTraces }) => {
   return (
     <View className="gap-6">
       <View className="gap-2">
-        <SettingsCard>
+        <Well>
           <View className="min-h-12 flex-row items-center gap-3 px-4 py-2.5">
             <Text className="min-w-0 flex-1 text-body">{PLAY_TRACES_SWITCH}</Text>
             <ActionSwitch
@@ -39,17 +39,17 @@ const PlayTracesBody = ({ traces }: { traces: PlayTraces }) => {
               onValueChange={(enabled) => set.mutate(enabled)}
             />
           </View>
-        </SettingsCard>
+        </Well>
         <Text className="px-1 text-row text-muted-foreground">{playTracesHint(traces)}</Text>
         {set.error && <ErrorDisplay error={set.error} className="px-1" />}
       </View>
       {traces.enabled && (
         <View className="gap-2">
-          <SettingsCard>
+          <Well>
             <FactRow first label={PLAY_TRACES_SINCE}>
               <Text className="text-right font-mono text-row">{playTracesCounts(traces)}</Text>
             </FactRow>
-          </SettingsCard>
+          </Well>
           {dropped !== "" && <Text className="px-1 text-row text-muted-foreground">{dropped}</Text>}
         </View>
       )}

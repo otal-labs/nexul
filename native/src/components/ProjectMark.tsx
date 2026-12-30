@@ -7,11 +7,11 @@ interface ProjectMarkProps {
   size?: "default" | "small";
 }
 
-// The project's prefix in mono on a flat fill seeded from it: the same family as a person's avatar, squared at 9pt.
+// The project's first letter on a flat fill seeded from its key: a person's avatar, squared.
 export const ProjectMark = ({ prefix, size = "default" }: ProjectMarkProps) => (
-  <SeededTile seed={prefix} className={cn("rounded-lg", size === "default" ? "size-11" : "size-7 rounded-md")}>
-    <Text maxFontSizeMultiplier={1} className={cn("font-mono font-medium text-white", size === "default" ? "text-row" : "text-initial")}>
-      {prefix}
+  <SeededTile seed={prefix} className={size === "default" ? "size-11 rounded-lg" : "size-7 rounded-[9px]"}>
+    <Text maxFontSizeMultiplier={1} className={cn("font-semibold text-white", size === "default" ? "text-sheet-title" : "text-label")}>
+      {prefix.slice(0, 1)}
     </Text>
   </SeededTile>
 );

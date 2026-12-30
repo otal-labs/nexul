@@ -32,7 +32,7 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { DiscordMarkdown } from "@/components/chat/DiscordMarkdown";
 import { MessageImage } from "@/components/chat/MessageImage";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -229,7 +229,7 @@ export const TicketEvidenceSection = ({ ticketId, projectId }: { ticketId: strin
   return (
     <View className="gap-2">
       <View className="flex-row items-center gap-2 px-1">
-        <Microheader>Evidence</Microheader>
+        <SectionHead>Evidence</SectionHead>
         {data.proven && (
           <View className="ml-auto flex-row items-center gap-1" accessible aria-label="Proven: checks pass, the test passed and the note sit on the current head, and the Definition of done is ticked">
             <Icon as={ShieldCheck} className="size-3.5 text-success" />
@@ -275,7 +275,7 @@ export const TicketEvidenceSection = ({ ticketId, projectId }: { ticketId: strin
       </Card>
       {data.tests.length > 1 && (
         <View className="gap-2 pt-2">
-          <Microheader className="px-1">Test history</Microheader>
+          <SectionHead className="px-1">Test history</SectionHead>
           <Card>
             {data.tests.map((test) => (
               <TestRow key={test.id} test={test} heads={data.heads} ticketId={ticketId} projectId={projectId} history />

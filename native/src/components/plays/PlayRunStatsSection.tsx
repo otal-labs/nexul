@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { RUN_STATS_RULE, runWindowFigures, type PlayRunWindow } from "@nexul/client-core/playRunStats";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Text } from "@/components/ui/text";
 import { useFetchPlayRunStats } from "@/hooks/TrailHooks";
 
@@ -26,7 +26,7 @@ export const PlayRunStatsSection = ({ workspaceId, playId }: { workspaceId: stri
   const { data, error } = useFetchPlayRunStats(workspaceId, playId);
   return (
     <View className="gap-2">
-      <Microheader className="px-1">How runs went</Microheader>
+      <SectionHead className="px-1">How runs went</SectionHead>
       {error && <ErrorDisplay error={error} className="px-0" />}
       {data && (
         <View className="gap-1.5 rounded-xl border border-border bg-card px-4 py-3">

@@ -3,7 +3,7 @@ import { View } from "react-native";
 import Svg, { Line, Path } from "react-native-svg";
 import { useCSSVariable } from "uniwind";
 
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Text } from "@/components/ui/text";
 
 interface MetricChartProps {
@@ -29,7 +29,7 @@ export const MetricChart = ({ label, values, percent, detail, limit, span = "24h
       accessibilityLabel={`${label} used over the last ${spanWords}, ${Math.round(percent)}% now, ${detail}${markers.length > 0 ? `, ${markers.length} ${markers.length === 1 ? "deploy" : "deploys"} marked` : ""}`}
       className="gap-2 rounded-xl border border-border bg-card p-4"
     >
-      <Microheader>{label}</Microheader>
+      <SectionHead>{label}</SectionHead>
       <View className="flex-row flex-wrap items-baseline gap-x-2">
         <Text className="font-mono text-xl">{`${Math.round(percent)}%`}</Text>
         <Text className="font-mono text-xs text-muted-foreground">{detail}</Text>

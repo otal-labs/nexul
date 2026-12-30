@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { groupReplies, type Invitee, type Meeting } from "@nexul/client-core/calendar";
 
 import { MeetingPerson } from "@/components/calendar/MeetingPerson";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { cn } from "@/lib/utils";
 
 const InviteeRow = ({ invitee, workspaceId, first }: { invitee: Invitee; workspaceId: string; first: boolean }) => (
@@ -13,11 +13,11 @@ const InviteeRow = ({ invitee, workspaceId, first }: { invitee: Invitee; workspa
 );
 
 const ReplyGroup = ({ title, invitees, workspaceId }: { title: string; invitees: Invitee[]; workspaceId: string }) => (
-  <SettingsCard title={`${title} · ${invitees.length}`}>
+  <Well title={`${title} · ${invitees.length}`}>
     {invitees.map((invitee, index) => (
       <InviteeRow key={invitee.user_id} invitee={invitee} workspaceId={workspaceId} first={index === 0} />
     ))}
-  </SettingsCard>
+  </Well>
 );
 
 // The invitees by what they answered; a group nobody is in is left out.

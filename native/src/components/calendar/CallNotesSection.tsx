@@ -11,7 +11,7 @@ import { mentionChipText, type MentionRef } from "@nexul/client-core/mention";
 
 import { MessageBody } from "@/components/chat/MessageBody";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -130,7 +130,7 @@ export const CallNotesSection = ({ meeting, slot }: CallNotesSectionProps) => {
   return (
     <View aria-label="Call notes" className="gap-2">
       <View className="min-h-11 flex-row items-center justify-between gap-2">
-        <Microheader>Call notes</Microheader>
+        <SectionHead>Call notes</SectionHead>
         {!editing && (
           <Button variant="ghost" size="sm" onPress={() => setEditing(true)}>
             <Icon as={NotebookPen} size={16} className="text-muted-foreground" />

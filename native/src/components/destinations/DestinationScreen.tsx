@@ -19,7 +19,7 @@ import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RelativeTime } from "@/components/RelativeTime";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Text } from "@/components/ui/text";
 import { useFetchDeliveries, useFetchDestinations, useSwitchDestination, useTestDestination } from "@/hooks/NotificationDestinationHooks";
 import { cn } from "@/lib/utils";
@@ -52,11 +52,11 @@ const LastSends = ({ destinationId }: { destinationId: string }) => {
       {error && <ErrorDisplay error={error} className="px-0" />}
       {data && data.length === 0 && <EmptyRow message="Nothing sent yet. Send test checks the URL now." />}
       {data && data.length > 0 && (
-        <SettingsCard title="Last sends">
+        <Well title="Last sends">
           {data.map((d, i) => (
             <DeliveryRow key={d.id} delivery={d} first={i === 0} />
           ))}
-        </SettingsCard>
+        </Well>
       )}
     </View>
   );
@@ -70,7 +70,7 @@ const Destination = ({ destination: d }: { destination: NotificationDestination 
   const sent = test.data;
   return (
     <View className="gap-6">
-      <SettingsCard>
+      <Well>
         <FactRow first label="Type">
           <Text className="text-row">{destinationKindLabel[d.kind]}</Text>
         </FactRow>
@@ -98,7 +98,7 @@ const Destination = ({ destination: d }: { destination: NotificationDestination 
             onValueChange={(next) => toggle.mutate({ id: d.id, enabled: next })}
           />
         </FactRow>
-      </SettingsCard>
+      </Well>
       {toggle.error && <ErrorDisplay error={toggle.error} className="px-0" />}
       {d.failures > 0 && <Text className="px-1 text-row text-warning">{`${d.failures} ${d.failures === 1 ? "send" : "sends"} failed in a row; three switch it off.`}</Text>}
       <View className="gap-2">

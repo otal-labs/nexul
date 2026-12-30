@@ -6,7 +6,7 @@ import { HandoffThoughtLine } from "@/components/chat/HandoffThoughtLine";
 import { HandoffTurnGroup } from "@/components/chat/HandoffTurnGroup";
 import { MessageBody } from "@/components/chat/MessageBody";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 import { handoffStateDot, handoffStateLabel, type Handoff } from "@/models/Chat";
@@ -44,7 +44,7 @@ export const HandoffConversation = ({ handoff }: HandoffConversationProps) => (
     {handoff.state === "running" && handoff.steps.length === 0 && <LoadingDisplay message="Working" />}
     {handoff.reply !== "" && (
       <View className="gap-3">
-        <Microheader>Reply</Microheader>
+        <SectionHead>Reply</SectionHead>
         <MessageBody body={handoff.reply} />
       </View>
     )}

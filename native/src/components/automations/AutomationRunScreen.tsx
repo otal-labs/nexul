@@ -9,10 +9,10 @@ import { outcomeMark } from "@/components/automations/automationMarks";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { RefreshList } from "@/components/RefreshList";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchAutomationRun } from "@/hooks/AutomationHooks";
@@ -47,7 +47,7 @@ const StepRow = ({ step, runId, first }: { step: AutomationRunStep; runId: strin
 const StarterCard = ({ startedBy, inputs }: { startedBy: string; inputs: AutomationRun["inputs"] }) => {
   const nameOf = useMemberNamer(useCurrentWorkspaceId());
   return (
-    <SettingsCard title="Started by hand">
+    <Well title="Started by hand">
       <FactRow label="By" first>
         <Text className="text-right text-row">{nameOf(startedBy)}</Text>
       </FactRow>
@@ -58,7 +58,7 @@ const StarterCard = ({ startedBy, inputs }: { startedBy: string; inputs: Automat
           </Text>
         </FactRow>
       ))}
-    </SettingsCard>
+    </Well>
   );
 };
 
@@ -91,14 +91,14 @@ export const AutomationRunScreen = () => {
           {run.error && <Text selectable className="rounded-xl border border-border bg-card px-4 py-3 font-mono text-xs text-destructive">{run.error}</Text>}
           {run.started_by && <StarterCard startedBy={run.started_by} inputs={run.inputs} />}
           {steps.length > 0 && (
-            <SettingsCard title="Steps">
+            <Well title="Steps">
               {steps.map((step, i) => (
                 <StepRow key={step.name} step={step} runId={run.id} first={i === 0} />
               ))}
-            </SettingsCard>
+            </Well>
           )}
           <View className="gap-1.5">
-            <Microheader>Logs</Microheader>
+            <SectionHead>Logs</SectionHead>
             <View className="rounded-md bg-surface-2 p-2.5">
               <Text selectable className="font-mono text-xs leading-4">
                 {run.logs === "" ? "It logged nothing." : run.logs}

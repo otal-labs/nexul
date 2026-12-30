@@ -3,7 +3,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,7 +31,7 @@ export const RunContinueForm = ({ trail, tab }: { trail: Trail; tab: RunTab }) =
 
   return (
     <View className="gap-2">
-      <Microheader>Continue this run</Microheader>
+      <SectionHead>Continue this run</SectionHead>
       <Textarea aria-label="What the agent should do next" placeholder="What should it do next?" value={message} onChangeText={setMessage} numberOfLines={5} className="text-body" />
       {send.error && <ErrorDisplay error={send.error} className="px-0" />}
       <Button disabled={message.trim() === "" || send.isPending} onPress={submit} className="self-end px-5">

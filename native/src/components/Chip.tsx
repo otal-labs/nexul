@@ -1,0 +1,42 @@
+import type { ReactNode } from "react";
+import { Pressable, View, type PressableProps } from "react-native";
+
+import { Text } from "@/components/ui/text";
+import { cn } from "@/lib/utils";
+
+interface ChipProps extends Omit<PressableProps, "children" | "style"> {
+  // What it shows; pass children for anything other than one line of text.
+  label?: string | undefined;
+  leading?: ReactNode;
+  children?: ReactNode;
+  // Nothing set yet: an outline that asks to be filled.
+  ghost?: boolean;
+  className?: string;
+}
+
+// One property of a record. Pressable where it can be changed, with the touch area reaching past its 32pt.
+export const Chip = ({ label, leading, children, ghost = false, className, onPress, ...press }: ChipProps) => {
+  const frame = cn("min-h-8 max-w-full flex-row items-center gap-1.5 rounded-full px-3 py-1", leading && "pl-2", ghost ? "border border-input" : "bg-secondary", className);
+  const body = (
+    <>
+      {leading}
+      {!!label && (
+        <Text numberOfLines={1} className={cn("shrink text-label font-medium", ghost && "text-muted-foreground")}>
+          {label}
+        </Text>
+      )}
+      {children}
+    </>
+  );
+  if (!onPress) return <View className={frame}>{body}</View>;
+  return (
+    <Pressable role="button" onPress={onPress} hitSlop={{ top: 6, bottom: 6 }} className={cn(frame, "active:opacity-60")} {...press}>
+      {body}
+    </Pressable>
+  );
+};
+
+// The properties of a record together, under its title, reaching 8pt past the text column.
+export const ChipWell = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <View className={cn("mx-3 flex-row flex-wrap gap-2 rounded-xl bg-card p-2.5", className)}>{children}</View>
+);

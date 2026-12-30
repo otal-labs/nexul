@@ -9,7 +9,7 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
@@ -89,7 +89,7 @@ export const StackErrors = ({ stackId, projectId, answer }: { stackId: string; p
   return (
     <View className="gap-2">
       <View className="flex-row items-center justify-between px-1">
-        <Microheader>Errors</Microheader>
+        <SectionHead>Errors</SectionHead>
         <ToggleGroup type="single" variant="outline" value={archived ? "archived" : "current"} onValueChange={(next) => next && setArchived(next === "archived")} aria-label="Show">
           <ToggleGroupItem value="current" isFirst className="min-h-11 px-3">
             <Text>Current</Text>

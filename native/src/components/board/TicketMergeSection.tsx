@@ -6,7 +6,7 @@ import { linkedTicketKey } from "@nexul/client-core/ticketLinks";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { LinkedTicketRow } from "@/components/board/LinkedTicketRow";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
@@ -45,7 +45,7 @@ export const TicketMergeSection = ({ ticketId, projectId }: TicketMergeSectionPr
   return (
     <View className="gap-5">
       {into && (
-        <SettingsCard title="Merged into">
+        <Well title="Merged into">
           <LinkedTicketRow
             ticket={into}
             first
@@ -59,10 +59,10 @@ export const TicketMergeSection = ({ ticketId, projectId }: TicketMergeSectionPr
               </ActionButton>
             }
           />
-        </SettingsCard>
+        </Well>
       )}
       {from.length > 0 && (
-        <SettingsCard title="Merged from">
+        <Well title="Merged from">
           {from.map((t, i) => (
             <LinkedTicketRow
               key={t.id}
@@ -79,10 +79,10 @@ export const TicketMergeSection = ({ ticketId, projectId }: TicketMergeSectionPr
               }
             />
           ))}
-        </SettingsCard>
+        </Well>
       )}
       {proposed && (
-        <SettingsCard title="Merge proposed into">
+        <Well title="Merge proposed into">
           <LinkedTicketRow ticket={proposed} first onOpen={open} />
           <View className="flex-row flex-wrap gap-2 border-t border-border px-4 py-3">
             <ActionButton {...write} name={`Merge into ${linkedTicketKey(proposed)}`} variant="outline" className="grow"
@@ -98,7 +98,7 @@ export const TicketMergeSection = ({ ticketId, projectId }: TicketMergeSectionPr
               <Text>Dismiss</Text>
             </ActionButton>
           </View>
-        </SettingsCard>
+        </Well>
       )}
       {!into && !proposed && (
         <ActionButton {...write} name="Merge into…" variant="outline" onPress={() => sheet({ action: "merge", ticketId, projectId })}>

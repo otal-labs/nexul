@@ -2,7 +2,7 @@ import { SectionList } from "react-native";
 
 import type { SearchGroup, SearchHit } from "@nexul/client-core/search";
 
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { SearchRow } from "@/components/search/SearchRow";
 import { Text } from "@/components/ui/text";
 
@@ -20,7 +20,7 @@ export const SearchFeed = ({ groups, cut, onSelect }: SearchFeedProps) => (
     keyboardDismissMode="on-drag"
     stickySectionHeadersEnabled={false}
     contentContainerClassName="pb-6"
-    renderSectionHeader={({ section }) => <Microheader className="px-5 pt-4 pb-1.5">{section.title}</Microheader>}
+    renderSectionHeader={({ section }) => <SectionHead className="px-5 pt-4 pb-1.5">{section.title}</SectionHead>}
     renderItem={({ item }) => <SearchRow hit={item} onPress={onSelect} />}
     ListFooterComponent={cut ? <Text className="px-5 pt-4 text-row text-muted-foreground">More matches than shown. Add a word to narrow.</Text> : null}
   />

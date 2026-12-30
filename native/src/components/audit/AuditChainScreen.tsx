@@ -8,7 +8,7 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { CopyButton } from "@/components/CopyButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useCheckAuditChain } from "@/hooks/AuditChainHooks";
@@ -59,7 +59,7 @@ export const AuditChainScreen = () => {
       <Stack.Screen options={{ title: "Audit log" }} />
       <ScreenHeader eyebrow="Instance" title="Audit log" meta="Every change through the API and over MCP" className="pt-2" />
       <View className="gap-6 px-4">
-        <SettingsCard title="Hash chain">
+        <Well title="Hash chain">
           <View className="gap-3 px-4 py-3">
             <Text className="text-row text-muted-foreground">
               Each row&apos;s hash covers the row before it, so an edited or removed row shows. Copy the head somewhere you trust to check against later.
@@ -74,7 +74,7 @@ export const AuditChainScreen = () => {
           </View>
           {check.error && <ErrorDisplay error={check.error} notFound="You can't read this instance's audit log." className="border-t border-border py-3" />}
           {check.data && <Result report={check.data} />}
-        </SettingsCard>
+        </Well>
         <Text className="px-1 text-row text-muted-foreground">Export proof downloads a zip for a computer, so it stays on the web, under Settings, Instance.</Text>
       </View>
     </ScrollView>

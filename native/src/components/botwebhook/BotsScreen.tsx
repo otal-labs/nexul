@@ -12,7 +12,7 @@ import { BotAvatar } from "@/components/chat/BotAvatar";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -60,7 +60,7 @@ const DeletedBots = ({ conversationId, full }: { conversationId: string; full: b
   if (!deleted || deleted.length === 0) return null;
   return (
     <View className="mt-6">
-      <Microheader className="px-4 pb-2">Deleted</Microheader>
+      <SectionHead className="px-4 pb-2">Deleted</SectionHead>
       {deleted.map((bot) => (
         <View key={bot.id} className="min-h-14 flex-row items-center gap-3 border-t border-border px-4 py-2.5">
           <BotAvatar src={bot.avatar} name={bot.name} />

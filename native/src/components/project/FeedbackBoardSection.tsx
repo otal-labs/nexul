@@ -19,7 +19,7 @@ import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { AddressRow } from "@/components/project/AddressRow";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -37,7 +37,7 @@ export const FeedbackBoardSection = ({ projectId }: { projectId: string }) => {
   const proxyUntrusted = useFetchProxyUntrusted(publish.state === "live").data;
   return (
     <View className="gap-2">
-      <Microheader className="px-1">Feedback board</Microheader>
+      <SectionHead className="px-1">Feedback board</SectionHead>
       {isPending && <LoadingDisplay message="Loading the feedback board" />}
       {error && <ErrorDisplay error={error} className="px-0" />}
       {proxyUntrusted && (
@@ -117,7 +117,7 @@ const Requests = ({ projectId, requests }: { projectId: string; requests: Feedba
   const failed = promote.error ?? archive.error;
   return (
     <View className="gap-2 pt-4">
-      <Microheader className="px-1">Requests</Microheader>
+      <SectionHead className="px-1">Requests</SectionHead>
       {requests.length === 0 && <EmptyRow message="No requests yet." />}
       {requests.length > 0 && (
         <View className="overflow-hidden rounded-xl border border-border bg-card">

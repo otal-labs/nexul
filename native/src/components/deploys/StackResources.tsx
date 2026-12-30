@@ -6,7 +6,7 @@ import { ALL_SERVICES, cpuPercent, deploySlots, formatMemory, latestOf, peakOf, 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { MetricChart } from "@/components/runners/MetricChart";
 import { Text } from "@/components/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -61,7 +61,7 @@ export const StackResources = ({ stackId }: { stackId: string }) => {
   return (
     <View className="gap-2">
       <View className="flex-row items-center justify-between px-1">
-        <Microheader>Resources</Microheader>
+        <SectionHead>Resources</SectionHead>
         <ToggleGroup type="single" variant="outline" value={String(hours)} onValueChange={(next) => next && setHours(Number(next))} aria-label="Range">
           {RANGES.map((r, i) => (
             <ToggleGroupItem key={r.hours} value={String(r.hours)} isFirst={i === 0} isLast={i === RANGES.length - 1} className="min-h-11 min-w-12" aria-label={`Last ${r.words}`}>

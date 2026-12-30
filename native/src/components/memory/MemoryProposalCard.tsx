@@ -5,7 +5,7 @@ import { View } from "react-native";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Text } from "@/components/ui/text";
 import { useAcceptMemoryProposal, useDismissMemoryProposal } from "@/hooks/MemoryProposalHooks";
@@ -48,7 +48,7 @@ export const MemoryProposalCard = ({ proposal }: { proposal: MemoryProposal }) =
       <Text className="text-body">{proposal.body}</Text>
       {proposal.evidence !== "" && (
         <View className="gap-1.5">
-          <Microheader>Evidence, quoted from the failure</Microheader>
+          <SectionHead>Evidence, quoted from the failure</SectionHead>
           <View className="rounded-md bg-surface-2 p-2.5">
             <Text selectable className="font-mono text-xs leading-4">
               {showInvisible(proposal.evidence)}

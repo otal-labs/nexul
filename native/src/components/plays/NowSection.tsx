@@ -2,10 +2,10 @@ import { useRouter } from "expo-router";
 import { Pressable, View } from "react-native";
 
 import { EmptyRow } from "@/components/EmptyRow";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { QueuedRunRow } from "@/components/plays/QueuedRunRow";
 import { RunRow } from "@/components/plays/RunRow";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { useFetchWorkspaceQueued } from "@/hooks/PlayQueueHooks";
 import { useNowRuns } from "@/hooks/TrailHooks";
 import type { PlayQueueItem, WorkspacePlay } from "@/models/Play";
@@ -38,23 +38,23 @@ export const NowSection = ({ plays }: { plays: WorkspacePlay[] }) => {
     <View className="gap-5 px-4 pb-6">
       {!isPending && runs.length === 0 && (
         <View className="gap-2">
-          <Microheader className="px-1">Now</Microheader>
+          <SectionHead className="px-1">Now</SectionHead>
           <EmptyRow message="Nothing running" />
         </View>
       )}
       {runs.length > 0 && (
-        <SettingsCard title="Now">
+        <Well title="Now">
           {runs.map((run, i) => (
             <RunRow key={run.id} run={run} title={runTitle(run)} tab="more" first={i === 0} />
           ))}
-        </SettingsCard>
+        </Well>
       )}
       {queued.length > 0 && (
-        <SettingsCard title="Queued">
+        <Well title="Queued">
           {queued.map((item, i) => (
             <QueuedTicketRow key={item.id} item={item} first={i === 0} />
           ))}
-        </SettingsCard>
+        </Well>
       )}
     </View>
   );

@@ -8,7 +8,7 @@ function Input({
   return (
     <TextInput
       className={cn(
-        'border-input focus:border-focus bg-card text-foreground flex h-12 w-full min-w-0 flex-row items-center rounded-md border px-3.5 py-1 text-base leading-5',
+        'bg-secondary text-foreground flex h-[50px] w-full min-w-0 flex-row items-center rounded-lg px-4 py-1 text-body',
         props.editable === false &&
           cn(
             'opacity-50',

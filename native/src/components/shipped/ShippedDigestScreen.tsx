@@ -6,7 +6,7 @@ import { digestWeek } from "@nexul/client-core/shipped";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { ShippedDeployRow } from "@/components/shipped/ShippedDeployRow";
@@ -51,7 +51,7 @@ export const ShippedDigestScreen = () => {
             {empty && <EmptyRow message="Nothing from those days is yours to read any more." />}
             {data && data.tickets.length > 0 && (
               <View className="gap-2">
-                <Microheader className="px-1">{`Tickets ${data.tickets_total}`}</Microheader>
+                <SectionHead className="px-1">{`Tickets ${data.tickets_total}`}</SectionHead>
                 <View className="overflow-hidden rounded-xl border border-border bg-card">
                   {data.tickets.map((ticket, i) => (
                     <ShippedTicketRow
@@ -69,7 +69,7 @@ export const ShippedDigestScreen = () => {
             )}
             {data && data.deploys.length > 0 && (
               <View className="gap-2">
-                <Microheader className="px-1">{`Deploys ${data.deploys_total}`}</Microheader>
+                <SectionHead className="px-1">{`Deploys ${data.deploys_total}`}</SectionHead>
                 <View className="overflow-hidden rounded-xl border border-border bg-card">
                   {data.deploys.map((deploy, i) => (
                     <ShippedDeployRow

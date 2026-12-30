@@ -10,7 +10,7 @@ import { DocCommentQuote } from "@/components/docs/comments/DocCommentQuote";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { SelectableDocText } from "@/components/docs/SelectableDocText";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
 import { useFetchDoc } from "@/hooks/DocHooks";
@@ -48,7 +48,7 @@ const Composer = ({ doc, replyTo }: { doc: Doc; replyTo?: string | undefined }) 
       </Text>
       {!replyTo && (
         <View className="gap-2">
-          <Microheader>Select the text</Microheader>
+          <SectionHead>Select the text</SectionHead>
           <SelectableDocText text={plain} onQuote={setQuote} />
           {quote === "" && <Text className="text-xs text-muted-foreground">Hold a word, then drag the handles over the text you mean.</Text>}
           {quote !== "" && <DocCommentQuote text={quote} />}

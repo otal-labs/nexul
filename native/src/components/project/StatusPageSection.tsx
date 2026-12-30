@@ -6,7 +6,7 @@ import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { AddressRow } from "@/components/project/AddressRow";
 import { Text } from "@/components/ui/text";
 import { useFetchStatusPage } from "@/hooks/StatusPageHooks";
@@ -20,7 +20,7 @@ export const StatusPageSection = ({ projectId }: { projectId: string }) => {
   return (
     <View className="gap-6">
       <View className="gap-2">
-        <Microheader className="px-1">Status page</Microheader>
+        <SectionHead className="px-1">Status page</SectionHead>
         {isPending && <LoadingDisplay message="Loading the status page" />}
         {error && <ErrorDisplay error={error} className="px-0" />}
         {data && <PageCard page={data.page} />}
@@ -28,7 +28,7 @@ export const StatusPageSection = ({ projectId }: { projectId: string }) => {
       </View>
       {data?.page && (
         <View className="gap-2">
-          <Microheader className="px-1">Incidents</Microheader>
+          <SectionHead className="px-1">Incidents</SectionHead>
           {data.incidents.length === 0 && <EmptyRow message="No incidents in the last 30 days." />}
           {data.incidents.length > 0 && (
             <View className="overflow-hidden rounded-xl border border-border bg-card">

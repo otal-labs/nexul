@@ -9,7 +9,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RefreshList } from "@/components/RefreshList";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchAutomation, useFetchAutomationRuns } from "@/hooks/AutomationHooks";
@@ -78,11 +78,11 @@ export const AutomationScreen = () => {
           {runs.error && <ErrorDisplay error={runs.error} className="px-0" />}
           {runs.data && runs.data.length === 0 && <EmptyRow message="No runs yet. One shows here once an event it hears arrives." />}
           {runs.data && runs.data.length > 0 && (
-            <SettingsCard title="Runs">
+            <Well title="Runs">
               {runs.data.map((run, i) => (
                 <RunRow key={run.id} run={run} automationId={a.id} first={i === 0} />
               ))}
-            </SettingsCard>
+            </Well>
           )}
         </View>
       )}

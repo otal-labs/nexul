@@ -21,9 +21,8 @@ function ToggleGroup({
   return (
     <ToggleGroupPrimitive.Root
       className={cn(
-        'flex flex-row items-stretch rounded-md shadow-none',
+        'flex flex-row items-stretch gap-1.5 shadow-none',
         Platform.select({ web: 'w-fit' }),
-        variant === 'outline' && 'shadow-sm shadow-black/5',
         className
       )}
       {...props}>
@@ -49,14 +48,9 @@ function ToggleGroupItem({
   children,
   variant,
   size,
-  isFirst,
-  isLast,
   ...props
 }: React.ComponentProps<typeof ToggleGroupPrimitive.Item> &
-  VariantProps<typeof toggleVariants> & {
-    isFirst?: boolean;
-    isLast?: boolean;
-  }) {
+  VariantProps<typeof toggleVariants>) {
   const context = useToggleGroupContext();
   const { value } = ToggleGroupPrimitive.useRootContext();
   const selected = ToggleGroupPrimitive.utils.getIsSelected(value, props.value);
@@ -66,7 +60,7 @@ function ToggleGroupItem({
       value={cn(
         'text-sm text-foreground font-medium',
         ToggleGroupPrimitive.utils.getIsSelected(value, props.value)
-          ? 'text-accent-foreground'
+          ? 'text-primary-foreground'
           : Platform.select({ web: 'group-hover:text-muted-foreground' })
       )}>
       <ToggleGroupPrimitive.Item
@@ -76,12 +70,8 @@ function ToggleGroupItem({
             size: context.size || size,
           }),
           props.disabled && 'opacity-50',
-          ToggleGroupPrimitive.utils.getIsSelected(value, props.value) && 'bg-accent',
-          'min-w-0 shrink-0 rounded-none shadow-none',
-          isFirst && 'rounded-l-md',
-          isLast && 'rounded-r-md',
-          (context.variant === 'outline' || variant === 'outline') && 'border-l-0',
-          (context.variant === 'outline' || variant === 'outline') && isFirst && 'border-l',
+          ToggleGroupPrimitive.utils.getIsSelected(value, props.value) && 'bg-primary',
+          'min-w-0 shrink-0 shadow-none',
           Platform.select({
             web: 'flex-1 focus:z-10 focus-visible:z-10',
           }),

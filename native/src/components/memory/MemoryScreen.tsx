@@ -6,7 +6,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { MemoryPublishState } from "@/components/memory/MemoryPublishState";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Text } from "@/components/ui/text";
 import { useFetchMemory } from "@/hooks/MemoryHooks";
 import { useFetchProject } from "@/hooks/ProjectHooks";
@@ -32,11 +32,11 @@ export const MemoryScreen = () => {
               {waiting && <Text className="text-row text-muted-foreground">Publish it from the web app.</Text>}
             </View>
             {memory.when_to_use !== "" && (
-              <SettingsCard title="When to use">
+              <Well title="When to use">
                 <Text selectable className="px-4 py-3 text-body">
                   {memory.when_to_use}
                 </Text>
-              </SettingsCard>
+              </Well>
             )}
             <DocBody body={memory.body} />
           </View>

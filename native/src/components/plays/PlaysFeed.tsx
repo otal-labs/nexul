@@ -1,6 +1,6 @@
 import { LegendList } from "@legendapp/list/react-native";
 
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { NowSection } from "@/components/plays/NowSection";
 import { PlayRow } from "@/components/plays/PlayRow";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -23,7 +23,7 @@ export const PlaysFeed = ({ plays }: { plays: WorkspacePlay[] }) => {
         <>
           <ScreenHeader eyebrow={workspace?.name} title="Plays" className="pt-2" />
           <NowSection plays={plays} />
-          <Microheader className="px-5 pb-1">Plays</Microheader>
+          <SectionHead className="px-5 pb-1">Plays</SectionHead>
         </>
       }
       ListFooterComponent={<Text className="px-5 pt-4 text-row text-muted-foreground">New plays and their auto plays are set up on the web.</Text>}

@@ -6,7 +6,7 @@ import { View } from "react-native";
 import { ActionButton } from "@/components/action/ActionButton";
 import { DocCommentCard } from "@/components/docs/comments/DocCommentCard";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useFetchDocComments } from "@/hooks/DocCommentHooks";
@@ -33,7 +33,7 @@ export const DocCommentsSection = ({ doc }: { doc: Doc }) => {
   return (
     <View className="gap-2.5 px-4">
       <View className="flex-row items-center justify-between gap-2">
-        <Microheader>Comments</Microheader>
+        <SectionHead>Comments</SectionHead>
         <ActionButton
           permission="docs:thread"
           projectId={doc.project_id}

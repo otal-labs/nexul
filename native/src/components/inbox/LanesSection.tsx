@@ -8,7 +8,7 @@ import { LANES, laneDot, laneEmptyLine, laneLabel, laneShort, laneWhy, pullReque
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -86,7 +86,7 @@ export const LanesSection = () => {
 
   return (
     <View aria-label="Your lanes" className="gap-2 pb-4">
-      <Microheader className="px-5">Your lanes</Microheader>
+      <SectionHead className="px-5">Your lanes</SectionHead>
       {isPending && <LoadingDisplay message="Loading your lanes" />}
       {error && <ErrorDisplay error={error} />}
       {nothing && (
@@ -102,8 +102,6 @@ export const LanesSection = () => {
                 <ToggleGroupItem
                   key={l}
                   value={l}
-                  isFirst={i === 0}
-                  isLast={i === LANES.length - 1}
                   aria-label={`${laneLabel[l]}, ${data.counts[l]}`}
                   className="min-h-11 gap-1.5 px-3"
                 >

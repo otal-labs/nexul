@@ -5,7 +5,7 @@ import { View } from "react-native";
 
 import { CopyButton } from "@/components/CopyButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -88,7 +88,7 @@ export const AddComputerPanel = ({ enrollment, computer, renewing, renewError, o
       )}
       <View accessibilityLiveRegion="polite" className="gap-2">
         <View className="flex-row items-center justify-between">
-          <Microheader>Checks</Microheader>
+          <SectionHead>Checks</SectionHead>
           <Text className="font-mono text-xs tabular-nums text-muted-foreground">{checksSummary(checks)}</Text>
         </View>
         {checks.map((check) => (

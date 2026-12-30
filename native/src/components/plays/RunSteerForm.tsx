@@ -5,7 +5,7 @@ import type { EntityAnswer } from "@nexul/client-core/actionState";
 
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
@@ -32,7 +32,7 @@ export const RunSteerForm = ({ trail }: { trail: Trail }) => {
 
   return (
     <View className="gap-2">
-      <Microheader>Steer this run</Microheader>
+      <SectionHead>Steer this run</SectionHead>
       <Textarea
         aria-label="Steer this run"
         placeholder="The agent reads it before its next step."

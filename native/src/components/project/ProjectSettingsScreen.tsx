@@ -16,7 +16,7 @@ import { ProjectMailSection } from "@/components/project/ProjectMailSection";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { StatusPageSection } from "@/components/project/StatusPageSection";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchSecretScans } from "@/hooks/SecretScanHooks";
@@ -77,10 +77,10 @@ export const ProjectSettingsScreen = () => {
         {project && (
           <View className="gap-6 px-4">
             {(sections?.includes("releases") || sections?.includes("repositories")) && (
-              <SettingsCard>
+              <Well>
                 {sections.includes("releases") && <SettingsRow first icon={Package} label="Releases" onPress={() => router.push(`/board/releases/${project.id}`)} />}
                 {sections.includes("repositories") && <ReposRow projectId={project.id} first={!sections.includes("releases")} />}
-              </SettingsCard>
+              </Well>
             )}
             {sections?.includes("intakeForm") && <IntakeFormSection projectId={project.id} />}
             {sections?.includes("feedbackBoard") && <FeedbackBoardSection projectId={project.id} />}

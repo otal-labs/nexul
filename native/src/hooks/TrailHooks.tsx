@@ -137,6 +137,16 @@ export const useNowRuns = (plays: WorkspacePlay[]) =>
     },
   });
 
+// What the bar's mark says: how many runs are going, and how many of the viewer's own wait for an answer.
+export const useNowCounts = (plays: WorkspacePlay[]) => {
+  const { data: me } = useFetchMe(true);
+  const waiting = useQueries({
+    queries: plays.filter((play) => play.waiting > 0).map((play) => playRunsQuery.options(play.id, true, NOW_PAGE)),
+    combine: (results) => results.reduce((n, result) => n + (result.data?.items.filter((run) => run.state === "waiting" && run.starter_id === me?.user.id).length ?? 0), 0),
+  });
+  return { running: plays.reduce((n, play) => n + play.running, 0), waiting };
+};
+
 // The run's starter, or a plays:write holder, may answer, stop or continue it; anyone else reads it.
 export const useCanActOnRun = (trail: Pick<Trail, "starter_id" | "project_id">): boolean => {
   const { data: me } = useFetchMe(true);

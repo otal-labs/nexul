@@ -9,7 +9,7 @@ import { MeetingRepliesSection } from "@/components/calendar/MeetingRepliesSecti
 import { MeetingReplyBar } from "@/components/calendar/MeetingReplyBar";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/ui/text";
 import { useFetchMeeting } from "@/hooks/CalendarHooks";
@@ -39,7 +39,7 @@ export const MeetingScreen = () => {
           {!isCancelled(meeting) && <MeetingReplyBar meeting={meeting} />}
           {meeting.notes !== "" && (
             <View className="gap-2">
-              <Microheader>Notes</Microheader>
+              <SectionHead>Notes</SectionHead>
               <Text selectable className="text-body leading-6">
                 {meeting.notes}
               </Text>

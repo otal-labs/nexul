@@ -4,7 +4,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
@@ -56,7 +56,7 @@ export const ApprovalCard = ({ approval }: { approval: Approval }) => {
         </View>
       </View>
       <View className="gap-1.5">
-        <Microheader>Arguments</Microheader>
+        <SectionHead>Arguments</SectionHead>
         <View className="rounded-md bg-surface-2 p-2.5">
           <Text selectable className="font-mono text-xs leading-4">
             {showInvisible(JSON.stringify(approval.arguments, null, 2))}

@@ -5,7 +5,7 @@ import SunMoon from "lucide-react-native/icons/sun-moon";
 import { ScrollView, View } from "react-native";
 
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { MissedMailSection } from "@/components/settings/MissedMailSection";
 import { ProfileSection } from "@/components/settings/ProfileSection";
 import { SettingsRow } from "@/components/settings/SettingsRow";
@@ -24,11 +24,11 @@ export const SettingsScreen = () => {
       <ScreenHeader title="Your settings" className="pt-2" />
       <View className="gap-6 px-4">
         <ProfileSection />
-        <SettingsCard title="This phone">
+        <Well title="This phone">
           <SettingsRow first icon={SunMoon} label="Appearance" meta={appearanceLabel[appearance]} onPress={() => router.push("/more/settings/appearance")} />
           <SettingsRow icon={MonitorSmartphone} label="Devices" onPress={() => router.push("/more/settings/devices")} />
           <SettingsRow icon={Building2} label="Workspace" meta={workspace?.name ?? ""} onPress={() => router.push("/more/settings/workspace")} />
-        </SettingsCard>
+        </Well>
         <ShippedDigestCard />
         <MissedMailSection />
         <SignOutButton />

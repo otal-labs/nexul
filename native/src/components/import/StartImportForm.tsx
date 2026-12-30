@@ -6,7 +6,7 @@ import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { PickerRow } from "@/components/PickerRow";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -93,7 +93,7 @@ export const StartImportForm = () => {
         {"Another tool's records come in as tickets or docs. Scan writes nothing: it counts them and shows how people and statuses map."}
       </Text>
       <View className="gap-2">
-        <SettingsCard title="Source">
+        <Well title="Source">
           <View role="radiogroup" aria-label="Source">
             {PHONE_IMPORT_SOURCES.map((s) => (
               <PickerRow
@@ -109,11 +109,11 @@ export const StartImportForm = () => {
               />
             ))}
           </View>
-        </SettingsCard>
+        </Well>
         <Text className="px-1 text-xs text-muted-foreground">{`${source.hint} A Slack export is uploaded from the web.`}</Text>
       </View>
       <View className="gap-2">
-        <SettingsCard title="Project">
+        <Well title="Project">
           {projects.error && <ErrorDisplay error={projects.error} />}
           <View role="radiogroup" aria-label="Project">
             {projects.data?.map((p) => (
@@ -129,7 +129,7 @@ export const StartImportForm = () => {
               />
             ))}
           </View>
-        </SettingsCard>
+        </Well>
         <Text className="px-1 text-xs text-muted-foreground">
           {source.asks === "pages" ? "Docs land in a folder per root page, made if the project lacks one." : "Tickets land in its columns; a status it lacks becomes a new column."}
         </Text>
@@ -137,20 +137,20 @@ export const StartImportForm = () => {
       {asksRepository && repos.error && <ErrorDisplay error={repos.error} className="px-0" />}
       {asksRepository && repos.data?.length === 0 && <EmptyRow message="This project has no repository. Attach one in its settings first." />}
       {asksRepository && repos.data?.length === 1 && (
-        <SettingsCard>
+        <Well>
           <FactRow first label="Repository">
             <Text className="shrink text-right font-mono text-xs">{repos.data[0]!.full_name}</Text>
           </FactRow>
-        </SettingsCard>
+        </Well>
       )}
       {asksRepository && repos.data && repos.data.length > 1 && (
-        <SettingsCard title="Repository">
+        <Well title="Repository">
           <View role="radiogroup" aria-label="Repository">
             {repos.data.map((r) => (
               <PickerRow key={r.full_name} label={r.full_name} selected={r.full_name === picked} onPress={() => setPicked(r.full_name)} />
             ))}
           </View>
-        </SettingsCard>
+        </Well>
       )}
       {fields.from && <TextField field={fields.from} value={from} onChange={setFrom} />}
       {fields.credential && <TextField field={fields.credential} value={credential} onChange={setCredential} secret />}

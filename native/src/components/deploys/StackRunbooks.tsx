@@ -6,7 +6,7 @@ import { useCSSVariable } from "uniwind";
 
 import type { Runbook } from "@nexul/client-core/deployStates";
 
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
@@ -16,7 +16,7 @@ export const StackRunbooks = ({ runbooks }: { runbooks: Runbook[] }) => {
   const [mutedForeground] = useCSSVariable(["--color-muted-foreground"]);
   return (
     <View className="gap-2">
-      <Microheader className="px-1">Runbooks</Microheader>
+      <SectionHead className="px-1">Runbooks</SectionHead>
       <View className="overflow-hidden rounded-xl border border-border bg-card">
         {runbooks.map((runbook, i) => (
           <Pressable

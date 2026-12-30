@@ -14,7 +14,7 @@ import { RunSteerForm } from "@/components/plays/RunSteerForm";
 import { RunTranscript } from "@/components/plays/RunTranscript";
 import { RelativeTime } from "@/components/RelativeTime";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useCanActOnRun, useFetchTrail, useStopRun } from "@/hooks/TrailHooks";
@@ -37,7 +37,7 @@ const RunStatus = ({ trail }: { trail: Trail }) => (
 
 // The values the run was started with, by input name, as the web's trail facts list them.
 const RunInputs = ({ inputs }: { inputs: Record<string, string> }) => (
-  <SettingsCard title="Inputs">
+  <Well title="Inputs">
     {Object.entries(inputs).map(([name, value], i) => (
       <FactRow key={name} label={name} first={i === 0}>
         <Text selectable className="shrink font-mono text-row">
@@ -45,7 +45,7 @@ const RunInputs = ({ inputs }: { inputs: Record<string, string> }) => (
         </Text>
       </FactRow>
     ))}
-  </SettingsCard>
+  </Well>
 );
 
 // The Nexul tools the run was given, with a narrowed run's own token, the tokens it used, and how many secrets its saved steps hide.

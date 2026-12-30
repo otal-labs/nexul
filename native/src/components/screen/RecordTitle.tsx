@@ -1,0 +1,38 @@
+import type { ReactNode } from "react";
+import { View } from "react-native";
+
+import { Text } from "@/components/ui/text";
+import { cn } from "@/lib/utils";
+
+interface RecordTitleProps {
+  title: string;
+  // One quiet line above it: a ticket's key, the project it belongs to.
+  eyebrow?: string | undefined;
+  // One quiet line under it: who and when, a count.
+  meta?: ReactNode;
+  leading?: ReactNode;
+  className?: string;
+}
+
+// The top of a pushed screen's content; the header takes the title over once it scrolls away.
+export const RecordTitle = ({ title, eyebrow, meta, leading, className }: RecordTitleProps) => (
+  <View className={cn("gap-1 px-5 pb-4 pt-1", className)}>
+    {!!eyebrow && (
+      <Text numberOfLines={1} className="text-row font-medium text-muted-foreground">
+        {eyebrow}
+      </Text>
+    )}
+    <View className="flex-row items-center gap-3">
+      {leading}
+      <Text
+        role="heading"
+        numberOfLines={4}
+        className={cn("shrink font-display tracking-[-0.5px]", title.length > 70 ? "text-record-title-sm" : "text-screen-title")}
+      >
+        {title}
+      </Text>
+    </View>
+    {typeof meta === "string" && <Text className="text-label text-muted-foreground">{meta}</Text>}
+    {!!meta && typeof meta !== "string" && <View className="flex-row flex-wrap items-center gap-x-2">{meta}</View>}
+  </View>
+);

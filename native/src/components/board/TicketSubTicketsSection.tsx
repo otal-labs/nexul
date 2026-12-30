@@ -5,7 +5,7 @@ import type { LinkedTicket } from "@nexul/client-core/ticketLinks";
 
 import { LinkedTicketRow } from "@/components/board/LinkedTicketRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
 
 interface LinkGroupProps {
@@ -15,11 +15,11 @@ interface LinkGroupProps {
 }
 
 const LinkGroup = ({ title, tickets, onOpen }: LinkGroupProps) => (
-  <SettingsCard title={title}>
+  <Well title={title}>
     {tickets.map((t, i) => (
       <LinkedTicketRow key={t.id} ticket={t} first={i === 0} onOpen={onOpen} />
     ))}
-  </SettingsCard>
+  </Well>
 );
 
 // The ticket this one is a sub-ticket of, and its own sub-tickets with how many are done; nothing when it has neither.

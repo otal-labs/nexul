@@ -6,7 +6,7 @@ import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Text } from "@/components/ui/text";
 import { useFetchStackOwnership } from "@/hooks/StackHooks";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ export const StackOwnership = ({ stackId }: { stackId: string }) => {
   const { data: view, error, isPending } = useFetchStackOwnership(stackId);
   return (
     <View className="gap-2">
-      <Microheader className="px-1">Ownership</Microheader>
+      <SectionHead className="px-1">Ownership</SectionHead>
       {isPending && <LoadingDisplay message="Loading ownership" />}
       {error && <ErrorDisplay error={error} className="px-0" />}
       {view && <OwnershipCard view={view} />}

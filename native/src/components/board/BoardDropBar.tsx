@@ -4,7 +4,7 @@ import Animated, { FadeIn, useAnimatedStyle } from "react-native-reanimated";
 import { useCSSVariable } from "uniwind";
 
 import { BoardDragContext, useLifted, type Rect } from "@/components/board/boardDrag";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 import { statusStageDot, type BoardStatus } from "@/models/Status";
@@ -48,7 +48,7 @@ export const BoardDropBar = () => {
       entering={FadeIn.duration(150)}
       className="absolute inset-x-0 bottom-0 gap-2.5 overflow-hidden rounded-t-xl border-t border-border bg-popover px-4 pb-4 pt-3"
     >
-      <Microheader>Move to</Microheader>
+      <SectionHead>Move to</SectionHead>
       <View className="flex-row flex-wrap gap-2">
         {statuses.map((status, i) => (
           <View key={status.id} onLayout={onChip(i)}>

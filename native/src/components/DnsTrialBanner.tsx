@@ -8,6 +8,7 @@ import { trialCountdown, type DnsTrial } from "@nexul/client-core/dnsTrials";
 import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Icon } from "@/components/ui/icon";
+import { FLOAT } from "@/components/ui/capsule";
 import { Text } from "@/components/ui/text";
 import { useConfirmTrial, useFetchTrials, useRetryTrial } from "@/hooks/DnsTrialHooks";
 import { cn } from "@/lib/utils";
@@ -32,14 +33,14 @@ const useSecondsClock = (trials: DnsTrial[]): number => {
   return now;
 };
 
-// Above the tab bar on every tab, so a person away from a desk can keep an agent's change before the server reverts it.
+// Floats over the bar on every tab, so a person away from a desk can keep an agent's change before the server reverts it.
 export const DnsTrialBanner = () => {
   const { data: trials } = useFetchTrials();
   const shown = trials ?? [];
   const now = useSecondsClock(shown);
   if (shown.length === 0) return null;
   return (
-    <View className="border-t border-border bg-card">
+    <View className={cn("overflow-hidden rounded-2xl py-1.5", FLOAT)}>
       {shown.map((trial, i) => (
         <View key={trial.id} className={cn(i > 0 && "border-t border-border")}>
           {trial.state === "failed" && <FailedTrialRow trial={trial} />}
@@ -65,7 +66,7 @@ const OpenTrialRow = ({ trial, left }: { trial: DnsTrial; left: number }) => {
           </Text>
           {!reverting && (
             <Text className="text-row">
-              Reverts in <Text className="font-mono text-row">{trialCountdown(left)}</Text> unless confirmed.
+              Reverts in <Text className="text-row tabular-nums">{trialCountdown(left)}</Text> unless confirmed.
             </Text>
           )}
         </View>

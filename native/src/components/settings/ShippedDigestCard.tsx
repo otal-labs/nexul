@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Text } from "@/components/ui/text";
 import { useFetchShippedDigest, useSetShippedDigest } from "@/hooks/ShippedHooks";
 
@@ -12,7 +12,7 @@ export const ShippedDigestCard = () => {
   const { data, error, isPending } = useFetchShippedDigest();
   const set = useSetShippedDigest();
   return (
-    <SettingsCard title="Notifications">
+    <Well title="Notifications">
       {isPending && <LoadingDisplay message="Loading the weekly digest" />}
       {error && <ErrorDisplay error={error} />}
       {data && (
@@ -28,6 +28,6 @@ export const ShippedDigestCard = () => {
           {set.error && <ErrorDisplay error={set.error} className="px-0" />}
         </View>
       )}
-    </SettingsCard>
+    </Well>
   );
 };

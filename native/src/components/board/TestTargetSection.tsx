@@ -5,7 +5,7 @@ import { TestTargetKind, noTestTargetLine, targetRunsLine } from "@nexul/client-
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchTestTarget } from "@/hooks/TicketTestHooks";
@@ -16,7 +16,7 @@ export const TestTargetSection = ({ ticketId }: { ticketId: string }) => {
   const { data: target, error, isPending } = useFetchTestTarget(ticketId);
   return (
     <View className="gap-2">
-      <Microheader className="px-1">Where to test</Microheader>
+      <SectionHead className="px-1">Where to test</SectionHead>
       {isPending && <LoadingDisplay message="Finding a test environment" />}
       {error && <ErrorDisplay error={error} className="px-0" />}
       {target?.url === "" && (

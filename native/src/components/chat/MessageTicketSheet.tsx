@@ -6,7 +6,7 @@ import { messageTicketAudience, messageTicketTitle } from "@nexul/client-core/me
 import { nameMax } from "@nexul/client-core/textLimits";
 
 import { ConfirmSheet } from "@/components/ConfirmSheet";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { ProjectPickerRow } from "@/components/ProjectPickerRow";
 import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
@@ -68,11 +68,11 @@ export const MessageTicketSheet = () => {
       onPress={create}
     >
       <View className="gap-2">
-        <Microheader>Title</Microheader>
+        <SectionHead>Title</SectionHead>
         <Input accessibilityLabel="Title" maxLength={nameMax} value={title} onChangeText={setTyped} />
       </View>
       <View className="gap-2">
-        <Microheader>Project</Microheader>
+        <SectionHead>Project</SectionHead>
         <ScrollView className="-mx-5 max-h-56">
           {choices.map((p) => (
             <ProjectPickerRow key={p.id} project={p} selected={p.id === project?.id} onPress={(chosen) => setPicked(chosen.id)} />

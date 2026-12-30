@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { PersonAvatar } from "@/components/PersonAvatar";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { SignInAccountRow } from "@/components/settings/SignInAccountRow";
 import { Text } from "@/components/ui/text";
 import { useFetchIdentities, useFetchMe } from "@/hooks/AuthHooks";
@@ -36,11 +36,11 @@ export const ProfileSection = () => {
         </View>
       )}
       {identities.data && identities.data.identities.length > 0 && (
-        <SettingsCard title="Sign-in accounts">
+        <Well title="Sign-in accounts">
           {identities.data.identities.map((identity, i) => (
             <SignInAccountRow key={identity.provider} identity={identity} first={i === 0} />
           ))}
-        </SettingsCard>
+        </Well>
       )}
     </View>
   );

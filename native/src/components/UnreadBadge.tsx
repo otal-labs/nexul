@@ -1,10 +1,10 @@
 import { Text } from "@/components/ui/text";
 
-// The solid ink pill for an unread count: a muted pill vanished on the light canvas and a bare number read as a count of items.
+// The ember pill for an unread count, the same as the bar's.
 export const UnreadBadge = ({ count }: { count: number }) => (
   <Text
     aria-label={`${count} unread`}
-    className="min-w-5 overflow-hidden rounded-full bg-foreground px-1.5 text-center font-mono text-micro leading-5 text-background"
+    className="min-w-[22px] overflow-hidden rounded-full bg-brand px-1.5 text-center text-micro font-semibold leading-[22px] text-brand-foreground"
   >
     {count > 99 ? "99+" : count}
   </Text>

@@ -4,9 +4,9 @@ import { subjectOf } from "@nexul/client-core/autoPlayText";
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { AutoPlayRow } from "@/components/plays/AutoPlayRow";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Text } from "@/components/ui/text";
 import { useFetchAutoPlays } from "@/hooks/PlayHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
@@ -21,16 +21,16 @@ export const AutoPlaysSection = ({ play }: { play: Play }) => {
       {error && <ErrorDisplay error={error} className="px-0" />}
       {autoPlays && autoPlays.length === 0 && (
         <>
-          <Microheader className="px-1">Auto plays</Microheader>
+          <SectionHead className="px-1">Auto plays</SectionHead>
           <EmptyRow message="It never starts by itself" />
         </>
       )}
       {autoPlays && autoPlays.length > 0 && (
-        <SettingsCard title="Auto plays">
+        <Well title="Auto plays">
           {autoPlays.map((autoPlay, i) => (
             <AutoPlayRow key={autoPlay.id} autoPlay={autoPlay} subject={subjectOf(play.type)} first={i === 0} />
           ))}
-        </SettingsCard>
+        </Well>
       )}
       {autoPlays && <Text className="px-1 text-row text-muted-foreground">Auto plays are added and edited on the web.</Text>}
     </View>

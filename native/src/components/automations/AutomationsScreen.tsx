@@ -8,7 +8,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RefreshList } from "@/components/RefreshList";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { StatusTile } from "@/components/StatusTile";
 import { Text } from "@/components/ui/text";
 import { useFetchAutomations } from "@/hooks/AutomationHooks";
@@ -64,11 +64,11 @@ export const AutomationsScreen = () => {
         {error && <ErrorDisplay error={error} notFound="You can't see this workspace's automations." className="px-0" />}
         {data && data.length === 0 && <EmptyRow message="No automations yet. Add one on the web, under Automations." />}
         {data && data.length > 0 && (
-          <SettingsCard>
+          <Well>
             {data.map((a, i) => (
               <AutomationRow key={a.id} automation={a} first={i === 0} />
             ))}
-          </SettingsCard>
+          </Well>
         )}
         {data && <Text className="px-1 text-row text-muted-foreground">Creating, editing and switching automations on or off stay on the web.</Text>}
       </View>

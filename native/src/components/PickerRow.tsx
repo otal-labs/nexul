@@ -1,8 +1,8 @@
-import Check from "lucide-react-native/icons/check";
 import type { ReactNode } from "react";
 import { Pressable } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { Check } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { haptics } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
@@ -29,14 +29,14 @@ export const PickerRow = ({ label, selected, onPress, leading, meta, disabled = 
         if (!selected) haptics.selection();
         onPress();
       }}
-      className={cn("min-h-[52px] flex-row items-center gap-3 px-5 py-2.5 active:bg-accent", disabled && "opacity-50")}
+      className={cn("min-h-[50px] flex-row items-center gap-3 px-5 py-2 active:bg-accent", disabled && "opacity-50")}
     >
       {leading}
-      <Text numberOfLines={1} className={cn("min-w-0 flex-1 text-body", selected && "font-medium")}>
+      <Text numberOfLines={1} className="min-w-0 flex-1 text-body font-medium">
         {label}
       </Text>
-      {meta && <Text className="font-mono text-xs text-muted-foreground">{meta}</Text>}
-      <Check size={18} color={String(brand)} style={{ opacity: selected ? 1 : 0 }} />
+      {meta && <Text className="text-row tabular-nums text-muted-foreground">{meta}</Text>}
+      {selected && <Check size={20} color={String(brand)} />}
     </Pressable>
   );
 };

@@ -33,7 +33,6 @@ export const DocViewSwitch = ({ view, questions, waiting, changes, onChange }: D
       {questions && (
         <ToggleGroupItem
           value="questions"
-          isLast={changes === 0}
           className="min-h-12 flex-1"
           aria-label={waiting > 0 ? `Questions, ${waiting} waiting` : "Questions"}
         >

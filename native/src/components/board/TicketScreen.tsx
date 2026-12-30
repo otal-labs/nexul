@@ -25,7 +25,7 @@ import { DocBody } from "@/components/docs/DocBody";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { ActiveRunLine } from "@/components/plays/ActiveRunLine";
 import { TargetPlaysSection } from "@/components/plays/TargetPlaysSection";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
@@ -179,7 +179,7 @@ export const TicketScreen = () => {
             <TargetPlaysSection targetType="ticket" targetId={ticket.id} projectId={ticket.project_id} stage={status?.kind} tab="board" developerId={ticket.developer_id} />
 
             <View className="gap-2">
-              <Microheader>Description</Microheader>
+              <SectionHead>Description</SectionHead>
               {moved && <ErrorDisplay error={new Error("That line changed before the tap reached it. Check it and tap again.")} className="px-0" />}
               {tick.error && <ErrorDisplay error={tick.error} className="px-0" />}
               <CalendarTitleContext value={ticket.title}>

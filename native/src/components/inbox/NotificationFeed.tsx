@@ -4,7 +4,7 @@ import { FlatList } from "react-native";
 import { InboxHeader } from "@/components/inbox/InboxHeader";
 import { LanesSection } from "@/components/inbox/LanesSection";
 import { NotificationRow } from "@/components/inbox/NotificationRow";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { RefreshList } from "@/components/RefreshList";
 import type { Notification } from "@/models/Notification";
 
@@ -29,7 +29,7 @@ export const NotificationFeed = ({ notifications, lanes, empty, refreshing, onRe
       <>
         <InboxHeader notifications={notifications} />
         {lanes && <LanesSection />}
-        {lanes && <Microheader className="px-5 pb-1">Notifications</Microheader>}
+        {lanes && <SectionHead className="px-5 pb-1">Notifications</SectionHead>}
       </>
     }
     ListEmptyComponent={empty}

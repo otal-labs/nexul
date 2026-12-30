@@ -3,9 +3,9 @@ import { View } from "react-native";
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { RunRow } from "@/components/plays/RunRow";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useFetchPlayRuns } from "@/hooks/TrailHooks";
@@ -27,25 +27,25 @@ export const PlayRunsSection = ({ playId }: { playId: string }) => {
   return (
     <View className="gap-5">
       {waiting && waiting.total > 0 && (
-        <SettingsCard title={`Needs an answer · ${waiting.total}`}>
+        <Well title={`Needs an answer · ${waiting.total}`}>
           {waiting.items.map((run, i) => (
             <RunRow key={run.id} run={run} title={runTitle(run)} tab="more" first={i === 0} />
           ))}
-        </SettingsCard>
+        </Well>
       )}
       {error && <ErrorDisplay error={error} className="px-0" />}
       {recent && recent.total === 0 && (
         <View className="gap-2">
-          <Microheader className="px-1">Runs</Microheader>
+          <SectionHead className="px-1">Runs</SectionHead>
           <EmptyRow message="No runs yet" />
         </View>
       )}
       {recent && recent.total > 0 && (
-        <SettingsCard title={`Runs · ${recent.total}`}>
+        <Well title={`Runs · ${recent.total}`}>
           {recent.items.map((run, i) => (
             <RunRow key={run.id} run={run} title={runTitle(run)} tab="more" first={i === 0} />
           ))}
-        </SettingsCard>
+        </Well>
       )}
       {recent && recent.total > recent.items.length && recentLimit < RECENT_MAX && (
         <Button variant="ghost" onPress={() => setRecentLimit(Math.min(recentLimit + RECENT_PAGE, RECENT_MAX))}>

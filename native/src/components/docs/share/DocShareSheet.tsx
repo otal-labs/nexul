@@ -6,7 +6,7 @@ import { ShareLinkRow } from "@/components/docs/share/ShareLinkRow";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
 import { Text } from "@/components/ui/text";
@@ -27,7 +27,7 @@ export const DocShareSheet = () => {
         <Text className="text-row text-muted-foreground">Anyone with a link reads this doc without signing in: its text only, with no comments, files or names.</Text>
         <ShareLinkCreate docId={docId} projectId={projectId} archived={doc?.archived ?? false} />
         <View className="gap-2">
-          <Microheader className="px-1">Live links</Microheader>
+          <SectionHead className="px-1">Live links</SectionHead>
           {isPending && <LoadingDisplay message="Loading the links" />}
           {error && <ErrorDisplay error={error} className="px-0" />}
           {links && links.length === 0 && <EmptyRow message="No live links." />}

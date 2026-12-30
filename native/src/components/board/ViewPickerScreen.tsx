@@ -7,7 +7,7 @@ import { viewMatcher, type TicketView } from "@nexul/client-core/ticketViews";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { PickerRow } from "@/components/PickerRow";
 import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
@@ -57,9 +57,9 @@ export const ViewPickerScreen = () => {
               <EmptyRow message="No saved views yet. Save one from the board on the web." />
             </View>
           )}
-          {mine.length > 0 && <Microheader className="px-5 pb-1 pt-4">Yours</Microheader>}
+          {mine.length > 0 && <SectionHead className="px-5 pb-1 pt-4">Yours</SectionHead>}
           {mine.map(row)}
-          {shared.length > 0 && <Microheader className="px-5 pb-1 pt-4">Shared with the project</Microheader>}
+          {shared.length > 0 && <SectionHead className="px-5 pb-1 pt-4">Shared with the project</SectionHead>}
           {shared.map(row)}
         </ScrollView>
       )}

@@ -7,7 +7,7 @@ import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Text } from "@/components/ui/text";
 import { useFetchDocsMirror, usePushDocsMirror } from "@/hooks/DocsMirrorHooks";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,7 @@ export const DocsMirrorSection = ({ projectId }: { projectId: string }) => {
   const push = usePushDocsMirror(projectId);
   return (
     <View className="gap-2">
-      <Microheader className="px-1">Docs in git</Microheader>
+      <SectionHead className="px-1">Docs in git</SectionHead>
       {isPending && <LoadingDisplay message="Loading the docs mirror" />}
       {error && <ErrorDisplay error={error} className="px-0" />}
       {mirror === null && <EmptyRow message="Not set up." />}

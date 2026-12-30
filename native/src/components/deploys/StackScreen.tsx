@@ -19,7 +19,7 @@ import { StackRunbooks } from "@/components/deploys/StackRunbooks";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
@@ -93,7 +93,7 @@ export const StackScreen = () => {
           {stack.runbooks && stack.runbooks.length > 0 && <StackRunbooks runbooks={stack.runbooks} />}
 
           <View className="gap-2">
-            <Microheader className="px-1">Services</Microheader>
+            <SectionHead className="px-1">Services</SectionHead>
             {containersPending && <LoadingDisplay message="Loading services" />}
             {containersError && <ErrorDisplay error={containersError} className="px-0" />}
             {containers && containers.length === 0 && <EmptyRow message="No services parsed yet." />}
@@ -121,7 +121,7 @@ export const StackScreen = () => {
           <StackResources stackId={stack.id} />
 
           <View className="gap-2">
-            <Microheader className="px-1">Deploy history</Microheader>
+            <SectionHead className="px-1">Deploy history</SectionHead>
             {history.isPending && <LoadingDisplay message="Loading deploys" />}
             {history.error && <ErrorDisplay error={history.error} className="px-0" />}
             {deploys && deploys.length === 0 && <EmptyRow message="No deploys yet." />}

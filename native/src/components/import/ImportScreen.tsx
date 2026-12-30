@@ -9,7 +9,7 @@ import { StartImportForm } from "@/components/import/StartImportForm";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RelativeTime } from "@/components/RelativeTime";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Text } from "@/components/ui/text";
 import { useFetchImports } from "@/hooks/ImportHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
@@ -19,7 +19,7 @@ import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 const History = ({ imports }: { imports: NonNullable<ReturnType<typeof useFetchImports>["data"]> }) => {
   const { data: projects } = useFetchProjects();
   return (
-    <SettingsCard title="Past imports">
+    <Well title="Past imports">
       {imports.length === 0 && <Text className="px-4 py-3.5 text-row text-muted-foreground">None yet. An import is listed here once it ends.</Text>}
       {imports.map((imp, i) => {
         const project = projects?.find((p) => p.id === imp.project_id)?.name;
@@ -41,7 +41,7 @@ const History = ({ imports }: { imports: NonNullable<ReturnType<typeof useFetchI
           </View>
         );
       })}
-    </SettingsCard>
+    </Well>
   );
 };
 

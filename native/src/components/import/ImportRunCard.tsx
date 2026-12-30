@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { ImportFailures, ImportProgress, ImportStateLine } from "@/components/import/ImportParts";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useCancelImport, useConfirmImport } from "@/hooks/ImportHooks";
@@ -20,22 +20,22 @@ const ScanSummary = ({ imp }: { imp: Import }) => {
   return (
     <>
       {statuses.length > 0 && (
-        <SettingsCard title="Statuses">
+        <Well title="Statuses">
           {statuses.map((s, i) => (
             <FactRow key={`${s.kind}:${s.name}`} first={i === 0} label={s.name || KIND_NAME[s.kind] || s.kind}>
               <Text className="shrink text-right text-row">{`→ ${s.column}${s.new ? " · new column" : ""}`}</Text>
             </FactRow>
           ))}
-        </SettingsCard>
+        </Well>
       )}
       {people.length > 0 && (
-        <SettingsCard title="People">
+        <Well title="People">
           {people.map((p, i) => (
             <FactRow key={p.login ?? p.email ?? p.username ?? p.name} first={i === 0} label={p.login ?? p.email ?? p.username ?? p.name}>
               <Text className={p.member ? "shrink text-right text-row" : "text-row text-muted-foreground"}>{p.member ? `→ ${nameOf(p.member)}` : "Unmatched"}</Text>
             </FactRow>
           ))}
-        </SettingsCard>
+        </Well>
       )}
       {unmatched > 0 && (
         <Text className="px-1 text-row text-muted-foreground">
@@ -55,7 +55,7 @@ export const ImportRunCard = ({ imp }: { imp: Import }) => {
   const from = imp.from && !importFromFile(imp.source) ? imp.from : "";
   return (
     <View className="gap-6">
-      <SettingsCard title="Running">
+      <Well title="Running">
         <FactRow first label="Source">
           <Text className="shrink text-right text-row">{importSourceLabel(imp.source)}</Text>
         </FactRow>
@@ -81,7 +81,7 @@ export const ImportRunCard = ({ imp }: { imp: Import }) => {
         )}
         {imp.state === ImportState.Importing && <ImportProgress imp={imp} />}
         {imp.report.failures.length > 0 && <ImportFailures imp={imp} />}
-      </SettingsCard>
+      </Well>
       {ready && <ScanSummary imp={imp} />}
       {(confirm.error ?? cancel.error) && <ErrorDisplay error={confirm.error ?? cancel.error} className="px-0" />}
       <View className="gap-2">

@@ -11,9 +11,9 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useFetchEpisode, useWriteRetrospective, type EpisodeTimeline } from "@/hooks/EpisodeHooks";
@@ -52,7 +52,7 @@ const Facts = ({ timeline, name }: { timeline: EpisodeTimeline; name: (id: strin
   const lasted = elapsedShort(startedAt, endedAt ? Date.parse(endedAt) : now);
   const { ticket, suspect } = timeline;
   return (
-    <SettingsCard>
+    <Well>
       <FactRow label="State" first>
         <View className="min-w-0 shrink items-end gap-0.5">
           <View className="flex-row items-start gap-2">
@@ -91,7 +91,7 @@ const Facts = ({ timeline, name }: { timeline: EpisodeTimeline; name: (id: strin
         )}
         {!suspect && <Text className="text-row text-muted-foreground">None live</Text>}
       </FactRow>
-    </SettingsCard>
+    </Well>
   );
 };
 
@@ -171,7 +171,7 @@ export const EpisodeScreen = () => {
           {!open && stack?.project_id && <Retrospective timeline={first} projectId={stack.project_id} />}
           {first.partial && <Text className="px-1 text-row text-muted-foreground">{PARTIAL}</Text>}
           <View className="gap-2">
-            <Microheader className="px-1">Timeline</Microheader>
+            <SectionHead className="px-1">Timeline</SectionHead>
             <View className="overflow-hidden rounded-xl border border-border bg-card">
               {lines.map((line, i) => (
                 <LineRow key={`${line.kind}/${line.id}`} line={line} first={i === 0} degraded={!!first.episode.degraded} name={name} />

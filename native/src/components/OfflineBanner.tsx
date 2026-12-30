@@ -2,10 +2,9 @@ import { onlineManager, useIsMutating } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { View } from "react-native";
 
+import { FLOAT } from "@/components/ui/capsule";
 import { Text } from "@/components/ui/text";
-
-// Fixed so the screens above the tab bar can reserve exactly this much while the banner shows.
-export const OFFLINE_BANNER_HEIGHT = 36;
+import { cn } from "@/lib/utils";
 
 const subscribe = (onChange: () => void) => onlineManager.subscribe(onChange);
 const getSnapshot = () => onlineManager.isOnline();
@@ -25,12 +24,11 @@ export const OfflineBanner = () => {
     <View
       accessible
       role="alert"
-      style={{ height: OFFLINE_BANNER_HEIGHT }}
-      className="flex-row items-center gap-2 border-b border-border bg-surface-2 px-4"
+      className={cn("min-h-9 flex-row items-center gap-2 self-center rounded-full px-4 py-1.5", FLOAT)}
     >
       <View className="size-2 rounded-full bg-warning-mark" />
-      <Text variant="small" numberOfLines={1} className="flex-1 text-muted-foreground">
-        {unsent === 0 && "Offline. Retrying when the connection returns."}
+      <Text numberOfLines={2} className="shrink text-row font-medium text-soft-foreground">
+        {unsent === 0 && "Offline. Showing what was last read."}
         {unsent > 0 && `Offline. ${unsent} unsent ${unsent === 1 ? "change" : "changes"}, lost if app closes.`}
       </Text>
     </View>

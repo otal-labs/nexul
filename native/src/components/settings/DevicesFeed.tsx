@@ -3,7 +3,7 @@ import { ScrollView, View } from "react-native";
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { DeviceRow, deviceLabel } from "@/components/settings/DeviceRow";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
@@ -23,15 +23,15 @@ export const DevicesFeed = ({ sessions }: DevicesFeedProps) => {
     <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8">
       <ScreenHeader title="Devices" meta="Where you're signed in" className="pt-2" />
       <View className="gap-6 px-4">
-        <SettingsCard>
+        <Well>
           {current.map((session, i) => (
             <DeviceRow key={session.id} session={session} first={i === 0} />
           ))}
-        </SettingsCard>
+        </Well>
         <View className="gap-2">
           {others.length === 0 && <EmptyRow message="No other devices are signed in." />}
           {others.length > 0 && (
-            <SettingsCard title="Other devices">
+            <Well title="Other devices">
               {others.map((session, i) => (
                 <DeviceRow
                   key={session.id}
@@ -42,7 +42,7 @@ export const DevicesFeed = ({ sessions }: DevicesFeedProps) => {
                   }
                 />
               ))}
-            </SettingsCard>
+            </Well>
           )}
         </View>
         <View className="gap-2">

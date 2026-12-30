@@ -7,7 +7,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { Text } from "@/components/ui/text";
 import { useFetchProjectMailAddress, useSetProjectMailAddress } from "@/hooks/ProjectHooks";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,7 @@ export const ProjectMailSection = ({ projectId }: { projectId: string }) => {
   const setAddress = useSetProjectMailAddress(projectId);
   return (
     <View className="gap-2">
-      <Microheader className="px-1">Mail</Microheader>
+      <SectionHead className="px-1">Mail</SectionHead>
       {isPending && <LoadingDisplay message="Loading the project's address" />}
       {error && <ErrorDisplay error={error} className="px-0" />}
       {setAddress.error && <ErrorDisplay error={setAddress.error} className="px-0" />}

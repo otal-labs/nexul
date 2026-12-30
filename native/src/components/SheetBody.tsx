@@ -9,13 +9,15 @@ interface SheetBodyProps extends Pick<ViewProps, "role"> {
   children: ReactNode;
 }
 
-// A sheet's root: Android's form sheet draws no grabber (iOS draws its own), and the last control clears the gesture bar by 16pt.
+// A sheet's root: a panel that floats 8pt in from the screen's edges, with the grabber Android's form sheet lacks.
 export const SheetBody = ({ className, role, children }: SheetBodyProps) => {
   const insets = useSafeAreaInsets();
   return (
-    <View role={role} className={cn("bg-popover", className)} style={{ paddingBottom: insets.bottom + 16 }}>
-      {Platform.OS === "android" && <View className="mt-4 h-1 w-8 self-center rounded-full bg-muted-foreground/40" />}
-      {children}
+    <View style={{ paddingBottom: Math.max(insets.bottom, 8) }} className="px-2">
+      <View role={role} className={cn("overflow-hidden rounded-3xl border border-float-edge bg-popover pb-5", className)}>
+        {Platform.OS === "android" && <View className="mt-2.5 h-[5px] w-9 self-center rounded-full bg-secondary" />}
+        {children}
+      </View>
     </View>
   );
 };

@@ -9,7 +9,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { Text } from "@/components/ui/text";
 import { useFetchBackupSettings, useFetchNewestBackup } from "@/hooks/BackupHooks";
 import { useNotification } from "@/hooks/NotificationHooks";
@@ -39,7 +39,7 @@ const restoreLine = (restore: RestoreState): string => {
 };
 
 const Newest = ({ backup }: { backup: Backup }) => (
-  <SettingsCard title="Newest backup">
+  <Well title="Newest backup">
     <FactRow first label="Status">
       <Dot className={STATUS[backup.status].dot} />
       <Text className="text-row">{STATUS[backup.status].label}</Text>
@@ -58,7 +58,7 @@ const Newest = ({ backup }: { backup: Backup }) => (
       </Text>
     </FactRow>
     {backup.status === BackupStatus.Failed && backup.error && <Text className="border-t border-border px-4 py-3 text-row text-destructive">{backup.error}</Text>}
-  </SettingsCard>
+  </Well>
 );
 
 const Status = ({ settings }: { settings: BackupSettings }) => {
@@ -74,7 +74,7 @@ const Status = ({ settings }: { settings: BackupSettings }) => {
         </View>
       )}
       {settings.restore && <Text className="rounded-xl border border-border bg-card px-4 py-3 text-row">{restoreLine(settings.restore)}</Text>}
-      <SettingsCard title="Schedule">
+      <Well title="Schedule">
         <FactRow first label="Bucket">
           <Text numberOfLines={1} className="min-w-0 shrink font-mono text-xs">
             {settings.bucket}
@@ -88,7 +88,7 @@ const Status = ({ settings }: { settings: BackupSettings }) => {
             <Text className="text-right text-row">{formatSendTime(settings.next_run_at)}</Text>
           </FactRow>
         )}
-      </SettingsCard>
+      </Well>
       {newest.isPending && <LoadingDisplay message="Loading the newest backup" />}
       {newest.error && <ErrorDisplay error={newest.error} className="px-0" />}
       {newest.data && !backup && <EmptyRow message="No backup yet. The first runs tonight, or from Back up now on the web." />}

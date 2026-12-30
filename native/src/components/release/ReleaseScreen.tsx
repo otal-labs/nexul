@@ -6,7 +6,7 @@ import { RELEASE_TICKET_LIMIT, releaseTicketKey } from "@nexul/client-core/relea
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { ReleaseStateMark } from "@/components/release/ReleaseStateMark";
 import { ReleaseTicketRow } from "@/components/release/ReleaseTicketRow";
@@ -46,7 +46,7 @@ export const ReleaseScreen = () => {
         )}
         {release && (
           <View className="gap-2 px-4">
-            <Microheader className="px-1">{tickets.data ? `Tickets ${tickets.data.total}` : "Tickets"}</Microheader>
+            <SectionHead className="px-1">{tickets.data ? `Tickets ${tickets.data.total}` : "Tickets"}</SectionHead>
             {tickets.isPending && <LoadingDisplay message="Loading its tickets" />}
             {tickets.error && <ErrorDisplay error={tickets.error} className="px-0" />}
             {tickets.data && tickets.data.items.length === 0 && <EmptyRow message="No tickets you can open are in this release." />}
