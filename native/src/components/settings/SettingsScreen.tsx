@@ -1,14 +1,15 @@
 import { useRouter } from "expo-router";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 
-import { ScreenHeader } from "@/components/ScreenHeader";
-import { Well } from "@/components/Well";
 import { MissedMailSection } from "@/components/settings/MissedMailSection";
 import { ProfileSection } from "@/components/settings/ProfileSection";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 import { ShippedDigestCard } from "@/components/settings/ShippedDigestCard";
+import { SignInAccounts } from "@/components/settings/SignInAccounts";
 import { SignOutButton } from "@/components/settings/SignOutButton";
+import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { BuildingComplex, MonitorSmartphone, SunMoon } from "@/components/ui/glyphs";
+import { Well } from "@/components/Well";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { appearanceLabel, useAppearanceStore } from "@/stores/appearanceStore";
 
@@ -18,19 +19,21 @@ export const SettingsScreen = () => {
   const workspace = useSelectedWorkspace();
 
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8">
-      <ScreenHeader title="Your settings" className="pt-2" />
-      <View className="gap-6 px-4">
+    <Screen title="Your settings">
+      <ScreenScroll>
         <ProfileSection />
-        <Well title="This phone">
-          <SettingsRow icon={SunMoon} label="Appearance" meta={appearanceLabel[appearance]} onPress={() => router.push("/more/settings/appearance")} />
-          <SettingsRow icon={MonitorSmartphone} label="Devices" onPress={() => router.push("/more/settings/devices")} />
-        </Well>
-          <SettingsRow icon={BuildingComplex} label="Workspace" meta={workspace?.name ?? ""} onPress={() => router.push("/more/settings/workspace")} />
-        <ShippedDigestCard />
-        <MissedMailSection />
-        <SignOutButton />
-      </View>
-    </ScrollView>
+        <View className="gap-3.5 px-4 pt-5">
+          <Well>
+            <SettingsRow icon={SunMoon} label="Appearance" meta={appearanceLabel[appearance]} onPress={() => router.push("/more/settings/appearance")} />
+            <SettingsRow icon={MonitorSmartphone} label="Devices" onPress={() => router.push("/more/settings/devices")} />
+            <SettingsRow icon={BuildingComplex} label="Workspace" meta={workspace?.name ?? ""} onPress={() => router.push("/more/settings/workspace")} />
+          </Well>
+          <ShippedDigestCard />
+          <MissedMailSection />
+          <SignInAccounts />
+          <SignOutButton />
+        </View>
+      </ScreenScroll>
+    </Screen>
   );
 };

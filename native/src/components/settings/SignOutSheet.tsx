@@ -40,9 +40,9 @@ export const SignOutSheet = () => {
   return (
     <SheetBody className="gap-4 px-5">
       <SheetTitle title={title} className="px-0 pb-0" />
-      <Text className="text-body leading-[22px] text-muted-foreground">{body}</Text>
+      <Text className="text-body text-muted-foreground">{body}</Text>
       {mode === "current" && unsent > 0 && (
-        <Text className="text-body leading-[22px]">{unsent === 1 ? "1 unsent change will be lost." : `${unsent} unsent changes will be lost.`}</Text>
+        <Text className="text-body">{unsent === 1 ? "1 unsent change will be lost." : `${unsent} unsent changes will be lost.`}</Text>
       )}
       {action.error && <ErrorDisplay error={action.error} />}
       <Button variant="destructive" aria-busy={action.isPending} onPress={run}>

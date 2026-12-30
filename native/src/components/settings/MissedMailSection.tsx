@@ -27,7 +27,7 @@ export const MissedMailSection = () => {
         </Well>
       )}
       {data && !data.mail_on && (
-        <Text className="px-1 text-xs text-warning">Mail is off on this instance: your choice is kept, but nothing is sent until it is turned on.</Text>
+        <Text className="px-4 text-row text-warning">Mail is off on this instance: your choice is kept, but nothing is sent until it is turned on.</Text>
       )}
     </View>
   );

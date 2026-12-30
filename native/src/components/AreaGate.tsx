@@ -17,7 +17,11 @@ export const AreaGate = ({ area, children }: AreaGateProps) => {
   const allowed = useAreaAccess()?.(area);
   return (
     <>
-      {allowed === undefined && <LoadingDisplay />}
+      {allowed === undefined && (
+        <View className="flex-1 bg-background">
+          <LoadingDisplay />
+        </View>
+      )}
       {allowed === false && (
         <View className="flex-1 bg-background">
           <EmptyState title="This page doesn't exist" message="It may have moved, or your role doesn't include it." />

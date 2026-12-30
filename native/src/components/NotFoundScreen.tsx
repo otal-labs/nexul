@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
+import { View } from "react-native";
 
 import { EmptyState } from "@/components/EmptyState";
-import { FieldScreen } from "@/components/FieldScreen";
 import { Button } from "@/components/ui/button";
 import { CircleQuestionMark } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
@@ -10,7 +10,7 @@ import { Text } from "@/components/ui/text";
 export const NotFoundScreen = () => {
   const router = useRouter();
   return (
-    <FieldScreen>
+    <View className="flex-1 bg-background">
       <EmptyState
         icon={CircleQuestionMark}
         title="This page doesn't exist"
@@ -21,6 +21,6 @@ export const NotFoundScreen = () => {
           </Button>
         }
       />
-    </FieldScreen>
+    </View>
   );
 };

@@ -15,8 +15,8 @@ export const WorkspaceRow = ({ workspace, selected, onPress }: WorkspaceRowProps
     selected={selected}
     onPress={onPress}
     leading={
-      <SeededTile seed={workspace.id} className="size-7 rounded-md">
-        <Text className="text-xs font-semibold text-white">{workspace.name.charAt(0).toUpperCase()}</Text>
+      <SeededTile seed={workspace.id} className="size-7 rounded-[9px]">
+        <Text className="text-label font-semibold text-white">{workspace.name.charAt(0).toUpperCase()}</Text>
       </SeededTile>
     }
   />

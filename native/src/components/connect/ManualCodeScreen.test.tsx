@@ -6,6 +6,7 @@ import { ManualCodeScreen } from "@/components/connect/ManualCodeScreen";
 
 jest.mock("@/api/connect", () => ({ fetchAbout: jest.fn(), exchangeConnectCode: jest.fn() }));
 jest.mock("expo-router", () => ({
+  useRouter: () => ({ back: jest.fn() }),
   useLocalSearchParams: () => ({ host: "https://old.example.com", code: "ABCD-EFGH-JKMN", auto: "1" }),
 }));
 

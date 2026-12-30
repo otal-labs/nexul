@@ -21,7 +21,7 @@ interface RowProps extends Omit<PressableProps, "children" | "style"> {
   // Finished or read: it steps back.
   quiet?: boolean;
   lines?: number;
-  className?: string;
+  className?: string | undefined;
 }
 
 // The one list row: a mark, a title, what matters at the right. No rule between rows; groups are told apart by space.

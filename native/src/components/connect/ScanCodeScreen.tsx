@@ -5,9 +5,12 @@ import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { Screen } from "@/components/screen/Screen";
 import { Button } from "@/components/ui/button";
+import { FLOAT } from "@/components/ui/capsule";
 import { Text } from "@/components/ui/text";
 import { parseConnectLink } from "@/lib/connectLink";
+import { cn } from "@/lib/utils";
 
 export const ScanCodeScreen = () => {
   const [permission, requestPermission] = useCameraPermissions();
@@ -29,32 +32,26 @@ export const ScanCodeScreen = () => {
   };
 
   return (
-    <View className="flex-1 bg-background">
+    <Screen title="Scan the code">
       {!permission && <LoadingDisplay />}
       {permission && !permission.granted && (
-        <View className="flex-1 justify-center gap-4 px-6">
-          <Text variant="muted" className="leading-5">
-            The camera reads the code shown on the Devices page. Nothing is recorded.
-          </Text>
+        <View className="flex-1 justify-center gap-5 px-6">
+          <Text className="text-body text-muted-foreground">The camera reads the code shown on the Devices page. Nothing is recorded.</Text>
           <Button variant="outline" onPress={() => void requestPermission()}>
             <Text>Allow the camera</Text>
           </Button>
         </View>
       )}
       {permission?.granted && (
-        <CameraView
-          style={{ flex: 1 }}
-          facing="back"
-          barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-          onBarcodeScanned={onBarcodeScanned}
-        />
+        <>
+          <CameraView style={{ flex: 1 }} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={onBarcodeScanned} />
+          <View className="absolute inset-x-0 items-center px-6" style={{ bottom: insets.bottom + 24 }}>
+            <Text accessibilityLiveRegion="polite" className={cn("overflow-hidden rounded-full px-5 py-3 text-label font-medium", FLOAT)}>
+              {rejected ? "That code is not a Nexul connect code." : "Point the camera at the QR code."}
+            </Text>
+          </View>
+        </>
       )}
-      {permission?.granted && (
-        <View className="border-t border-border bg-background px-6 pt-4" style={{ paddingBottom: insets.bottom + 16 }}>
-          {!rejected && <Text variant="muted">Point the camera at the QR code.</Text>}
-          {rejected && <Text variant="muted">That code is not a Nexul connect code.</Text>}
-        </View>
-      )}
-    </View>
+    </Screen>
   );
 };
