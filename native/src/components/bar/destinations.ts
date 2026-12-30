@@ -53,7 +53,7 @@ export const useDestinations = (): { work: Destination[]; admin: Destination[] }
   };
 };
 
-// The destination the More tab stands on, so the bar can wear its glyph.
+// The destination the Menu tab stands on, so the bar can wear its glyph.
 export const useOpenDestination = (destinations: Destination[]): Destination | undefined => {
   const path = usePathname();
   return destinations.find((d) => path === d.href || path.startsWith(`${d.href}/`));

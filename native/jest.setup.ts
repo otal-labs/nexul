@@ -28,7 +28,7 @@ jest.mock("expo-sqlite/kv-store", () => {
   };
 });
 
-// The answers kept on disk: empty here, and what is written goes nowhere. keptAnswers.test.tsx runs them on a real SQLite.
+// The answers kept on disk: empty here, and what is written goes nowhere. keptAnswers.test.ts runs them on a real SQLite.
 jest.mock("expo-sqlite", () => ({
   defaultDatabaseDirectory: "",
   deleteDatabaseSync: () => undefined,

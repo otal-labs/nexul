@@ -276,8 +276,7 @@ export const useFetchStacksWithLatestDeploy = () => {
   return { data, isPending: !data && !stacks.error, error: stacks.error };
 };
 
-// The runner's pre-built-image path only knows the run strategy: it removes the container and runs the image
-// again. Build-from-ref stays web-only for now (ticket 11: "Redeploy behind a confirm", not a build form).
+// The runner removes the container and runs the image again; building from a ref stays on the web.
 export const useDeployStack = () => {
   const client = useQueryClient();
   return useMutation({

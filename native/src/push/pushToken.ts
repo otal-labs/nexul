@@ -8,7 +8,7 @@ import { readSessionToken } from "@/stores/sessionStore";
 
 const CHANNEL_ID = "default";
 
-// Set by the owner's one-time Expo/Firebase setup (ticket 13); empty until then.
+// Set by the owner's one-time Expo/Firebase setup; empty until then.
 const pushProjectId = (): string | undefined => {
   const id = Constants.expoConfig?.extra?.eas?.projectId;
   return typeof id === "string" && id.length > 0 ? id : undefined;

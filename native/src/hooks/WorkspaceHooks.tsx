@@ -72,7 +72,7 @@ export const useAreaAccess = (projectId?: string): ((area: Area) => boolean) | u
 
 // The same answer read once, on a press: a list of a hundred links must not follow the viewer's role a hundred times.
 export const areaAccessNow = (): ((area: Area) => boolean) | undefined => {
-  const info = queryClient.getQueryData<MyWorkspaceInfo>(myRoleQuery.options(useWorkspaceStore.getState().selectedWorkspaceId ?? undefined).queryKey);
+  const info = queryClient.getQueryData<MyWorkspaceInfo>(myRoleQuery.options(useWorkspaceStore.getState().selectedWorkspaceId).queryKey);
   if (!info) return undefined;
   const held = projectPermissions(info, undefined);
   return (area) => held.includes(AREA_PERMISSION[area]);

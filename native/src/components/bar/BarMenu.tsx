@@ -65,7 +65,7 @@ const Entry = ({ icon: Icon, label, selected = false, onPress }: EntryProps) => 
   );
 };
 
-// What the bar has no room for: the workspace, search and settings, then every other place the viewer may open.
+// What the bar has no room for: the workspace, search and settings, then where the team works, and All for the rest.
 export const BarMenu = ({ bottom, current, work, admin, onClose }: BarMenuProps) => {
   const router = useRouter();
   const insets = useSafeAreaInsets();

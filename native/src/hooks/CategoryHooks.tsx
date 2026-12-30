@@ -5,7 +5,7 @@ import { defineQuery } from "@/lib/liveQuery";
 
 export const getProjectCategoriesKey = "getProjectCategories";
 
-// A view on the running cycle reads each category's dates; the phone shows no category of its own yet.
+// The board's running cycle, and a view on it, read each category's dates.
 export interface Category {
   id: string;
   project_id: string;

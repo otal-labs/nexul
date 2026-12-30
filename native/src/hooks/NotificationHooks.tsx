@@ -125,7 +125,7 @@ export const useMarkAllNotificationsRead = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: requires("none", () =>
-      api.post(`/api/notifications/read-all?workspace_id=${encodeURIComponent(useWorkspaceStore.getState().selectedWorkspaceId ?? "")}`)),
+      api.post(`/api/notifications/read-all?workspace_id=${encodeURIComponent(useWorkspaceStore.getState().selectedWorkspaceId)}`)),
     onSuccess: () => refreshNotifications(client),
   });
 };
