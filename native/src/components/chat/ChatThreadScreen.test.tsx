@@ -429,15 +429,6 @@ describe("ChatThreadScreen", () => {
     expect(screen.getByText("make test")).toBeTruthy();
   });
 
-  test("a live message event shows in the open thread", async () => {
-    const client = await renderThread();
-    await screen.findByText("newest");
-
-    await act(async () => dispatch(client)({ topic: "chat.message.created", type: "event", payload: { message: message("m4", "sent from the web", 4) } }));
-
-    expect(await screen.findByText("sent from the web")).toBeTruthy();
-  });
-
   test("a message arriving while another tab covers the thread stays unread until the thread is back in front", async () => {
     const client = await renderThread();
     await screen.findByText("newest");

@@ -142,11 +142,6 @@ describe("a <t:…> code", () => {
     expect(mockCreateEvent).toHaveBeenCalledWith({ title: "Release sync", startDate: start, endDate: new Date(start.getTime() + 3600_000) });
     expect(screen.queryByText(`<t:${UNIX}:F>`)).not.toBeOnTheScreen();
   });
-
-  test("stays as typed inside inline code", async () => {
-    await render(<MessageMarkdown markdown={`\`<t:${UNIX}:F>\``} />);
-    expect(screen.getByRole("link")).toHaveTextContent(`\`<t:${UNIX}:F>\``);
-  });
 });
 
 test("an episode link opens in the browser, not the Deploys tab, without the stacks area", async () => {

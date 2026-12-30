@@ -29,6 +29,7 @@ const responses: Record<string, unknown> = {
     { id: "c1", workspace_id: "w1", kind: "channel", name: "general", created_by: "me", created_at: "", updated_at: "" },
     { id: "c2", workspace_id: "w1", kind: "dm", participant_ids: ["me", "ana"], created_by: "me", created_at: "", updated_at: "" },
     { id: "c3", workspace_id: "w1", kind: "voice_channel", name: "standup", created_by: "me", created_at: "", updated_at: "" },
+    { id: "c4", workspace_id: "w1", kind: "interview_thread", name: "Release interview", created_by: "me", created_at: "", updated_at: "" },
   ],
   "/api/chat/unread?workspace_id=w1": { c1: 3 },
 };
@@ -88,13 +89,14 @@ describe("ChatListScreen", () => {
     expect(await screen.findByText("Incident review")).toBeTruthy();
   });
 
-  test("rows show channels and DMs by name with the unread count, and voice channels are left out", async () => {
+  test("rows show channels and DMs by name with the unread count, and voice channels and interviews are left out", async () => {
     await renderScreen();
 
     expect(await screen.findByRole("button", { name: "general" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: "ana" })).toBeTruthy();
     expect(screen.getByLabelText("3 unread")).toBeTruthy();
     expect(screen.queryByText("standup")).toBeNull();
+    expect(screen.queryByText("Threads")).toBeNull();
   });
 
   test("a private channel is named private, a public one is not", async () => {

@@ -11,6 +11,6 @@ test("the type scale is read from global.css", () => {
 });
 
 // A step merged away as a colour took Text's text-foreground with it, so dark mode drew titles black on black.
-test.each(steps)("text-%s keeps the colour beside it and replaces another size", (step) => {
-  expect(cn("text-foreground text-base", `text-${step}`)).toBe(`text-foreground text-${step}`);
+test("every step keeps the colour beside it and replaces another size", () => {
+  expect(steps.map((step) => cn("text-foreground text-base", `text-${step}`))).toEqual(steps.map((step) => `text-foreground text-${step}`));
 });

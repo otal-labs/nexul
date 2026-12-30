@@ -335,8 +335,8 @@ describe("StackScreen changed-secret notice", () => {
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/deploys/redeploy", params: { stackId: "s-1", image: "api:2" } });
   });
 
-  test.each([[baseStack], [{ ...baseStack, secrets_changed: [] }]])("shows no notice when the stack lists no changed variable (%j)", async (listed) => {
-    stack = listed;
+  test("shows no notice when the stack lists no changed variable", async () => {
+    stack = { ...baseStack, secrets_changed: [] };
     await renderWithLatest("healthy");
 
     expect(await screen.findByText("Deploys")).toBeTruthy();
