@@ -271,6 +271,14 @@ describe("InboxScreen", () => {
     expect(mockPush).toHaveBeenCalledWith("/inbox/proposals/p-1", { withAnchor: true });
   });
 
+  test.each([
+    ["memory", "mem-1", "/more/memories/mem-1"],
+    ["automation", "au-1", "/more/automations/au-1"],
+    ["access_review", "access_review", "/more/access-review"],
+  ])("a notice about a %s opens its screen", (subject_type, subject_id, route) => {
+    expect(subjectRoute({ ...docNotification, subject_type, subject_id } as Notification, false)).toBe(route);
+  });
+
   test("tapping an approval notice opens the token's calls", async () => {
     mockInbox([{ ...docNotification, kind: "approval.requested", subject_type: "approval", subject_id: "tok-1", subject_title: "Acme deploy bot asks to run stack_deploy." }], []);
     await renderScreen();

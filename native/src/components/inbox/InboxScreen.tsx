@@ -25,7 +25,6 @@ const isQuestionsNotice = (notification: Notification) =>
 // The subjects that open under the Board tab, which a viewer without tickets:read doesn't have.
 export const BOARD_SUBJECTS: ReadonlySet<string> = new Set([SubjectType.Ticket, SubjectType.SecretFindings, SubjectType.MailAddress, SubjectType.DocsMirror]);
 
-// A memory has no phone screen yet (ticket 11's scope); its notifications mark read with nothing to open.
 // Exported so a tapped push notification can land on the same screen, without duplicating the mapping.
 // A ticket opens on the Board tab, which a viewer without tickets:read doesn't have.
 export const subjectRoute = (notification: Notification, canReadTickets: boolean): Href | null => {
@@ -57,6 +56,9 @@ export const subjectRoute = (notification: Notification, canReadTickets: boolean
   if (notification.subject_type === SubjectType.Backups) return { pathname: "/more/backups", params: { notice: notification.id } };
   // The digest reads its project and week from the notice itself, so a link names only the notice.
   if (notification.subject_type === SubjectType.Shipped) return `/inbox/shipped/${notification.id}`;
+  if (notification.subject_type === SubjectType.Memory) return `/more/memories/${notification.subject_id}`;
+  if (notification.subject_type === SubjectType.Automation) return `/more/automations/${notification.subject_id}`;
+  if (notification.subject_type === SubjectType.AccessReview) return "/more/access-review";
   // Only the project's managers who may see findings are told; the repositories open under the Board, which needs tickets:read.
   if (notification.subject_type === SubjectType.SecretFindings)
     return canReadTickets ? { pathname: "/board/repos/[projectId]", params: { projectId: notification.subject_id, notice: notification.id } } : null;

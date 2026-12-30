@@ -61,6 +61,7 @@ Some notices open the thing to decide:
 - A [proposed memory](/docs/guide/memories/#proposed-memories) opens the project's open proposals, each with its ticket, evidence and lesson, to **Accept** or **Dismiss**.
 - A [call waiting for your approval](/docs/guide/mcp-server/#ask-before-a-risky-call) opens the token's newest calls, each with its tool, its exact arguments (hidden characters shown as escapes) and where it stands. A waiting one takes **Approve once**, or **Deny** with the reason you type; a settled one keeps its arguments folded.
 - A meeting invite, cancellation or reminder opens the meeting.
+- A changed memory opens the memory, an automation that skipped an event opens the automation, and a due access review opens **Access review**.
 - A disk notice opens the machine's disk and memory over the last day, with its disk rule. Switching the rule on or off stays on the web.
 - A secrets notice opens the project's repositories, each opening its findings.
 - A notice that you were put on call, or about a week someone asks about or took, opens the project's weeks, where you [hand over a week](/docs/guide/outages/#hand-over-a-week) or answer someone who asks you to take theirs.
