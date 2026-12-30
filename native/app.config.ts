@@ -90,6 +90,7 @@ const config: ExpoConfig = {
     "./plugins/withReleaseSigning",
     "./plugins/withAndroidShrink",
     "./plugins/withHighRefreshRate",
+    "./plugins/withOpenRequests",
     "expo-secure-store",
     "@react-native-community/datetimepicker",
     // Android tints the white silhouette with this color; the muted foreground token reads on both the light and dark shade.

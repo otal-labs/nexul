@@ -370,7 +370,9 @@ as written. In particular:
   `android/` and installs with `adb install`.
 - `plugins/withHighRefreshRate.ts` has the generated `MainActivity` ask for the
   panel's fastest display mode at the current resolution, since some vendors hold
-  an app they don't know at 60 Hz.
+  an app they don't know at 60 Hz. `plugins/withOpenRequests.ts` lets 64 requests to a
+  server out at once instead of OkHttp's five, which counts requests over HTTP/2 too, with a
+  connection pool as large, or a server without HTTP/2 is dialled again for each burst.
 - Before calling native work done: `bun run lint`, `bun run typecheck`,
   `bun run test` are green, and the screen has been opened on an emulator in
   dark and light, at the default and the largest font size, and with Remove
