@@ -109,8 +109,7 @@ describe("TicketScreen", () => {
     expect(screen.getByText("NEX-12")).toBeTruthy();
     expect(screen.getByText("Open")).toBeTruthy();
     expect(screen.getByText("bug")).toBeTruthy();
-    expect(screen.getByLabelText("Developer, no one")).toBeTruthy();
-    expect(screen.getByLabelText("Tester, no one")).toBeTruthy();
+    expect(screen.queryByLabelText(/^(Developer|Tester), /)).toBeNull();
   });
 
   test.each([
@@ -140,7 +139,6 @@ describe("TicketScreen", () => {
     expect(assign?.props.accessibilityHint).toBe(assignHint);
     expect(screen.queryByRole("button", { name: "More for this ticket" }) === null).toBe(statusHint === undefined);
     expect(screen.getByLabelText(/^Status, Open/)).toBeTruthy();
-    expect(screen.getByLabelText(/^Priority, No priority/)).toBeTruthy();
   });
 
   test("Assign to me sets the viewer as developer", async () => {

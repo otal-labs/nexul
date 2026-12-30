@@ -9,10 +9,8 @@ import { Row } from "@/components/Row";
 import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
-import { Button } from "@/components/ui/button";
-import { Laptop } from "@/components/ui/glyphs";
-import { Text } from "@/components/ui/text";
-import { Well } from "@/components/Well";
+import { CapsuleButton } from "@/components/ui/capsule";
+import { Laptop, Plus } from "@/components/ui/glyphs";
 import { useEnrollComputer, useListComputers } from "@/hooks/ComputerHooks";
 import { computerName, computerReady, computerStateText, type Computer, type ComputerEnrollment } from "@/models/Computer";
 
@@ -35,13 +33,7 @@ export const ComputersScreen = () => {
   return (
     <Screen
       title="Computers"
-      footer={
-        !enrollment && (
-          <Button size="lg" className="flex-1" aria-busy={enroll.isPending} disabled={enroll.isPending} onPress={() => mint(undefined)}>
-            <Text>{enroll.isPending ? "Making the command…" : "Add a computer"}</Text>
-          </Button>
-        )
-      }
+      actions={!enrollment && <CapsuleButton icon={Plus} label={enroll.isPending ? "Making the command" : "Add a computer"} disabled={enroll.isPending} onPress={() => mint(undefined)} />}
     >
       <ScreenScroll>
         <RecordTitle title="Computers" />
@@ -63,16 +55,12 @@ export const ComputersScreen = () => {
             />
           )}
           {listed && listed.length === 0 && !enrollment && <EmptyState icon={Laptop} title="No computers yet" message="Add one to run agents on it." size="compact" />}
-          {listed && listed.length > 0 && (
-            <Well>
-              {listed.map((c) => (
-                <View key={c.id} accessible>
-                  <Row inset leading={<Dot className={stateDot(c)} />} title={computerName(c)} sub={computerStateText(c)} />
-                </View>
-              ))}
-            </Well>
-          )}
         </View>
+        {listed?.map((c) => (
+          <View key={c.id} accessible>
+            <Row leading={<Dot className={stateDot(c)} />} title={computerName(c)} sub={computerStateText(c)} />
+          </View>
+        ))}
       </ScreenScroll>
     </Screen>
   );

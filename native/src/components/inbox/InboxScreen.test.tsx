@@ -122,7 +122,7 @@ describe("InboxScreen", () => {
   test("tapping a change-request notice opens the doc on its changes, and a decided one on the doc", async () => {
     mockInbox([
       { ...docNotification, id: "n-a", kind: "doc.change_proposed", subject_title: "Change requested on Spec" },
-      { ...docNotification, id: "n-b", kind: "doc.change_decided", subject_title: "Change accepted on Spec" },
+      { ...docNotification, id: "n-b", kind: "doc.change_decided", subject_id: "doc-2", subject_title: "Change accepted on Spec" },
     ]);
     await renderScreen();
     await screen.findByText("Change requested on Spec");
@@ -132,7 +132,7 @@ describe("InboxScreen", () => {
 
     expect(mockPush.mock.calls).toEqual([
       ["/more/docs/doc-1?view=changes", { withAnchor: true }],
-      ["/more/docs/doc-1", { withAnchor: true }],
+      ["/more/docs/doc-2", { withAnchor: true }],
     ]);
   });
 

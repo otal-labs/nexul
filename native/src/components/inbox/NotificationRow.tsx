@@ -105,7 +105,6 @@ const SwipeAction = ({ progress, icon, label }: { progress: SharedValue<number>;
 
 const toneOf = (notification: Notification): Tone => {
   const { kind } = notification;
-  if (kind === NotificationKind.PlayRunFinished) return runEnded(notification) ?? "muted";
   if (kind === NotificationKind.PlayRunWaiting || kind === NotificationKind.ApprovalRequested || kind === NotificationKind.PipelineGate) return "brand";
   if (kind === NotificationKind.TicketMentioned || kind === NotificationKind.DocMentioned) return "info";
   return notificationTones[kind] ?? "muted";
@@ -134,7 +133,7 @@ const NotificationRowView = ({ notification, unread, onPress, onMarkRead, onMark
         onPress={() => onPress(notification)}
         className="min-h-[62px] flex-row items-center gap-3 bg-background px-5 py-2 active:bg-card"
       >
-        <Disc icon={notificationKindIcon[notification.kind] ?? Circle} tone={toneOf(notification)} />
+        <Disc icon={notificationKindIcon[notification.kind] ?? Circle} tone={toneOf(notification)} badge={runEnded(notification)} />
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-1.5">
             {unread && <UnreadDot unread />}

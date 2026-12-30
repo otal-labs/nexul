@@ -6,6 +6,7 @@ import type { Conversation, DMLabelContext } from "@nexul/client-core/chat";
 import { personLabel } from "@nexul/client-core/person";
 
 import { Disc } from "@/components/Disc";
+import { AgentAvatar } from "@/components/chat/BotAvatar";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { FileText, Hash, Lock, SquareKanban, Users } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
@@ -24,7 +25,7 @@ interface ConversationRowProps {
 
 const MARK = 38;
 
-// A direct message with one other person leads with their avatar; everything else with its kind on a quiet disc.
+// A direct message with one other person leads with their face, and a thread with the face of whoever spoke last.
 const ConversationMark = ({ conversation, dmCtx }: Pick<ConversationRowProps, "conversation" | "dmCtx">) => {
   const others = (conversation.participant_ids ?? []).filter((id) => id !== dmCtx.currentUserId);
   const other = conversation.kind === "dm" && others.length === 1 && others[0];
@@ -34,6 +35,9 @@ const ConversationMark = ({ conversation, dmCtx }: Pick<ConversationRowProps, "c
     (conversation.kind === "ticket_thread" && SquareKanban) ||
     (conversation.kind === "doc_thread" && FileText) ||
     Hash;
+  const { last_author_id: author, last_author_kind: by } = conversation;
+  if (conversation.kind !== "channel" && by === "agent") return <AgentAvatar size={MARK} />;
+  if (conversation.ticket_id && by === "user" && author) return <PersonAvatar person={dmCtx.resolvePerson(author)} size={MARK} />;
   if (other) return <PersonAvatar person={dmCtx.resolvePerson(other)} size={MARK} />;
   return <Disc icon={icon} size={MARK} />;
 };
@@ -41,10 +45,11 @@ const ConversationMark = ({ conversation, dmCtx }: Pick<ConversationRowProps, "c
 // Who said the last thing and what: the viewer as You, and nobody named where only two people talk.
 const lastLine = (c: Conversation, { currentUserId, resolvePerson }: DMLabelContext): string => {
   if (!c.last_message) return c.ticket_key ?? "";
-  const mine = c.last_author_id === currentUserId;
-  const name = mine ? "You" : c.last_author_id && personLabel(resolvePerson(c.last_author_id));
+  const person = c.last_author_kind === "user" && c.last_author_id;
+  const mine = person === currentUserId;
   const pair = c.kind === "dm" && (c.participant_ids?.length ?? 0) <= 2;
-  return [c.ticket_key && `${c.ticket_key} · `, name && (mine || !pair) && `${name}: `, c.last_message].filter(Boolean).join("");
+  const spokeAs = (mine && "You") || (person && !pair && personLabel(resolvePerson(person))) || (!person && c.last_author_name);
+  return [c.ticket_key && `${c.ticket_key} · `, spokeAs && `${spokeAs}: `, c.last_message].filter(Boolean).join("");
 };
 
 const ConversationRowView = ({ conversation, unreadCount, dmCtx }: ConversationRowProps) => {

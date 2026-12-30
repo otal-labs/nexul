@@ -26,21 +26,40 @@ const sameSubject = (a: Notification, b: Notification) => a.subject_type === b.s
 export const noticesAbout = (notifications: Notification[], notice: Notification) => notifications.filter((n) => sameSubject(n, notice));
 
 export interface NoticeRow {
+  kind: "notice";
   latest: Notification;
   // Any notice about the same thing still is.
   unread: boolean;
 }
 
 // One row per thing a notice is about, at its newest word: a ticket worked on all day is one row and not ten.
-export const noticeRows = (notifications: Notification[]): NoticeRow[] => {
+const noticeRows = (notifications: Notification[]): NoticeRow[] => {
   const rows = new Map<string, NoticeRow>();
   for (const notice of notifications) {
     const key = `${notice.subject_type}:${notice.subject_id}`;
     const row = rows.get(key);
-    if (!row) rows.set(key, { latest: notice, unread: !notice.read });
+    if (!row) rows.set(key, { kind: "notice", latest: notice, unread: !notice.read });
     if (row && !notice.read) row.unread = true;
   }
   return [...rows.values()];
+};
+
+export type FeedRow = NoticeRow | { kind: "head"; title: string };
+
+const DAY = 86_400_000;
+
+// The rows under the time they fall in, seen from the start of the reader's day.
+export const noticeFeed = (notifications: Notification[], today: number): FeedRow[] => {
+  const spanOf = ({ latest }: NoticeRow) => {
+    const at = Date.parse(latest.created_at);
+    if (at >= today) return "Today";
+    return at >= today - 6 * DAY ? "This week" : "Earlier";
+  };
+  return noticeRows(notifications).flatMap((row, i, all): FeedRow[] => {
+    const span = spanOf(row);
+    const before = all[i - 1];
+    return before && spanOf(before) === span ? [row] : [{ kind: "head", title: span }, row];
+  });
 };
 
 // A run's notice arrives as one sentence, "Fix with AI finished on ACME-12".

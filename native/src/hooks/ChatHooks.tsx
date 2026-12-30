@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useIsFocused } from "expo-router";
 import { useEffect, useRef } from "react";
 
-import { applyReaction, conversationLabel, dropUnsent, handBack, upsertMessage, type Conversation, type DMLabelContext, type UnreadCounts, type PostMessageInput } from "@nexul/client-core/chat";
+import { applyReaction, conversationLabel, dropUnsent, handBack, upsertMessage, type AuthorKind, type Conversation, type DMLabelContext, type UnreadCounts, type PostMessageInput } from "@nexul/client-core/chat";
 import { linksNewTicket, renameMessageTicket } from "@nexul/client-core/messageTicket";
 import { requires } from "@nexul/client-core/requires";
 import { pauseReads } from "@nexul/client-core/pausedReads";
@@ -52,6 +52,8 @@ const conversationsQuery = defineQuery({
           last_message: messageLine(message.body),
           last_message_at: message.created_at,
           last_author_id: message.author_id,
+          last_author_kind: message.author_kind as AuthorKind,
+          last_author_name: message.author_name,
         }),
     },
     // A ticket's thread follows it into another workspace, so the list showing it and the one gaining it reread.

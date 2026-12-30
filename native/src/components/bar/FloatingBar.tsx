@@ -1,3 +1,4 @@
+import { usePathname } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { useEffect, useState } from "react";
 import { BackHandler, Keyboard, Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
@@ -32,7 +33,11 @@ const TABS: Record<string, { label: string; icon: Glyph; on: Glyph }> = {
 // Four places and a switch, then the Now mark. The switch opens the bar into the menu of everything else.
 export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
   const insets = useSafeAreaInsets();
-  const [open, setOpen] = useState(false);
+  const path = usePathname();
+  // Open over the page it was opened on, so a notice or a link that moves the app leaves no menu behind.
+  const [openOn, setOpenOn] = useState<string>();
+  const open = openOn === path;
+  const close = () => setOpenOn(undefined);
   const [width, setWidth] = useState(0);
   const hidden = useBarStore((s) => s.hiders > 0);
   const [foreground, soft] = useCSSVariable(["--color-foreground", "--color-soft-foreground"]);
@@ -51,7 +56,7 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
   useEffect(() => {
     if (!open) return;
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      setOpen(false);
+      setOpenOn(undefined);
       return true;
     });
     return () => back.remove();
@@ -60,7 +65,7 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
   const press = (name: string, key: string) => {
     if (name === "more") {
       Keyboard.dismiss();
-      setOpen(true);
+      setOpenOn(path);
       return;
     }
     const event = navigation.emit({ type: "tabPress", target: key, canPreventDefault: true });
@@ -97,7 +102,7 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
                       aria-expanded={route.name === "more" ? open : undefined}
                       aria-label={`${tab?.label ?? (on && place ? `${place.label}, open the menu` : "Menu")}${count > 0 ? `, ${count} unread` : ""}`}
                       onPress={() => press(route.name, route.key)}
-                      onLongPress={() => setOpen(true)}
+                      onLongPress={() => setOpenOn(path)}
                       className="flex-1 items-center justify-center rounded-full"
                     >
                       <Icon size={23} color={String(on ? foreground : soft)} />
@@ -111,7 +116,7 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
           </View>
         </Animated.View>
       )}
-      {open && <BarMenu bottom={bottom} inset={showNow ? BAR_HEIGHT + 10 : 0} current={current} work={work} admin={admin} unread={unread?.count ?? 0} onClose={() => setOpen(false)} />}
+      {open && <BarMenu bottom={bottom} inset={showNow ? BAR_HEIGHT + 10 : 0} current={current} work={work} admin={admin} unread={unread?.count ?? 0} onClose={close} />}
     </View>
   );
 };

@@ -38,6 +38,8 @@ export interface Conversation {
   last_message?: string;
   last_message_at?: string;
   last_author_id?: string;
+  last_author_kind?: AuthorKind;
+  last_author_name?: string | undefined;
   // Set on an interview thread, and on a stack thread to the stack's project.
   project_id?: string;
   // Only set on a stack thread.
