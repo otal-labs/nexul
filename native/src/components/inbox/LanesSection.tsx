@@ -15,7 +15,9 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
+import { ticketQuery } from "@/hooks/TicketHooks";
 import { useFetchLane } from "@/hooks/TicketLaneHooks";
+import { useReadAhead } from "@/lib/readAhead";
 import { cn } from "@/lib/utils";
 import { laneRowRoute, type LaneTicket } from "@/models/TicketLane";
 
@@ -27,6 +29,12 @@ const MAX = 100;
 const LaneRow = ({ item, prefix }: { item: LaneItem<LaneTicket>; prefix: string | undefined }) => {
   const router = useRouter();
   const { ticket, pr } = item;
+  const readAhead = useReadAhead();
+  const route = laneRowRoute(item);
+  const open = () => {
+    if (route.startsWith("/board/ticket/")) readAhead(ticketQuery.options(ticket.id, ""));
+    router.push(route as Href, { withAnchor: true });
+  };
   const key = prefix ? `${prefix}-${ticket.number}` : `#${ticket.number}`;
   const why = `${laneWhy({ ...item, claim: ticket.claim })}${pr ? ` #${pr.number}` : ""}`;
   return (
@@ -34,7 +42,7 @@ const LaneRow = ({ item, prefix }: { item: LaneItem<LaneTicket>; prefix: string 
       <Pressable
         role="button"
         aria-label={`${ticket.title}, ${key}, ${why}`}
-        onPress={() => router.push(laneRowRoute(item) as Href, { withAnchor: true })}
+        onPress={open}
         className="min-h-14 min-w-0 flex-1 flex-row gap-3 px-5 py-2.5 active:bg-accent"
       >
         <View className="h-6 w-2 items-center justify-center">

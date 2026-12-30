@@ -36,11 +36,12 @@ import { useFetchTicketAgents } from "@/hooks/PlayQueueHooks";
 import { useFetchProjects, useRevokedProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchProvenTickets } from "@/hooks/TicketEvidenceHooks";
-import { useFetchBoardTickets, useUpdateTicketStatus } from "@/hooks/TicketHooks";
+import { ticketQuery, useFetchBoardTickets, useUpdateTicketStatus } from "@/hooks/TicketHooks";
 import { useFetchSubProgress } from "@/hooks/TicketLinkHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { useFetchTicketViews, useViewContext } from "@/hooks/TicketViewHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
+import { useReadAhead } from "@/lib/readAhead";
 import { effectiveProject } from "@/models/Project";
 import { useBoardStore } from "@/stores/boardStore";
 
@@ -102,7 +103,14 @@ export const BoardScreen = () => {
   );
   const projectId = project?.id;
   const toggleSection = useCallback((statusId: string, open: boolean) => projectId && setFolded(projectId, statusId, open), [projectId, setFolded]);
-  const openTicket = useCallback((id: string) => router.push(`/board/ticket/${id}`), [router]);
+  const readAhead = useReadAhead();
+  const openTicket = useCallback(
+    (id: string) => {
+      readAhead(ticketQuery.options(id, ""));
+      router.push(`/board/ticket/${id}`);
+    },
+    [router, readAhead],
+  );
   // mutate is stable, unlike the mutation's result object, so the drag context keeps its identity across renders.
   const { mutate: updateStatus, error: updateError } = useUpdateTicketStatus();
   const moveTicket = useCallback((id: string, status: string) => updateStatus({ id, status }), [updateStatus]);
