@@ -21,7 +21,7 @@ import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { settle } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-const PAD = 4;
+const PAD = 5;
 
 const TABS: Record<string, { label: string; icon: Glyph; on: Glyph }> = {
   inbox: { label: "Inbox", icon: InboxBar, on: InboxFilled },
@@ -95,7 +95,7 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
           <View pointerEvents="box-none" className="flex-row gap-2.5">
             <View
               role="tablist"
-              onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width - 2)}
+              onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
               style={{ height: BAR_HEIGHT, padding: PAD }}
               className="flex-1 flex-row"
             >

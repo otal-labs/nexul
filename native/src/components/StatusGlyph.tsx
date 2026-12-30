@@ -4,7 +4,7 @@ import { useCSSVariable } from "uniwind";
 import { StatusBacklog, StatusDone, StatusProgress, StatusReview, StatusTesting, type Glyph } from "@/components/ui/glyphs";
 
 const MARKS: Record<StatusKind, { icon: Glyph; ink: string }> = {
-  [StatusKind.Backlog]: { icon: StatusBacklog, ink: "--color-faint" },
+  [StatusKind.Backlog]: { icon: StatusBacklog, ink: "--color-muted-foreground" },
   [StatusKind.Progress]: { icon: StatusProgress, ink: "--color-info" },
   [StatusKind.Review]: { icon: StatusReview, ink: "--color-warning-mark" },
   [StatusKind.Testing]: { icon: StatusTesting, ink: "--color-merged" },
