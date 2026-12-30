@@ -7,7 +7,6 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 jest.mock("expo-router", () => ({
-  Stack: { Screen: () => null },
   useRouter: () => ({ push: jest.fn() }),
   useLocalSearchParams: () => ({ notice: "n-9" }),
 }));
