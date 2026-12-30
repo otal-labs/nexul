@@ -17,16 +17,10 @@ export const HeaderTitle = ({ title, note, leading, trailing, onPress, hint }: H
   const name = (
     <>
       {leading}
-      <View className="shrink">
-        <Text role="heading" numberOfLines={1} maxFontSizeMultiplier={1.3} className="font-display text-screen-title tracking-[-0.4px]">
-          {title}
-        </Text>
-        {!!note && (
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className="-mt-1 text-row text-muted-foreground">
-            {note}
-          </Text>
-        )}
-      </View>
+      <Text role="heading" numberOfLines={1} maxFontSizeMultiplier={1.3} className="shrink font-display text-screen-title tracking-[-0.4px]">
+        {title}
+        {!!note && <Text className="font-display text-screen-title text-muted-foreground">{` ${note}`}</Text>}
+      </Text>
       {trailing}
     </>
   );

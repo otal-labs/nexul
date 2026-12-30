@@ -17,7 +17,7 @@ export const TicketPersonChip = ({ role, holder }: { role: TicketRole; holder: T
     <>
       {holder.key !== "" && (
         <Chip leading={<PersonAvatar person={person} size={20} />} label={name} aria-label={`${ROLES[role]}, ${name}`}>
-          {role === TicketRole.Tester && <Text className="text-label text-muted-foreground">tester</Text>}
+          {role === TicketRole.Tester && <Text className="text-label text-soft-foreground">tester</Text>}
         </Chip>
       )}
     </>

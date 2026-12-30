@@ -35,7 +35,7 @@ interface ScreenProps {
   root?: boolean;
   // A pushed screen that is a place and not a record: its name stands large beside the way back.
   place?: boolean;
-  // Whose place it is, under its name: the project, the stack.
+  // Whose place it is, quiet after its name: the project, the stack.
   note?: string | undefined;
   // Beside a root's title: the board's project mark and its switcher.
   leading?: ReactNode;
@@ -67,7 +67,9 @@ export const Screen = ({ title, eyebrow, root = false, place = false, note, lead
     setCollapsed(now);
   }, []);
 
-  const top = insets.top + HEADER_HEIGHT;
+  const header = insets.top + HEADER_HEIGHT;
+  // A place starts on rows, with no title of its own to stand between them and the header.
+  const top = header + (place ? 8 : 0);
   // A composer grows with its text, and what scrolls behind it makes the same room.
   const bottom = insets.bottom + (footer ? footerHeight + FOOTER_GAP : BAR_CLEARANCE);
   const space = useMemo(() => ({ top, bottom, onScroll }), [top, bottom, onScroll]);
@@ -76,8 +78,8 @@ export const Screen = ({ title, eyebrow, root = false, place = false, note, lead
     <View className="flex-1 bg-background">
       <ScreenContext value={space}>{children}</ScreenContext>
       <View pointerEvents="box-none" className="absolute inset-x-0 top-0">
-        <View pointerEvents="none" style={{ height: top - 4 }} className="absolute inset-x-0 top-0 bg-background" />
-        <View pointerEvents="none" style={{ top: top - 4 }} className="absolute inset-x-0 h-3 bg-linear-to-b from-background to-background/0" />
+        <View pointerEvents="none" style={{ height: header - 4 }} className="absolute inset-x-0 top-0 bg-background" />
+        <View pointerEvents="none" style={{ top: header - 4 }} className="absolute inset-x-0 h-3 bg-linear-to-b from-background to-background/0" />
         <View pointerEvents="box-none" style={{ marginTop: insets.top, height: HEADER_HEIGHT }} className="flex-row items-center gap-2.5 px-4">
           {!root && (
             <Capsule>
@@ -109,7 +111,7 @@ export const Screen = ({ title, eyebrow, root = false, place = false, note, lead
       </View>
       {!!footer && (
         <View pointerEvents="box-none" className="absolute inset-x-0 bottom-0">
-          <View pointerEvents="none" style={{ height: bottom + 22 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-80% to-background/0" />
+          <View pointerEvents="none" style={{ height: bottom + 36 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-72% to-background/0" />
           <View
             pointerEvents="box-none"
             onLayout={(e: LayoutChangeEvent) => setFooterHeight(Math.round(e.nativeEvent.layout.height))}

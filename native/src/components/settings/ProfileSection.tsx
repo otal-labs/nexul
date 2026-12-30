@@ -14,7 +14,7 @@ export const ProfileSection = () => {
   const name = user ? user.display_name || user.name || user.login : "";
 
   return (
-    <View className="flex-row items-center gap-3.5 px-5 pb-4 pt-3">
+    <View className="flex-row items-center gap-3.5 px-5 pb-4 pt-1.5">
       {isPending && <LoadingDisplay message="Loading your profile" />}
       {error && <ErrorDisplay error={error} className="px-0" />}
       {user && (

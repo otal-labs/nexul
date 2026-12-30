@@ -78,7 +78,7 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
   const bottom = insets.bottom + 8;
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {!hidden && <View pointerEvents="none" style={{ height: bottom + BAR_HEIGHT + (open ? 60 : 36) }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-80% to-background/0" />}
+      {!hidden && <View pointerEvents="none" style={{ height: bottom + BAR_HEIGHT + (open ? 72 : 50) }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-72% to-background/0" />}
       {/* Under the bar, which stays in reach while the menu is open. */}
       {open && <BarMenu bottom={bottom + BAR_HEIGHT + 10} current={current} work={work} admin={admin} onClose={close} />}
       {/* Hidden and not unmounted: mounting it again on every way back sent its reads again. */}
