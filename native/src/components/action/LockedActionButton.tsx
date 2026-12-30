@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { TextClassContext } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
-interface LockedActionButtonProps extends Pick<ButtonProps, "variant" | "size"> {
+interface LockedActionButtonProps extends Pick<ButtonProps, "variant" | "size" | "hitSlop"> {
   className?: string | undefined;
   children: ReactNode;
   name: string;
@@ -17,7 +17,7 @@ interface LockedActionButtonProps extends Pick<ButtonProps, "variant" | "size"> 
 }
 
 // aria-disabled, never disabled, so a tap still reaches onPress to explain why; the size stays the live button's 44pt.
-export const LockedActionButton = ({ name, reason, label, variant, size, className, children }: LockedActionButtonProps) => {
+export const LockedActionButton = ({ name, reason, label, variant, size, hitSlop, className, children }: LockedActionButtonProps) => {
   const ref = useRef<View>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
 
@@ -32,6 +32,7 @@ export const LockedActionButton = ({ name, reason, label, variant, size, classNa
         ref={ref}
         variant={variant}
         size={size}
+        hitSlop={hitSlop}
         aria-disabled
         aria-label={label}
         accessibilityHint={reason}

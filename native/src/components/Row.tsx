@@ -46,7 +46,13 @@ export const Row = ({ title, sub, leading, trailing, chevron = false, inset = fa
       {chevron && <Icon as={ChevronRight} className="size-4 text-faint" />}
     </>
   );
-  if (!onPress) return <View className={frame}>{body}</View>;
+  const spoken = press["aria-label"];
+  if (!onPress)
+    return (
+      <View accessible={!!spoken} aria-label={spoken} className={frame}>
+        {body}
+      </View>
+    );
   return (
     <Pressable role="button" onPress={onPress} className={cn(frame, "active:bg-accent")} {...press}>
       {body}
