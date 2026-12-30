@@ -263,6 +263,8 @@ as written. In particular:
 - A row that opens a record starts its read on the press: `useReadAhead()` with the
   definition's options, before `router.push`, and the screen joins that request. On
   the press and not the touch, since a touch also starts every scroll.
+- No tap waits for the server before the screen moves. Where the tap doesn't know the record yet, the screen it opens finds
+  it and shows its own wait: `/board/run/waiting` finds the run that asks, `/chat/new` makes a ticket's thread.
 - A change that a refusal can simply put back shows on the tap: `shownAtOnce` (`src/lib/shownAtOnce.ts`) for one cached
   answer, `shownOnTicket` in `TicketChangeHooks.tsx` for a ticket, which stands in the board's list and in its own record.
   Both stop the reads still out, so an older answer can't flip it back, and the screen says why it was refused

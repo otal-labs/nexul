@@ -15,11 +15,10 @@ import type { Ticket } from "@/models/Ticket";
 interface TicketFooterProps {
   ticket: Ticket;
   onOpenThread: () => void;
-  opening: boolean;
 }
 
 // The two things a ticket is opened for: talking about it, and taking it while nobody holds it.
-export const TicketFooter = ({ ticket, onOpenThread, opening }: TicketFooterProps) => {
+export const TicketFooter = ({ ticket, onOpenThread }: TicketFooterProps) => {
   const { data: me } = useFetchMe(true);
   const setPerson = useSetTicketPerson();
   return (
@@ -28,7 +27,6 @@ export const TicketFooter = ({ ticket, onOpenThread, opening }: TicketFooterProp
         role="button"
         aria-label="Message the thread"
         accessibilityHint="Opens the ticket's thread in Chat"
-        disabled={opening}
         onPress={onOpenThread}
         className={cn("h-[58px] min-w-0 flex-1 flex-row items-center gap-2.5 rounded-full pl-4 pr-3 active:bg-float-selected", FLOAT)}
       >

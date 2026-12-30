@@ -1,6 +1,9 @@
 import type { ChatMessage, Conversation, UnreadCounts } from "@nexul/client-core/chat";
 import type { HandoffState } from "@nexul/client-core/handoffs";
 
+// Stands for a ticket's thread the phone doesn't know yet, which its screen opens.
+export const NEW_THREAD = "new";
+
 export interface Message extends ChatMessage {
   // Only an Agent reply that handed work to other agents carries it (ADR 0116).
   handoffs?: Handoff[];

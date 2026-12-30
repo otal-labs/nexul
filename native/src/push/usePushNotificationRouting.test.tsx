@@ -1,9 +1,7 @@
-import { onlineManager } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import * as Notifications from "expo-notifications";
 
 import { api } from "@/api/client";
-import { getMeKey } from "@/hooks/AuthHooks";
 import { getNotificationsKey } from "@/hooks/NotificationHooks";
 import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
 import { dropAnswers } from "@/lib/keptAnswers";
@@ -82,7 +80,7 @@ describe("usePushNotificationRouting", () => {
 
     await waitFor(() => expect(mockPush).toHaveBeenNthCalledWith(2, "/board/ticket/t1", { withAnchor: true }));
     expect(mockPush).toHaveBeenNthCalledWith(1, "/inbox");
-    expect(api.get).not.toHaveBeenCalled();
+    expect(jest.mocked(api.get).mock.calls).toEqual([["/api/tickets/t1"]]);
   });
 
   test("a tap on a meeting notification opens it from the Inbox without reading the viewer's role", async () => {
@@ -139,68 +137,19 @@ describe("usePushNotificationRouting", () => {
     await waitFor(() => expect(mockPush).toHaveBeenNthCalledWith(2, { pathname: "/board/project/[id]", params: { id: "p-1" } }, { withAnchor: true }));
   });
 
-  describe("a needs-your-answer push", () => {
-    const waiting = { ...notification, kind: "play.run_waiting", subject_title: "Triage needs your answer on Fix login" };
-    const question = { request_id: "r", questions: [{ id: "q1", text: "Ship it?", options: [] }], asked_at: "" };
-    const run = (id: string, starter: string, extra: object = {}) => ({ id, starter_id: starter, state: "waiting", question, ...extra });
-    const signedIn = () => {
-      queryClient.setQueryData([getNotificationsKey, "ws-1"], [waiting]);
-      queryClient.setQueryData([getMyRoleKey, "ws-1"], ticketReader);
-      queryClient.setQueryData([getMeKey], { user: { id: "u1" } });
-    };
+  // The run is found by the screen it opens on, so the tap waits for no read of its own.
+  test.each([
+    ["ticket", "t1", "/board/run/[id]"],
+    ["doc", "d1", "/more/runs/[id]"],
+  ])("a needs-your-answer push on a %s opens the run's screen before any read", async (type, target, pathname) => {
+    queryClient.setQueryData([getNotificationsKey, "ws-1"], [{ ...notification, kind: "play.run_waiting", subject_type: type, subject_id: target }]);
+    queryClient.setQueryData([getMyRoleKey, "ws-1"], ticketReader);
+    await renderHook(() => usePushNotificationRouting());
 
-    test.each([
-      ["the run lookup fails", () => Promise.reject(new Error("offline"))],
-      ["its question was answered", async () => [run("run-1", "u1", { question: { ...question, answer: { answers: {} } } })]],
-      ["its run ended", async () => [run("run-1", "u1", { state: "failed" })]],
-      // The notice goes to the run's starter alone, so a teammate's waiting run is never the one it was about.
-      ["only a teammate's run waits", async () => [run("run-2", "u2")]],
-    ])("opens the ticket when %s", async (_case, runs) => {
-      signedIn();
-      jest.mocked(api.get).mockImplementation(runs as never);
-      await renderHook(() => usePushNotificationRouting());
+    await act(async () => responseListener?.(respond({ notification_id: "n1" })));
 
-      responseListener?.(respond({ notification_id: "n1" }));
-
-      await waitFor(() => expect(mockPush).toHaveBeenNthCalledWith(2, "/board/ticket/t1", { withAnchor: true }));
-    });
-
-    test("opens the ticket at once while offline, without waiting for the network", async () => {
-      signedIn();
-      onlineManager.setOnline(false);
-      jest.mocked(api.get).mockRejectedValue(new TypeError("Network request failed"));
-      try {
-        await renderHook(() => usePushNotificationRouting());
-
-        responseListener?.(respond({ notification_id: "n1" }));
-
-        await waitFor(() => expect(mockPush).toHaveBeenNthCalledWith(2, "/board/ticket/t1", { withAnchor: true }));
-      } finally {
-        onlineManager.setOnline(true);
-      }
-    });
-
-    test("opens the viewer's own waiting run on the ticket, past a teammate's", async () => {
-      signedIn();
-      jest.mocked(api.get).mockResolvedValue([run("run-2", "u2"), run("run-1", "u1")]);
-      await renderHook(() => usePushNotificationRouting());
-
-      responseListener?.(respond({ notification_id: "n1" }));
-
-      await waitFor(() => expect(mockPush).toHaveBeenNthCalledWith(2, "/board/run/run-1", { withAnchor: true }));
-      expect(api.get).toHaveBeenCalledWith("/api/plays/runs?target_type=ticket&target_id=t1&steps=last");
-    });
-
-    test("opens a doc's waiting run on More", async () => {
-      signedIn();
-      queryClient.setQueryData([getNotificationsKey, "ws-1"], [{ ...waiting, subject_type: "doc", subject_id: "d1" }]);
-      jest.mocked(api.get).mockResolvedValue([run("run-3", "u1")]);
-      await renderHook(() => usePushNotificationRouting());
-
-      responseListener?.(respond({ notification_id: "n1" }));
-
-      await waitFor(() => expect(mockPush).toHaveBeenNthCalledWith(2, "/more/runs/run-3", { withAnchor: true }));
-    });
+    expect(mockPush).toHaveBeenNthCalledWith(2, { pathname, params: { id: "waiting", type, target } }, { withAnchor: true });
+    expect(api.get).not.toHaveBeenCalled();
   });
 
   test("a question's button pressed while the app is open answers it and opens nothing", async () => {

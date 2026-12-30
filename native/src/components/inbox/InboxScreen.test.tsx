@@ -12,10 +12,8 @@ jest.mock("@/api/client", () => ({
 }));
 
 const mockPush = jest.fn();
-let mockFocused = true;
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
-  useNavigation: () => ({ isFocused: () => mockFocused }),
 }));
 
 const ticketNotification = {
@@ -66,7 +64,6 @@ beforeEach(() => {
   jest.mocked(api.get).mockReset();
   jest.mocked(api.post).mockReset();
   mockPush.mockReset();
-  mockFocused = true;
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
 });
 
@@ -283,42 +280,6 @@ describe("InboxScreen", () => {
     expect(subjectRoute({ ...docNotification, subject_type, subject_id } as Notification, false)).toBe(route);
   });
 
-  describe("while the run a question belongs to is looked up", () => {
-    let answer: (runs: unknown[]) => void;
-    beforeEach(async () => {
-      mockInbox([{ ...docNotification, kind: "play.run_waiting" }, { ...docNotification, id: "n3", subject_id: "doc-2", subject_title: "Roadmap" }]);
-      const serve = jest.mocked(api.get).getMockImplementation();
-      const runs = new Promise((resolve) => (answer = resolve));
-      jest.mocked(api.get).mockImplementation((path: string) => (path.startsWith("/api/plays/runs?") ? (runs as Promise<never>) : (serve?.(path) as Promise<never>)));
-      queryClient.setQueryData(["getMe"], { user: { id: "u1" } });
-      await renderScreen();
-      await userEvent.setup().press(await screen.findByRole("button", { name: /Spec/ }));
-      expect(mockPush).not.toHaveBeenCalled();
-    });
-    afterEach(() => queryClient.clear());
-
-    test("a second tap opens one screen", async () => {
-      await userEvent.setup().press(screen.getByRole("button", { name: /Spec/ }));
-      await act(async () => answer([]));
-
-      expect(mockPush.mock.calls).toEqual([["/more/docs/doc-1", { withAnchor: true }]]);
-    });
-
-    test("a tap on another notice opens that one alone", async () => {
-      await userEvent.setup().press(screen.getByRole("button", { name: /Roadmap/ }));
-      await act(async () => answer([]));
-
-      expect(mockPush.mock.calls).toEqual([["/more/docs/doc-2", { withAnchor: true }]]);
-    });
-
-    test("someone who has left the inbox stays where they went", async () => {
-      mockFocused = false;
-      await act(async () => answer([]));
-
-      expect(mockPush).not.toHaveBeenCalled();
-    });
-  });
-
   test("tapping an approval notice opens the token's calls", async () => {
     mockInbox([{ ...docNotification, kind: "approval.requested", subject_type: "approval", subject_id: "tok-1", subject_title: "Acme deploy bot asks to run stack_deploy." }], []);
     await renderScreen();
@@ -374,6 +335,24 @@ describe("InboxScreen", () => {
 
     expect(api.post).toHaveBeenCalledWith("/api/notifications/n1/read");
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  // Neither tap waits for the server: the question's run is found by its own screen, and the ticket's text is asked for first.
+  test("a question's notice opens its run with no read, and a ticket's asks for the ticket before anything else", async () => {
+    mockInbox([{ ...ticketNotification, kind: "play.run_waiting", subject_title: "Triage" }, { ...ticketNotification, id: "n3", subject_id: "t-3", subject_title: "Fix login" }]);
+    jest.mocked(api.post).mockReturnValue(new Promise(() => undefined));
+    await renderScreen();
+    const question = await screen.findByText(/Triage/);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/projects?workspace_id=ws-1"));
+    jest.mocked(api.get).mockClear();
+
+    await fireEvent.press(question);
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/board/run/[id]", params: { id: "waiting", type: "ticket", target: "t-1" } }, { withAnchor: true });
+    expect(api.get).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByText(/Fix login/));
+    expect(mockPush).toHaveBeenLastCalledWith("/board/ticket/t-3", { withAnchor: true });
+    expect(jest.mocked(api.get).mock.calls[0]).toEqual(["/api/tickets/t-3"]);
   });
 
   test("mark all read marks only the selected workspace read", async () => {

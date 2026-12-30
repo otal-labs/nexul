@@ -5,8 +5,9 @@ import { useEffect } from "react";
 
 import { AREA_PERMISSION, projectPermissions } from "@nexul/client-core/permissions";
 
-import { BOARD_SUBJECTS, subjectRoute, waitingRunRoute } from "@/components/inbox/InboxScreen";
+import { BOARD_SUBJECTS, noticeRoute, noticeTicket } from "@/components/inbox/InboxScreen";
 import { findNotification } from "@/hooks/NotificationHooks";
+import { ticketQuery } from "@/hooks/TicketHooks";
 import { myRoleQuery, workspacesQuery } from "@/hooks/WorkspaceHooks";
 import { queryClient } from "@/lib/queryClient";
 import type { Workspace } from "@/models/Workspace";
@@ -60,7 +61,9 @@ const openNotification = async (notificationId: string, router: ImperativeRouter
   await enterWorkspace(notification.workspace_id, navigation);
   // Only a route under the Board depends on the viewer's role; anything else opens without reading it.
   const ticketsReadable = BOARD_SUBJECTS.has(notification.subject_type) && (await canReadTickets(notification.workspace_id));
-  const target = (await waitingRunRoute(notification, ticketsReadable)) ?? subjectRoute(notification, ticketsReadable);
+  const target = noticeRoute(notification, ticketsReadable);
+  const ticket = noticeTicket(notification);
+  if (target && ticket) void queryClient.prefetchQuery(ticketQuery.options(ticket, ""));
   if (target) router.push(target, { withAnchor: true });
 };
 

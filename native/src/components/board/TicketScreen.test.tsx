@@ -9,6 +9,7 @@ import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { StatusPickerScreen } from "@/components/board/StatusPickerScreen";
 import { TicketScreen } from "@/components/board/TicketScreen";
+import { getChatConversationsKey } from "@/hooks/ChatHooks";
 import { getProjectsKey } from "@/hooks/ProjectHooks";
 import { getTicketsByProjectKey } from "@/hooks/TicketHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
@@ -71,6 +72,7 @@ const mockGet = (url: string) => {
   if (url.startsWith("/api/projects/")) return Promise.resolve(project);
   if (url.startsWith("/api/statuses")) return Promise.resolve(statuses);
   if (url.startsWith("/api/ticket-types")) return Promise.resolve(ticketTypes);
+  if (url.startsWith("/api/chat/conversations/c-7/messages")) return Promise.resolve([]);
   throw new Error(`unexpected GET ${url}`);
 };
 
@@ -100,6 +102,23 @@ beforeEach(() => {
   mockPush.mockReset();
   mockBack.mockReset();
   mockParams = { id: "t-1" };
+});
+
+describe("Message the thread", () => {
+  // The thread's own screen makes the thread, so the tap posts nothing and moves at once.
+  test.each([
+    ["one the phone knows", [{ id: "c-7", ticket_id: "t-1" }], { id: "c-7" }],
+    ["one it doesn't", [], { id: "new", ticket: "t-1" }],
+  ])("opens %s before the server answers anything", async (_case, conversations, params) => {
+    const client = await renderScreen();
+    await screen.findByText("Fix login");
+    client.setQueryData([getChatConversationsKey, "ws-1"], conversations);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Message the thread" }));
+
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/chat/[id]", params }, { withAnchor: true });
+    expect(api.post).not.toHaveBeenCalled();
+  });
 });
 
 describe("TicketScreen", () => {

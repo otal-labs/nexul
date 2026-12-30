@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { PixelRatio } from "react-native";
 
 import { api } from "@/api/client";
@@ -27,9 +27,12 @@ jest.mock("expo-network", () => ({
 
 const mockPush = jest.fn();
 let mockInFront = true;
+let mockParams: Record<string, string> = { id: "c1" };
+const mockNavigation = { setParams: jest.fn() };
 jest.mock("expo-router", () => ({
   useIsFocused: () => mockInFront,
-  useLocalSearchParams: () => ({ id: "c1" }),
+  useLocalSearchParams: () => mockParams,
+  useNavigation: () => mockNavigation,
   useRouter: () => ({ push: mockPush }),
 }));
 jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
@@ -129,6 +132,28 @@ describe("ChatThreadScreen", () => {
     useWorkspaceStore.setState({ selectedWorkspaceId: "w1" });
     thread = [message("m1", "first", 1), message("m2", "second", 2), message("m3", "newest", 3)];
     occupancy = {};
+  });
+
+  test("a ticket's thread nobody opened before is made by its screen, once, and a refusal shows there", async () => {
+    mockParams = { id: "new", ticket: "t-1" };
+    try {
+      get.mockImplementation(async (path: string) => {
+        if (path === "/api/workspaces") return [{ id: "w1", name: "Acme" }];
+        return respond(path);
+      });
+      post.mockResolvedValue({ id: "c-9" });
+      const { leave } = await renderThread();
+
+      await waitFor(() => expect(mockNavigation.setParams).toHaveBeenCalledWith({ id: "c-9" }));
+      expect(post.mock.calls).toEqual([["/api/chat/tickets/t-1/thread", { workspace_id: "w1" }]]);
+      await leave();
+
+      post.mockRejectedValue(new Error("no thread for you"));
+      await renderThread();
+      expect(await screen.findByText("no thread for you")).toBeTruthy();
+    } finally {
+      mockParams = { id: "c1" };
+    }
   });
 
   test("a huddle the occupancy can't load shows no row and leaves the thread working", async () => {

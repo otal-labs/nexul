@@ -84,6 +84,13 @@ const patchListed = (client: QueryClient, about: (c: Conversation) => boolean, c
 export const useFetchConversations = (workspaceId: string | undefined) =>
   useQuery({ ...conversationsQuery.options(workspaceId), enabled: !!workspaceId });
 
+// The ticket's thread when the list knows it, one kept from an earlier launch included, so opening it asks for nothing first.
+export const knownTicketThread = (client: QueryClient, workspaceId: string | undefined, ticketId: string): string | undefined =>
+  client
+    .getQueryCache()
+    .build(client, client.defaultQueryOptions(conversationsQuery.options(workspaceId)))
+    .state.data?.find((c) => c.ticket_id === ticketId)?.id;
+
 // The thread in front of the person: one left open under another tab, or under a sheet, is mounted and read by nobody.
 let threadInFront: string | undefined;
 
