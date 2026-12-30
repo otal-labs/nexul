@@ -14,7 +14,8 @@ documentation disagree on an API, the documentation wins.
 | Language | TypeScript strict | Same flag set as `web/`: `strict`, `verbatimModuleSyntax`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` |
 | Styling | Uniwind on Tailwind v4 | `className` on React Native views; tokens in `src/global.css` |
 | UI primitives | react-native-reusables, Uniwind flavour | Installed through the shadcn CLI into `src/components/ui/` |
-| Icons | `Nexul Glyphs`, our own font | The web's lucide icons and our own marks, one glyph each, imported from `src/components/ui/glyphs.tsx`; built by `scripts/buildGlyphs.py` |
+| Icons | `Nexul Glyphs`, our own font | The web's lucide icons and our own marks (the stages, the priorities, the bar's filled icons), one glyph each, imported from `src/components/ui/glyphs.tsx`; built by `scripts/buildGlyphs.py`. `react-native-svg` draws only what isn't an icon: a sparkline, a provider's mark |
+| Lists | `@legendapp/list` | `LegendList` for anything that can outgrow a screen, with `keyExtractor`, `estimatedItemSize`, a `useCallback` `renderItem` and `memo` rows fed stable props |
 | Server state | TanStack Query | Online manager on `expo-network`, focus manager on `AppState`, wired once in `src/lib/queryClient.ts` and the root layout |
 | Client state | Zustand | Persisted through `expo-sqlite/kv-store` via `src/lib/storage.ts`; synchronous, so stores hydrate before first render |
 | Secrets | expo-secure-store | The session token and the instance it belongs to, nothing else; never in a Zustand store. Read once at launch (section 4) |
@@ -41,8 +42,8 @@ as written. In particular:
 
 - The Frontend Commandments F1 to F7, with the vocabulary translated: a Page
   is a Screen (the component a route file renders), Feed, Section and Row are
-  unchanged, `Container` is the screen's root `View`, and the shared displays
-  (`LoadingDisplay`, `ErrorDisplay`, `NoDataDisplay`) live in
+  unchanged, `Container` is `Screen` (section 3), and the shared displays
+  (`Skeleton`, `LoadingDisplay`, `ErrorDisplay`, `EmptyState`) live in
   `src/components/`. Rendering states use `&&` blocks, negative first, gated on
   `isPending`, `error`, then `data`.
 - Early return, no `else`. `useState` and `useEffect` are a last resort:
@@ -69,49 +70,57 @@ as written. In particular:
   named component from `src/components/<domain>/` as its default, and has a
   body only when it passes params on or adds a gate. Tests never live under
   `src/app/`, because every file there is a route.
-- Navigation is a bottom tab bar (Inbox, Chat, Board, Deploys, More) with a
-  stack per tab. A tab's root has no app bar: it draws `FieldScreen` (the
-  canvas with the still light field) and opens with `ScreenHeader` (the
-  workspace as a mono eyebrow, the title in the display face, one meta line),
-  which scrolls with the list. A pushed screen keeps the native bar with the
-  back arrow and a short Inter title, and puts the record's own title in a
-  `ScreenHeader` in its content, on the plain canvas. Board, Deploys, More's Runners and More's Plays follow the viewer's read
+- Every routed screen past sign-in, bar the full-screen image viewer, is a `Screen` (`src/components/screen/Screen.tsx`). It draws the header, so the native one is off
+  in every stack (`stackOptions`), while the push, the back gesture and the back button stay the platform's. Content runs
+  from edge to edge under what floats, so it goes in `ScreenScroll`, a `LegendList` spread with `useScreenList()` (take
+  `progressViewOffset` out and hand it to `RefreshList`), or `ScreenFill` for a state that fills the screen; those hold
+  the room the header and the foot need. A tab's root passes `root` and shows its title large, `onTitlePress` making the
+  whole title a switch; a pushed screen opens on a `RecordTitle` in its content, which the header takes over once it has
+  scrolled away. `actions` are `CapsuleButton`s, two at most, then an `Ellipsis` one that opens a sheet with the rest.
+- The bar is `FloatingBar`, the tabs' `tabBar`: Inbox, Chat, Board, Deploys and the switch, which opens `BarMenu`, as
+  holding any tab does. What the menu lists is `useDestinations`: `work` in the menu itself, `admin` only on the Menu tab's own screen
+  (`MoreScreen`, the menu's All, and what a deep link or back lands on), so a new place is one line there. The routes
+  behind it still live under `/more`. Beside the bar, `NowOrb` opens `NowSheet`, for whoever may read plays.
+- A screen with main acts or a composer passes them as `footer`, one or two pills. The bar then steps aside (`useHideBar`),
+  and the footer's measured height is the room its list leaves. A screen that is typed in sits in `KeyboardRoom`, since
+  edge-to-edge Android never resizes the window; no screen computes a keyboard offset of its own.
+- Board, Deploys, Runners and Plays follow the viewer's read
   permission through `@nexul/client-core/permissions`, the web's own table; a
   deep link into one the viewer can't read renders the plain not-found state.
-  The board header's gear pushes the project's settings (`board/project/[id]`), shown to a viewer who can read
+  The board's `…` sheet opens the project's settings (`board/project/[id]`), shown to a viewer who can read
   one of its sections (`useProjectSettingsSections`, the one list both read); a section stays read-only where its ticket
   keeps changes in the web app, as the status page does (ADR 0270, an Owner's act in the web app). Its Releases row
-  pushes the project's releases and each release's tickets, read-only, opened also from a ticket's Release row and from
+  pushes the project's releases and each release's tickets, read-only, opened also from a ticket's release chip and from
   Search. Its Repositories row lists the project's repositories with how each
   one's secret scan stands, and opens a repository's findings for whoever the server sends their open count, the
   `secret_scan.found` notice opening the same list.
-  More's Search reads the web palette's `/api/search` and groups it with
+  Search reads the web palette's `/api/search` and groups it with
   `@nexul/client-core/search`, showing only the kinds the phone has a screen
-  for. More's Calendar has no area to read: a meeting shows only to the people in it, and
+  for. Calendar has no area to read: a meeting shows only to the people in it, and
   the phone only replies to one; creating and changing stay on the web.
   Projects are opt-in (ADR 0148): `/me` holds a non-Owner's workspace actions
   and, per project they are in, what they hold there, so a tab opens on what
   they hold in any project and a project's own screen on that project's
   (`useAreaAccess(projectId)`); a member no project lists sees no project and
-  keeps Inbox, Chat and More. Lists carry only what the viewer can open. A doc
+  keeps Inbox, Chat and the menu. Lists carry only what the viewer can open. A doc
   or ticket mention in a body (`DocBody`) the viewer can't open keeps its text,
   followed by a lock image whose alt text is "You don't have access", and is not
   a link. A screen whose project is taken away while it
   is open (the Board's pick, a ticket, a doc) shows `ProjectRevokedState`
   with a way to the Inbox; a project it never showed stays plain not found. Detail screens push onto the tab's stack and use the platform
   back gesture; a push into another tab passes `{ withAnchor: true }` so that
-  tab's list stays underneath. Pickers and confirms open with `sheetOptions`
-  (`src/lib/sheetOptions.ts`: a fitted form sheet with the native header
-  hidden), sit in `SheetBody` (the drag handle Android's form sheet lacks, and
-  the bottom safe-area inset plus 16pt under the last control) and name what
-  they act on with `SheetTitle`; one that only asks before a write is a
-  `ConfirmSheet`. Their route files live
+  tab's list stays underneath.
+- Pickers, action lists and confirms open with `sheetOptions`
+  (`src/lib/sheetOptions.ts`: a fitted form sheet, clear, with the native header
+  hidden), sit in `SheetBody` (the panel that floats in from the screen's edges, with the grabber Android's
+  form sheet lacks and the bottom inset) and name what they act on with `SheetTitle`; a choice is a `PickerRow`, and a
+  sheet that only asks before a write is a `ConfirmSheet`. A pick shown before the server answers (section 4) closes
+  its sheet on the tap; one only the server can decide, such as an agent, keeps it open until the answer. Their route files live
   under `src/app/(sheets)/`, mirroring the URL of the tab they belong to, and
   are registered on the root stack in `RootNavigator`, never on a tab's
-  stack: a sheet on a tab's stack opens under the tab bar, which stays bright
-  and tappable. A nested folder's stack
-  draws its own header, so the parent stack hides its bar over it. No drawer,
-  no top tabs. Motion is the platform default for push, tab switch and sheet;
+  stack: a sheet on a tab's stack opens under the bar, which stays bright
+  and tappable. No drawer,
+  no top tabs. Motion is the platform's for push (`ios_from_right` on Android too), tab switch and sheet;
   everything else that moves is in the design language's
   [Phone motion](design-language.md#phone-motion), with its reduced-motion
   variant.
@@ -139,12 +148,15 @@ as written. In particular:
   action and the tap that opens it. Gestures run in gesture-handler worklets;
   a worklet closes over shared values, never over a view ref or a context
   object, which it would try to copy to the UI thread.
-- A list row on a tab's root is a `Pressable` at least 44 points tall, rows
-  separated by space rather than hairlines: a 36pt tile (`StatusTile`, or an
-  avatar) with its state as a dot on the corner, the primary field, and mono
-  meta trailing. Rows inside a card (`SettingsCard`, a stack's services) keep
-  hairlines between them. Press feedback is the `active:bg-accent` tint on
-  rows and cards, landing on the finger's touch; a labelled `Button` also
+- A screen is put together from the pieces in `src/components/`, none of which draws an outline (but a `ghost` `Chip`, one not set) or a rule between rows:
+  `Row` (a mark, a title, what matters at the right; 48pt; `inset` inside a `Well`), `Well` for a group, `SectionHead` over
+  a run of rows, `ChipWell` with `Chip`s for a record's properties (`FactRow` only where a value is too long for one),
+  `Segments` for ways to look at one list, `Disc` for a state as a tinted glyph, `StatusGlyph` for a ticket's stage,
+  `Orbit` with `live` while a play runs, `Moved` around a mark that pops when it changes. One default `Button`, the
+  ember, per screen; the rest are `outline` or `ghost`, and `destructive` is for the confirm. A section few open is
+  folded, and mounts and fetches nothing until it is opened.
+- Press feedback is the `active:bg-accent` tint on
+  rows and a dim on chips, landing on the finger's touch; a labelled `Button` also
   presses to 0.97 over 100ms and lets go over 150ms; an icon button answers
   with its background alone. The Android ripple was tried and left out: it
   reads the same at rest, has no iOS counterpart, and doubled the tint where
@@ -152,13 +164,12 @@ as written. In particular:
 - Styling is `className` only; no `StyleSheet.create` except for a value the
   stylesheet cannot express (a safe-area inset). Colors are the `--color-*`
   tokens in `src/global.css`, which share their names with
-  `web/src/index.css` and hold the same values, in both themes. What they
-  look like on a phone (the ember's roles, ink focus, status hues, the still
-  light field behind tab roots, solid surfaces and no blur) is the design
-  language's shared core plus its [Phone app](design-language.md#phone-app)
+  `web/src/index.css` and hold values of their own (ADR 0613), in both themes. What they
+  look like on a phone is the design
+  language's [Phone app](design-language.md#phone-app)
   section. React Native takes no `oklch()` at runtime:
   Uniwind converts the stylesheet's values at build time, `useCSSVariable`
-  returns `#rrggbbaa`, and an SVG stop takes that alpha through `svgPaint` in
+  returns `#rrggbbaa`, and a colour made at runtime goes through `oklch` in
   `src/lib/color.ts`. A token
   the design needs and the sheet lacks is added to every surface's token file
   that uses it and to the design language's [Tokens](design-language.md#tokens)
@@ -166,16 +177,16 @@ as written. In particular:
 - Text renders through `Text` from `src/components/ui/text`, which carries the
   `font-sans` family. Sizes are the type scale's steps in `src/global.css`
   (`text-micro`, `text-row`, `text-body`…), never `text-[Npx]`, which lint
-  fails. Weight is `font-medium` or `font-semibold`; technical
-  data is `font-mono`; `font-display` (Inter Display) is for screen titles,
-  record titles and empty-state headlines only, never under 20pt. Empty,
-  loading and error states are `EmptyState` (the orbit mark), `LoadingDisplay`
-  (the orbit at spinner size, held back 300ms) and `ErrorDisplay`; an empty
-  list inside a section is one `EmptyRow`. Native headers and the tab bar read the same tokens
+  fails. Weight is `font-medium` or `font-semibold`; `font-mono` is for
+  code, logs, commands, hashes and hostnames alone, and a time, a count or a key is the sans with `tabular-nums`;
+  `font-display` (Inter Display) is for screen, record, sheet and empty-state titles only, which `Screen`,
+  `RecordTitle`, `SheetTitle` and `EmptyState` set themselves. A list waits as a `Skeleton` in its own shape and a record as a
+  `RecordSkeleton`, both held back 300ms; `LoadingDisplay` (the mark turning) is for a wait with no shape. An empty
+  list inside a section is one `EmptyRow`. What React Navigation paints itself takes the same tokens
   through `useNavigationTheme`, never a second color table.
 - The theme follows the system by default; the Appearance setting calls
   `Uniwind.setTheme`. Both themes define every token.
-- Offline is a state, not an error: the root layout shows `OfflineBanner`
+- Offline is a state, not an error: `OfflineBanner` floats over the bar, or over a screen's own footer,
   while the online manager reports no connection, and paused queries and writes
   resume on reconnect. A write made offline is shown at once and counted in the
   banner as unsent (`useUnsentChanges`); nothing stores it, so the banner and the
@@ -252,6 +263,10 @@ as written. In particular:
 - A row that opens a record starts its read on the press: `useReadAhead()` with the
   definition's options, before `router.push`, and the screen joins that request. On
   the press and not the touch, since a touch also starts every scroll.
+- A change that a refusal can simply put back shows on the tap: `shownAtOnce` (`src/lib/shownAtOnce.ts`) for one cached
+  answer, `shownOnTicket` in `TicketChangeHooks.tsx` for a ticket, which stands in the board's list and in its own record.
+  Both stop the reads still out, so an older answer can't flip it back, and the screen says why it was refused
+  (`useTicketRefusal`).
 - A list's pull-to-refresh spinner is `RefreshList`, which shows it for a pull alone:
   reading a kept list again is nothing to wait for.
 - A reference query (the viewer, their workspaces and role, a workspace's
@@ -303,8 +318,8 @@ as written. In particular:
   re-renders the rows it touches, not the whole board.
 - The board is one `LegendList` of rows (a status head, then its tickets unless the section is folded), so rows off
   screen are not mounted and a folded Done mounts none. Which sections are folded is kept per project in `boardStore`.
-  Its label colors are read once at the board and reach each row through `BoardLabelColorsContext`, and a ticket row
-  is a `memo` fed stable props, so a ticket frame renders the changed row alone. `boardRenders.test.tsx` counts both.
+  What a row shows is worked out once in `buildBoardRows`, and a ticket row
+  is a `memo` fed stable props, so a ticket frame renders the changed row alone. `boardRenders.test.tsx` counts it.
 - The session token is read from the secure store once at launch into a
   module variable in `src/stores/sessionStore.tsx` and cleared on sign-out.
   An answer that arrives after another account signed in never settles its call
