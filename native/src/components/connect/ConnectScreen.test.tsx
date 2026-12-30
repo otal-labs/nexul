@@ -7,7 +7,6 @@ import { ConnectScreen } from "@/components/connect/ConnectScreen";
 import { ManualCodeScreen } from "@/components/connect/ManualCodeScreen";
 
 jest.mock("@/api/connect", () => ({ fetchAbout: jest.fn(), exchangeConnectCode: jest.fn() }));
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 
 test("Back from a connect link whose code failed leads to the scanner's screen, and the code is sent once", async () => {
   jest.mocked(fetchAbout).mockRejectedValue(new Error("Could not reach the server"));

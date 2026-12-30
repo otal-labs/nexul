@@ -9,15 +9,6 @@ import { MAX_LOG_LINES } from "@/hooks/ContainerLogHooks";
 import type { ContainerLogLine } from "@/models/Stack";
 import { useSessionStore } from "@/stores/sessionStore";
 
-jest.mock("expo-secure-store", () => {
-  const mockSecrets = new Map<string, string>();
-  return {
-    getItem: (key: string) => mockSecrets.get(key) ?? null,
-    setItem: (key: string, value: string) => void mockSecrets.set(key, value),
-    deleteItemAsync: async (key: string) => void mockSecrets.delete(key),
-  };
-});
-
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn(() => Promise.resolve({ ticket: "wst_t" })) } }));
 
 const mockAccess: { current: boolean | undefined } = { current: true };

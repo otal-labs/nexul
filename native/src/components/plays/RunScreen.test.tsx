@@ -15,7 +15,6 @@ import type { Trail } from "@/models/Trail";
 import { useRunNoticeStore } from "@/stores/runNoticeStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 const mockNavigation = { setParams: jest.fn() };
@@ -26,7 +25,6 @@ jest.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void) => jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
   useLocalSearchParams: () => mockParams,
 }));
-jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 
 // Every step's row reads its words through stepPhrase once per render, so the calls name the steps that were drawn.
 const mockStepsDrawn: string[] = [];

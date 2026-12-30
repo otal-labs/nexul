@@ -27,7 +27,7 @@ interface CatalogFeedProps {
 const CatalogFeed = ({ entries, refreshing, onRefresh }: CatalogFeedProps) => {
   const router = useRouter();
   const readAhead = useReadAhead();
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const [failing, setFailing] = useState<ScorecardRule | "">("");
   const full = entries.filter((e) => e.scorecard.failing.length === 0).length;
   const rules = SCORECARD_RULES.filter((rule) => rule === failing || entries.some((e) => e.scorecard.failing.includes(rule)));
@@ -66,7 +66,7 @@ const CatalogFeed = ({ entries, refreshing, onRefresh }: CatalogFeedProps) => {
       }
       ListEmptyComponent={<EmptyState size="compact" icon={CircleCheck} title="No stack misses this rule now" />}
       renderItem={renderItem}
-      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={progressViewOffset} />}
+      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} />}
     />
   );
 };

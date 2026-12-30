@@ -16,8 +16,6 @@ jest.mock("expo-notifications", () => ({
   getExpoPushTokenAsync: jest.fn(async () => ({ data: "ExponentPushToken[abc]" })),
 }));
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: () => undefined }));
-
 const mockConstants = (
   jest.requireMock("expo-constants") as {
     mockConstants: { expoConfig: { extra: { eas: { projectId: string } } } };

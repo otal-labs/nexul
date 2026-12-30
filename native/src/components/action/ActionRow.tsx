@@ -9,17 +9,16 @@ interface ActionRowProps extends ActionGate {
   icon: Glyph;
   name: string;
   sub?: string | undefined;
-  disabled?: boolean;
   onPress: () => void;
 }
 
 // One act of an action sheet; a locked one stays readable and says why on its second line.
-export const ActionRow = ({ icon, name, sub, disabled = false, onPress, ...gate }: ActionRowProps) => {
+export const ActionRow = ({ icon, name, sub, onPress, ...gate }: ActionRowProps) => {
   const action = useActionState(gate);
   return (
     <>
       {action.state === "live" && (
-        <Row inset leading={<Icon as={icon} className="size-[21px] text-soft-foreground" />} title={name} sub={sub} aria-label={name} accessibilityHint={sub} disabled={disabled} onPress={onPress} />
+        <Row inset leading={<Icon as={icon} className="size-[21px] text-soft-foreground" />} title={name} sub={sub} aria-label={name} accessibilityHint={sub} onPress={onPress} />
       )}
       {action.state === "locked" && (
         <Row

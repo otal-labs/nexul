@@ -23,7 +23,7 @@ interface ListedDeploy {
 }
 
 const History = ({ stackId, name }: { stackId: string; name: string | undefined }) => {
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const history = useFetchStackDeployHistory(stackId);
   const starterOf = useDeployStarter();
   const open = useOpenDeploy();
@@ -56,7 +56,7 @@ const History = ({ stackId, name }: { stackId: string; name: string | undefined 
             ) : null
           }
           renderItem={renderItem}
-          refreshControl={<RefreshList refreshing={history.isRefetching} onRefresh={() => void history.refetch()} progressViewOffset={progressViewOffset} />}
+          refreshControl={<RefreshList refreshing={history.isRefetching} onRefresh={() => void history.refetch()} />}
         />
       )}
     </>

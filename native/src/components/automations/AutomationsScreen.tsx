@@ -47,7 +47,7 @@ const AutomationRow = memo(AutomationRowView);
 const AutomationFeed = ({ automations, refreshing, onRefresh }: { automations: Automation[]; refreshing: boolean; onRefresh: () => void }) => {
   const router = useRouter();
   const readAhead = useReadAhead();
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const open = useCallback(
     (id: string) => {
       readAhead(automationQuery.options(id));
@@ -65,7 +65,7 @@ const AutomationFeed = ({ automations, refreshing, onRefresh }: { automations: A
       estimatedItemSize={56}
       ListFooterComponent={<Text className="px-5 py-3 text-row text-muted-foreground">Creating, editing and switching automations on or off stay on the web.</Text>}
       renderItem={renderItem}
-      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={progressViewOffset} />}
+      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} />}
     />
   );
 };

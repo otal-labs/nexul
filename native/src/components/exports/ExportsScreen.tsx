@@ -19,7 +19,7 @@ const ExportFeed = ({ exports }: { exports: Export[] }) => {
   const workspace = useSelectedWorkspace();
   const host = useSessionStore((s) => s.host);
   const { data: projects } = useFetchProjects();
-  const { progressViewOffset: _pull, ...list } = useScreenList();
+  const list = useScreenList();
   const webPage = host && workspace ? `${host}/${workspace.slug}/configuration/export` : null;
   const renderItem = useCallback(
     ({ item }: { item: Export }) => <ExportRow item={item} project={projects?.find((p) => p.id === item.project_id)?.name ?? "A project"} webPage={webPage} />,

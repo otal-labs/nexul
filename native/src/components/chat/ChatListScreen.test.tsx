@@ -5,8 +5,6 @@ import { api } from "@/api/client";
 import { ChatListScreen } from "@/components/chat/ChatListScreen";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
-
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 

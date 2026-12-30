@@ -6,7 +6,6 @@ import { getDocCommentsKey } from "@/hooks/DocCommentHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
 import type { Message } from "@/models/Chat";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: {} }));
 
 const message = (id: string, more: Partial<Message> = {}): Message => ({

@@ -57,9 +57,9 @@ export const useFetchNotifications = () => {
   return useQuery({ ...notificationsQuery.options(workspaceId), enabled: !!workspaceId, structuralSharing: sameById });
 };
 
-export const useFetchUnreadCount = (enabled = true) => {
+export const useFetchUnreadCount = () => {
   const workspaceId = useCurrentWorkspaceId();
-  return useQuery({ ...unreadCountQuery.options(workspaceId), enabled: enabled && !!workspaceId });
+  return useQuery({ ...unreadCountQuery.options(workspaceId), enabled: !!workspaceId });
 };
 
 // The Inbox caches one list per workspace and a push can come from any of them; the unscoped list holds them all.
@@ -125,7 +125,7 @@ export const useMarkAllNotificationsRead = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: requires("none", () =>
-      api.post(`/api/notifications/read-all?workspace_id=${encodeURIComponent(useWorkspaceStore.getState().selectedWorkspaceId ?? "")}`)),
+      api.post(`/api/notifications/read-all?workspace_id=${encodeURIComponent(useWorkspaceStore.getState().selectedWorkspaceId)}`)),
     onSuccess: () => refreshNotifications(client),
   });
 };

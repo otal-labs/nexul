@@ -15,11 +15,6 @@ jest.mock("@/api/client", () => ({ api: { get: jest.fn(), patch: jest.fn(), post
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
-jest.mock("expo-sqlite/kv-store", () => ({
-  __esModule: true,
-  default: { getItemSync: () => null, setItemSync: jest.fn(), removeItemSync: jest.fn() },
-}));
-
 const me = { user: { id: "u1", login: "oscar97", name: "Oscar" } };
 const project = { id: "p-1", name: "Nexul", prefix: "NEX" };
 const other = { id: "p-2", name: "Website", prefix: "WEB" };
@@ -86,7 +81,6 @@ beforeEach(() => {
   useBoardStore.setState({ selectedProjectId: null, folds: {}, views: {}, looks: {} });
   jest.mocked(api.get).mockReset().mockImplementation(mockGet);
 });
-
 
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });

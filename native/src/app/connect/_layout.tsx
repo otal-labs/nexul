@@ -1,1 +1,1 @@
-export { ConnectStack as default } from "@/components/connect/ConnectStack";
+export { TabStack as default } from "@/components/TabStack";

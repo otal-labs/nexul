@@ -59,7 +59,7 @@ const noThreads: CommentThread[] = [];
 
 // One list for every side, so the switch stays put while what is under it changes: the comments are its rows.
 const DocSides = ({ doc, openedOn, error }: { doc: Doc; openedOn: DocView; error: Error | null }) => {
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   const { switchable, view, setView, ...sides } = useDocView(doc.id, openedOn);
   const [withResolved, setWithResolved] = useState(false);
   const { threads, resolved, docText, ...comments } = useDocCommentThreads(doc, withResolved);
@@ -83,7 +83,7 @@ const DocSides = ({ doc, openedOn, error }: { doc: Doc; openedOn: DocView; error
           <RecordTitle title={doc.title} meta={<DocMeta doc={doc} />} />
           {error && <ErrorDisplay error={error} />}
           {switchable && <DocViewSwitch view={view} {...sides} onChange={setView} />}
-          {view === "doc" && <ActiveRunLine targetType="doc" targetId={doc.id} tab="more" className="mx-4 mb-4" />}
+          {view === "doc" && <ActiveRunLine docId={doc.id} className="mx-4 mb-4" />}
           {view === "doc" && (
             <View className="px-5">
               <CalendarTitleContext value={doc.title}>

@@ -41,7 +41,7 @@ interface StackFeedProps {
 }
 
 export const StackFeed = ({ rows, health, onSelect }: StackFeedProps) => {
-  const { progressViewOffset: _pull, ...list } = useScreenList();
+  const list = useScreenList();
   const [picked, setPicked] = useState<View>("all");
   const standings = useMemo(() => rows.map((row) => stackStanding(row, health?.get(row.stack.id))), [rows, health]);
   const failing = standings.filter((r) => r.standing === "failing").length;

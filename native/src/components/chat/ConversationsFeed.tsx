@@ -23,7 +23,7 @@ interface ConversationsFeedProps {
 
 // What waits for the viewer first, then each kind; a long kind shows its first rows and mounts the rest when asked.
 export const ConversationsFeed = ({ workspaceId, conversations, error }: ConversationsFeedProps) => {
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   const { data: me } = useFetchMe(true);
   const { data: unread } = useFetchChatUnread(workspaceId);
   const resolvePerson = usePersonLookup(workspaceId);

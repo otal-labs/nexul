@@ -19,7 +19,7 @@ interface DocsFeedProps {
 }
 
 export const DocsFeed = ({ docs, folders, header, footer, refreshing, onRefresh, onSelect }: DocsFeedProps) => {
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const rows = useMemo(() => docListRows(docs, folders), [docs, folders]);
   const renderItem = useCallback(
     ({ item, index }: { item: DocListRow; index: number }) => (
@@ -41,7 +41,7 @@ export const DocsFeed = ({ docs, folders, header, footer, refreshing, onRefresh,
       ListHeaderComponent={header}
       ListFooterComponent={footer}
       renderItem={renderItem}
-      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={progressViewOffset} />}
+      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} />}
     />
   );
 };

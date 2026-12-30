@@ -25,7 +25,7 @@ interface NotificationFeedProps {
 
 // Order is the server's (newest first, ORDER BY created_at DESC); the feed renders it as given.
 export const NotificationFeed = ({ notifications, lanes, empty, refreshing, onRefresh, onSelect, onMarkRead, onMarkUnread }: NotificationFeedProps) => {
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const today = useClockStore((s) => new Date(s.now).setHours(0, 0, 0, 0));
   const rows = useMemo(() => noticeFeed(notifications, today), [notifications, today]);
   const renderItem = useCallback(
@@ -53,7 +53,7 @@ export const NotificationFeed = ({ notifications, lanes, empty, refreshing, onRe
             ListHeaderComponent={lanes ? <LanesSection /> : null}
             ListEmptyComponent={empty}
             renderItem={renderItem}
-            refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={progressViewOffset} />}
+            refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} />}
           />
         </View>
       </GestureDetector>

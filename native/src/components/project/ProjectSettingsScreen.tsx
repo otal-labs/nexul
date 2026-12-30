@@ -54,7 +54,7 @@ export const ProjectSettingsScreen = () => {
         )}
         {project && (
           <ScreenScroll>
-            <RecordTitle eyebrow={workspace?.name} title={project.name} meta="Project settings" leading={<ProjectMark prefix={project.prefix} size="small" />} />
+            <RecordTitle eyebrow={workspace?.name} title={project.name} meta="Project settings" leading={<ProjectMark prefix={project.prefix} />} />
             {error && <ErrorDisplay error={error} />}
             {(sections?.includes("releases") || sections?.includes("repositories")) && (
               <Group>

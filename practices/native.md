@@ -13,7 +13,7 @@ documentation disagree on an API, the documentation wins.
 | Router | Expo Router | File routes under `src/app`; typed routes on |
 | Language | TypeScript strict | Same flag set as `web/`: `strict`, `verbatimModuleSyntax`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` |
 | Styling | Uniwind on Tailwind v4 | `className` on React Native views; tokens in `src/global.css` |
-| UI primitives | react-native-reusables, Uniwind flavour | Installed through the shadcn CLI into `src/components/ui/` |
+| UI primitives | react-native-reusables, Uniwind flavour | Installed through the shadcn CLI into `src/components/ui/`, then cut to the variants and props the app uses |
 | Icons | `Nexul Glyphs`, our own font | The web's lucide icons and our own marks (the stages, the priorities, the bar's filled icons), one glyph each, imported from `src/components/ui/glyphs.tsx`; built by `scripts/buildGlyphs.py`. `react-native-svg` draws only what isn't an icon: a sparkline, a provider's mark |
 | Lists | `@legendapp/list` | `LegendList` for anything that can outgrow a screen, with `keyExtractor`, `estimatedItemSize`, a `useCallback` `renderItem` and `memo` rows fed stable props |
 | Server state | TanStack Query | Online manager on `expo-network`, focus manager on `AppState`, wired once in `src/lib/queryClient.ts` and the root layout |
@@ -72,8 +72,7 @@ as written. In particular:
   `src/app/`, because every file there is a route.
 - Every routed screen past sign-in, bar the full-screen image viewer, is a `Screen` (`src/components/screen/Screen.tsx`). It draws the header, so the native one is off
   in every stack (`stackOptions`), while the push, the back gesture and the back button stay the platform's. Content runs
-  from edge to edge under what floats, so it goes in `ScreenScroll`, a `LegendList` spread with `useScreenList()` (take
-  `progressViewOffset` out and hand it to `RefreshList`), or `ScreenFill` for a state that fills the screen; those hold
+  from edge to edge under what floats, so it goes in `ScreenScroll`, a `LegendList` spread with `useScreenList()`, or `ScreenFill` for a state that fills the screen; those hold
   the room the header and the foot need. A tab's root passes `root` and shows its title large, `onTitlePress` making the
   whole title a switch; a pushed screen opens on a `RecordTitle` in its content, which the header takes over once it has
   scrolled away. `actions` are `CapsuleButton`s, two at most, then an `Ellipsis` one that opens a sheet with the rest.
@@ -182,8 +181,8 @@ as written. In particular:
   `font-display` (Inter Display) is for screen, record, sheet and empty-state titles only, which `Screen`,
   `RecordTitle`, `SheetTitle` and `EmptyState` set themselves. A list waits as a `Skeleton` in its own shape and a record as a
   `RecordSkeleton`, both held back 300ms; `LoadingDisplay` (the mark turning) is for a wait with no shape. An empty
-  list inside a section is one `EmptyRow`. What React Navigation paints itself takes the same tokens
-  through `useNavigationTheme`, never a second color table.
+  list inside a section is one `EmptyRow`. The ground React Navigation paints behind a screen takes
+  its token through `useNavigationTheme`.
 - The theme follows the system by default; the Appearance setting calls
   `Uniwind.setTheme`. Both themes define every token.
 - Offline is a state, not an error: `OfflineBanner` floats over the bar, or over a screen's own footer,
@@ -195,7 +194,7 @@ as written. In particular:
   connection.
 - One API client for the connected instance; components never call it
   directly, only typed hooks do.
-  A request has no deadline unless its hook chooses one: a ticket move passes
+  A request has 60 seconds, a file 15 minutes, unless its hook chooses fewer: a ticket move passes
   15 seconds to `api.patch`, so a stalled connection fails the move, the board
   puts the ticket back and shows "The server didn't answer in time, so this
   wasn't saved. Try again."
@@ -390,7 +389,7 @@ as written. In particular:
   version. A published update never reaches a build with a different version.
 - Adding a primitive: `bunx shadcn@latest add` with the Uniwind item from the
   react-native-reusables registry. Registry files execute in this project's
-  tokens; a customised primitive is diffed, never overwritten wholesale.
+  tokens; a customised primitive is diffed, never overwritten wholesale. Its web classes and unused variants go.
 
 ## 7. Releasing the app and publishing updates
 

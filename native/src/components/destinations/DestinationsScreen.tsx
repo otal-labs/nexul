@@ -16,7 +16,7 @@ import { useClockStore } from "@/stores/clockStore";
 
 const DestinationFeed = ({ destinations }: { destinations: NotificationDestination[] }) => {
   const router = useRouter();
-  const { progressViewOffset: _pull, ...list } = useScreenList();
+  const list = useScreenList();
   const now = useClockStore((s) => s.now);
   const open = useCallback((id: string) => router.push(`/more/destinations/${id}`), [router]);
   const renderItem = useCallback(({ item }: { item: NotificationDestination }) => <DestinationRow destination={item} now={now} onOpen={open} />, [now, open]);

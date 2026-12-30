@@ -28,7 +28,6 @@ import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("expo-sqlite", () => jest.requireActual<typeof import("@/lib/sqliteFake")>("@/lib/sqliteFake").sqliteFake);
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 jest.mock("@/api/connect", () => ({ fetchAbout: jest.fn() }));
 
@@ -41,7 +40,6 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => jest.requireActual<typeof import("react")>("react").useContext(mockParams),
   Stack: { Screen: () => null },
 }));
-jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 
 // Jest has no layout pass, so the list renders the slice of rows a scroll position would mount, and scrollTo moves it.
 const mockScroll = {

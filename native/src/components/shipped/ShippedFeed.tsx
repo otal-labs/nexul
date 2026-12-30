@@ -32,7 +32,7 @@ const shippedRows = ({ tickets, tickets_total, deploys, deploys_total }: Shipped
 ];
 
 export const ShippedFeed = ({ shipped, header }: { shipped: Shipped; header: ReactElement }) => {
-  const { progressViewOffset: _, ...list } = useScreenList();
+  const list = useScreenList();
   const router = useRouter();
   const can = useAreaAccess(shipped.project_id);
   const [canTickets, canStacks] = [can?.("tickets") === true, can?.("stacks") === true];

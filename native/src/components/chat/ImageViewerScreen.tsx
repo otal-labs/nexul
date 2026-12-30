@@ -12,16 +12,15 @@ import { Capsule, CapsuleButton, FLOAT } from "@/components/ui/capsule";
 import { ImageOff, X } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useApiImageSource } from "@/hooks/BotMediaHooks";
 import { ease, useReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { clampPan, clampZoom, DOUBLE_TAP_ZOOM } from "@/lib/zoom";
-import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 
 // One image of a body, whole screen, with pinch, pan and double-tap zoom: how the phone shows a drawing (it never edits one).
 export const ImageViewerScreen = () => {
   const router = useRouter();
   const { src = "", alt = "" } = useLocalSearchParams<{ src?: string; alt?: string }>();
-  const host = useSessionStore((s) => s.host);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const still = useReducedMotion();
@@ -30,6 +29,7 @@ export const ImageViewerScreen = () => {
 
   // A route anyone can link to: only this instance's attachments get the session's token, never another address.
   const allowed = isAttachmentPath(src);
+  const image = useApiImageSource(allowed ? src : undefined);
   const shownWidth = aspect ? Math.min(width, height * aspect) : width;
   const shownHeight = aspect ? shownWidth / aspect : height;
 
@@ -87,7 +87,7 @@ export const ImageViewerScreen = () => {
               <Image
                 accessibilityLabel={label}
                 accessibilityHint="Pinch or double-tap to zoom"
-                source={[{ uri: `${host ?? ""}${src}`, headers: { Authorization: `Bearer ${readSessionToken() ?? ""}` } }]}
+                source={image}
                 resizeMode="contain"
                 onError={() => setFailed(true)}
                 onLoad={({ nativeEvent: { source } }) => source.height > 0 && setAspect(source.width / source.height)}

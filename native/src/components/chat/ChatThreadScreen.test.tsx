@@ -11,20 +11,6 @@ import type { Message } from "@/models/Chat";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-jest.mock("expo-secure-store", () => {
-  const mockSecrets = new Map<string, string>();
-  return {
-    getItem: (key: string) => mockSecrets.get(key) ?? null,
-    setItem: (key: string, value: string) => void mockSecrets.set(key, value),
-    deleteItemAsync: async (key: string) => void mockSecrets.delete(key),
-  };
-});
-
-jest.mock("expo-network", () => ({
-  addNetworkStateListener: () => ({ remove: () => undefined }),
-  getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),
-}));
-
 const mockPush = jest.fn();
 let mockInFront = true;
 let mockParams: Record<string, string> = { id: "c1" };
@@ -35,7 +21,6 @@ jest.mock("expo-router", () => ({
   useNavigation: () => mockNavigation,
   useRouter: () => ({ push: mockPush }),
 }));
-jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 
 // Jest has no layout pass, so this stand-in renders every row in data order and keeps the props for the anchoring checks.
 const mockListProps: { current: Record<string, unknown> } = { current: {} };

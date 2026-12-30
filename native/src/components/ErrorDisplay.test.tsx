@@ -9,7 +9,6 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { queryClient } from "@/lib/queryClient";
 import { useSessionStore } from "@/stores/sessionStore";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/lib/onlineStatus", () => ({ networkOnlineListener: jest.fn() }));
 
 const notFoundError = new ApiError(404, { message: "get doc x: not found", code: "not_found" }, "GET failed: 404");

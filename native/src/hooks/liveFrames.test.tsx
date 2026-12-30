@@ -12,7 +12,6 @@ import { useUpdateTicketStatus } from "@/hooks/TicketChangeHooks";
 import { getTicketKey, useFetchBoardTickets } from "@/hooks/TicketHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { patch: jest.fn(), get: jest.fn() } }));
 
 const openPhone = async (server: LiveServer) => {

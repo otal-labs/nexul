@@ -52,7 +52,7 @@ interface AgendaFeedProps {
 }
 
 export const AgendaFeed = ({ days, today, header, refreshing, onRefresh }: AgendaFeedProps) => {
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const { data: projects } = useFetchProjects();
   const rows = useMemo(() => agendaRows(days, today), [days, today]);
   const renderRow = useCallback(
@@ -76,7 +76,7 @@ export const AgendaFeed = ({ days, today, header, refreshing, onRefresh }: Agend
       renderItem={renderRow}
       estimatedItemSize={52}
       ListHeaderComponent={header}
-      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={progressViewOffset} />}
+      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} />}
     />
   );
 };

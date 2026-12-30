@@ -28,7 +28,7 @@ jest.mock("expo-sqlite/kv-store", () => {
   };
 });
 
-// The answers kept on disk: empty here, and what is written goes nowhere. keptAnswers.test.tsx runs them on a real SQLite.
+// The answers kept on disk: empty here, and what is written goes nowhere. keptAnswers.test.ts runs them on a real SQLite.
 jest.mock("expo-sqlite", () => ({
   defaultDatabaseDirectory: "",
   deleteDatabaseSync: () => undefined,
@@ -45,6 +45,16 @@ globalThis.requestIdleCallback ??= (run) => {
   run({ didTimeout: false, timeRemaining: () => 0 });
   return 0;
 };
+
+jest.mock("expo-secure-store", () => {
+  const secrets = new Map<string, string>();
+  return {
+    secrets,
+    getItem: jest.fn((key: string) => secrets.get(key) ?? null),
+    setItem: jest.fn((key: string, value: string) => void secrets.set(key, value)),
+    deleteItemAsync: (key: string) => Promise.resolve().then(() => void secrets.delete(key)),
+  };
+});
 
 jest.mock("expo-network", () => ({
   addNetworkStateListener: () => ({ remove: () => undefined }),
@@ -87,6 +97,9 @@ jest.mock("react-native-webview", () => {
   const { View } = jest.requireActual("react-native");
   return { WebView: (props: object) => createElement(View, { testID: "webview", ...props }) };
 });
+
+// The markdown view is native; the library ships its own fake.
+jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 
 // The testing library reads hidden text into a control's name, which no phone does, so a glyph with no label is an empty hidden box here.
 jest.mock("@/components/ui/glyphs", () => {

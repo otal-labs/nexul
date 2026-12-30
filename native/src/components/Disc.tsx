@@ -32,15 +32,14 @@ interface DiscProps {
   size?: number;
   // How it ended, on the disc's edge.
   badge?: "success" | "destructive" | undefined;
-  className?: string | undefined;
 }
 
 // What a row is about, as a glyph on a round tint of its own hue; grey when it says nothing about how things stand.
-export const Disc = ({ icon: Icon, tone = "muted", size = 38, badge, className }: DiscProps) => {
+export const Disc = ({ icon: Icon, tone = "muted", size = 38, badge }: DiscProps) => {
   const [ink, ground] = useCSSVariable([INK[tone], "--color-background"]);
   const Mark = badge === "success" ? Check : X;
   return (
-    <View style={{ width: size, height: size }} className={cn("items-center justify-center rounded-full", FILL[tone], className)}>
+    <View style={{ width: size, height: size }} className={cn("items-center justify-center rounded-full", FILL[tone])}>
       <Icon size={Math.round(size * 0.48)} color={String(ink)} />
       {badge && (
         <View className={cn("absolute -bottom-0.5 -right-0.5 size-[18px] items-center justify-center rounded-full border-2 border-background", badge === "success" ? "bg-success" : "bg-destructive")}>

@@ -33,7 +33,6 @@ import { liveQueries } from "@/lib/liveQuery";
 import type { Message } from "@/models/Chat";
 import { useSessionStore } from "@/stores/sessionStore";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { post: jest.fn(() => Promise.resolve({ ticket: "wst_a" })) } }));
 
 // A socket opens once its ticket arrives, a few promise turns after the connect.

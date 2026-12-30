@@ -118,7 +118,7 @@ const DestinationHead = ({ destination: d }: { destination: NotificationDestinat
 const renderDelivery = ({ item }: { item: DestinationDelivery }) => <DeliveryRow delivery={item} />;
 
 const Destination = ({ destination }: { destination: NotificationDestination }) => {
-  const { progressViewOffset: _pull, ...list } = useScreenList();
+  const list = useScreenList();
   const { data, error, isPending } = useFetchDeliveries(destination.id);
   return (
     <LegendList

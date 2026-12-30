@@ -13,6 +13,6 @@ export const ProjectPickerRow = ({ project, selected, onPress }: ProjectPickerRo
     label={project.name}
     selected={selected}
     onPress={() => onPress(project)}
-    leading={<ProjectMark prefix={project.prefix} size="small" />}
+    leading={<ProjectMark prefix={project.prefix} />}
   />
 );

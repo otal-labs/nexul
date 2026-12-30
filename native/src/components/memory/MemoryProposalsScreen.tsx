@@ -18,7 +18,7 @@ import { useFetchMyRole } from "@/hooks/WorkspaceHooks";
 const proposalCard = ({ item }: { item: MemoryProposal }) => <MemoryProposalCard proposal={item} />;
 
 const Proposals = ({ projectId }: { projectId: string }) => {
-  const { progressViewOffset, ...list } = useScreenList();
+  const list = useScreenList();
   const { data: projects } = useFetchProjects();
   const project = projects?.find((p) => p.id === projectId);
   const { data: me, isFetched } = useFetchMyRole();
@@ -53,7 +53,7 @@ const Proposals = ({ projectId }: { projectId: string }) => {
           estimatedItemSize={320}
           ListHeaderComponent={header}
           renderItem={proposalCard}
-          refreshControl={<RefreshList refreshing={isRefetching} onRefresh={() => void refetch()} progressViewOffset={progressViewOffset} />}
+          refreshControl={<RefreshList refreshing={isRefetching} onRefresh={() => void refetch()} />}
         />
       )}
     </>

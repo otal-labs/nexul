@@ -32,7 +32,7 @@ export const BoardScreen = () => {
       title={title}
       titleHint={`${title}, switch project`}
       onTitlePress={canSwitch ? () => router.push("/board/project-picker") : undefined}
-      leading={project && <ProjectMark prefix={project.prefix} size="small" />}
+      leading={project && <ProjectMark prefix={project.prefix} />}
       trailing={canSwitch && <Icon as={ChevronsUpDown} className="-ml-1 size-[18px] text-muted-foreground" />}
       actions={
         <>

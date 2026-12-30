@@ -1,7 +1,7 @@
 import { View } from "react-native";
 
 import { ActiveRunLine } from "@/components/plays/ActiveRunLine";
-import { TargetPlaysSection } from "@/components/plays/TargetPlaysSection";
+import { DocPlaysSection } from "@/components/plays/DocPlaysSection";
 import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { Text } from "@/components/ui/text";
 import { useFetchDoc } from "@/hooks/DocHooks";
@@ -18,9 +18,9 @@ export const DocPlaysScreen = ({ docId, projectId }: { docId: string; projectId:
     <Screen place title="Plays and runs" note={doc?.title}>
       <ScreenScroll>
         <View className="gap-3.5 px-4">
-          <ActiveRunLine targetType="doc" targetId={docId} tab="more" />
+          <ActiveRunLine docId={docId} />
           {nothing && <Text className="px-1 text-label text-muted-foreground">No play you can run fits this doc, and none has run on it.</Text>}
-          <TargetPlaysSection targetType="doc" targetId={docId} projectId={projectId} tab="more" />
+          <DocPlaysSection docId={docId} projectId={projectId} />
         </View>
       </ScreenScroll>
     </Screen>

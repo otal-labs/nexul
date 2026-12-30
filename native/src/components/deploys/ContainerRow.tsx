@@ -22,7 +22,7 @@ interface ContainerRowProps {
   onOpenEpisode?: (() => void) | undefined;
 }
 
-// Read-only: the compose file is the only source of truth for a container (spec §2), no editing on the phone.
+// Read-only: the compose file is the only source of truth for a container, so nothing is edited on the phone.
 export const ContainerRow = ({ container, onOpenLogs, outage, degraded, onOpenEpisode }: ContainerRowProps) => {
   const unhealthy = outage ? undefined : degraded;
   const state = (outage && "down") || (unhealthy && "unhealthy") || container.status;

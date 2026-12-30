@@ -6,7 +6,6 @@ import { Pressable, Text } from "react-native";
 import { api } from "@/api/client";
 import { useOpenTicket } from "@/hooks/useOpenTicket";
 
-jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(() => new Promise(() => undefined)) } }));
 
 const Inbox = () => {
@@ -21,7 +20,7 @@ const Inbox = () => {
 };
 
 const Sheet = () => {
-  const openTicket = useOpenTicket(true);
+  const openTicket = useOpenTicket("sheet");
   return <Pressable role="button" aria-label="Open from the sheet" onPress={() => openTicket("t-1")} />;
 };
 

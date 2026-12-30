@@ -29,9 +29,9 @@ const importsQuery = defineQuery({
 });
 
 // The workspace's latest imports, newest first; the Owner alone may read them.
-export const useFetchImports = (enabled = true) => {
+export const useFetchImports = () => {
   const workspaceId = useCurrentWorkspaceId();
-  return useQuery({ ...importsQuery.options(workspaceId), enabled: enabled && !!workspaceId });
+  return useQuery({ ...importsQuery.options(workspaceId), enabled: !!workspaceId });
 };
 
 export interface StartImportInput {
