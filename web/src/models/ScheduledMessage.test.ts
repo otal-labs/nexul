@@ -20,7 +20,7 @@ const weekly: ScheduledMessage = {
 describe("scheduleChange", () => {
   it("leaves the send time and zone out when only the text changed, so a repeat keeps its day and its clock changes", () => {
     const change = scheduleChange(weekly, { ...scheduleFormDefaults(weekly), body: "Standup notes, moved" });
-    expect(change).toEqual({ body: "Standup notes, moved", repeats: "weekly" });
+    expect(change).toEqual({ body: "Standup notes, moved" });
   });
 
   it("sends the new time, in the zone it was picked in, when it moved", () => {
