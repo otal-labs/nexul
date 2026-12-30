@@ -14,6 +14,7 @@ import { useTicketProjects } from "@/hooks/useTicketProjects";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { formatDayLabel } from "@/lib/time";
 import type { Message } from "@/models/Chat";
+import { useToday } from "@/stores/clockStore";
 
 interface MessageListProps {
   messages: Message[];
@@ -50,10 +51,8 @@ const rowsOf = (message: Message, prev: Message | undefined, own: boolean, today
 };
 
 // Continuation is judged against the full thread, so a deleted message still breaks the run it sat in.
-const layOut = (messages: Message[], meId: string | undefined): StreamRow[] => {
-  const today = new Date().toDateString();
-  return messages.flatMap((message, i) => (message.deleted_at ? [] : rowsOf(message, messages[i - 1], message.author_kind === "user" && message.author_id === meId, today)));
-};
+const layOut = (messages: Message[], meId: string | undefined, today: string): StreamRow[] =>
+  messages.flatMap((message, i) => (message.deleted_at ? [] : rowsOf(message, messages[i - 1], message.author_kind === "user" && message.author_id === meId, today)));
 
 // Oldest first and anchored to the end: opens on the newest message and follows new ones while the reader is at the bottom.
 export const MessageList = ({ messages, answered }: MessageListProps) => {
@@ -65,7 +64,8 @@ export const MessageList = ({ messages, answered }: MessageListProps) => {
   // What the thread opened with, and what the first answer adds to it, never animates.
   const [seen, setSeen] = useState<Set<string> | null>(null);
   if (answered && !seen) setSeen(new Set(messages.map((m) => m.id)));
-  const rows = useMemo(() => layOut(messages, meId), [messages, meId]);
+  const today = useToday();
+  const rows = useMemo(() => layOut(messages, meId, today), [messages, meId, today]);
 
   const renderItem = useCallback(
     ({ item }: { item: StreamRow }) => {
