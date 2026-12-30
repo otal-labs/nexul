@@ -162,6 +162,19 @@ func (r *DeploysRepo) ListRecentByStackID(ctx context.Context, stackID string, l
 	return toDeploys(rows), nil
 }
 
+func (r *DeploysRepo) LatestByStackIDs(ctx context.Context, stackIDs []string) (map[string]*deploy.Deploy, error) {
+	rows, err := r.q.ListLatestDeploys(ctx, idsJSON(stackIDs))
+	if err != nil {
+		return nil, fmt.Errorf("latest deploys of %d stacks: %w", len(stackIDs), err)
+	}
+	out := make(map[string]*deploy.Deploy, len(rows))
+	for _, row := range rows {
+		d := toDeploy(row.Deploy)
+		out[d.StackID] = d
+	}
+	return out, nil
+}
+
 func (r *DeploysRepo) ListByStatus(ctx context.Context, status deploy.Status) ([]*deploy.Deploy, error) {
 	rows, err := r.q.ListDeploysByStatus(ctx, string(status))
 	if err != nil {

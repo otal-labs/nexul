@@ -47,6 +47,7 @@ type fakeRepo struct {
 	projectOf             map[string]string // ticket id to its project
 	hasTicketThreadsErr   error
 	membersErr            error
+	lastMessagesErr       error
 }
 
 func newFakeRepo() *fakeRepo {
@@ -307,6 +308,21 @@ func (f *fakeRepo) ListConversationsForUser(_ context.Context, workspaceID, user
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	return out, nil
+}
+
+func (f *fakeRepo) LastMessages(_ context.Context, conversationIDs []string) (map[string]*Message, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.lastMessagesErr != nil {
+		return nil, f.lastMessagesErr
+	}
+	out := map[string]*Message{}
+	for _, m := range f.messages {
+		if last := out[m.ConversationID]; m.DeletedAt == nil && slices.Contains(conversationIDs, m.ConversationID) && (last == nil || m.CreatedAt.After(last.CreatedAt)) {
+			out[m.ConversationID] = m
+		}
+	}
 	return out, nil
 }
 
