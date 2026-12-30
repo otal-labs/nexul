@@ -18,14 +18,13 @@ interface ClarificationOptionsProps {
 
 interface OptionRowProps {
   option: QuestionOption;
-  first: boolean;
   checked: boolean;
   multi: boolean;
   onPress: () => void;
 }
 
 // A whole-row target: the radio or checkbox shows the state, the row takes the touch and names it to a screen reader.
-export const OptionRow = ({ option, first, checked, multi, onPress }: OptionRowProps) => (
+export const OptionRow = ({ option, checked, multi, onPress }: OptionRowProps) => (
   <Pressable
     role={multi ? "checkbox" : "radio"}
     aria-checked={checked}
@@ -35,15 +34,15 @@ export const OptionRow = ({ option, first, checked, multi, onPress }: OptionRowP
       if (!multi && !checked) haptics.selection();
       onPress();
     }}
-    className={cn("-mx-3 min-h-12 flex-row items-start gap-3 rounded-md px-3 py-3 active:bg-accent", !first && "border-t border-border", checked && "bg-accent")}
+    className={cn("-mx-3 min-h-12 flex-row items-start gap-3 rounded-lg px-3 py-3 active:bg-accent", checked && "bg-accent")}
   >
     <View pointerEvents="none" importantForAccessibility="no-hide-descendants" className="mt-0.5">
       {multi && <Checkbox checked={checked} onCheckedChange={() => {}} className="size-5" />}
       {!multi && <RadioGroupItem value={optionValue(option)} className="size-5" />}
     </View>
     <View className="min-w-0 flex-1">
-      <Text className="leading-snug">{option.label}</Text>
-      {option.description && <Text className="mt-0.5 text-sm leading-snug text-muted-foreground">{option.description}</Text>}
+      <Text className="text-body">{option.label}</Text>
+      {option.description && <Text className="mt-0.5 text-label text-muted-foreground">{option.description}</Text>}
     </View>
   </Pressable>
 );
@@ -53,11 +52,10 @@ export const ClarificationOptions = ({ item, draft, onDraft, pickOnly = false }:
   const selected = draft?.selected ?? [];
   const hasOptions = item.options.length > 0;
   const multi = !!item.multi_select;
-  const rows = item.options.map((option, i) => (
+  const rows = item.options.map((option) => (
     <OptionRow
       key={optionValue(option)}
       option={option}
-      first={i === 0}
       checked={selected.includes(optionValue(option))}
       multi={multi}
       onPress={() => onDraft(toggleOption(item, draft, optionValue(option)))}

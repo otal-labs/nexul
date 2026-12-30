@@ -10,28 +10,26 @@ import { Text } from "@/components/ui/text";
 import { useRevokeDocShareLink } from "@/hooks/DocShareLinkHooks";
 import { usePersonLookup } from "@/hooks/PeopleHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
-import { cn } from "@/lib/utils";
 import { formatDayLabel } from "@/lib/time";
 
 interface ShareLinkRowProps {
   link: DocShareLink;
   projectId: string;
-  first: boolean;
 }
 
 // One live link: who made it and when, when it stops working, the last day it was opened, and Revoke, which asks first.
-export const ShareLinkRow = ({ link, projectId, first }: ShareLinkRowProps) => {
+export const ShareLinkRow = ({ link, projectId }: ShareLinkRowProps) => {
   const maker = personLabel(usePersonLookup(useCurrentWorkspaceId())(link.created_by));
   const revoke = useRevokeDocShareLink(link.doc_id);
   const [confirming, setConfirming] = useState(false);
   // A UTC day read at noon stays the same day in every time zone a person is in.
   const opened = link.last_used_on ? `Last opened ${formatDayLabel(`${link.last_used_on}T12:00:00Z`)}` : "Not opened yet";
   return (
-    <View className={cn("gap-2 px-4 py-3", !first && "border-t border-border")}>
-      <Text className="text-row">
+    <View className="gap-2 px-4 py-2.5">
+      <Text className="text-label font-medium">
         Made by {maker} · {formatDayLabel(link.created_at)}
       </Text>
-      <Text className="text-xs text-muted-foreground">
+      <Text className="text-row text-muted-foreground">
         Expires {formatDayLabel(link.expires_at)} · {opened}
       </Text>
       {revoke.error && <ErrorDisplay error={revoke.error} className="px-0" />}
@@ -42,7 +40,7 @@ export const ShareLinkRow = ({ link, projectId, first }: ShareLinkRowProps) => {
       )}
       {confirming && (
         <View className="gap-2">
-          <Text className="text-xs text-muted-foreground">Anyone holding it gets a missing page from now on.</Text>
+          <Text className="text-row text-muted-foreground">Anyone holding it gets a missing page from now on.</Text>
           <View className="flex-row flex-wrap gap-2">
             <Button size="sm" variant="destructive" aria-busy={revoke.isPending} disabled={revoke.isPending} onPress={() => revoke.mutate(link.id)}>
               <Text>{revoke.isPending ? "Revoking…" : "Revoke link"}</Text>

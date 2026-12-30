@@ -10,7 +10,7 @@ export const DocCommentQuote = ({ text }: { text: string }) => {
   const rtl = textDirection(text) === "rtl";
   return (
     <View className="border-s-2 border-input ps-2.5" style={rtl && rtlRow}>
-      <Text numberOfLines={3} className="text-xs leading-4 text-muted-foreground" style={rtl && rtlText}>
+      <Text numberOfLines={3} className="text-row text-muted-foreground" style={rtl && rtlText}>
         {text}
       </Text>
     </View>

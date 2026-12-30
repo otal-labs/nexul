@@ -17,6 +17,7 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 const trashed: TrashedDoc = {
   id: "doc-1",
   project_id: "p-1",
+  folder_id: "f-1",
   title: "Pricing notes",
   version: 4,
   archived: false,

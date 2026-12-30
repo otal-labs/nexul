@@ -3,8 +3,7 @@ import { View } from "react-native";
 import { ClarificationRoundsFeed } from "@/components/docs/clarification/ClarificationRoundsFeed";
 import { ClarificationStatusLine } from "@/components/docs/clarification/ClarificationStatusLine";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Text } from "@/components/ui/text";
+import { Skeleton } from "@/components/Skeleton";
 import { useFetchDocClarification } from "@/hooks/DocHooks";
 import type { Doc } from "@/models/Doc";
 
@@ -16,17 +15,12 @@ interface DocQuestionsPanelProps {
 export const DocQuestionsPanel = ({ doc }: DocQuestionsPanelProps) => {
   const { data: clarification, error, isPending } = useFetchDocClarification(doc.id);
   return (
-    <View className="px-5">
-      {isPending && <LoadingDisplay message="Loading the questions" />}
-      {error && <ErrorDisplay error={error} />}
+    <View className="px-4">
+      {isPending && <Skeleton message="Loading the questions" rows={5} mark={24} className="px-1" />}
+      {error && <ErrorDisplay error={error} className="px-1" />}
       {clarification && (
         <View>
-          <Text role="heading" className="text-lg font-semibold leading-snug tracking-tight">
-            Questions
-          </Text>
-          <View className="mt-1">
-            <ClarificationStatusLine clarification={clarification} locked={doc.locked} />
-          </View>
+          <ClarificationStatusLine clarification={clarification} locked={doc.locked} />
           <ClarificationRoundsFeed clarification={clarification} readOnly={!clarification.can_answer} />
         </View>
       )}

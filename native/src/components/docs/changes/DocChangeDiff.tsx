@@ -13,20 +13,20 @@ const sign = { context: " ", add: "+", remove: "-" } as const;
 export const DocChangeDiff = ({ current, after }: { current: string; after: string }) => {
   const rows = useMemo(() => docChangeRows(current, after), [current, after]);
   return (
-    <View className="overflow-hidden rounded-md border border-border bg-muted/40 py-1">
+    <View className="-mx-4 overflow-hidden py-1">
       {rows.map((row, i) =>
         row.type === "fold" ? (
-          <Text key={i} className="px-3 py-1 font-mono text-micro text-muted-foreground">
+          <Text key={i} className="px-4 py-1 text-micro text-muted-foreground">
             {row.count === 1 ? "1 unchanged line" : `${row.count} unchanged lines`}
           </Text>
         ) : (
-          <View key={i} className={cn("flex-row gap-2 px-3", lineTone[row.type])}>
-            <Text aria-hidden className={cn("font-mono text-xs leading-5", signTone[row.type])}>
+          <View key={i} className={cn("flex-row gap-2 px-4", lineTone[row.type])}>
+            <Text aria-hidden className={cn("font-mono text-micro leading-5", signTone[row.type])}>
               {sign[row.type]}
             </Text>
             <Text
               aria-label={row.type === "context" ? undefined : `${row.type === "add" ? "Added" : "Removed"}: ${shownChangeText(row.text)}`}
-              className={cn("flex-1 font-mono text-xs leading-5", row.text === "" && "text-muted-foreground")}
+              className={cn("flex-1 font-mono text-micro leading-5", row.text === "" && "text-muted-foreground")}
             >
               {row.type === "context" ? row.text : shownChangeText(row.text)}
             </Text>

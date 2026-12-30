@@ -37,8 +37,8 @@ const InputField = ({ input, value, onChange, projectId }: { input: PlayInput; v
       <View role="radiogroup" aria-label={input.name}>
         <InputLabel input={input} />
         <RadioGroup value={value} onValueChange={() => {}} className="mt-1 gap-0">
-          {(input.options ?? []).map((option, i) => (
-            <OptionRow key={option} option={{ label: option }} first={i === 0} checked={value === option} multi={false} onPress={() => onChange(option)} />
+          {(input.options ?? []).map((option) => (
+            <OptionRow key={option} option={{ label: option }} checked={value === option} multi={false} onPress={() => onChange(option)} />
           ))}
         </RadioGroup>
       </View>

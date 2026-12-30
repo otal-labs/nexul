@@ -14,7 +14,7 @@ import type { Message } from "@/models/Chat";
 interface DocCommentCardProps {
   docId: string;
   projectId: string;
-  // The doc's text from docBareText, parsed once by the section for every card.
+  // The doc's text from docBareText, parsed once by the screen for every card.
   docText: string;
   comment: Message;
   replies: Message[];
@@ -27,15 +27,15 @@ export const DocCommentCard = memo(({ docId, projectId, docText, comment, replie
   const resolved = !!comment.resolved_at;
   const lost = anchorLost(docText, comment.anchor ?? "");
   return (
-    <View className="gap-3 rounded-xl border border-border bg-card px-4 py-3">
+    <View className="mx-4 mb-3.5 gap-3 rounded-xl bg-card px-4 pb-2 pt-3.5">
       <DocCommentQuote text={comment.anchor ?? ""} />
-      {lost && <Text className="text-xs text-warning">Text changed since this comment</Text>}
-      {resolved && <Text className="font-mono text-xs text-muted-foreground">Resolved</Text>}
+      {lost && <Text className="text-row text-warning">Text changed since this comment</Text>}
+      {resolved && <Text className="text-row text-muted-foreground">Resolved</Text>}
       {[comment, ...replies].map((m) => (
         <DocCommentLine key={m.id} message={m} />
       ))}
       {resolve.error && <ErrorDisplay error={resolve.error} className="px-0" />}
-      <View className="flex-row flex-wrap justify-end gap-2">
+      <View className="-mx-2 flex-row flex-wrap gap-1">
         {!resolved && (
           <ActionButton
             permission="docs:thread"
