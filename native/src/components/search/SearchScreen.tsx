@@ -49,6 +49,8 @@ export const SearchScreen = () => {
             onChangeText={setText}
             placeholder={workspace ? `Search ${workspace.name}` : "Search"}
             placeholderTextColorClassName="accent-muted-foreground"
+      cursorColorClassName="accent-brand"
+      selectionColorClassName="accent-brand/40"
             aria-label="Search this workspace"
             returnKeyType="search"
             autoCapitalize="none"

@@ -43,6 +43,15 @@ interface BoardRowsInput {
   doneIn: boolean;
 }
 
+// What is under way comes before what waits, so the first screen is the work and not the backlog.
+const PLACE: Record<StatusKind, number> = {
+  [StatusKind.Progress]: 0,
+  [StatusKind.Review]: 1,
+  [StatusKind.Testing]: 2,
+  [StatusKind.Backlog]: 3,
+  [StatusKind.Done]: 4,
+};
+
 // Each status is flattened to a head row, then its tickets in position order unless it is folded, so a list mounts only the rows in view.
 export const buildBoardRows = ({ statuses, tickets, ticketTypes, folds, subProgress, proven, agents, personOf, doneIn }: BoardRowsInput): BoardRow[] => {
   const types = new Map(ticketTypes?.map((type) => [type.id, type.name]));
@@ -52,7 +61,8 @@ export const buildBoardRows = ({ statuses, tickets, ticketTypes, folds, subProgr
     if (column) column.push(ticket);
     if (!column) byStatus.set(ticket.status, [ticket]);
   }
-  return statuses.flatMap((status, i): BoardRow[] => {
+  const inPlace = [...statuses].sort((a, b) => PLACE[a.kind] - PLACE[b.kind] || a.position - b.position);
+  return inPlace.flatMap((status, i): BoardRow[] => {
     const column = byStatus.get(status.id) ?? [];
     const open = !isFolded(status, folds);
     const count = doneIn || status.kind !== StatusKind.Done ? column.length : undefined;

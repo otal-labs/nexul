@@ -19,6 +19,8 @@ function Textarea({
         className
       )}
       placeholderTextColorClassName="accent-muted-foreground"
+      cursorColorClassName="accent-brand"
+      selectionColorClassName="accent-brand/40"
       maxLength={textMax}
       multiline={multiline}
       numberOfLines={numberOfLines}

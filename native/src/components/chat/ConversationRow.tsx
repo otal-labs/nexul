@@ -56,7 +56,7 @@ const ConversationRowView = ({ conversation, unreadCount, dmCtx }: ConversationR
       <Text numberOfLines={1} className={cn("min-w-0 flex-1 text-body tracking-[-0.2px]", unread ? "font-medium" : "text-soft-foreground")}>
         {label}
       </Text>
-      {unread && <UnreadBadge count={unreadCount} />}
+      {unread && <UnreadBadge count={unreadCount} quiet={conversation.kind === "channel"} />}
     </Pressable>
   );
 };

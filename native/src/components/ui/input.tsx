@@ -24,6 +24,8 @@ function Input({
         className
       )}
       placeholderTextColorClassName="accent-muted-foreground"
+      cursorColorClassName="accent-brand"
+      selectionColorClassName="accent-brand/40"
       {...props}
     />
   );

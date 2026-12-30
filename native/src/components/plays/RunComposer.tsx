@@ -45,6 +45,8 @@ const Composer = ({ label, placeholder, maxLength = textMax, busy, error, sent, 
           placeholder={placeholder}
           aria-label={label}
           placeholderTextColorClassName="accent-muted-foreground"
+      cursorColorClassName="accent-brand"
+      selectionColorClassName="accent-brand/40"
           className="max-h-36 min-h-11 min-w-0 flex-1 px-3 py-2.5 font-sans text-body text-foreground"
         />
         <Pressable

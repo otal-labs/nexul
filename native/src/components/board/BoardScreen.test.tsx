@@ -194,7 +194,7 @@ describe("BoardScreen", () => {
     expect(screen.queryByRole("tab", { name: /^View/ })).toBeNull();
   });
 
-  test("sections render in the project's status order", async () => {
+  test("work under way comes before what waits, and what is done comes last", async () => {
     await renderScreen();
     await screen.findByText("Fix login");
 
@@ -202,9 +202,9 @@ describe("BoardScreen", () => {
     const todo = tree.indexOf("Todo");
     const doing = tree.indexOf("Doing");
     const shipped = tree.indexOf("Shipped");
-    expect(todo).toBeGreaterThan(-1);
-    expect(todo).toBeLessThan(doing);
-    expect(doing).toBeLessThan(shipped);
+    expect(doing).toBeGreaterThan(-1);
+    expect(doing).toBeLessThan(todo);
+    expect(todo).toBeLessThan(shipped);
   });
 
   test("a card's Move to action changes its column, the same move a drop makes", async () => {

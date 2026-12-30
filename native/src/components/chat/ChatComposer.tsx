@@ -157,6 +157,8 @@ export const ChatComposer = ({ conversationId, name = "", editing = null }: Chat
         placeholder={name ? `Message ${name}` : "Message"}
         aria-label="Message"
         placeholderTextColorClassName="accent-muted-foreground"
+      cursorColorClassName="accent-brand"
+      selectionColorClassName="accent-brand/40"
         className="max-h-36 min-h-11 px-3 pb-1 pt-2.5 font-sans text-body text-foreground"
       />
       <View className="flex-row items-center justify-between">

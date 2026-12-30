@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BAR_CLEARANCE, BAR_HEIGHT } from "@/components/bar/barSpace";
 import { useHideBar } from "@/components/bar/useHideBar";
+import { DnsTrialBanner } from "@/components/DnsTrialBanner";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { HeaderTitle } from "@/components/screen/HeaderTitle";
 import { Capsule, CapsuleButton } from "@/components/ui/capsule";
@@ -68,7 +69,8 @@ export const Screen = ({ title, root = false, leading, trailing, onTitlePress, t
     <View className="flex-1 bg-background">
       <ScreenContext value={space}>{children}</ScreenContext>
       <View pointerEvents="box-none" className="absolute inset-x-0 top-0">
-        <View pointerEvents="none" style={{ height: top + 14 }} className="absolute inset-x-0 top-0 bg-linear-to-b from-background from-65% to-background/0" />
+        <View pointerEvents="none" style={{ height: top - 10 }} className="absolute inset-x-0 top-0 bg-background" />
+        <View pointerEvents="none" style={{ top: top - 10 }} className="absolute inset-x-0 h-6 bg-linear-to-b from-background to-background/0" />
         <View pointerEvents="box-none" style={{ marginTop: insets.top, height: HEADER_HEIGHT }} className="flex-row items-center gap-2.5 px-4">
           {!root && (
             <Capsule>
@@ -101,6 +103,7 @@ export const Screen = ({ title, root = false, leading, trailing, onTitlePress, t
             className="gap-2 px-4"
           >
             <OfflineBanner />
+            <DnsTrialBanner />
             <View pointerEvents="box-none" style={{ minHeight: BAR_HEIGHT }} className="flex-row items-center gap-2.5">
               {footer}
             </View>
