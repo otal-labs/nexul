@@ -94,6 +94,8 @@ UTC or by hand. `scripts/ci.sh nightly <part>` runs one part locally.
 - `gremlins`: mutation testing of the Go guard packages.
 - `web`: `client-core`'s property tests at 1,000 runs, then mutation testing
   of `client-core`.
+- `phone`: the iPhone app, built by `native-release.yml` and kept as an
+  artifact. It has no `scripts/ci.sh` part, since it needs a Mac.
 
 Mutation scores are reported, not gated. When a scheduled run fails, it opens
 a GitHub issue, or comments on the one still open.
@@ -167,7 +169,8 @@ Nexul has one version for the whole product, and git tags are that version
 The phone app has its own version, `version` in `native/app.config.ts`,
 and its own tags, `phone-v<version>-beta`, next to the server's `v…` tags.
 Both workflows release only by hand (`workflow_dispatch`); nothing about the
-app ships on push or on a schedule.
+app ships on push or on a schedule. The nightly run builds the iPhone app and
+releases nothing.
 
 - **`native-release.yml`** builds a signed Android APK (`expo prebuild`,
   then `gradlew assembleRelease` with the keystore from the repository
@@ -183,8 +186,8 @@ app ships on push or on a schedule.
   changelog ignore every tag that does not start with `v` (the older
   `android-v…` releases too), so a phone release cannot become the server's
   latest. A pull request that changes the app's config, dependencies,
-  plugins, assets, certificate or this workflow builds the IPA as an
-  artifact and releases nothing.
+  plugins, assets, certificate or this workflow generates both native
+  projects and compiles neither.
 - **`native-update.yml`** publishes the JavaScript and assets of the
   current commit, for Android and iOS, to the self-hosted update server's `production` branch as
   an over-the-air update. Phones running the same app version pick it up on
