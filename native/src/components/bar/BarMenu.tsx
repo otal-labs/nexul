@@ -48,11 +48,10 @@ interface EntryProps {
   label: string;
   selected?: boolean;
   count?: number;
-  half?: boolean;
   onPress: () => void;
 }
 
-const Entry = ({ icon: Icon, label, selected = false, count = 0, half = false, onPress }: EntryProps) => {
+const Entry = ({ icon: Icon, label, selected = false, count = 0, onPress }: EntryProps) => {
   const [foreground] = useCSSVariable(["--color-foreground"]);
   return (
     <Pressable
@@ -60,10 +59,10 @@ const Entry = ({ icon: Icon, label, selected = false, count = 0, half = false, o
       aria-selected={selected}
       aria-label={count > 0 ? `${label}, ${count} unread` : label}
       onPress={onPress}
-      className={cn("min-h-12 flex-row items-center gap-3 rounded-full px-3.5 active:bg-accent", half && "w-1/2", selected && "bg-float-selected")}
+      className={cn("min-h-12 flex-row items-center gap-3 rounded-full px-3.5 active:bg-accent", selected && "bg-float-selected")}
     >
       <Icon size={21} color={String(foreground)} />
-      <Text numberOfLines={1} className={cn("min-w-0 flex-1 font-medium", half ? "text-label" : "text-body")}>
+      <Text numberOfLines={1} className="min-w-0 flex-1 text-body font-medium">
         {label}
       </Text>
       {count > 0 && (
@@ -125,12 +124,10 @@ export const BarMenu = ({ bottom, inset, current, work, admin, unread, onClose }
           {can?.("tickets") && <Entry icon={SquareKanban} label="Board" selected={current === "board"} onPress={go("/board")} />}
           {can?.("stacks") && <Entry icon={Rocket} label="Deploys" selected={current === "deploys"} onPress={go("/deploys")} />}
           <View className="mx-3 my-1.5 h-px bg-border" />
-          <View className="flex-row flex-wrap">
-            {work.map((d) => (
-              <Entry key={d.href} half icon={d.icon} label={d.label} selected={place?.href === d.href} onPress={go(d.href)} />
-            ))}
-            <Entry half icon={LayoutGrid} label="All" selected={current === "more" && !place} onPress={go("/more")} />
-          </View>
+          {work.map((d) => (
+            <Entry key={d.href} icon={d.icon} label={d.label} selected={place?.href === d.href} onPress={go(d.href)} />
+          ))}
+          <Entry icon={LayoutGrid} label="All" selected={current === "more" && !place} onPress={go("/more")} />
         </ScrollView>
       </Animated.View>
     </View>

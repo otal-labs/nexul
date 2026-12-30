@@ -44,7 +44,7 @@ export const ContainerLogsScreen = () => {
     <Screen
       title={service}
       center={
-        <View className="items-center">
+        <View>
           <Text role="heading" numberOfLines={1} className="text-label font-semibold">
             {service}
           </Text>

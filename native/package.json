@@ -77,5 +77,8 @@
   "enriched-markdown": {
     "enableCodeHighlight": false,
     "enableMath": false
+  },
+  "patchedDependencies": {
+    "react-native-enriched-markdown@1.0.2": "patches/react-native-enriched-markdown@1.0.2.patch"
   }
 }

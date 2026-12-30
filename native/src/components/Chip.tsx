@@ -9,19 +9,17 @@ interface ChipProps extends Omit<PressableProps, "children" | "style" | "classNa
   label?: string | undefined;
   leading?: ReactNode;
   children?: ReactNode;
-  // Nothing set yet: its glyph alone, named for a screen reader by aria-label.
-  ghost?: boolean;
   className?: string;
 }
 
 // One property of a record. Pressable where it can be changed, with the touch area reaching past its 32pt.
-export const Chip = ({ label, leading, children, ghost = false, className, onPress, ...press }: ChipProps) => {
-  const frame = cn("min-h-8 max-w-full flex-row items-center gap-1.5 rounded-full px-3 py-1", leading && "pl-2", ghost ? "px-2" : "bg-secondary", className);
+export const Chip = ({ label, leading, children, className, onPress, ...press }: ChipProps) => {
+  const frame = cn("min-h-8 max-w-full flex-row items-center gap-1.5 rounded-full bg-secondary px-3 py-1", leading && "pl-2", className);
   const body = (
     <>
       {leading}
-      {!!label && !(ghost && leading) && (
-        <Text numberOfLines={1} className={cn("shrink text-label font-medium", ghost && "text-muted-foreground")}>
+      {!!label && (
+        <Text numberOfLines={1} className="shrink text-label font-medium">
           {label}
         </Text>
       )}

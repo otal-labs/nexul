@@ -32,6 +32,12 @@ export interface Conversation {
   doc_id?: string;
   // A doc thread's doc title, set on the conversation list so a doc thread is titled without fetching its doc.
   doc_title?: string;
+  // A ticket thread's ticket by key and title, and any conversation's last message as one plain line; absent from older servers.
+  ticket_key?: string;
+  ticket_title?: string;
+  last_message?: string;
+  last_message_at?: string;
+  last_author_id?: string;
   // Set on an interview thread, and on a stack thread to the stack's project.
   project_id?: string;
   // Only set on a stack thread.

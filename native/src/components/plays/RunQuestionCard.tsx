@@ -35,7 +35,7 @@ const TapAnswers = ({ item, sending, disabled, onAnswer }: TapAnswersProps) => (
         <Button
           key={value}
           variant="outline"
-          className={cn("bg-brand/15 px-4 active:bg-brand/25", item.options.length === 2 && item.options.every(isShort) && "flex-1")}
+          className={cn("bg-foreground/8 px-4 active:bg-foreground/15", item.options.length === 2 && item.options.every(isShort) && "flex-1")}
           aria-label={option.label}
           accessibilityHint={option.description}
           aria-busy={sending === value}
@@ -77,7 +77,7 @@ export const RunQuestionCard = ({ trail, bare = false }: { trail: Trail; bare?: 
     <View className={cn("gap-4", !bare && "rounded-xl p-4", !bare && (question.answer ? "bg-card" : "bg-brand-tint"))}>
       {question.questions.map((item) => (
         <View key={item.id} className="gap-1">
-          {item.header && <Text className="text-row font-medium text-muted-foreground">{item.header}</Text>}
+          {item.header && question.questions.length > 1 && <Text className="text-row font-medium text-muted-foreground">{item.header}</Text>}
           <Text className="text-body font-medium">{item.text}</Text>
           {tapped && <TapAnswers item={item} sending={sending} disabled={busy} onAnswer={(value) => send({ [item.id]: { selected: [value] } })} />}
           {tapped && !mayType && <Text className="pt-1 text-row text-muted-foreground">{pickOnlyLine(item)}</Text>}

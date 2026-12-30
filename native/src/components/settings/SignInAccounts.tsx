@@ -1,6 +1,6 @@
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { Group } from "@/components/Group";
 import { Row } from "@/components/Row";
-import { Well } from "@/components/Well";
 import { useFetchIdentities } from "@/hooks/AuthHooks";
 import { providerLabel } from "@/models/User";
 
@@ -11,11 +11,11 @@ export const SignInAccounts = () => {
     <>
       {error && <ErrorDisplay error={error} />}
       {data && data.identities.length > 0 && (
-        <Well title="Sign-in accounts">
+        <Group title="Sign-in accounts">
           {data.identities.map((identity) => (
-            <Row key={identity.provider} inset title={providerLabel[identity.provider] ?? identity.provider} trailing={identity.username || identity.login || identity.name} />
+            <Row key={identity.provider} title={providerLabel[identity.provider] ?? identity.provider} trailing={identity.username || identity.login || identity.name} />
           ))}
-        </Well>
+        </Group>
       )}
     </>
   );

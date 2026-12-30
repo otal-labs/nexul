@@ -8,9 +8,11 @@ import { Screen, ScreenFill, ScreenScroll } from "@/components/screen/Screen";
 import { RecordSkeleton } from "@/components/Skeleton";
 import { CapsuleButton } from "@/components/ui/capsule";
 import { Ellipsis, MessageSquare } from "@/components/ui/glyphs";
+import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchTicket, useOpenTicketThread } from "@/hooks/TicketHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
+import { ticketKey } from "@/models/Ticket";
 
 const GONE = "This ticket doesn't exist or was deleted.";
 
@@ -18,6 +20,7 @@ export const TicketScreen = () => {
   const router = useRouter();
   const { id, workspace } = useLocalSearchParams<{ id: string; workspace?: string }>();
   const { data: ticket, error, isPending, isPlaceholderData } = useFetchTicket(id, workspace);
+  const { data: project } = useFetchProject(ticket?.project_id);
   const workspaceId = useCurrentWorkspaceId();
   const thread = useOpenTicketThread();
   // Every act in the … sheet writes the ticket, so a role that never could isn't offered it.
@@ -33,6 +36,7 @@ export const TicketScreen = () => {
     <ProjectRevokedGate projectId={ticket?.project_id}>
       <Screen
         title={ticket?.title ?? "Ticket"}
+        eyebrow={ticket && project && ticketKey(ticket, project.prefix)}
         actions={
           ticket && (
             <>

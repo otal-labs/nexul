@@ -89,12 +89,12 @@ export const LanesSection = () => {
     setLimit(FIRST);
   };
 
+  if (nothing) return null;
   return (
     <View aria-label="Your lanes" className="pb-2">
       {isPending && <Skeleton message="Loading your lanes" rows={3} />}
       {error && <ErrorDisplay error={error} />}
-      {nothing && <Text className="px-5 py-3 text-label text-muted-foreground">Nothing needs you.</Text>}
-      {data && !nothing && (
+      {data && (
         <>
           <Segments
             label="Lane"

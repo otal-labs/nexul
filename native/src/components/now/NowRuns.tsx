@@ -15,14 +15,15 @@ import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchWorkspaceQueued } from "@/hooks/PlayQueueHooks";
 import { useNowRuns } from "@/hooks/TrailHooks";
 import { useOpenRun } from "@/hooks/useOpenRun";
+import { cn } from "@/lib/utils";
 import type { PlayQueueItem, WorkspacePlay } from "@/models/Play";
 import type { PlayRun } from "@/models/Trail";
 
 const targetName = (run: PlayRun) => run.target_title || run.target_key || run.play_label;
 
 // A question only the viewer can answer, answered where it stands; its head opens the run behind it.
-const AskingRun = ({ run, onOpen }: { run: PlayRun; onOpen: (run: PlayRun) => void }) => (
-  <View className="rounded-xl bg-brand-tint px-4 pb-4 pt-1.5">
+const AskingRun = ({ run, inSheet, onOpen }: { run: PlayRun; inSheet: boolean; onOpen: (run: PlayRun) => void }) => (
+  <View className={cn(inSheet ? "px-2 pb-2" : "rounded-xl bg-card px-4 pb-4 pt-1.5")}>
     <Pressable
       role="button"
       aria-label={`${run.play_label}, ${targetName(run)}`}
@@ -73,7 +74,7 @@ export const NowRuns = ({ plays, inSheet = false, empty }: NowRunsProps) => {
       {isPending && runs.length === 0 && <Skeleton message="Loading what runs now" rows={2} mark={20} sub />}
       {!isPending && runs.length === 0 && queued.length === 0 && empty}
       {asking.map((run) => (
-        <AskingRun key={run.id} run={run} onOpen={openRun} />
+        <AskingRun key={run.id} run={run} inSheet={inSheet} onOpen={openRun} />
       ))}
       {others.length > 0 && (
         <Well title="Running" trailing={String(others.length)} className={ground}>

@@ -46,12 +46,12 @@ const AttentionRowView = ({ stack, dot, reason, since, first, last, onOpen }: At
   <Row
     inset
     aria-label={spoken(stack, reason, since)}
-    leading={<Dot className={cn("mt-[7px]", dot)} />}
+    leading={<Dot className={dot} />}
     title={stack.name}
     sub={reason}
     trailing={since && <When iso={since} />}
     onPress={() => onOpen(stack.id)}
-    className={cn("mx-4 items-start bg-card", first && "rounded-t-xl pt-3", last && "mb-2 rounded-b-xl pb-3")}
+    className={cn("mx-4 bg-card", first && "rounded-t-xl pt-3", last && "mb-2 rounded-b-xl pb-3")}
   />
 );
 

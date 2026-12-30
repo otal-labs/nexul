@@ -98,6 +98,7 @@ export const StackScreen = () => {
   return (
     <Screen
       title={stack?.name ?? "Stack"}
+      eyebrow={project}
       footer={stack && footer}
       actions={runsPlays && <CapsuleButton icon={Zap} label="Run a play" onPress={() => router.push({ pathname: "/deploys/stack-actions", params: { stackId: id } })} />}
     >

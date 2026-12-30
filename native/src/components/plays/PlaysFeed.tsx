@@ -29,7 +29,7 @@ export const PlaysFeed = ({ plays, header, refreshing, onRefresh }: PlaysFeedPro
       data={plays}
       keyExtractor={(play) => play.id}
       renderItem={renderPlay}
-      estimatedItemSize={48}
+      estimatedItemSize={54}
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
         <>

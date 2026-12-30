@@ -3,6 +3,7 @@ import { View } from "react-native";
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { Group } from "@/components/Group";
 import { ProjectMark } from "@/components/ProjectMark";
 import { DocsMirrorSection } from "@/components/project/DocsMirrorSection";
 import { FeedbackBoardSection } from "@/components/project/FeedbackBoardSection";
@@ -16,7 +17,6 @@ import { Screen, ScreenFill, ScreenScroll } from "@/components/screen/Screen";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 import { RecordSkeleton } from "@/components/Skeleton";
 import { GitBranch, Package } from "@/components/ui/glyphs";
-import { Well } from "@/components/Well";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchSecretScans } from "@/hooks/SecretScanHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
@@ -56,13 +56,13 @@ export const ProjectSettingsScreen = () => {
           <ScreenScroll>
             <RecordTitle eyebrow={workspace?.name} title={project.name} meta="Project settings" leading={<ProjectMark prefix={project.prefix} size="small" />} />
             {error && <ErrorDisplay error={error} />}
-            <View className="gap-6 px-4">
-              {(sections?.includes("releases") || sections?.includes("repositories")) && (
-                <Well>
-                  {sections.includes("releases") && <SettingsRow icon={Package} label="Releases" onPress={() => router.push(`/board/releases/${project.id}`)} />}
-                  {sections.includes("repositories") && <ReposRow projectId={project.id} />}
-                </Well>
-              )}
+            {(sections?.includes("releases") || sections?.includes("repositories")) && (
+              <Group>
+                {sections.includes("releases") && <SettingsRow icon={Package} label="Releases" onPress={() => router.push(`/board/releases/${project.id}`)} />}
+                {sections.includes("repositories") && <ReposRow projectId={project.id} />}
+              </Group>
+            )}
+            <View className="gap-6 px-4 pt-2">
               {sections?.includes("intakeForm") && <IntakeFormSection projectId={project.id} />}
               {sections?.includes("feedbackBoard") && <FeedbackBoardSection projectId={project.id} />}
               {sections?.includes("statusPage") && <StatusPageSection projectId={project.id} />}

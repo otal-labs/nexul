@@ -14,7 +14,7 @@ import { Text } from "@/components/ui/text";
 import { UnreadDot } from "@/components/UnreadDot";
 import { titleLines } from "@/lib/titleLines";
 import { cn } from "@/lib/utils";
-import type { Notification } from "@/models/Notification";
+import { noticeText, runEnded, type Notification } from "@/models/Notification";
 
 const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.TicketAssigned]: "Assigned to you",
@@ -81,6 +81,7 @@ const kindLabels: Record<NotificationKind, string> = {
 
 interface NotificationRowProps {
   notification: Notification;
+  unread: boolean;
   onPress: (notification: Notification) => void;
   onMarkRead: (notification: Notification) => void;
   onMarkUnread: (notification: Notification) => void;
@@ -102,7 +103,9 @@ const SwipeAction = ({ progress, icon, label }: { progress: SharedValue<number>;
   );
 };
 
-const toneOf = (kind: NotificationKind): Tone => {
+const toneOf = (notification: Notification): Tone => {
+  const { kind } = notification;
+  if (kind === NotificationKind.PlayRunFinished) return runEnded(notification) ?? "muted";
   if (kind === NotificationKind.PlayRunWaiting || kind === NotificationKind.ApprovalRequested || kind === NotificationKind.PipelineGate) return "brand";
   if (kind === NotificationKind.TicketMentioned || kind === NotificationKind.DocMentioned) return "info";
   return notificationTones[kind] ?? "muted";
@@ -110,9 +113,9 @@ const toneOf = (kind: NotificationKind): Tone => {
 
 // What happened as a tinted disc, its subject with the ember dot while unread, and what it was with its time.
 // A row swipes left to flip between read and unread without opening it; the same move is its accessibility action.
-const NotificationRowView = ({ notification, onPress, onMarkRead, onMarkUnread }: NotificationRowProps) => {
+const NotificationRowView = ({ notification, unread, onPress, onMarkRead, onMarkUnread }: NotificationRowProps) => {
   const swipeable = useRef<SwipeableMethods>(null);
-  const unread = !notification.read;
+  const { title, sub } = noticeText(notification, kindLabels[notification.kind]);
   const flip = unread ? onMarkRead : onMarkUnread;
   return (
     <Swipeable
@@ -131,17 +134,17 @@ const NotificationRowView = ({ notification, onPress, onMarkRead, onMarkUnread }
         onPress={() => onPress(notification)}
         className="min-h-[62px] flex-row items-center gap-3 bg-background px-5 py-2 active:bg-card"
       >
-        <Disc icon={notificationKindIcon[notification.kind] ?? Circle} tone={toneOf(notification.kind)} className={unread ? undefined : "opacity-60"} />
+        <Disc icon={notificationKindIcon[notification.kind] ?? Circle} tone={toneOf(notification)} />
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-1.5">
             {unread && <UnreadDot unread />}
-            <Text numberOfLines={titleLines()} className={cn("min-w-0 shrink text-body font-medium tracking-[-0.2px]", !unread && "text-muted-foreground")}>
-              {notification.subject_title}
+            <Text numberOfLines={titleLines()} className={cn("min-w-0 shrink text-body font-medium tracking-[-0.2px]", !unread && "font-normal text-soft-foreground")}>
+              {title}
             </Text>
           </View>
           <View className="flex-row items-center gap-3">
             <Text numberOfLines={1} className="min-w-0 flex-1 text-row text-muted-foreground">
-              {kindLabels[notification.kind]}
+              {sub}
             </Text>
             <Text className="text-row tabular-nums text-muted-foreground">
               <RelativeTime iso={notification.created_at} />

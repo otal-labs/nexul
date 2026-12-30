@@ -15,7 +15,7 @@ import { CheckCheck, Inbox, Search } from "@/components/ui/glyphs";
 import { useFetchNotifications, useMarkAllNotificationsRead, useMarkNotificationRead, useMarkNotificationUnread } from "@/hooks/NotificationHooks";
 import { fetchOwnWaitingRun } from "@/hooks/TrailHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
-import type { Notification } from "@/models/Notification";
+import { noticesAbout, type Notification } from "@/models/Notification";
 import { runRoute, type PlayType } from "@/models/Play";
 
 // A notice about a doc's questions opens the doc on them.
@@ -87,13 +87,20 @@ export const InboxScreen = () => {
   const waited = useLoaderShown(isPending);
   const unread = data?.some((n) => !n.read) ?? false;
 
+  // A row stands for every notice about its subject, so reading it reads them all.
+  const readAll = useCallback(
+    (notification: Notification) => {
+      for (const notice of noticesAbout(data ?? [], notification)) if (!notice.read) markRead(notice.id);
+    },
+    [data, markRead],
+  );
   const onSelect = useCallback(
     async (notification: Notification) => {
-      if (!notification.read) markRead(notification.id);
+      readAll(notification);
       const target = (await waitingRunRoute(notification, canReadTickets)) ?? subjectRoute(notification, canReadTickets);
       if (target) router.push(target, { withAnchor: true });
     },
-    [markRead, canReadTickets, router],
+    [readAll, canReadTickets, router],
   );
 
   return (
@@ -128,7 +135,7 @@ export const InboxScreen = () => {
             refreshing={isRefetching}
             onRefresh={() => void refetch()}
             onSelect={onSelect}
-            onMarkRead={(notification) => markRead(notification.id)}
+            onMarkRead={readAll}
             onMarkUnread={(notification) => markUnread(notification.id)}
           />
         </HandOff>

@@ -3,20 +3,20 @@ import { useRouter } from "expo-router";
 import { View } from "react-native";
 
 import { useDestinations, type Destination } from "@/components/bar/destinations";
+import { Group } from "@/components/Group";
 import { Row } from "@/components/Row";
 import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { CapsuleButton } from "@/components/ui/capsule";
 import { Search, Settings } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { Well } from "@/components/Well";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { useSessionStore } from "@/stores/sessionStore";
 
 const Places = ({ places }: { places: Destination[] }) => {
   const router = useRouter();
   return places.map((place) => (
-    <Row key={place.href} inset chevron leading={<Icon as={place.icon} className="size-[21px] text-soft-foreground" />} title={place.label} onPress={() => router.push(place.href)} />
+    <Row key={place.href} chevron leading={<Icon as={place.icon} className="size-[21px] text-soft-foreground" />} title={place.label} onPress={() => router.push(place.href)} />
   ));
 };
 
@@ -38,23 +38,21 @@ export const MoreScreen = () => {
       }
     >
       <ScreenScroll>
-        <View className="gap-3.5 px-4 pt-2">
-          <Well>
-            <Places places={work} />
-          </Well>
-          {admin.length > 0 && (
-            <Well title="Instance">
-              <Places places={admin} />
-            </Well>
+        <Group first>
+          <Places places={work} />
+        </Group>
+        {admin.length > 0 && (
+          <Group title="Instance">
+            <Places places={admin} />
+          </Group>
+        )}
+        <View className="items-center gap-0.5 pt-4">
+          {host && (
+            <Text numberOfLines={1} className="text-row text-muted-foreground">
+              {host}
+            </Text>
           )}
-          <View className="items-center gap-0.5 pt-3">
-            {host && (
-              <Text numberOfLines={1} className="text-row text-muted-foreground">
-                {host}
-              </Text>
-            )}
-            <Text className="text-row text-muted-foreground">{`v${Application.nativeApplicationVersion ?? "dev"}`}</Text>
-          </View>
+          <Text className="text-row text-muted-foreground">{`v${Application.nativeApplicationVersion ?? "dev"}`}</Text>
         </View>
       </ScreenScroll>
     </Screen>

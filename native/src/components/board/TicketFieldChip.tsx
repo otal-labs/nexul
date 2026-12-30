@@ -4,6 +4,8 @@ import type { PermissionAction } from "@nexul/client-core/permissionActions";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { Chip } from "@/components/Chip";
+import { Plus } from "@/components/ui/glyphs";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useActionState } from "@/hooks/useActionState";
 import { cn } from "@/lib/utils";
@@ -18,7 +20,7 @@ interface TicketFieldChipProps {
   reads: string;
   label: string;
   leading: ReactNode;
-  // Nothing set: the glyph stands alone, and only a screen reader needs the field's name.
+  // Nothing set: a plus and the field's name, quiet, and only where the viewer may set it.
   unset?: boolean;
   onPress: () => void;
 }
@@ -28,7 +30,7 @@ export const TicketFieldChip = ({ ticket, permission, verb, name, reads, label, 
   const { state } = useActionState({ permission, projectId: ticket.project_id });
   return (
     <>
-      {state === "hidden" && <Chip ghost={unset} leading={leading} label={label} aria-label={reads} />}
+      {state === "hidden" && !unset && <Chip leading={leading} label={label} aria-label={reads} />}
       {state !== "hidden" && (
         <ActionButton
           permission={permission}
@@ -39,16 +41,15 @@ export const TicketFieldChip = ({ ticket, permission, verb, name, reads, label, 
           size="sm"
           // The touch area reaches 44pt past the chip's 32.
           hitSlop={{ top: 6, bottom: 6 }}
-          className={cn("min-h-8 max-w-full shrink py-1 pl-2 pr-3", unset && "min-w-8 bg-transparent px-2")}
+          className={cn("min-h-8 max-w-full shrink py-1 pl-2 pr-3", unset && "bg-transparent")}
           aria-label={`${reads}${state === "live" ? ". Change" : ""}`}
           onPress={onPress}
         >
-          {leading}
-          {!unset && (
-            <Text numberOfLines={1} className="shrink text-label font-medium">
-              {label}
-            </Text>
-          )}
+          {unset && <Icon as={Plus} className="size-4 text-muted-foreground" />}
+          {!unset && leading}
+          <Text numberOfLines={1} className={cn("shrink text-label font-medium", unset && "text-muted-foreground")}>
+            {label}
+          </Text>
         </ActionButton>
       )}
     </>

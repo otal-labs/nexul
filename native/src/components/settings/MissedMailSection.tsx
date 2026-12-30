@@ -1,12 +1,10 @@
 import { mailLevelLabels } from "@nexul/client-core/mailPreference";
 import { useRouter } from "expo-router";
-import { View } from "react-native";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { Group } from "@/components/Group";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Well } from "@/components/Well";
 import { SettingsRow } from "@/components/settings/SettingsRow";
-import { AtSign, MailClock } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchMailPreference } from "@/hooks/EmailHooks";
 
@@ -17,16 +15,16 @@ export const MissedMailSection = () => {
   const edit = () => router.push("/more/settings/missed-mail");
 
   return (
-    <View className="gap-2">
+    <>
       {isPending && <LoadingDisplay message="Loading your emails" />}
-      {error && <ErrorDisplay error={error} className="px-0" />}
+      {error && <ErrorDisplay error={error} />}
       {data && (
-        <Well title="Missed-item emails">
-          <SettingsRow icon={MailClock} label="Send" meta={mailLevelLabels[data.level]} onPress={edit} />
-          <SettingsRow icon={AtSign} label="Address" meta={data.address || "Not set"} onPress={edit} />
-          {!data.mail_on && <Text className="px-4 pb-3 pt-1 text-row text-warning">Mail is off on this instance: your choice is kept, but nothing is sent until it is turned on.</Text>}
-        </Well>
+        <Group title="Missed-item emails">
+          <SettingsRow picks label="Send" meta={mailLevelLabels[data.level]} onPress={edit} />
+          <SettingsRow picks label="Address" meta={data.address || "Not set"} onPress={edit} />
+          {!data.mail_on && <Text className="px-5 pb-2 pt-1 text-row text-warning">Mail is off on this instance: your choice is kept, but nothing is sent until it is turned on.</Text>}
+        </Group>
       )}
-    </View>
+    </>
   );
 };

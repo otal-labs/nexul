@@ -16,7 +16,7 @@ export const HeaderTitle = ({ title, leading, trailing, onPress, hint }: HeaderT
   const name = (
     <>
       {leading}
-      <Text role="heading" numberOfLines={1} maxFontSizeMultiplier={1.3} className="shrink font-display text-screen-title tracking-[-0.6px]">
+      <Text role="heading" numberOfLines={1} maxFontSizeMultiplier={1.3} className="shrink font-display text-screen-title tracking-[-0.4px]">
         {title}
       </Text>
       {trailing}

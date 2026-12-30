@@ -42,7 +42,7 @@ export const ConversationsFeed = ({ workspaceId, conversations, error }: Convers
             role="button"
             aria-label={`${item.hidden} more in ${item.title}`}
             onPress={() => setOpened((now) => [...now, item.title])}
-            className="min-h-12 justify-center pl-16 pr-5 active:bg-accent"
+            className="min-h-12 justify-center pl-[70px] pr-5 active:bg-accent"
           >
             <Text className="text-label font-medium text-muted-foreground">{`${item.hidden} more`}</Text>
           </Pressable>
@@ -59,7 +59,7 @@ export const ConversationsFeed = ({ workspaceId, conversations, error }: Convers
       data={rows}
       keyExtractor={(row) => row.key}
       getItemType={(row) => row.kind}
-      estimatedItemSize={48}
+      estimatedItemSize={56}
       ListHeaderComponent={error ? <ErrorDisplay error={error} /> : null}
       renderItem={renderItem}
     />
