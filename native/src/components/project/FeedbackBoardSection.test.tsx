@@ -66,10 +66,10 @@ describe("FeedbackBoardSection", () => {
     const toggle = screen.getByRole("switch", { name: "Public" });
     await waitFor(() => expect(toggle).toBeEnabled());
 
-    await act(async () => fireEvent(toggle, "valueChange", true));
+    await act(async () => fireEvent.press(toggle));
 
     expect(await screen.findByText("publishing needs your own signed-in session")).toBeTruthy();
-    expect(screen.getByRole("switch", { name: "Public" }).props.value).toBe(false);
+    expect(screen.getByRole("switch", { name: "Public" })).not.toBeChecked();
     expect(screen.queryByText("Address")).toBeNull();
   });
 
@@ -127,7 +127,7 @@ describe("FeedbackBoardSection", () => {
     const toggle = screen.getByRole("switch", { name: "Public" });
     await waitFor(() => expect(toggle).toBeEnabled());
 
-    await act(async () => fireEvent(toggle, "valueChange", true));
+    await act(async () => fireEvent.press(toggle));
 
     expect(api.put).toHaveBeenCalledWith("/api/projects/p-1/feedback-board", { title: "Acme ideas", public: true });
     expect(await screen.findByText(/\/pub\/feedback\/abc123$/)).toBeTruthy();

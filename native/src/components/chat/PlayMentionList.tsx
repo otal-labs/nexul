@@ -5,7 +5,6 @@ import { useFetchConversations } from "@/hooks/ChatHooks";
 import { useFetchTicketThreadPlays } from "@/hooks/PlayHooks";
 import { useFetchTicket } from "@/hooks/TicketHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
-import { cn } from "@/lib/utils";
 
 const MAX_PLAYS = 8;
 // Past this many, each play is its name alone so more fit above the field.
@@ -36,17 +35,17 @@ export const PlayMentionList = ({ conversationId, query, onPick }: PlayMentionLi
       role="list"
       aria-label="Plays to start"
       keyboardShouldPersistTaps="handled"
-      className="max-h-44 grow-0 rounded-lg border border-border bg-card"
+      className="mb-1 max-h-44 grow-0 rounded-xl bg-float-selected"
     >
-      {matches.map((play, i) => (
+      {matches.map((play) => (
         <Pressable
           key={play.id}
           role="button"
           aria-label={`Start ${play.label}`}
           onPress={() => onPick(play.label)}
-          className={cn("min-h-12 justify-center px-3.5 py-2 active:bg-accent", i > 0 && "border-t border-border")}
+          className="min-h-12 justify-center px-4 py-2 active:bg-accent"
         >
-          <Text numberOfLines={1} className="text-body">
+          <Text numberOfLines={1} className="text-body font-medium">
             {play.label}
           </Text>
           {described && play.description !== "" && (

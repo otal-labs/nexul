@@ -7,7 +7,7 @@ import { MachineScreen } from "@/components/runners/MachineScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
-jest.mock("expo-router", () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: "mc-1" }) }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn() }), useLocalSearchParams: () => ({ id: "mc-1" }) }));
 
 const GB = 1e9;
 const metrics = (diskUsed: number, since?: string) => ({

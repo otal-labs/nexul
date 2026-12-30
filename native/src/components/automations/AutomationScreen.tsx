@@ -1,91 +1,112 @@
+import { LegendList } from "@legendapp/list/react-native";
 import { automationTrigger, runOutcomeWords, runStart, type AutomationRun } from "@nexul/client-core/automationRun";
 import { formatDurationMs } from "@nexul/client-core/duration";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Pressable, ScrollView, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { memo, useCallback } from "react";
+import { View } from "react-native";
 
 import { outcomeMark } from "@/components/automations/automationMarks";
-import { EmptyRow } from "@/components/EmptyRow";
+import { Chip, ChipWell } from "@/components/Chip";
+import { Dot } from "@/components/Dot";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RefreshList } from "@/components/RefreshList";
-import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Row } from "@/components/Row";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenFill, useScreenList } from "@/components/screen/Screen";
+import { SectionHead } from "@/components/SectionHead";
+import { RecordSkeleton, Skeleton } from "@/components/Skeleton";
+import { Zap } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { When } from "@/components/When";
 import { useFetchAutomation, useFetchAutomationRuns } from "@/hooks/AutomationHooks";
 import { formatCalendarTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { useClockStore } from "@/stores/clockStore";
-import { automationStateLabel } from "@/models/Automation";
+import { automationStateLabel, type Automation } from "@/models/Automation";
 
-const RunRow = ({ run, automationId, first }: { run: AutomationRun; automationId: string; first: boolean }) => {
-  const router = useRouter();
-  const now = useClockStore((s) => s.now);
+const RunRowView = ({ run, onOpen }: { run: AutomationRun; onOpen: (run: AutomationRun) => void }) => {
   const mark = outcomeMark[run.outcome];
-  const when = `${formatDurationMs(run.duration_ms)} · ${formatCalendarTime(run.started_at, now)}`;
+  const { word } = runOutcomeWords[run.outcome];
+  const failed = run.outcome !== "success";
   return (
-    <Pressable
-      role="button"
-      aria-label={`${runStart(run)}, ${runOutcomeWords[run.outcome].word}, ${when}`}
-      onPress={() => router.push(`/more/automations/${automationId}/runs/${run.id}`)}
-      className={cn("min-h-[56px] flex-row items-start gap-3 px-4 py-3 active:bg-accent", !first && "border-t border-border")}
-    >
-      <Icon as={mark.icon} className={cn("mt-0.5 size-4", mark.className)} aria-hidden />
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text numberOfLines={1} className="font-mono text-row">
-          {runStart(run)}
+    <Row
+      aria-label={[runStart(run), word, run.error, formatDurationMs(run.duration_ms), formatCalendarTime(run.started_at)].filter(Boolean).join(", ")}
+      leading={<Icon as={mark.icon} className={cn("size-[18px]", mark.className)} />}
+      title={runStart(run)}
+      sub={
+        <Text numberOfLines={2} className={cn("text-row tabular-nums", failed ? "text-destructive" : "text-muted-foreground")}>
+          {failed ? [word, run.error].filter(Boolean).join(" · ") : formatDurationMs(run.duration_ms)}
         </Text>
-        <Text numberOfLines={1} className="font-mono text-xs text-muted-foreground">
-          {when}
-        </Text>
-        {run.outcome !== "success" && (
-          <Text numberOfLines={2} className="text-xs text-destructive">
-            {run.error ? `${runOutcomeWords[run.outcome].word} · ${run.error}` : runOutcomeWords[run.outcome].word}
-          </Text>
-        )}
-      </View>
-    </Pressable>
+      }
+      trailing={<When iso={run.started_at} />}
+      onPress={() => onOpen(run)}
+    />
+  );
+};
+
+const RunRow = memo(RunRowView);
+
+const AutomationHead = ({ automation: a }: { automation: Automation }) => (
+  <>
+    <RecordTitle eyebrow={a.kind === "default" ? "Default automation" : "Automation"} title={a.name} className="pb-3" />
+    <ChipWell>
+      <Chip leading={<Dot className={(!a.enabled && "bg-faint") || (a.creator_inactive && "bg-warning-mark") || "bg-success"} />} label={automationStateLabel(a)} />
+      <Chip leading={<Icon as={Zap} className="size-4 text-muted-foreground" />} label={automationTrigger(a.subscriptions, !!a.run_inputs)} />
+    </ChipWell>
+    {a.description !== "" && <Text className="px-5 pt-3.5 text-body text-soft-foreground">{a.description}</Text>}
+    <SectionHead className="mt-2">Runs</SectionHead>
+  </>
+);
+
+const AutomationRuns = ({ automation, onRefresh }: { automation: Automation; onRefresh: () => void }) => {
+  const router = useRouter();
+  const { progressViewOffset, ...list } = useScreenList();
+  const { data, error, isPending, isRefetching, refetch } = useFetchAutomationRuns(automation.id);
+  const open = useCallback((run: AutomationRun) => router.push(`/more/automations/${automation.id}/runs/${run.id}`), [router, automation.id]);
+  const renderItem = useCallback(({ item }: { item: AutomationRun }) => <RunRow run={item} onOpen={open} />, [open]);
+  return (
+    <LegendList
+      {...list}
+      className="flex-1"
+      data={data ?? []}
+      keyExtractor={(run) => run.id}
+      estimatedItemSize={56}
+      ListHeaderComponent={<AutomationHead automation={automation} />}
+      ListEmptyComponent={
+        <View>
+          {isPending && <Skeleton message="Loading runs" sub />}
+          {error && <ErrorDisplay error={error} />}
+          {data && <Text className="px-5 py-2 text-label text-muted-foreground">No runs yet. One shows here once an event it hears arrives.</Text>}
+        </View>
+      }
+      renderItem={renderItem}
+      refreshControl={
+        <RefreshList
+          refreshing={isRefetching}
+          onRefresh={() => {
+            onRefresh();
+            void refetch();
+          }}
+          progressViewOffset={progressViewOffset}
+        />
+      }
+    />
   );
 };
 
 // One automation's recent runs, newest first; each opens its steps and logs.
 export const AutomationScreen = () => {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
-  const automation = useFetchAutomation(id);
-  const runs = useFetchAutomationRuns(id);
-  const a = automation.data;
+  const { data, error, isPending, refetch } = useFetchAutomation(id);
   return (
-    <ScrollView
-      className="flex-1 bg-background"
-      contentContainerClassName="pb-8"
-      refreshControl={<RefreshList refreshing={runs.isRefetching} onRefresh={() => void Promise.all([automation.refetch(), runs.refetch()])} />}
-    >
-      <Stack.Screen options={{ title: "Automation" }} />
-      {automation.isPending && <LoadingDisplay message="Loading the automation" />}
-      {automation.error && <ErrorDisplay error={automation.error} notFound="This automation is gone, or you can't see it." />}
-      {a && (
-        <ScreenHeader
-          eyebrow={a.kind === "default" ? "Default automation" : "Automation"}
-          title={a.name}
-          meta={`${automationStateLabel(a)} · ${automationTrigger(a.subscriptions, !!a.run_inputs)}`}
-          className="pt-2"
-        />
+    <Screen title={data?.name ?? "Automation"}>
+      {!data && (
+        <ScreenFill>
+          {isPending && <RecordSkeleton message="Loading the automation" />}
+          {error && <ErrorDisplay error={error} notFound="This automation is gone, or you can't see it." />}
+        </ScreenFill>
       )}
-      {a && (
-        <View className="gap-6 px-4">
-          {a.description !== "" && <Text className="px-1 text-body text-muted-foreground">{a.description}</Text>}
-          {runs.isPending && <LoadingDisplay message="Loading runs" />}
-          {runs.error && <ErrorDisplay error={runs.error} className="px-0" />}
-          {runs.data && runs.data.length === 0 && <EmptyRow message="No runs yet. One shows here once an event it hears arrives." />}
-          {runs.data && runs.data.length > 0 && (
-            <SettingsCard title="Runs">
-              {runs.data.map((run, i) => (
-                <RunRow key={run.id} run={run} automationId={a.id} first={i === 0} />
-              ))}
-            </SettingsCard>
-          )}
-        </View>
-      )}
-    </ScrollView>
+      {data && <AutomationRuns automation={data} onRefresh={() => void refetch()} />}
+    </Screen>
   );
 };

@@ -1,33 +1,47 @@
-import { View } from "react-native";
+import { useState } from "react";
 
-import { groupReplies, type Invitee, type Meeting } from "@nexul/client-core/calendar";
+import { groupReplies, type Meeting, type Reply } from "@nexul/client-core/calendar";
+import { personLabel } from "@nexul/client-core/person";
 
-import { MeetingPerson } from "@/components/calendar/MeetingPerson";
-import { SettingsCard } from "@/components/SettingsCard";
+import { REPLY_MARK } from "@/components/calendar/MeetingChips";
+import { PersonAvatar } from "@/components/PersonAvatar";
+import { Row } from "@/components/Row";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { Text } from "@/components/ui/text";
+import { Well } from "@/components/Well";
+import { usePersonLookup } from "@/hooks/PeopleHooks";
 import { cn } from "@/lib/utils";
 
-const InviteeRow = ({ invitee, workspaceId, first }: { invitee: Invitee; workspaceId: string; first: boolean }) => (
-  <View className={cn("min-h-12 flex-row items-center gap-3 px-4 py-2", !first && "border-t border-border")}>
-    <MeetingPerson userId={invitee.user_id} workspaceId={workspaceId} />
-  </View>
-);
+const ANSWER: Record<Reply, string> = { accepted: "Accepted", declined: "Declined", pending: "No reply" };
 
-const ReplyGroup = ({ title, invitees, workspaceId }: { title: string; invitees: Invitee[]; workspaceId: string }) => (
-  <SettingsCard title={`${title} · ${invitees.length}`}>
-    {invitees.map((invitee, index) => (
-      <InviteeRow key={invitee.user_id} invitee={invitee} workspaceId={workspaceId} first={index === 0} />
-    ))}
-  </SettingsCard>
-);
+const FIRST = 8;
 
-// The invitees by what they answered; a group nobody is in is left out.
+// Everyone invited, those who come first, each with their answer.
 export const MeetingRepliesSection = ({ meeting }: { meeting: Meeting }) => {
+  const [all, setAll] = useState(false);
+  const person = usePersonLookup(meeting.workspace_id);
   const { accepted, declined, pending } = groupReplies(meeting);
+  const invitees = [...accepted, ...pending, ...declined];
+  if (invitees.length === 0) return null;
+  const hidden = all ? 0 : invitees.length - FIRST;
   return (
-    <>
-      {accepted.length > 0 && <ReplyGroup title="Accepted" invitees={accepted} workspaceId={meeting.workspace_id} />}
-      {declined.length > 0 && <ReplyGroup title="Declined" invitees={declined} workspaceId={meeting.workspace_id} />}
-      {pending.length > 0 && <ReplyGroup title="No reply" invitees={pending} workspaceId={meeting.workspace_id} />}
-    </>
+    <Well title="Invited" trailing={`${accepted.length} of ${invitees.length} accepted`}>
+      {(all ? invitees : invitees.slice(0, FIRST)).map(({ user_id: id, reply }) => (
+        <Row
+          key={id}
+          inset
+          aria-label={`${personLabel(person(id))}, ${ANSWER[reply]}`}
+          leading={<PersonAvatar person={person(id)} size={24} />}
+          title={personLabel(person(id))}
+          trailing={<Icon as={REPLY_MARK[reply].icon} className={cn("size-[18px]", REPLY_MARK[reply].ink)} />}
+        />
+      ))}
+      {hidden > 0 && (
+        <Button variant="ghost" size="sm" className="ml-9 self-start" onPress={() => setAll(true)}>
+          <Text className="text-muted-foreground">{`${hidden} more`}</Text>
+        </Button>
+      )}
+    </Well>
   );
 };

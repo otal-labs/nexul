@@ -1,13 +1,12 @@
 import { mailLevelLabels } from "@nexul/client-core/mailPreference";
 import { useRouter } from "expo-router";
-import AtSign from "lucide-react-native/icons/at-sign";
-import MailClock from "lucide-react-native/icons/mail-clock";
 import { View } from "react-native";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { SettingsRow } from "@/components/settings/SettingsRow";
+import { AtSign, MailClock } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
 import { useFetchMailPreference } from "@/hooks/EmailHooks";
 
@@ -22,13 +21,11 @@ export const MissedMailSection = () => {
       {isPending && <LoadingDisplay message="Loading your emails" />}
       {error && <ErrorDisplay error={error} className="px-0" />}
       {data && (
-        <SettingsCard title="Missed-item emails">
-          <SettingsRow first icon={MailClock} label="Send" meta={mailLevelLabels[data.level]} onPress={edit} />
+        <Well title="Missed-item emails">
+          <SettingsRow icon={MailClock} label="Send" meta={mailLevelLabels[data.level]} onPress={edit} />
           <SettingsRow icon={AtSign} label="Address" meta={data.address || "Not set"} onPress={edit} />
-        </SettingsCard>
-      )}
-      {data && !data.mail_on && (
-        <Text className="px-1 text-xs text-warning">Mail is off on this instance: your choice is kept, but nothing is sent until it is turned on.</Text>
+          {!data.mail_on && <Text className="px-4 pb-3 pt-1 text-row text-warning">Mail is off on this instance: your choice is kept, but nothing is sent until it is turned on.</Text>}
+        </Well>
       )}
     </View>
   );

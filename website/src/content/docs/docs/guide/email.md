@@ -32,7 +32,7 @@ After **Create link**, the new link shows with **Copy link** and, under it, a fi
 
 ## Missed-item emails
 
-Each person decides for themselves under **Settings → Notifications**, or in the phone app under **More → Your settings**:
+Each person decides for themselves under **Settings → Notifications**, or in the phone app under **Your settings** in the menu:
 
 - **Send**: **Off** (the default), **Mentions only**, or **Everything** that lands in your inbox.
 - **Address**: where it goes. Nexul doesn't know your address from a GitHub sign-in, so type it here.

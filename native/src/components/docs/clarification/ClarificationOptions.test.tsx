@@ -12,8 +12,8 @@ describe("OptionRow", () => {
   it("ticks for a new radio choice, not for the one already chosen", async () => {
     await render(
       <RadioGroup value="Yes" onValueChange={() => {}}>
-        <OptionRow option={{ label: "Yes" }} first checked multi={false} onPress={() => {}} />
-        <OptionRow option={{ label: "No" }} first={false} checked={false} multi={false} onPress={() => {}} />
+        <OptionRow option={{ label: "Yes" }} checked multi={false} onPress={() => {}} />
+        <OptionRow option={{ label: "No" }} checked={false} multi={false} onPress={() => {}} />
       </RadioGroup>,
     );
     await fireEvent.press(screen.getByRole("radio", { name: "Yes" }));
@@ -25,7 +25,7 @@ describe("OptionRow", () => {
 
   it("taps lightly for a checkbox either way, since unticking is a change too", async () => {
     const onPress = jest.fn();
-    await render(<OptionRow option={{ label: "Logs" }} first checked multi onPress={onPress} />);
+    await render(<OptionRow option={{ label: "Logs" }} checked multi onPress={onPress} />);
     await fireEvent.press(screen.getByRole("checkbox", { name: "Logs" }));
     expect(haptics.toggle).toHaveBeenCalledTimes(1);
     expect(haptics.selection).not.toHaveBeenCalled();

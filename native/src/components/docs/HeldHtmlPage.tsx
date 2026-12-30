@@ -1,12 +1,10 @@
-import AppWindow from "lucide-react-native/icons/app-window";
-import Code from "lucide-react-native/icons/code";
-import Play from "lucide-react-native/icons/play";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
-import { useCSSVariable } from "uniwind";
 
 import { HtmlPageView } from "@/components/docs/HtmlPageView";
 import { Button } from "@/components/ui/button";
+import { AppWindow, Code, Play } from "@/components/ui/glyphs";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 
 interface HeldHtmlPageProps {
@@ -21,38 +19,37 @@ interface HeldHtmlPageProps {
 export const HeldHtmlPage = ({ code, author, maxHeight }: HeldHtmlPageProps) => {
   const [running, setRunning] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
-  const muted = String(useCSSVariable("--color-muted-foreground"));
   return (
-    <View className="overflow-hidden rounded-md border border-border bg-card">
-      <View className="flex-row items-start gap-2 p-3">
-        <AppWindow size={16} color={muted} />
+    <View className="my-1 overflow-hidden rounded-xl bg-card">
+      <View className="flex-row items-start gap-3 px-4 pb-3 pt-3.5">
+        <Icon as={AppWindow} className="mt-px size-5 text-soft-foreground" />
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-row font-medium">Page from {author}</Text>
-          <Text variant="muted" className="text-xs">
+          <Text className="text-label font-medium">Page from {author}</Text>
+          <Text className="text-row text-muted-foreground">
             Runs their code in a sealed frame. Nexul never asks for a password or a code inside a page.
           </Text>
         </View>
       </View>
-      <View className="flex-row flex-wrap gap-2 px-3 pb-3">
+      <View className="flex-row flex-wrap gap-2 px-4 pb-3.5">
         {!running && (
           <Button size="sm" variant="outline" onPress={() => setRunning(true)} accessibilityLabel="Run page">
-            <Play size={14} color={muted} />
+            <Icon as={Play} className="size-4" />
             <Text>Run</Text>
           </Button>
         )}
         <Button size="sm" variant="ghost" onPress={() => setSourceOpen((open) => !open)} accessibilityLabel={sourceOpen ? "Hide code" : "Show code"}>
-          <Code size={14} color={muted} />
+          <Icon as={Code} className="size-4 text-muted-foreground" />
           <Text>{sourceOpen ? "Hide code" : "Show code"}</Text>
         </Button>
       </View>
       {running && (
-        <View className="border-t border-border px-3 py-2">
+        <View className="px-4 pb-4">
           <HtmlPageView code={code} {...(maxHeight !== undefined && { maxHeight })} />
         </View>
       )}
       {sourceOpen && (
-        <ScrollView nestedScrollEnabled className="max-h-80 border-t border-border bg-surface-2" contentContainerClassName="px-3 py-2">
-          <Text selectable className="font-mono text-xs leading-4">
+        <ScrollView nestedScrollEnabled className="max-h-80 bg-secondary" contentContainerClassName="px-4 py-3">
+          <Text selectable className="font-mono text-micro">
             {code}
           </Text>
         </ScrollView>

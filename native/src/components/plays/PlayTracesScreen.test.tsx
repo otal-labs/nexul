@@ -10,7 +10,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), put: jest.fn() } }));
-jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn() }) }));
 
 notifyManager.setScheduler((callback) => callback());
 
@@ -46,10 +46,10 @@ describe("PlayTracesScreen", () => {
     const toggle = await renderScreen();
     await waitFor(() => expect(toggle).toBeEnabled());
 
-    await act(async () => fireEvent(toggle, "valueChange", true));
+    await act(async () => fireEvent.press(toggle));
 
     expect(await screen.findByText("this instance keeps no logs, so there is nowhere to send traces")).toBeTruthy();
-    expect(screen.getByRole("switch", { name: "Send play runs as traces" }).props.value).toBe(false);
+    expect(screen.getByRole("switch", { name: "Send play runs as traces" })).not.toBeChecked();
   });
 
   test("an instance with no log store can't turn it on, and says so", async () => {
@@ -65,7 +65,7 @@ describe("PlayTracesScreen", () => {
     const toggle = await renderScreen();
     await waitFor(() => expect(toggle).toBeEnabled());
 
-    await act(async () => fireEvent(toggle, "valueChange", true));
+    await act(async () => fireEvent.press(toggle));
 
     expect(api.put).toHaveBeenCalledWith("/api/instance/play-traces", { enabled: true });
     expect(await screen.findByText("3 sent · 1 dropped")).toBeTruthy();

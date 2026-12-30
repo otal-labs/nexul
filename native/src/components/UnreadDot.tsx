@@ -9,7 +9,7 @@ interface UnreadDotProps {
   className?: string;
 }
 
-// An ink dot while something is unread; once read it shrinks to 0.6 as it fades over 150ms, in step with the title letting go.
+// An ember dot while something is unread; once read it shrinks to 0.6 as it fades over 150ms, in step with the title letting go.
 export const UnreadDot = ({ unread, className }: UnreadDotProps) => {
   const reduced = useReducedMotion();
   const shown = useSharedValue(unread ? 1 : 0);
@@ -27,7 +27,7 @@ export const UnreadDot = ({ unread, className }: UnreadDotProps) => {
       accessible={unread}
       accessibilityLabel={unread ? "Unread" : undefined}
       style={style}
-      className={cn("size-2.5 rounded-full border-2 border-background bg-foreground", className)}
+      className={cn("size-2 rounded-full bg-brand", className)}
     />
   );
 };

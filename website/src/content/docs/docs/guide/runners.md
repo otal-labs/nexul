@@ -21,7 +21,7 @@ A machine's band stays at the top of the page while you scroll through its runne
 
 ## Who sees a machine
 
-The **Runners** link shows in the sidebar, the command palette and the phone's More tab only for someone who sees a machine or can add one; the page itself opens for every member by its address and shows the machines you are on, with their runners and the jobs queued for them. A machine you aren't on isn't there at all: not in the list, not in a picker, not over the API or MCP, and its runners' live updates never reach you. The instance Owner (the Owner of the default workspace) sees every machine. Everyone else is put on a machine by a rule on it, for a role or for a person, and an Owner of another workspace is no exception.
+The **Runners** link shows in the sidebar, the command palette and the phone's menu only for someone who sees a machine or can add one; the page itself opens for every member by its address and shows the machines you are on, with their runners and the jobs queued for them. A machine you aren't on isn't there at all: not in the list, not in a picker, not over the API or MCP, and its runners' live updates never reach you. The instance Owner (the Owner of the default workspace) sees every machine. Everyone else is put on a machine by a rule on it, for a role or for a person, and an Owner of another workspace is no exception.
 
 What you can do on a machine you are on comes from four permissions: **Deploy to**, **Manage**, **Delete** and **Run commands**. Your roles' `machines:deploy`, `machines:write`, `machines:delete` and `machines:shell` set them, and the machine's rules can allow or deny each on top. Adding a runner to a machine that exists, changing its stack root, discovering what runs on it and removing one of its runners all take **Manage**.
 
@@ -141,7 +141,7 @@ The command writes the token into the runner's service settings (readable by roo
 
 When 1Password refuses the token, the runner's row shows **token rejected** and everyone who can **Manage** the runner's machine gets one inbox notice naming the command above. Reconnecting with the same token sends no second notice; setting a good token and then having it refused again sends a new one. The same notice reaches the people who manage an automations host's machine, and the instance Owner for the server's own token.
 
-When a secret a stack references changes in 1Password after its last deploy, the stack's page, on the web and on the phone, shows **DB_PASSWORD changed since the last deploy** (with every changed variable named, never its value). Anyone who can see the stack sees it; **Redeploy** beside it needs **Deploy** on the stack. Nothing redeploys by itself, and the next deploy clears the notice.
+When a secret a stack references changes in 1Password after its last deploy, the stack's page, on the web and on the phone, shows **DB_PASSWORD changed since the last deploy** (with every changed variable named, never its value). Anyone who can see the stack sees it; **Redeploy**, beside it on the web and at the foot of the screen on the phone, needs **Deploy** on the stack. Nothing redeploys by itself, and the next deploy clears the notice.
 
 The whole picture, including the other tokens and the limits, is in [External secrets](/docs/guide/external-secrets/).
 

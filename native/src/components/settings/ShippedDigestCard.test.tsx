@@ -18,11 +18,11 @@ test("a switch the server refuses goes back off and says why", async () => {
     </QueryClientProvider>,
   );
 
-  fireEvent(await screen.findByLabelText("Weekly digest"), "valueChange", true);
+  fireEvent.press(await screen.findByLabelText("Weekly digest"));
 
   expect(await screen.findByText("The server is restarting")).toBeTruthy();
   expect(api.put).toHaveBeenCalledWith("/api/notifications/shipped-digest", { on: true });
-  expect(screen.getByLabelText("Weekly digest").props.value).toBe(false);
+  expect(screen.getByLabelText("Weekly digest")).not.toBeChecked();
 });
 
 test("a flip made while the card refetches is not undone by the older read", async () => {
@@ -39,8 +39,8 @@ test("a flip made while the card refetches is not undone by the older read", asy
     </QueryClientProvider>,
   );
 
-  await act(async () => fireEvent(screen.getByLabelText("Weekly digest"), "valueChange", true));
+  await act(async () => fireEvent.press(screen.getByLabelText("Weekly digest")));
   await act(async () => read({ on: false }));
 
-  expect(screen.getByLabelText("Weekly digest").props.value).toBe(true);
+  expect(screen.getByLabelText("Weekly digest")).toBeChecked();
 });

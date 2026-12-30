@@ -1,14 +1,13 @@
-import ShieldQuestion from "lucide-react-native/icons/shield-question-mark";
-import { FlatList, View } from "react-native";
-
 import { statusAt } from "@nexul/client-core/approval";
 
-import { ApprovalCard } from "@/components/approvals/ApprovalCard";
+import { ApprovalsFeed } from "@/components/approvals/ApprovalsFeed";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { RefreshList } from "@/components/RefreshList";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { KeyboardRoom } from "@/components/screen/KeyboardRoom";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenFill } from "@/components/screen/Screen";
+import { Skeleton } from "@/components/Skeleton";
+import { ShieldQuestionMark } from "@/components/ui/glyphs";
 import { useFetchTokenApprovals } from "@/hooks/ApprovalHooks";
 import { useClockStore } from "@/stores/clockStore";
 
@@ -16,32 +15,42 @@ import { useClockStore } from "@/stores/clockStore";
 export const ApprovalsScreen = ({ tokenId }: { tokenId: string }) => {
   const { data, error, isPending, isRefetching, refetch } = useFetchTokenApprovals(tokenId);
   const now = useClockStore((st) => st.now);
-  const waiting = data?.filter((a) => statusAt(a, now) === "pending").length ?? 0;
-  const header = (
-    <ScreenHeader
+  const waiting = data?.filter((a) => statusAt(a, now) === "pending") ?? [];
+  const title = (
+    <RecordTitle
       eyebrow={data?.[0]?.token_name}
       title="Calls to approve"
-      meta={waiting > 0 ? `${waiting} waiting. Each runs only once you approve it.` : "Nothing waits. Each call runs only once you approve it."}
+      meta={waiting.length > 0 ? `${waiting.length} waiting. Each runs only once you approve it.` : "Nothing waits. Each call runs only once you approve it."}
     />
   );
-  const listed = data && data.length > 0;
+  const failure = error && <ErrorDisplay error={error} notFound="This token is gone or isn't yours." className="pb-3.5" />;
+  const listed = !!data && data.length > 0;
   return (
-    <View className="flex-1 bg-background">
-      {!listed && header}
-      {isPending && <LoadingDisplay message="Loading the calls" />}
-      {error && <ErrorDisplay error={error} notFound="This token is gone or isn't yours." />}
-      {data && data.length === 0 && <EmptyState icon={ShieldQuestion} title="No calls from this token" message="A call it asks before shows here while it waits." />}
-      {listed && (
-        <FlatList
-          data={data}
-          keyExtractor={(approval) => approval.id}
-          ListHeaderComponent={header}
-          contentContainerClassName="gap-3 pb-6"
-          keyboardShouldPersistTaps="handled"
-          renderItem={({ item }) => <ApprovalCard approval={item} />}
-          refreshControl={<RefreshList refreshing={isRefetching} onRefresh={() => void refetch()} />}
-        />
-      )}
-    </View>
+    <KeyboardRoom>
+      <Screen title="Calls to approve">
+        {!listed && (
+          <ScreenFill>
+            {title}
+            {isPending && <Skeleton message="Loading the calls" rows={4} mark={20} sub />}
+            {failure}
+            {data && <EmptyState icon={ShieldQuestionMark} title="No calls from this token" message="A call it asks before shows here while it waits." />}
+          </ScreenFill>
+        )}
+        {listed && (
+          <ApprovalsFeed
+            approvals={data}
+            leadId={waiting[0]?.id}
+            header={
+              <>
+                {title}
+                {failure}
+              </>
+            }
+            refreshing={isRefetching}
+            onRefresh={() => void refetch()}
+          />
+        )}
+      </Screen>
+    </KeyboardRoom>
   );
 };

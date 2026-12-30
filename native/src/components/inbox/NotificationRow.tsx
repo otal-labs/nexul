@@ -1,18 +1,18 @@
-import CheckCheck from "lucide-react-native/icons/check-check";
-import Circle from "lucide-react-native/icons/circle";
-import Mail from "lucide-react-native/icons/mail";
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import { Pressable, View } from "react-native";
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
-import { useCSSVariable } from "uniwind";
 
 import { NotificationKind, notificationTones } from "@nexul/client-core/notifications";
 
+import { Disc, type Tone } from "@/components/Disc";
 import { notificationKindIcon } from "@/components/inbox/notificationKindIcon";
 import { RelativeTime } from "@/components/RelativeTime";
+import { CheckCheck, Circle, Mail, type Glyph } from "@/components/ui/glyphs";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { UnreadDot } from "@/components/UnreadDot";
+import { titleLines } from "@/lib/titleLines";
 import { cn } from "@/lib/utils";
 import type { Notification } from "@/models/Notification";
 
@@ -86,30 +86,32 @@ interface NotificationRowProps {
   onMarkUnread: (notification: Notification) => void;
 }
 
-// What a left swipe uncovers: the icon and word of the move it makes, growing in as the row is pulled.
-const SwipeAction = ({ progress, icon: Glyph, label }: { progress: SharedValue<number>; icon: typeof CheckCheck; label: string }) => {
-  const [foreground] = useCSSVariable(["--color-foreground"]);
+// What a left swipe uncovers: the glyph and word of the move it makes, growing in as the row is pulled.
+const SwipeAction = ({ progress, icon, label }: { progress: SharedValue<number>; icon: Glyph; label: string }) => {
   const style = useAnimatedStyle(() => ({
     opacity: Math.min(1, progress.get()),
     transform: [{ scale: interpolate(progress.get(), [0, 1], [0.6, 1], Extrapolation.CLAMP) }],
   }));
   return (
-    <View className="w-24 items-center justify-center bg-accent">
+    <View className="w-24 items-center justify-center">
       <Animated.View style={style} className="items-center gap-1">
-        <Glyph size={20} color={String(foreground)} />
-        <Text className="text-xs font-medium">{label}</Text>
+        <Icon as={icon} className="size-5 text-soft-foreground" />
+        <Text className="text-micro font-medium text-soft-foreground">{label}</Text>
       </Animated.View>
     </View>
   );
 };
 
-// A tile for what happened with the unread dot on its corner, the title with its time, and what happened under it.
+const toneOf = (kind: NotificationKind): Tone => {
+  if (kind === NotificationKind.PlayRunWaiting || kind === NotificationKind.ApprovalRequested || kind === NotificationKind.PipelineGate) return "brand";
+  if (kind === NotificationKind.TicketMentioned || kind === NotificationKind.DocMentioned) return "info";
+  return notificationTones[kind] ?? "muted";
+};
+
+// What happened as a tinted disc, its subject with the ember dot while unread, and what it was with its time.
 // A row swipes left to flip between read and unread without opening it; the same move is its accessibility action.
-export const NotificationRow = ({ notification, onPress, onMarkRead, onMarkUnread }: NotificationRowProps) => {
-  const tone = notificationTones[notification.kind];
-  const [iconColor] = useCSSVariable([tone ? `--color-${tone}` : "--color-muted-foreground"]);
+const NotificationRowView = ({ notification, onPress, onMarkRead, onMarkUnread }: NotificationRowProps) => {
   const swipeable = useRef<SwipeableMethods>(null);
-  const Icon = notificationKindIcon[notification.kind] ?? Circle;
   const unread = !notification.read;
   const flip = unread ? onMarkRead : onMarkUnread;
   return (
@@ -118,9 +120,7 @@ export const NotificationRow = ({ notification, onPress, onMarkRead, onMarkUnrea
       friction={1.5}
       rightThreshold={56}
       overshootRight={false}
-      renderRightActions={(progress) => (
-        <SwipeAction progress={progress} icon={unread ? CheckCheck : Mail} label={unread ? "Read" : "Unread"} />
-      )}
+      renderRightActions={(progress) => <SwipeAction progress={progress} icon={unread ? CheckCheck : Mail} label={unread ? "Read" : "Unread"} />}
       onSwipeableWillOpen={() => flip(notification)}
       onSwipeableOpen={() => swipeable.current?.close()}
     >
@@ -129,26 +129,29 @@ export const NotificationRow = ({ notification, onPress, onMarkRead, onMarkUnrea
         accessibilityActions={[unread ? { name: "markRead", label: "Mark read" } : { name: "markUnread", label: "Mark unread" }]}
         onAccessibilityAction={() => flip(notification)}
         onPress={() => onPress(notification)}
-        className="min-h-16 flex-row items-start gap-3.5 bg-background px-5 py-3 active:bg-accent"
+        className="min-h-[62px] flex-row items-center gap-3 bg-background px-5 py-2 active:bg-card"
       >
-        <View className="size-9 items-center justify-center rounded-lg border border-border bg-card">
-          <Icon size={16} color={String(iconColor)} />
-          <UnreadDot unread={unread} className="absolute -right-1 -top-1" />
-        </View>
-        <View className="min-w-0 flex-1 gap-0.5">
-          <View className="flex-row items-baseline gap-3">
-            <Text numberOfLines={2} className={cn("min-w-0 flex-1 text-body leading-5", unread ? "font-medium" : "text-muted-foreground")}>
+        <Disc icon={notificationKindIcon[notification.kind] ?? Circle} tone={toneOf(notification.kind)} className={unread ? undefined : "opacity-60"} />
+        <View className="min-w-0 flex-1">
+          <View className="flex-row items-center gap-1.5">
+            {unread && <UnreadDot unread />}
+            <Text numberOfLines={titleLines()} className={cn("min-w-0 shrink text-body font-medium tracking-[-0.2px]", !unread && "text-muted-foreground")}>
               {notification.subject_title}
             </Text>
-            <Text className="font-mono text-xs text-muted-foreground">
+          </View>
+          <View className="flex-row items-center gap-3">
+            <Text numberOfLines={1} className="min-w-0 flex-1 text-row text-muted-foreground">
+              {kindLabels[notification.kind]}
+            </Text>
+            <Text className="text-row tabular-nums text-muted-foreground">
               <RelativeTime iso={notification.created_at} />
             </Text>
           </View>
-          <Text numberOfLines={1} className="text-row text-muted-foreground">
-            {kindLabels[notification.kind]}
-          </Text>
         </View>
       </Pressable>
     </Swipeable>
   );
 };
+
+// A frame that changes one notice keeps the others' references, so only that row renders again.
+export const NotificationRow = memo(NotificationRowView);

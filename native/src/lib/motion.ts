@@ -8,6 +8,9 @@ export const ease = {
   standard: Easing.bezier(0.25, 0.1, 0.25, 1),
 };
 
+// One physical feel for everything that travels: the bar's selection, its menu, a segment's pill. No visible bounce.
+export const settle = { damping: 32, stiffness: 420, mass: 0.9 } as const;
+
 let reduced = false;
 const listeners = new Set<() => void>();
 const publish = (value: boolean) => {

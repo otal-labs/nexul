@@ -6,6 +6,7 @@ import { holdOutsideImages } from "@nexul/client-core/ticketText";
 export interface DocListItem {
   id: string;
   project_id: string;
+  folder_id: string;
   title: string;
   version: number;
   archived: boolean;

@@ -3,128 +3,135 @@
 /* The one shared module holding class names; Tailwind scans no folder outside this app by itself. */
 @source "../../client-core/ticketLane.ts";
 
-/* Same names and values as web/src/index.css; the roles are in practices/design-language.md. */
+/* The phone's own look on the web's token names; the roles are in practices/design-language.md, Phone app. */
 @theme {
   --font-sans: "Inter";
   --font-mono: "JetBrains Mono";
-  --font-display: "Fraunces Display";
+  --font-display: "Inter Display";
 
-  /* The type scale: the web's steps by the same names, plus the phone's own (practices/design-language.md, Type). */
+  /* The type scale: the web's steps by the same names, plus the phone's own (practices/design-language.md, Phone app). */
   --text-initial: 0.625rem;
   --text-initial--line-height: 1;
-  --text-micro: 0.6875rem;
-  --text-micro--line-height: calc(1 / 0.6875);
+  --text-micro: 0.75rem;
+  --text-micro--line-height: calc(1 / 0.75);
   --text-row: 0.8125rem;
-  --text-row--line-height: calc(1.25 / 0.8125);
-  --text-body: 0.9375rem;
-  --text-body--line-height: calc(1.25 / 0.9375);
-  --text-sheet-title: 1.0625rem;
-  --text-sheet-title--line-height: calc(1.375 / 1.0625);
-  --text-screen-title-sm: 1.375rem;
-  --text-screen-title-md: 1.5625rem;
-  --text-empty-headline: 1.625rem;
-  --text-title: 1.75rem;
-  --text-screen-title: 1.875rem;
-  --text-connect-headline: 2.375rem;
+  --text-row--line-height: calc(1.125 / 0.8125);
+  --text-label: 0.875rem;
+  --text-label--line-height: calc(1.25 / 0.875);
+  --text-body: 1rem;
+  --text-body--line-height: calc(1.375 / 1);
+  --text-sheet-title: 1.1875rem;
+  --text-sheet-title--line-height: calc(1.5 / 1.1875);
+  --text-record-title-sm: 1.25rem;
+  --text-record-title-sm--line-height: calc(1.5625 / 1.25);
+  --text-screen-title: 1.5625rem;
+  --text-screen-title--line-height: calc(1.875 / 1.5625);
+  --text-connect-headline: 2.25rem;
+  --text-connect-headline--line-height: calc(2.5 / 2.25);
 
-  /* 4px small, 6px controls, 8px cards, 12px panels and sheets, 16px large surfaces. */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-2xl: 16px;
+  /* Every control is a pill (rounded-full); fields 14, wells 20, floating panels 28, sheets 32. */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-2xl: 28px;
+  --radius-3xl: 32px;
 }
 
 /* Shadows differ per mode, so the utility reads the mode's value below. */
 @theme inline {
-  --shadow-elevated: var(--shadow-elevated);
+  --shadow-float: var(--shadow-float);
 }
 
 @layer theme {
   :root {
     @variant dark {
-      --color-background: oklch(0.13 0.005 265);
-      --color-surface-2: oklch(0.155 0.005 265);
-      --color-foreground: oklch(0.97 0.003 265);
-      --color-card: oklch(0.21 0.005 265);
-      --color-card-foreground: oklch(0.97 0.003 265);
-      --color-panel: oklch(0.178 0.005 265);
-      --color-popover: oklch(0.225 0.006 265);
-      --color-popover-foreground: oklch(0.97 0.003 265);
-      --color-secondary: oklch(0.25 0.005 265);
-      --color-secondary-foreground: oklch(0.88 0.005 265);
-      --color-muted: oklch(0.24 0.005 265);
-      --color-muted-foreground: oklch(0.71 0.01 265);
+      --color-background: oklch(0.135 0.003 285);
+      --color-foreground: oklch(0.97 0.002 285);
+      --color-soft-foreground: oklch(0.86 0.004 285);
+      --color-muted-foreground: oklch(0.68 0.008 285);
+      --color-faint: oklch(0.5 0.008 285);
+      --color-surface-2: oklch(0.175 0.004 285);
+      --color-card: oklch(0.187 0.004 285);
+      --color-card-foreground: oklch(0.97 0.002 285);
+      --color-float: oklch(0.225 0.005 285);
+      --color-float-selected: oklch(0.31 0.006 285);
+      --color-float-edge: oklch(1 0 0 / 0.08);
+      --color-popover: oklch(0.205 0.005 285);
+      --color-popover-foreground: oklch(0.97 0.002 285);
+      --color-popover-card: oklch(0.255 0.005 285);
+      --color-secondary: oklch(0.26 0.005 285);
+      --color-secondary-foreground: oklch(0.97 0.002 285);
+      --color-muted: oklch(0.26 0.005 285);
       --color-accent: oklch(1 0 0 / 0.07);
-      --color-accent-foreground: oklch(0.97 0.003 265);
+      --color-accent-foreground: oklch(0.97 0.002 285);
 
-      --color-primary: oklch(0.97 0.003 265);
-      --color-primary-foreground: oklch(0.17 0.005 265);
-      --color-brand: oklch(0.68 0.2 35);
-      --color-brand-foreground: oklch(0.16 0.03 35);
-      /* Your own chat bubble: brand at 16% over the background, precomputed because the native renderer cannot mix colours. */
-      --color-brand-tint: oklch(0.218 0.029 29);
+      --color-primary: oklch(0.97 0.002 285);
+      --color-primary-foreground: oklch(0.17 0.004 285);
+      --color-brand: oklch(0.69 0.2 38);
+      --color-brand-foreground: oklch(0.16 0.03 38);
+      /* Brand at about 13% over a sheet, precomputed because the native renderer cannot mix colours. */
+      --color-brand-tint: oklch(0.262 0.04 42);
 
-      --color-success: #4ade80;
-      --color-warning: #fbbf24;
-      --color-warning-mark: #fbbf24;
-      --color-info: #5cc8f5;
-      --color-merged: #a371f7;
-      --color-destructive: #f26074;
+      --color-success: #4cc38a;
+      --color-warning: #f2b93b;
+      --color-warning-mark: #f2b93b;
+      --color-info: #62b0f5;
+      --color-merged: #a78bfa;
+      --color-destructive: #f2657a;
       --color-destructive-fill: oklch(0.55 0.2 15);
 
-      --color-border: oklch(1 0 0 / 0.08);
+      --color-border: oklch(1 0 0 / 0.075);
       --color-input: oklch(1 0 0 / 0.12);
-      --color-ring: oklch(0.68 0.2 35);
-      --color-focus: oklch(0.97 0.003 265 / 0.8);
+      --color-ring: oklch(0.69 0.2 38);
+      --color-focus: oklch(0.97 0.002 285 / 0.8);
+      --color-scrim: oklch(0 0 0 / 0.45);
 
-      --color-field-warm: oklch(0.68 0.2 35 / 0.34);
-      --color-field-pink: oklch(0.6 0.17 350 / 0.12);
-      --color-field-cool: oklch(0.55 0.16 255 / 0.3);
-
-      --shadow-elevated: 0 4px 8px oklch(0 0 0 / 0.4), 0 16px 36px oklch(0 0 0 / 0.45);
+      --shadow-float: 0 8px 24px oklch(0 0 0 / 0.5);
     }
 
     @variant light {
-      --color-background: oklch(0.95 0.004 265);
-      --color-surface-2: oklch(0.965 0.004 265);
-      --color-foreground: oklch(0.2 0.01 265);
-      --color-card: oklch(1 0 0);
-      --color-card-foreground: oklch(0.2 0.01 265);
-      --color-panel: oklch(1 0 0);
-      --color-popover: oklch(1 0 0);
-      --color-popover-foreground: oklch(0.2 0.01 265);
-      --color-secondary: oklch(0.93 0.004 265);
-      --color-secondary-foreground: oklch(0.3 0.01 265);
-      --color-muted: oklch(0.945 0.004 265);
-      --color-muted-foreground: oklch(0.465 0.01 265);
-      --color-accent: oklch(0.2 0.01 265 / 0.06);
-      --color-accent-foreground: oklch(0.2 0.01 265);
+      --color-background: oklch(1 0 0);
+      --color-foreground: oklch(0.2 0.006 285);
+      --color-soft-foreground: oklch(0.34 0.008 285);
+      --color-muted-foreground: oklch(0.5 0.01 285);
+      --color-faint: oklch(0.66 0.008 285);
+      --color-surface-2: oklch(0.965 0.002 285);
+      --color-card: oklch(0.968 0.002 285);
+      --color-card-foreground: oklch(0.2 0.006 285);
+      --color-float: oklch(1 0 0);
+      --color-float-selected: oklch(0.945 0.002 285);
+      --color-float-edge: oklch(0 0 0 / 0.025);
+      --color-popover: oklch(0.99 0 0);
+      --color-popover-foreground: oklch(0.2 0.006 285);
+      --color-popover-card: oklch(0.955 0.002 285);
+      --color-secondary: oklch(0.925 0.003 285);
+      --color-secondary-foreground: oklch(0.2 0.006 285);
+      --color-muted: oklch(0.925 0.003 285);
+      --color-accent: oklch(0.2 0.006 285 / 0.06);
+      --color-accent-foreground: oklch(0.2 0.006 285);
 
-      --color-primary: oklch(0.2 0.01 265);
+      --color-primary: oklch(0.2 0.006 285);
       --color-primary-foreground: oklch(0.99 0 0);
-      --color-brand: oklch(0.565 0.19 35);
+      --color-brand: oklch(0.535 0.185 35);
       --color-brand-foreground: oklch(1 0 0);
-      --color-brand-tint: oklch(0.904 0.021 28);
+      --color-brand-tint: oklch(0.93 0.032 38);
 
-      --color-success: #15803d;
-      --color-warning: #8a6100;
-      --color-warning-mark: #a07800;
-      --color-info: #0369a1;
-      --color-merged: #8250df;
+      --color-success: #126c33;
+      --color-warning: #7d5800;
+      --color-warning-mark: #c08400;
+      --color-info: #135da6;
+      --color-merged: #6845cc;
       --color-destructive: #c41945;
-      --color-destructive-fill: #a80f39;
+      --color-destructive-fill: #b8103f;
 
-      --color-border: oklch(0.2 0.01 265 / 0.1);
-      --color-input: oklch(0.2 0.01 265 / 0.16);
-      --color-ring: oklch(0.565 0.19 35);
-      --color-focus: oklch(0.2 0.01 265 / 0.8);
+      --color-border: oklch(0.2 0.006 285 / 0.08);
+      --color-input: oklch(0.2 0.006 285 / 0.14);
+      --color-ring: oklch(0.535 0.185 35);
+      --color-focus: oklch(0.2 0.006 285 / 0.8);
+      --color-scrim: oklch(0 0 0 / 0.1);
 
-      --color-field-warm: oklch(0.565 0.19 35 / 0.3);
-      --color-field-pink: oklch(0.75 0.14 350 / 0.2);
-      --color-field-cool: oklch(0.72 0.12 250 / 0.3);
-
-      --shadow-elevated: 0 2px 4px oklch(0.2 0.02 265 / 0.08), 0 12px 28px oklch(0.2 0.02 265 / 0.12);
+      --shadow-float: 0 4px 36px oklch(0.2 0.02 285 / 0.13);
     }
   }
 }

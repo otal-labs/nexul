@@ -12,23 +12,8 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), patch: jest.fn(), post: jest.fn() } }));
 
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
-
-// Jest has no layout pass, so this stand-in renders the header and every row in data order.
-jest.mock("@legendapp/list/react-native", () => ({
-  LegendList: (props: {
-    data: unknown[];
-    keyExtractor: (item: unknown) => string;
-    renderItem: (info: { item: unknown }) => unknown;
-    ListHeaderComponent?: unknown;
-  }) => {
-    const { Fragment, createElement } = jest.requireActual<typeof import("react")>("react");
-    return [
-      createElement(Fragment, { key: "header" }, props.ListHeaderComponent as never),
-      ...props.data.map((item) => createElement(Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item }) as never)),
-    ];
-  },
-}));
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
 jest.mock("expo-sqlite/kv-store", () => ({
   __esModule: true,
@@ -98,7 +83,7 @@ beforeEach(() => {
   proven = {};
   agents = {};
   categories = [];
-  useBoardStore.setState({ selectedProjectId: null, folds: {}, views: {} });
+  useBoardStore.setState({ selectedProjectId: null, folds: {}, views: {}, looks: {} });
   jest.mocked(api.get).mockReset().mockImplementation(mockGet);
 });
 
@@ -120,13 +105,12 @@ describe("BoardScreen", () => {
     await renderScreen();
 
     expect(await screen.findByText("Fix login")).toBeTruthy();
-    expect(screen.getByText("2 open tickets")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "All open tickets, 2" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Shipped, tickets loading" })).toBeTruthy();
-    expect(screen.getByLabelText(/Tickets by stage: .*Done loading/)).toBeTruthy();
 
     await act(async () => bringDone());
     expect(await screen.findByRole("button", { name: "Shipped, 1 ticket" })).toBeTruthy();
-    expect(screen.getByText("3 tickets")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "All open tickets, 2" })).toBeTruthy();
   });
 
   test("a proven ticket's row carries the shield, and says so in its name", async () => {
@@ -148,7 +132,6 @@ describe("BoardScreen", () => {
     );
 
     expect(await screen.findByRole("button", { name: "NEX-12 Fix login, Agent Implement" })).toBeTruthy();
-    expect(screen.getByText("Implement")).toBeTruthy();
   });
 
   test("an open view keeps only its tickets, and shows none of them until the blockers it asks for arrive", async () => {
@@ -165,12 +148,10 @@ describe("BoardScreen", () => {
 
     await act(async () => arrive({ "t-2": [{ id: "t-9" }] }));
 
-    expect(await screen.findByRole("button", { name: "View: Ready" })).toBeTruthy();
-    expect(screen.getByText("Fix login")).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "View: Ready", selected: true })).toBeTruthy();
+    expect(await screen.findByText("Fix login")).toBeTruthy();
     expect(screen.queryByText("Add board")).toBeNull();
     expect(screen.queryByText("Ship it")).toBeNull();
-    expect(screen.getByText("1 ticket")).toBeTruthy();
-    expect(screen.getByLabelText("Tickets by stage: Backlog 1, Progress 0, Done 0")).toBeTruthy();
   });
 
   test("a view whose column was deleted says so instead of an empty board, and leads back to every ticket", async () => {
@@ -208,13 +189,12 @@ describe("BoardScreen", () => {
     useBoardStore.setState({ views: { "p-1": "v-gone" } });
     await renderScreen();
 
-    expect(await screen.findByRole("button", { name: "Views" })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "All open tickets, 2", selected: true })).toBeTruthy();
     expect(screen.getByText("Add board")).toBeTruthy();
-    expect(screen.getByText("3 tickets")).toBeTruthy();
-    expect(screen.getByLabelText("Tickets by stage: Backlog 1, Progress 1, Done 1")).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: /^View/ })).toBeNull();
   });
 
-  test("sections render in the project's status order", async () => {
+  test("work under way comes before what waits, and what is done comes last", async () => {
     await renderScreen();
     await screen.findByText("Fix login");
 
@@ -222,9 +202,9 @@ describe("BoardScreen", () => {
     const todo = tree.indexOf("Todo");
     const doing = tree.indexOf("Doing");
     const shipped = tree.indexOf("Shipped");
-    expect(todo).toBeGreaterThan(-1);
-    expect(todo).toBeLessThan(doing);
-    expect(doing).toBeLessThan(shipped);
+    expect(doing).toBeGreaterThan(-1);
+    expect(doing).toBeLessThan(todo);
+    expect(todo).toBeLessThan(shipped);
   });
 
   test("a card's Move to action changes its column, the same move a drop makes", async () => {
@@ -270,14 +250,14 @@ describe("BoardScreen", () => {
   });
 
   // t-1 names the viewer by login, as a server without ids does; t-2 by id, beside a login in another case.
-  test("Only mine hides tickets where the viewer holds neither role", async () => {
+  test("Mine hides tickets where the viewer holds neither role", async () => {
     await renderScreen();
     await screen.findByText("Fix login");
     await userEvent.setup().press(screen.getByRole("button", { name: "Shipped, 1 ticket" }));
     expect(screen.getByText("Add board")).toBeTruthy();
     expect(screen.getByText("Ship it")).toBeTruthy();
 
-    await userEvent.setup().press(screen.getByRole("switch", { name: "Only my tickets" }));
+    await userEvent.setup().press(screen.getByRole("tab", { name: "My open tickets, 2" }));
 
     expect(screen.getByText("Fix login")).toBeTruthy();
     expect(screen.getByText("Add board")).toBeTruthy();
@@ -361,26 +341,40 @@ describe("BoardScreen", () => {
     expect(screen.getByRole("button", { name: "NEX-5 Unset one" })).toBeTruthy();
   });
 
-  test("a parent row counts its done sub-tickets, and a row with none shows no count", async () => {
+  test("a parent row says how many of its sub-tickets are done, and a row with none says nothing of them", async () => {
     subProgress = { "t-1": { done: 2, total: 3 } };
     await renderScreen();
 
     // Sub-ticket counts are read only once the board has rendered, so the row is awaited first.
     expect(await screen.findByRole("button", { name: "NEX-13 Add board" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: "NEX-12 Fix login, 2 of 3 sub-tickets done" })).toBeTruthy();
-    expect(screen.getByText("2/3")).toBeTruthy();
     expect(screen.getByRole("button", { name: "NEX-13 Add board" })).toBeTruthy();
   });
 
-  test("draws each label's dot in its configured color, fetched once for the whole board", async () => {
-    boardTickets = tickets.map((t, i) => ({ ...t, labels: [["frontend", "backend"], ["frontend"], ["docs"]][i] ?? null })) as unknown as typeof tickets;
-    jest.mocked(api.post).mockReset().mockResolvedValue({ frontend: "#0fb5ae", backend: "cyan" });
+  test("a row says the type and labels it no longer draws, and asks the server for no label colours", async () => {
+    boardTickets = [{ ...tickets[0]!, type_id: "ty-1", labels: ["frontend", "backend"] }] as unknown as typeof tickets;
+    jest.mocked(api.get).mockImplementation((url: string) => (url.startsWith("/api/ticket-types") ? Promise.resolve([{ id: "ty-1", name: "bug", color: "" }]) : mockGet(url)));
+    jest.mocked(api.post).mockReset();
 
     await renderScreen();
-    await waitFor(() => expect(JSON.stringify(screen.toJSON())).toContain('"backgroundColor":"#0fb5ae"'));
 
-    expect(api.post).toHaveBeenCalledTimes(1);
-    expect(api.post).toHaveBeenCalledWith("/api/tickets/labels/colors", { project_id: "p-1", labels: ["backend", "docs", "frontend"] });
+    expect(await screen.findByRole("button", { name: "NEX-12 Fix login, bug, frontend, backend" })).toBeTruthy();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  test("looking at Mine with a view open keeps the view one tap away", async () => {
+    const filter = { category_id: null, status_ids: ["st-doing"], labels: [], type_id: "", developers: [], unblocked: false, search: "", priorities: [] };
+    views = [{ id: "v-1", project_id: "p-1", name: "Moving", filter, mine: true, shared: false }];
+    useBoardStore.setState({ views: { "p-1": "v-1" } });
+    await renderScreen();
+    expect(await screen.findByText("Add board")).toBeTruthy();
+    expect(screen.queryByText("Fix login")).toBeNull();
+
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("tab", { name: "My open tickets, 2" }));
+    expect(screen.getByText("Fix login")).toBeTruthy();
+    await user.press(screen.getByRole("tab", { name: "View: Moving" }));
+    expect(screen.queryByText("Fix login")).toBeNull();
   });
 });
 
@@ -393,23 +387,22 @@ describe("BoardScreen cycles", () => {
   const sprint = (starts: number, ends: number) => ({ id: "c-1", project_id: "p-1", name: "Sprint 12", starts_on: day(starts), ends_on: day(ends) });
   const inSprint = (ids: string[]) => tickets.map((t) => (ids.includes(t.id) ? { ...t, category_id: "c-1" } : t));
 
-  test("a failed categories read leaves the board without a cycle line or a Current cycle toggle", async () => {
+  test("a failed categories read leaves the board without a Current cycle to look at", async () => {
     categories = Promise.reject(new Error("categories down"));
     await renderScreen();
 
     expect(await screen.findByText("Fix login")).toBeTruthy();
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/categories?project_id=p-1"));
-    expect(screen.queryByText("Sprint 12")).toBeNull();
-    expect(screen.queryByRole("switch", { name: "Only the current cycle" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Current cycle" })).toBeNull();
   });
 
-  test("categories without dates show no cycle line and no Current cycle toggle", async () => {
+  test("categories without dates give no Current cycle to look at", async () => {
     categories = [{ id: "c-2", project_id: "p-1", name: "Backend", starts_on: "", ends_on: "" }];
     await renderScreen();
 
     expect(await screen.findByText("Fix login")).toBeTruthy();
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/categories?project_id=p-1"));
-    expect(screen.queryByRole("switch", { name: "Only the current cycle" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Current cycle" })).toBeNull();
   });
 
   test("the running cycle shows its days, the days left and its done count", async () => {
@@ -417,28 +410,28 @@ describe("BoardScreen cycles", () => {
     boardTickets = inSprint(["t-2", "t-3"]);
     await renderScreen();
 
-    expect(await screen.findByText("Sprint 12")).toBeTruthy();
-    expect(screen.getByText("3 days left · 1/2 done")).toBeTruthy();
+    await userEvent.setup().press(await screen.findByRole("tab", { name: "Current cycle" }));
+    expect(screen.getByLabelText(/^Cycle Sprint 12, .*, 3 days left · 1 of 2 done$/)).toBeTruthy();
   });
 
   test("a cycle yet to start says when", async () => {
     categories = [sprint(2, 15)];
     await renderScreen();
 
-    expect(await screen.findByText("Starts in 2 days")).toBeTruthy();
-    expect(screen.queryByText(/done/)).toBeNull();
+    await userEvent.setup().press(await screen.findByRole("tab", { name: "Current cycle" }));
+    expect(screen.getByLabelText(/^Cycle Sprint 12, .*, Starts in 2 days$/)).toBeTruthy();
   });
 
-  test("Current cycle keeps only the running cycle's tickets in the rows, and the header count stays the board's", async () => {
+  test("Current cycle keeps only the running cycle's tickets in the rows, and All keeps the board's count", async () => {
     categories = [sprint(-4, 3)];
     boardTickets = inSprint(["t-2"]);
     await renderScreen();
     await screen.findByText("Fix login");
 
-    await userEvent.setup().press(await screen.findByRole("switch", { name: "Only the current cycle" }));
+    await userEvent.setup().press(await screen.findByRole("tab", { name: "Current cycle" }));
 
     expect(screen.queryByText("Fix login")).toBeNull();
     expect(screen.getByText("Add board")).toBeTruthy();
-    expect(screen.getByText("3 tickets")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "All open tickets, 2" })).toBeTruthy();
   });
 });

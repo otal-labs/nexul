@@ -73,18 +73,15 @@ describe("MeetingScreen", () => {
     expect(await screen.findByText("This meeting doesn't exist, or you're not in it.")).toBeTruthy();
   });
 
-  test("shows the title, repeat, organiser, notes and the invitees grouped by their reply", async () => {
+  test("shows the title, repeat, organiser, notes and what each invitee replied", async () => {
     await renderScreen();
 
     expect(await screen.findByText("Sprint planning")).toBeTruthy();
     expect(screen.getByText("Weekly")).toBeTruthy();
     expect(screen.getByText("Bring the estimates.")).toBeTruthy();
     expect(await screen.findByText("Ana")).toBeTruthy();
-    expect(screen.getByText("Accepted · 1")).toBeTruthy();
-    expect(screen.getByText("Declined · 1")).toBeTruthy();
-    expect(screen.getByText("No reply · 1")).toBeTruthy();
-    expect(screen.getByText("Bo")).toBeTruthy();
-    expect(screen.getByText("Cy")).toBeTruthy();
+    expect(screen.getByText("1 of 3 accepted")).toBeTruthy();
+    expect(["Bo, Accepted", "Oscar, No reply", "Cy, Declined"].map((name) => screen.getByLabelText(name))).toHaveLength(3);
   });
 
   test("a link meeting opens the link in the browser", async () => {
@@ -114,6 +111,17 @@ describe("MeetingScreen", () => {
     expect(api.put).toHaveBeenCalledWith("/api/meetings/m-1/reply", { reply: "accepted" });
     expect(await screen.findByText("You accepted")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Accept" }).props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  test("a reply shows on the tap, before the server has answered", async () => {
+    jest.mocked(api.put).mockReturnValue(new Promise(() => undefined));
+    await renderScreen();
+    await screen.findByText("You haven't replied");
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Accept" }));
+
+    expect(await screen.findByText("You accepted")).toBeTruthy();
+    expect(screen.getByLabelText("Oscar, Accepted")).toBeTruthy();
   });
 
   test("Decline sends the decline, and a refused reply shows its error and keeps the old answer", async () => {

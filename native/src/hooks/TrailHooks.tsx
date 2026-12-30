@@ -11,6 +11,7 @@ import { useActionState } from "@/hooks/useActionState";
 import { only, type Parts } from "@/lib/keptParts";
 import { defineQuery } from "@/lib/liveQuery";
 import { queryClient } from "@/lib/queryClient";
+import { shownAtOnce } from "@/lib/shownAtOnce";
 import type { PlayType, WorkspacePlay } from "@/models/Play";
 import { applyRunFrame, type PlayRun, type PlayRunsPage, type RunFrame, type Trail } from "@/models/Trail";
 import { useRunNoticeStore } from "@/stores/runNoticeStore";
@@ -75,7 +76,7 @@ export const useFetchTargetRuns = (targetType: PlayType, targetId: string) =>
   useQuery({ ...targetRunsQuery.options(targetType, targetId), enabled: targetId !== "" });
 
 // The run's screen follows its frames alone: each carries the newest step, the state, the question and how it ended.
-const trailQuery = defineQuery({
+export const trailQuery = defineQuery({
   key: getTrailKey,
   fetch: (trailId: string) => api.get<Trail>(`/api/plays/runs/${trailId}`),
   refreshes: {
@@ -111,8 +112,13 @@ const playRunsQuery = defineQuery({
   kept: only<PlayRunsPage>({ total: true, items: { ...runParts, target_key: true, target_title: true, auto_play_id: true } }),
 });
 
+// A longer page keeps the rows it already shows while it is on its way.
 export const useFetchPlayRuns = (playId: string, waiting: boolean, limit: number) =>
-  useQuery({ ...playRunsQuery.options(playId, waiting, limit), enabled: playId !== "" });
+  useQuery({
+    ...playRunsQuery.options(playId, waiting, limit),
+    enabled: playId !== "",
+    placeholderData: (page, query) => (query?.queryKey[1] === playId ? page : undefined),
+  });
 
 // A state move can add a run or settle one, so it refetches the play's figures; a step leaves them be.
 const playRunStatsQuery = defineQuery({
@@ -148,6 +154,16 @@ export const useNowRuns = (plays: WorkspacePlay[]) =>
       return { runs: [...runs.values()].sort(byNewest), isPending: results.some((result) => result.isPending) };
     },
   });
+
+// What the bar's mark says: how many runs are going, and how many of the viewer's own wait for an answer.
+export const useNowCounts = (plays: WorkspacePlay[]) => {
+  const { data: me } = useFetchMe(true);
+  const waiting = useQueries({
+    queries: plays.filter((play) => play.waiting > 0).map((play) => playRunsQuery.options(play.id, true, NOW_PAGE)),
+    combine: (results) => results.reduce((n, result) => n + (result.data?.items.filter((run) => run.state === "waiting" && run.starter_id === me?.user.id).length ?? 0), 0),
+  });
+  return { running: plays.reduce((n, play) => n + play.running, 0), waiting };
+};
 
 // The run's starter, or a plays:write holder, may answer, stop or continue it; anyone else reads it.
 export const useCanActOnRun = (trail: Pick<Trail, "starter_id" | "project_id">): boolean => {
@@ -218,12 +234,11 @@ export const useSteerRun = () => {
 };
 
 // Its starter lets teammates steer a running run, or stops; the starter or a plays:write holder may turn it off.
-export const useSetTeammatesSteer = () => {
+export const useSetTeammatesSteer = (trailId: string) => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("plays:write", ({ trailId, on }: { trailId: string; on: boolean }) =>
-      api.patch<Trail>(`/api/plays/runs/${trailId}`, { teammates_steer: on }),
-    ),
+    mutationFn: requires("plays:write", (on: boolean) => api.patch<Trail>(`/api/plays/runs/${trailId}`, { teammates_steer: on })),
+    ...shownAtOnce(client, [getTrailKey, trailId], (trail: Trail, on: boolean) => ({ ...trail, teammates_steer: on })),
     onSuccess: (trail) => settleRun(client, trail),
   });
 };

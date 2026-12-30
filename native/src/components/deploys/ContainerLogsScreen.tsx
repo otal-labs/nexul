@@ -1,85 +1,76 @@
-import { LegendList, type LegendListRef, type NativeScrollEvent, type NativeSyntheticEvent } from "@legendapp/list/react-native";
-import { Stack, useLocalSearchParams } from "expo-router";
-import ArrowDown from "lucide-react-native/icons/arrow-down";
-import ScrollText from "lucide-react-native/icons/scroll-text";
-import WifiOff from "lucide-react-native/icons/wifi-off";
-import { useRef, useState } from "react";
-import { Pressable, View } from "react-native";
-import { useCSSVariable } from "uniwind";
+import { useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { View } from "react-native";
 
-import { ContainerLogLineRow } from "@/components/deploys/ContainerLogLineRow";
-import { LogsStatusBar } from "@/components/deploys/LogsStatusBar";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { LogLine } from "@/components/deploys/LogLine";
+import { LogList } from "@/components/deploys/LogList";
+import { Dot } from "@/components/Dot";
 import { EmptyState } from "@/components/EmptyState";
+import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { Screen, ScreenFill, useScreenSpace } from "@/components/screen/Screen";
+import { ScrollText, WifiOff } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
-import { useContainerLogs } from "@/hooks/ContainerLogHooks";
+import { useContainerLogs, type LogStatus } from "@/hooks/ContainerLogHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
+import type { ContainerLogEntry } from "@/models/Stack";
 
-// Within this many points of the bottom still counts as following the tail.
-const FOLLOW_SLACK = 48;
+const describe = (status: LogStatus, following: boolean): { label: string; dot: string } => {
+  if (status === "offline") return { label: "Runner offline, reconnecting…", dot: "bg-warning-mark" };
+  if (status === "ended") return { label: "Stream ended", dot: "bg-muted-foreground" };
+  if (status === "connecting") return { label: "Connecting…", dot: "bg-muted-foreground" };
+  if (!following) return { label: "Paused", dot: "bg-muted-foreground" };
+  return { label: "Live", dot: "bg-success" };
+};
+
+const keyOf = (entry: ContainerLogEntry) => String(entry.id);
+const renderLine = ({ item }: { item: ContainerLogEntry }) => <LogLine ts={Date.parse(item.ts)} text={item.line} error={item.stream === "stderr"} />;
+
+const Lines = ({ lines, following, onFollowing }: { lines: ContainerLogEntry[]; following: boolean; onFollowing: (following: boolean) => void }) => {
+  const { top } = useScreenSpace();
+  return <LogList lines={lines} keyOf={keyOf} renderLine={renderLine} following={following} onFollowing={onFollowing} top={top} />;
+};
 
 export const ContainerLogsScreen = () => {
   const { id, service } = useLocalSearchParams<{ id: string; service: string }>();
   const allowed = useAreaAccess()?.("stackLogs");
   const { lines, status, reason } = useContainerLogs(id, service, allowed === true);
-  const listRef = useRef<LegendListRef>(null);
   const [following, setFollowing] = useState(true);
-  const [mutedForeground] = useCSSVariable(["--color-muted-foreground"]);
-
-  const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
-    setFollowing(contentSize.height - contentOffset.y - layoutMeasurement.height < FOLLOW_SLACK);
-  };
-
-  const jumpToLive = () => {
-    void listRef.current?.scrollToEnd({ animated: true });
-    setFollowing(true);
-  };
-
-  const noOutput = lines.length === 0;
+  const refused = allowed === false || status === "forbidden";
+  const output = allowed === true && !refused && lines.length > 0;
+  const silent = allowed === true && !refused && lines.length === 0;
+  const { label, dot } = describe(status, following);
 
   return (
-    <View className="flex-1 bg-background">
-      <Stack.Screen options={{ title: service }} />
-      {allowed === undefined && <LoadingDisplay />}
-      {(allowed === false || status === "forbidden") && <EmptyState size="compact" icon={ScrollText} title="No access to these logs" message="Reading a stack's logs needs the stack logs permission." />}
-      {allowed === true && status !== "forbidden" && noOutput && status === "connecting" && (
-        <LoadingDisplay message="Connecting" />
+    <Screen
+      title={service}
+      center={
+        <View className="items-center">
+          <Text role="heading" numberOfLines={1} className="text-label font-semibold">
+            {service}
+          </Text>
+          {output && (
+            <View className="flex-row items-center gap-1.5">
+              <Dot className={dot} />
+              <Text numberOfLines={1} className="shrink text-micro text-muted-foreground">
+                {label}
+              </Text>
+            </View>
+          )}
+        </View>
+      }
+    >
+      {!output && (
+        <ScreenFill>
+          {allowed === undefined && <LoadingDisplay />}
+          {refused && <EmptyState icon={ScrollText} title="No access to these logs" message="Reading a stack's logs needs the stack logs permission." />}
+          {silent && status === "connecting" && <LoadingDisplay message="Connecting" />}
+          {silent && status === "offline" && <EmptyState icon={WifiOff} title="Runner offline" message={reason || "The logs resume once its runner reconnects."} />}
+          {silent && (status === "live" || status === "ended") && (
+            <EmptyState icon={ScrollText} title="No output yet" message="Lines the service prints show up here as they arrive." />
+          )}
+        </ScreenFill>
       )}
-      {allowed === true && noOutput && status === "offline" && (
-        <EmptyState size="compact" icon={WifiOff} title="Runner offline" message={reason || "The logs resume once its runner reconnects."} />
-      )}
-      {allowed === true && noOutput && (status === "live" || status === "ended") && <EmptyState size="compact" icon={ScrollText} title="No output yet" message="Lines the service prints show up here as they arrive." />}
-      {allowed === true && !noOutput && status !== "forbidden" && (
-        <>
-          <LogsStatusBar status={status} following={following} />
-          <View className="flex-1 bg-surface-2">
-            <LegendList
-              ref={listRef}
-              data={lines}
-              keyExtractor={(entry) => String(entry.id)}
-              renderItem={({ item }) => <ContainerLogLineRow line={item} />}
-              estimatedItemSize={20}
-              onScroll={onScroll}
-              recycleItems
-              initialScrollAtEnd
-              alignItemsAtEnd
-              maintainScrollAtEnd
-              maintainVisibleContentPosition
-            />
-            {!following && (
-              <Pressable
-                role="button"
-                onPress={jumpToLive}
-                className="absolute bottom-4 min-h-11 flex-row items-center gap-1.5 self-center rounded-md border border-border bg-popover px-4 active:bg-accent"
-              >
-                <ArrowDown size={14} color={String(mutedForeground)} />
-                <Text className="text-sm font-medium">Jump to live</Text>
-              </Pressable>
-            )}
-          </View>
-        </>
-      )}
-    </View>
+      {output && <Lines lines={lines} following={following} onFollowing={setFollowing} />}
+    </Screen>
   );
 };

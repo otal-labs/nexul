@@ -13,7 +13,7 @@ jest.mock("@/stores/sessionStore", () => ({
 let mockCanReadTickets = true;
 let mockCanReadStacks = true;
 jest.mock("@/hooks/WorkspaceHooks", () => ({
-  useAreaAccess: () => (area: string) => (area === "tickets" && mockCanReadTickets) || (area === "stacks" && mockCanReadStacks),
+  useAreaAccess: () => (area: string) => (area === "tickets" && mockCanReadTickets) || (area === "stacks" && mockCanReadStacks), areaAccessNow: () => (area: string) => (area === "tickets" && mockCanReadTickets) || (area === "stacks" && mockCanReadStacks),
 }));
 
 // Stands in for the native view, which reports a tapped link as { url }: the first [label](url) in the markdown, else the
@@ -55,7 +55,7 @@ test.each<[string, string, unknown]>([
   ["a ticket page on the instance with a fragment", "https://nexul.example.com/otal/tickets/WEB-1#thread", keyRoute("WEB-1", "otal")],
   ["a crash ticket's episode link", "https://nexul.example.com/otal/stacks/s-1/episodes/out-1", { pathname: "/deploys/stack/[id]/episodes/[episodeId]", params: { id: "s-1", episodeId: "out-1" } }],
 ])("%s opens in the app", async (_, url, route) => {
-  await render(<MessageMarkdown markdown={url} />);
+  await render(<MessageMarkdown markdown={`[page](${url})`} />);
 
   await userEvent.press(screen.getByRole("link"));
 
@@ -69,7 +69,7 @@ test.each([
   ["a deeper docs path", "/otal/docs/CHK/doc-2/history", "https://nexul.example.com/otal/docs/CHK/doc-2/history"],
   ["a doc on another instance", "https://other.example.com/docs/doc-2", "https://other.example.com/docs/doc-2"],
 ])("%s opens in the browser", async (_, url, opened) => {
-  await render(<MessageMarkdown markdown={url} />);
+  await render(<MessageMarkdown markdown={`[page](${url})`} />);
 
   await userEvent.press(screen.getByRole("link"));
 
@@ -79,7 +79,7 @@ test.each([
 
 test("a ticket link opens in the browser, not the Board tab, without tickets:read", async () => {
   mockCanReadTickets = false;
-  await render(<MessageMarkdown markdown="/tickets/t-9" />);
+  await render(<MessageMarkdown markdown="[page](/tickets/t-9)" />);
 
   await userEvent.press(screen.getByRole("link"));
 
@@ -151,10 +151,47 @@ describe("a <t:…> code", () => {
 
 test("an episode link opens in the browser, not the Deploys tab, without the stacks area", async () => {
   mockCanReadStacks = false;
-  await render(<MessageMarkdown markdown="/otal/stacks/s-1/episodes/out-1" />);
+  await render(<MessageMarkdown markdown="[page](/otal/stacks/s-1/episodes/out-1)" />);
 
   await userEvent.press(screen.getByRole("link"));
 
   expect(openURL).toHaveBeenCalledWith("https://nexul.example.com/otal/stacks/s-1/episodes/out-1");
   expect(mockPush).not.toHaveBeenCalled();
+});
+
+describe("an @handle the server took as a mention", () => {
+  test("goes to the renderer marked, and a tap on it leads nowhere", async () => {
+    await render(<MessageMarkdown markdown="@Agent look at this" mentions={["Agent"]} />);
+    expect(screen.getByRole("link")).toHaveTextContent("[@Agent](nexul-mention:) look at this");
+
+    await userEvent.press(screen.getByRole("link"));
+
+    expect(openURL).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["inline code", "run `@Agent help`"],
+    ["a link's label", "[@Agent docs](https://example.com/a)"],
+    ["a quoted block", "~~~\n@Agent help\n~~~"],
+    ["a mail address", "write to ops@Agent.example.com"],
+  ])("stays as typed in %s", async (_, markdown) => {
+    await render(<MessageMarkdown markdown={markdown} mentions={["Agent"]} />);
+    expect(screen.getByRole("link").props.children).toBe(markdown);
+  });
+});
+
+// A plain sentence is drawn as the platform's text; what markdown would change must still reach the renderer.
+test.each([
+  ["plain words", "Taking the review now, thanks", false],
+  ["bold", "It is **inside** the retry", true],
+  ["a list", "- one\n- two", true],
+  ["a numbered line", "1. one", true],
+  ["a bare address", "see https://example.com/a", true],
+  ["a second paragraph", "one\n\ntwo", true],
+  ["a mail address", "ask alice@example.com", true],
+])("%s goes to the markdown renderer only where markdown says something", async (_, markdown, rendered) => {
+  await render(<MessageMarkdown markdown={markdown} />);
+
+  expect(!!screen.queryByRole("link")).toBe(rendered);
 });

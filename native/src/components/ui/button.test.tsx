@@ -3,7 +3,6 @@ import { Platform } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { Toggle } from "@/components/ui/toggle";
 import { haptics } from "@/lib/haptics";
 
 jest.mock("@/lib/haptics", () => ({ haptics: { warning: jest.fn() } }));
@@ -30,14 +29,14 @@ describe("Button", () => {
     expect(onPress).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["default", "destructive", "secondary", "outline"] as const)("draws a disabled %s button with no fill and no lower opacity", async (variant) => {
+  it.each(["default", "destructive", "secondary", "outline"] as const)("takes a disabled %s button's own fill away, with no lower opacity", async (variant) => {
     await render(
       <Button variant={variant} disabled>
         <Text>Save</Text>
       </Button>,
     );
     expect(classOf("Save")).not.toMatch(/(^|\s)opacity-/);
-    expect(classOf("Save")).not.toMatch(/(^|\s)bg-(brand|destructive-fill|secondary|card)(\/|\s|$)/);
+    expect(classOf("Save")).not.toMatch(/(^|\s)bg-(brand|destructive-fill|secondary)(\/|\s|$)/);
     expect(screen.getByText("Save").props.className).toMatch(/text-muted-foreground/);
   });
 
@@ -99,14 +98,4 @@ describe("Button", () => {
     expect(classOf("Run")).not.toMatch(/(^|\s)h-\d+/);
   });
 
-  it.each(["default", "sm", "lg"] as const)("gives a %s toggle a minimum height, never a fixed one", async (size) => {
-    await render(
-      <Toggle size={size} pressed={false} onPressedChange={() => undefined} aria-label="Daily">
-        <Text>Daily</Text>
-      </Toggle>,
-    );
-    const className = String(screen.getByLabelText("Daily").props.className ?? "");
-    expect(className).toMatch(/(^|\s)min-h-\d+/);
-    expect(className).not.toMatch(/(^|\s)(sm:)?h-\d+/);
-  });
 });

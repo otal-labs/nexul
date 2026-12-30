@@ -4,40 +4,44 @@ import { waitingLines } from "@nexul/client-core/playQueue";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { Row } from "@/components/Row";
+import { Clock } from "@/components/ui/glyphs";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useCancelQueuedRun } from "@/hooks/PlayQueueHooks";
-import { cn } from "@/lib/utils";
 import type { PlayQueueItem } from "@/models/Play";
 
 interface QueuedRunRowProps {
   item: PlayQueueItem;
   // Names the play on a ticket's list, where the ticket is already the screen.
   title: string;
-  first: boolean;
+  // Given where the row leads to the ticket it waits on.
+  onOpen?: ((item: PlayQueueItem) => void) | undefined;
 }
 
-// Queued, then why it waits in the web's words: "Queued · their computer is offline".
-const waitingText = (item: PlayQueueItem) => `Queued · ${waitingLines(item).join(", ")}`;
-
-// A run that hasn't started. Cancel is for the person it lands on or an autoplays:write holder, as the server checks, and
-// only while it waits: one being handed to a computer is refused.
-export const QueuedRunRow = ({ item, title, first }: QueuedRunRowProps) => {
+// A run that hasn't started, and why. Cancel is for the person it lands on or an autoplays:write holder, as the server
+// checks, and only while it waits: one being handed to a computer is refused.
+export const QueuedRunRow = ({ item, title, onOpen }: QueuedRunRowProps) => {
   const cancel = useCancelQueuedRun();
   const { data: me } = useFetchMe(true);
   const mine = me?.user.id === item.person_id;
+  const why = waitingLines(item).join(", ");
   return (
-    <View className={cn("gap-2 px-4 py-2.5", !first && "border-t border-border")}>
-      <View className="min-h-8 flex-row items-center gap-3">
-        <View className="size-2 rounded-full border border-muted-foreground" />
-        <View className="min-w-0 flex-1 gap-0.5">
-          <Text numberOfLines={1} className="text-body">
-            {title}
-          </Text>
-          <Text numberOfLines={2} className="text-row text-muted-foreground">
-            {waitingText(item)}
-          </Text>
-        </View>
+    <View>
+      <View className="flex-row items-center">
+        <Row
+          inset
+          className="flex-1"
+          leading={<Icon as={Clock} className="size-5 text-muted-foreground" />}
+          title={title}
+          sub={
+            <Text numberOfLines={2} className="text-row text-muted-foreground">
+              {why.charAt(0).toUpperCase() + why.slice(1)}
+            </Text>
+          }
+          {...(onOpen && { "aria-label": `${title}, open its ticket`, accessibilityHint: why, onPress: () => onOpen(item) })}
+        />
         {item.status === "queued" && (
           <ActionButton
             permission="autoplays:write"
@@ -46,8 +50,10 @@ export const QueuedRunRow = ({ item, title, first }: QueuedRunRowProps) => {
             verb="cancel queued runs"
             name={`Cancel ${item.play_label}`}
             aria-label={`Cancel ${item.play_label}`}
-            variant="ghost"
+            variant="outline"
             size="sm"
+            hitSlop={4}
+            className="mr-4"
             aria-busy={cancel.isPending}
             onPress={() => cancel.mutate(item.id)}
           >
@@ -55,7 +61,7 @@ export const QueuedRunRow = ({ item, title, first }: QueuedRunRowProps) => {
           </ActionButton>
         )}
       </View>
-      {cancel.error && <ErrorDisplay error={cancel.error} className="px-0" />}
+      {cancel.error && <ErrorDisplay error={cancel.error} className="px-4" />}
     </View>
   );
 };

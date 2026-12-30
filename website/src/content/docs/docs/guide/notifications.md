@@ -75,7 +75,7 @@ Reading the list and the log takes `destinations:read`; adding, changing, testin
 
 ## On the phone
 
-**More → Notification destinations** lists the workspace's destinations for whoever holds `destinations:read`, each with its type, host, last send and switch. Tap one to see its events and who it sends as, press **Send test**, and read its last 50 sends. The list follows changes made on the web as they happen. Adding, editing and deleting stay on the web.
+**Notification destinations**, under **All** in the menu, lists the workspace's destinations for whoever holds `destinations:read`, each with its type, last send and switch. Tap one to see its host, its events and who it sends as, press **Send test**, and read its last 50 sends. The list follows changes made on the web as they happen. Adding, editing and deleting stay on the web.
 
 ## Over MCP
 

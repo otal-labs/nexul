@@ -2,20 +2,10 @@ import type { DegradedEpisode, ServiceOutage } from "@nexul/client-core/episode"
 import type { LogStream } from "@nexul/client-core/containerLog";
 import { type DeployStrategy, DeployStatus, ContainerStatus, type Runbook } from "@nexul/client-core/deployStates";
 
-const DEPLOY_STATUS_DOT: Record<DeployStatus, string> = {
-  [DeployStatus.Pending]: "bg-warning-mark",
-  [DeployStatus.Running]: "bg-info",
-  [DeployStatus.Healthy]: "bg-success",
-  [DeployStatus.Failed]: "bg-destructive",
-};
-
-// A stack with no deploys yet has no status to show; the dot stays neutral rather than picking a default state.
-export const deployStatusDot = (status: DeployStatus | undefined): string =>
-  status ? DEPLOY_STATUS_DOT[status] : "bg-muted-foreground";
-
 const CONTAINER_STATUS_DOT: Record<ContainerStatus, string> = {
   [ContainerStatus.Pending]: "bg-warning-mark",
-  [ContainerStatus.Running]: "bg-info",
+  // Up with no healthcheck to say more; blue is a deploy under way.
+  [ContainerStatus.Running]: "bg-success",
   [ContainerStatus.Healthy]: "bg-success",
   [ContainerStatus.Exited]: "bg-destructive",
   [ContainerStatus.Stopped]: "bg-muted-foreground",
@@ -34,6 +24,7 @@ export interface Stack {
   machine: string;
   strategy: DeployStrategy;
   managed: boolean;
+  build_source?: { repo_owner?: string; repo_name?: string };
   // Variables whose secret value changed since the last deploy; absent when none did.
   secrets_changed?: string[];
   // The runbook docs the viewer may open; one they can't is left out by the server, not marked.
@@ -46,12 +37,21 @@ export interface Stack {
   updated_at: string;
 }
 
+export const stackRepository = ({ build_source: source }: Stack): string | undefined =>
+  source?.repo_owner && source.repo_name ? `${source.repo_owner}/${source.repo_name}` : undefined;
+
 export interface Deploy {
   id: string;
+  // "build" clones and builds before it deploys; any other only deploys.
+  kind?: string;
   stack_id: string;
   image: string;
   commit?: string;
   status: DeployStatus;
+  // A person's id, with ":mcp" after it for a deploy asked for over MCP; empty when a rule or a push started it.
+  triggered_by?: string;
+  rule_name?: string;
+  pr_number?: number;
   created_at: string;
   updated_at: string;
 }
@@ -81,6 +81,8 @@ export interface Container {
   image?: string;
   status: ContainerStatus;
 }
+
+export const containerUp = (container: Container): boolean => container.status === ContainerStatus.Running || container.status === ContainerStatus.Healthy;
 
 // A container's declared image, or the image observed running once the runner reports one.
 export const containerImage = (container: Container): string =>

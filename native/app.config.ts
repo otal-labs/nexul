@@ -28,13 +28,18 @@ const fonts = [
     ],
   },
   {
-    // A static cut of the web's display face (opsz 28, wght 560, SOFT 50, WONK 1): Android does not apply variable axes reliably.
-    fontFamily: "Fraunces Display",
-    fontDefinitions: [{ path: "./assets/fonts/Fraunces-Display.ttf", weight: 600 }],
+    // The icons, one glyph each (scripts/buildGlyphs.py).
+    fontFamily: "Nexul Glyphs",
+    fontDefinitions: [{ path: "./assets/fonts/Nexul-Glyphs.ttf", weight: 400 }],
+  },
+  {
+    // A static cut of Inter at its display size (opsz 32, wght 600): Android does not apply variable axes reliably.
+    fontFamily: "Inter Display",
+    fontDefinitions: [{ path: "./assets/fonts/Inter-Display.ttf", weight: 600 }],
   },
 ];
 
-const version = "0.1.12";
+const version = "0.2.0";
 // Android only installs an update with a higher build number, so derive it from the version and every release climbs.
 const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number);
 const buildNumber = major * 10000 + minor * 100 + patch;
@@ -84,6 +89,7 @@ const config: ExpoConfig = {
     "expo-router",
     "./plugins/withReleaseSigning",
     "./plugins/withAndroidShrink",
+    "./plugins/withHighRefreshRate",
     "expo-secure-store",
     "@react-native-community/datetimepicker",
     // Android tints the white silhouette with this color; the muted foreground token reads on both the light and dark shade.

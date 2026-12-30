@@ -4,7 +4,7 @@ import { StyleSheet } from "react-native";
 
 import { DiscordMarkdown } from "@/components/chat/DiscordMarkdown";
 
-jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => () => true }));
+jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => () => true , areaAccessNow: () => () => true }));
 
 test("with maxLines it keeps that many source lines and clamps each rendered line, so one long line can't run the full height", async () => {
   const long = "x ".repeat(2000).trim();

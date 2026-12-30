@@ -11,7 +11,7 @@ import { dispatch } from "@/hooks/useLiveEvents";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
-jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn() }) }));
 
 const alice: AccessReviewPerson = {
   id: "u-2",
@@ -54,6 +54,8 @@ const renderScreen = (people: AccessReviewPerson[] = [alice]) => {
   );
 };
 
+const open = async (name: string) => userEvent.press(await screen.findByRole("button", { name: new RegExp(`^${name}, `) }));
+
 beforeEach(() => {
   account = { instance_owner: true, instance_permissions: [] };
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
@@ -79,6 +81,7 @@ test("Disable asks with the web's words and sends nothing until confirmed", asyn
   jest.mocked(api.patch).mockResolvedValue({});
   await renderScreen();
   const user = userEvent.setup();
+  await open("Alice Example");
 
   await user.press(await screen.findByRole("button", { name: "Disable" }));
   expect(await screen.findByText("Disable account?")).toBeTruthy();
@@ -96,6 +99,7 @@ test("Remove account counts the workspaces the account loses on a destructive bu
   jest.mocked(api.delete).mockResolvedValue({});
   await renderScreen([{ ...alice, roles: [...alice.roles, { workspace_name: "Acme", role_name: "Support", is_owner: false }] }]);
   const user = userEvent.setup();
+  await open("Alice Example");
 
   await user.press(await screen.findByRole("button", { name: "Remove account" }));
   expect(await screen.findByText(/^Alice Example loses sign-in, their credentials, and access to 2 workspaces\./)).toBeTruthy();
@@ -124,23 +128,32 @@ test("a disabled account offers Reactivate and Remove, a removed one only Restor
     { ...alice, id: "u-3", login: "bob", name: "Bob Example", status: "removed" },
   ]);
 
+  await open("Alice Example");
   expect(await screen.findByRole("button", { name: "Reactivate" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Restore" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Remove account" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Disable" })).toBeNull();
-  expect(screen.getAllByRole("button", { name: "Remove account" })).toHaveLength(1);
+
+  await open("Bob Example");
+  expect(await screen.findByRole("button", { name: "Restore" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Disable" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Remove account" })).toBeNull();
 });
 
 test("the viewer's own row offers neither Disable nor Remove account", async () => {
   await renderScreen([alice, { ...alice, id: "u-1", login: "bob", name: "Bob Example" }]);
 
-  expect(await screen.findByText("Bob Example")).toBeTruthy();
-  expect(await screen.findAllByRole("button", { name: "Disable" })).toHaveLength(1);
-  expect(screen.getAllByRole("button", { name: "Remove account" })).toHaveLength(1);
+  await open("Alice Example");
+  expect(await screen.findByRole("button", { name: "Disable" })).toBeTruthy();
+
+  await open("Bob Example");
+  expect(screen.queryByRole("button", { name: "Disable" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Remove account" })).toBeNull();
 });
 
 test("a reviewer holding only accounts:read sees Disable and Remove locked, saying why", async () => {
   account = { instance_owner: false, instance_permissions: ["accounts:read"] };
   await renderScreen();
+  await open("Alice Example");
 
   expect(await screen.findByRole("button", { name: "Disable" })).toHaveProp("accessibilityHint", "Your role can't disable accounts");
   expect(screen.getByRole("button", { name: "Remove account" })).toHaveProp("accessibilityHint", "Your role can't remove accounts");
@@ -150,6 +163,7 @@ test("a refused Disable says why and keeps the question open", async () => {
   jest.mocked(api.patch).mockRejectedValue(new ApiError(409, { message: "the last owner can't be disabled" }, "PATCH failed: 409"));
   await renderScreen();
   const user = userEvent.setup();
+  await open("Alice Example");
 
   await user.press(await screen.findByRole("button", { name: "Disable" }));
   await screen.findByText("Disable account?");

@@ -6,9 +6,9 @@ interface SheetTitleProps {
   className?: string;
 }
 
-// What a sheet acts on, in the dialog title's 17pt semibold.
+// What a sheet acts on.
 export const SheetTitle = ({ title, className }: SheetTitleProps) => (
-  <Text role="heading" className={cn("px-5 pb-3 pt-6 text-sheet-title font-semibold", className)} numberOfLines={2}>
+  <Text role="heading" className={cn("px-5 pb-3 pt-4 font-display text-sheet-title tracking-[-0.3px]", className)} numberOfLines={3}>
     {title}
   </Text>
 );

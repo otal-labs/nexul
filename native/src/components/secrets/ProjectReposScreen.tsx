@@ -1,16 +1,19 @@
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
-import { Pressable, ScrollView, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { View } from "react-native";
 
 import { secretScanOf, type SecretScan } from "@nexul/client-core/secretFindings";
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { Row } from "@/components/Row";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenScroll } from "@/components/screen/Screen";
+import { Skeleton } from "@/components/Skeleton";
+import { GitBranch } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { Well } from "@/components/Well";
 import { useNotification } from "@/hooks/NotificationHooks";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectRepos, useFetchSecretScans } from "@/hooks/SecretScanHooks";
@@ -28,25 +31,26 @@ const scanLine = (scan: SecretScan | undefined): { label: string; dot: string } 
 interface RepoRowProps {
   repo: RepoRef;
   line: { label: string; dot: string } | undefined;
-  first: boolean;
   onOpen: (() => void) | undefined;
 }
 
-const RepoRow = ({ repo, line, first, onOpen }: RepoRowProps) => (
-  <Pressable
-    role={onOpen ? "button" : undefined}
-    accessibilityLabel={line ? `${repo.full_name}, ${line.label}` : repo.full_name}
-    disabled={!onOpen}
+const RepoRow = ({ repo, line, onOpen }: RepoRowProps) => (
+  <Row
+    inset
+    aria-label={line ? `${repo.full_name}, ${line.label}` : repo.full_name}
+    leading={<Icon as={GitBranch} className="size-[21px] text-soft-foreground" />}
+    title={repo.full_name}
+    trailing={
+      line && (
+        <View className="flex-row items-center gap-2">
+          <View className={cn("size-2 rounded-full", line.dot)} />
+          <Text className="text-row tabular-nums text-muted-foreground">{line.label}</Text>
+        </View>
+      )
+    }
+    chevron={!!onOpen}
     onPress={onOpen}
-    className={cn("min-h-14 flex-row items-center gap-3 px-4 py-3", onOpen && "active:bg-accent", !first && "border-t border-border")}
-  >
-    <Text numberOfLines={2} className="min-w-0 flex-1 font-mono text-row">
-      {repo.full_name}
-    </Text>
-    {line && <View className={cn("size-2 rounded-full", line.dot)} />}
-    {line && <Text className="text-row text-muted-foreground">{line.label}</Text>}
-    {onOpen && <Icon as={ChevronRight} size={16} className="text-muted-foreground" />}
-  </Pressable>
+  />
 );
 
 // A project's repositories and how each one's secret scan stands; a repository whose findings the viewer may see opens them.
@@ -63,26 +67,27 @@ export const ProjectReposScreen = () => {
 
   return (
     <ProjectRevokedGate projectId={projectId}>
-      <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8">
-        <Stack.Screen options={{ title: "Repositories" }} />
-        <ScreenHeader eyebrow={project?.name} title="Repositories" meta="Secrets each push adds to the default branch" className="pt-2" />
-        <View className="gap-6 px-4">
-          {notice && <Text className="rounded-xl border border-border bg-card px-4 py-3 text-body font-medium">{notice}</Text>}
-          {repos.isPending && <LoadingDisplay message="Loading repositories" />}
-          {repos.error && <ErrorDisplay error={repos.error} notFound="This project doesn't exist or you can't open it." className="px-0" />}
-          {repos.data && repos.data.length === 0 && <EmptyRow message="No repository is attached. Attach one on the web, in the project's settings." />}
-          {repos.data && repos.data.length > 0 && (
-            <View className="overflow-hidden rounded-xl border border-border bg-card">
-              {repos.data.map((repo, i) => {
-                const scan = secretScanOf(scans, repo.owner, repo.name);
-                // No scans means the viewer may not read them (or they are loading), which is not "Scan off".
-                return <RepoRow key={repo.full_name} repo={repo} line={scans && scanLine(scan)} first={i === 0} onOpen={open(scan)} />;
-              })}
-            </View>
-          )}
-          {repos.data && <Text className="px-1 text-row text-muted-foreground">Turning a scan on or off stays on the web, for an Owner.</Text>}
-        </View>
-      </ScrollView>
+      <Screen title="Repositories">
+        <ScreenScroll>
+          <RecordTitle eyebrow={project?.name} title="Repositories" meta="Secrets each push adds to the default branch" />
+          {repos.isPending && <Skeleton message="Loading repositories" rows={4} />}
+          {repos.error && <ErrorDisplay error={repos.error} notFound="This project doesn't exist or you can't open it." />}
+          <View className="gap-3.5 px-4">
+            {notice && <Text className="rounded-xl bg-destructive/15 px-4 py-3 text-body font-medium">{notice}</Text>}
+            {repos.data && repos.data.length === 0 && <EmptyRow message="No repository is attached. Attach one on the web, in the project's settings." />}
+            {repos.data && repos.data.length > 0 && (
+              <Well>
+                {repos.data.map((repo) => {
+                  const scan = secretScanOf(scans, repo.owner, repo.name);
+                  // No scans means the viewer may not read them (or they are loading), which is not "Scan off".
+                  return <RepoRow key={repo.full_name} repo={repo} line={scans && scanLine(scan)} onOpen={open(scan)} />;
+                })}
+              </Well>
+            )}
+            {repos.data && <Text className="px-4 text-row text-muted-foreground">Turning a scan on or off stays on the web, for an Owner.</Text>}
+          </View>
+        </ScreenScroll>
+      </Screen>
     </ProjectRevokedGate>
   );
 };

@@ -43,7 +43,7 @@ const serve = (path: string) => {
   if (path === `/api/tickets/due?workspace_id=ws-1&from=${window.fromDay}&to=${window.toDay}`) {
     return dueFailure ? Promise.reject(dueFailure) : Promise.resolve({ items: dueItems });
   }
-  if (path === "/api/projects/p-1") return Promise.resolve({ id: "p-1", name: "Nexul", prefix: "NEX" });
+  if (path === "/api/projects?workspace_id=ws-1") return Promise.resolve([{ id: "p-1", name: "Nexul", prefix: "NEX" }]);
   if (path === "/api/chat/conversations?workspace_id=ws-1") return Promise.resolve([{ id: "vc-1", workspace_id: "ws-1", kind: "voice_channel", name: "Standup room" }]);
   return Promise.reject(new Error(`unexpected GET ${path}`));
 };
@@ -106,6 +106,14 @@ describe("AgendaScreen", () => {
 
     expect(api.get).toHaveBeenCalledWith(`/api/workspaces/ws-1/meetings?from=${encodeURIComponent(next.from)}&to=${encodeURIComponent(next.to)}`);
     expect(screen.queryByText("Today")).toBeNull();
+  });
+
+  test("a day with nothing on it today still stands first and says so", async () => {
+    range = { meetings: [meeting("m-1", "Standup")], occurrences: [occurrence("m-1", 1, 9)] };
+    await renderScreen();
+
+    expect(await screen.findByText("Nothing today")).toBeTruthy();
+    expect(screen.getAllByRole("heading").map((head) => head.props.children)).toEqual(["Calendar", "Today", "Tomorrow"]);
   });
 
   test("a cancelled meeting stays on the agenda marked cancelled", async () => {

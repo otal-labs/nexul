@@ -1,16 +1,16 @@
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, useWindowDimensions, View } from "react-native";
 
 import { viewMatcher, type TicketView } from "@nexul/client-core/ticketViews";
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { PickerRow } from "@/components/PickerRow";
 import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
+import { Skeleton } from "@/components/Skeleton";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchTicketsByProject } from "@/hooks/TicketHooks";
 import { useFetchTicketViews, useViewContext } from "@/hooks/TicketViewHooks";
@@ -20,10 +20,12 @@ import { useBoardStore } from "@/stores/boardStore";
 // Read only: a view is saved, shared and deleted on the web, and opening one here applies its filter to the board.
 export const ViewPickerScreen = () => {
   const router = useRouter();
+  const { height } = useWindowDimensions();
   const { data: projects } = useFetchProjects();
   const selectedProjectId = useBoardStore((s) => s.selectedProjectId);
   const projectId = effectiveProject(projects, selectedProjectId)?.id;
-  const openId = useBoardStore((s) => (projectId ? s.views[projectId] : undefined));
+  // A view set aside for another way to look at the board isn't the one in force.
+  const openId = useBoardStore((s) => (projectId && (s.looks[projectId] ?? "view") === "view" ? s.views[projectId] : undefined));
   const openView = useBoardStore((s) => s.openView);
   const { data: views, error, isPending } = useFetchTicketViews(projectId);
   const { data: tickets } = useFetchTicketsByProject(projectId);
@@ -47,19 +49,19 @@ export const ViewPickerScreen = () => {
   return (
     <SheetBody role="radiogroup">
       <SheetTitle title="Views" />
-      {isPending && <LoadingDisplay />}
+      {isPending && <Skeleton message="Loading views" rows={4} />}
       {error && <ErrorDisplay error={error} />}
       {views && (
-        <ScrollView>
+        <ScrollView style={{ maxHeight: height * 0.6 }}>
           <PickerRow label="All tickets" meta={tickets ? String(tickets.length) : ""} selected={!views.some((v) => v.id === openId)} onPress={() => pick(null)} />
           {views.length === 0 && (
             <View className="px-5 pt-3">
               <EmptyRow message="No saved views yet. Save one from the board on the web." />
             </View>
           )}
-          {mine.length > 0 && <Microheader className="px-5 pb-1 pt-4">Yours</Microheader>}
+          {mine.length > 0 && <SectionHead className="pt-2">Yours</SectionHead>}
           {mine.map(row)}
-          {shared.length > 0 && <Microheader className="px-5 pb-1 pt-4">Shared with the project</Microheader>}
+          {shared.length > 0 && <SectionHead className="pt-2">Shared with the project</SectionHead>}
           {shared.map(row)}
         </ScrollView>
       )}

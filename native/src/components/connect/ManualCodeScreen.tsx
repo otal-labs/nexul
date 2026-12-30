@@ -1,9 +1,10 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
 
 import { ManualCodeForm } from "@/components/connect/ManualCodeForm";
 import { ServerRefusedScreen } from "@/components/connect/ServerRefusedScreen";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useConnectPhone } from "@/hooks/ConnectHooks";
@@ -33,7 +34,9 @@ export const ManualCodeScreen = () => {
   const refused = data?.kind === "refused" ? data : undefined;
 
   return (
-    <View className="flex-1 bg-background">
+    <Screen title="Enter it by hand">
+      <ScreenScroll>
+        {!refused && <RecordTitle title="Enter it by hand" />}
       {refused && (
         <ServerRefusedScreen host={refused.host} version={refused.version} retrying={isPending} onRetry={submit}>
           <Button variant="ghost" disabled={isPending} onPress={reset}>
@@ -52,6 +55,7 @@ export const ManualCodeScreen = () => {
           onSubmit={submit}
         />
       )}
-    </View>
+      </ScreenScroll>
+    </Screen>
   );
 };

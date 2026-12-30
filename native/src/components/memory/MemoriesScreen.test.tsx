@@ -9,7 +9,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ Stack: { Screen: () => null }, useRouter: () => ({ push: mockPush }) }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
 const memory = (id: string, title: string, unpublished: boolean): Memory => ({
   id,

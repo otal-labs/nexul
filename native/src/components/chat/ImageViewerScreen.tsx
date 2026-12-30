@@ -1,6 +1,4 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import ImageOff from "lucide-react-native/icons/image-off";
-import X from "lucide-react-native/icons/x";
 import { useState } from "react";
 import { Image, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -9,11 +7,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { isAttachmentPath } from "@nexul/client-core/chat";
 
-import { Orbit } from "@/components/LoadingDisplay";
-import { Button } from "@/components/ui/button";
+import { Orbit } from "@/components/Orbit";
+import { Capsule, CapsuleButton, FLOAT } from "@/components/ui/capsule";
+import { ImageOff, X } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ease, useReducedMotion } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 import { clampPan, clampZoom, DOUBLE_TAP_ZOOM } from "@/lib/zoom";
 import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 
@@ -77,7 +77,7 @@ export const ImageViewerScreen = () => {
       {(!allowed || failed) && (
         <View role="img" aria-label={`${label} unavailable`} className="flex-1 items-center justify-center gap-2 px-6">
           <Icon as={ImageOff} className="size-6 text-muted-foreground" />
-          <Text variant="muted">Image unavailable</Text>
+          <Text className="text-label text-muted-foreground">Image unavailable</Text>
         </View>
       )}
       {allowed && !failed && (
@@ -96,19 +96,21 @@ export const ImageViewerScreen = () => {
             </Animated.View>
             {!aspect && (
               <View accessibilityLabel="Loading image" className="absolute">
-                <Orbit />
+                <Orbit size={28} spinning />
               </View>
             )}
           </View>
         </GestureDetector>
       )}
-      <View className="absolute left-0 right-0 flex-row items-center gap-1 px-2" style={{ top: insets.top + 4 }}>
-        <Button variant="ghost" size="icon" accessibilityLabel="Close" onPress={close} className="rounded-full bg-background/80">
-          <Icon as={X} className="size-5 text-foreground" />
-        </Button>
-        <Text numberOfLines={1} className="shrink rounded-md bg-background/80 px-2 py-1 font-medium">
-          {label}
-        </Text>
+      <View pointerEvents="box-none" className="absolute inset-x-0 flex-row items-center gap-2.5 px-4" style={{ top: insets.top + 6 }}>
+        <Capsule>
+          <CapsuleButton icon={X} label="Close" onPress={close} />
+        </Capsule>
+        <View className={cn("h-11 min-w-0 shrink justify-center rounded-full px-4", FLOAT)}>
+          <Text numberOfLines={1} className="text-label font-medium">
+            {label}
+          </Text>
+        </View>
       </View>
     </View>
   );

@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 interface PersonAvatarProps {
   person: Person;
-  // 32 in a chat stream, 20 on a ticket card, 56 on the profile.
+  // 30 in a chat stream, 20 on a ticket card, 56 on the profile.
   size: number;
   className?: string;
 }

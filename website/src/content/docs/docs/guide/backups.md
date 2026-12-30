@@ -76,7 +76,7 @@ The card is not the only way in:
 
 ## On the phone
 
-The [phone app](/docs/guide/phone-app/) shows the same status under **More**, **Backups**, to whoever may read the instance's settings: whether backups run, the bucket, how many are kept and when the next one runs, how the newest backup went, and where a restore stands. It updates as a backup starts and ends. A backup or restore notice in the inbox opens it with the notice's title. It also says when a [proposed change](#approve-a-proposed-change) waits. Reading and approving it, changing the settings, **Back up now** and restoring stay on the web.
+The [phone app](/docs/guide/phone-app/) shows the same status under **Backups**, in **All** in the menu, to whoever may read the instance's settings. First comes how backups stand: on, off, or that the last one failed, with when the next one runs. Below are where a restore stands, how the newest backup went, the bucket and how many are kept. It updates as a backup starts and ends. A backup or restore notice in the inbox opens it with the notice's title. It also says when a [proposed change](#approve-a-proposed-change) waits. Reading and approving it, changing the settings, **Back up now** and restoring stay on the web.
 
 ## With an agent
 

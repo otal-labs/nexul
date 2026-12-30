@@ -1,5 +1,5 @@
 import { QueuedRunRow } from "@/components/plays/QueuedRunRow";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
 import { useFetchPlayQueued } from "@/hooks/PlayQueueHooks";
 
 // What this play has waiting in the queue, each with Cancel.
@@ -8,11 +8,11 @@ export const PlayQueuedSection = ({ playId }: { playId: string }) => {
   return (
     queued &&
     queued.length > 0 && (
-      <SettingsCard title="Queued">
-        {queued.map((item, i) => (
-          <QueuedRunRow key={item.id} item={item} title={`Run on a ${item.target_type}`} first={i === 0} />
+      <Well title="Queued" trailing={String(queued.length)}>
+        {queued.map((item) => (
+          <QueuedRunRow key={item.id} item={item} title={`Run on a ${item.target_type}`} />
         ))}
-      </SettingsCard>
+      </Well>
     )
   );
 };

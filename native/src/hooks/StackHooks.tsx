@@ -31,6 +31,7 @@ export const getStackOwnershipKey = "getStackOwnership";
 // are left out as the answer lands, so not even the cache holds them.
 const stackParts: Parts<Stack> = {
   id: true, project_id: true, derived_from: true, name: true, slug: true, machine: true, strategy: true, managed: true, secrets_changed: true, created_at: true, updated_at: true,
+  build_source: { repo_owner: true, repo_name: true },
   runbooks: { doc_id: true, title: true, snippet: true },
   outages: { id: true, service: true, container: true, started_at: true, exit_code: true, oom: true, restart_count: true },
   degraded: { id: true, service: true, container: true, started_at: true, output: true, ended_at: true, ended_by: true },
@@ -209,6 +210,8 @@ export const useFetchStackDeployHistory = (stackId: string | undefined) =>
 export interface StackWithLatestDeploy {
   stack: Stack;
   latest: Deploy | undefined;
+  // Its deploys could not be read, so nothing is said about them.
+  unread?: boolean;
 }
 
 // The stack list's status dot and last-deploy time need each stack's latest deploy, which /api/stacks doesn't
@@ -222,13 +225,12 @@ export const useFetchStacksWithLatestDeploy = () => {
   });
 
   const isPending = stacks.isPending || results.some((r) => r.isPending);
-  const error = stacks.error ?? results.find((r) => r.error)?.error;
   const data: StackWithLatestDeploy[] | undefined =
-    stacks.data && results.every((r) => r.data)
-      ? stacks.data.map((stack, i) => ({ stack, latest: latestDeploy(results[i]?.data?.items) }))
+    stacks.data && results.every((r) => r.data ?? r.error)
+      ? stacks.data.map((stack, i) => ({ stack, latest: latestDeploy(results[i]?.data?.items), unread: !results[i]?.data }))
       : undefined;
 
-  return { data, isPending, error };
+  return { data, isPending, error: stacks.error };
 };
 
 // The runner's pre-built-image path only knows the run strategy: it removes the container and runs the image

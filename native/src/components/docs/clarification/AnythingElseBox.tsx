@@ -18,9 +18,9 @@ const AnythingElseField = ({ round }: AnythingElseBoxProps) => {
   const changed = text.trim() !== round.anything_else;
   const submit = () => changed && save.mutate({ round: round.round, text });
   return (
-    <View className="pt-4">
-      <Text className="font-medium">Anything else?</Text>
-      <Text className="text-sm leading-snug text-muted-foreground">{"Optional. A question of your own, or something these didn't cover."}</Text>
+    <View className="px-4 pb-4 pt-3">
+      <Text className="text-body font-medium">Anything else?</Text>
+      <Text className="text-label text-muted-foreground">{"Optional. A question of your own, or something these didn't cover."}</Text>
       <Textarea
         aria-label="Anything else?"
         value={text}
@@ -31,7 +31,7 @@ const AnythingElseField = ({ round }: AnythingElseBoxProps) => {
         numberOfLines={6}
         className="mt-2 min-h-20"
       />
-      {save.error && <Text role="alert" className="mt-2 text-sm leading-snug text-destructive">{errorMessage(save.error)}</Text>}
+      {save.error && <Text role="alert" className="mt-2 text-label text-destructive">{errorMessage(save.error)}</Text>}
       {changed && (
         <Button variant="outline" size="sm" aria-busy={save.isPending} onPress={submit} className="mt-2 self-end">
           <Text>Save</Text>

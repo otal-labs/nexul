@@ -57,7 +57,7 @@ Both need **Read audit log**. Over HTTP, `GET /api/audit/verify` checks up to 1,
 
 Rows written before this version are not chained. The check counts them, and the chain starts after them.
 
-On the [phone app](/docs/guide/phone-app/), **More → Audit log** has the same **Check chain**, for whoever may read the audit log, with **Copy head** under **Intact**. **Export proof** is a file for a computer, so it stays on the web.
+On the [phone app](/docs/guide/phone-app/), **Audit log**, under **All** in the menu, has the same **Check chain**, for whoever may read the audit log, with **Copy head** under **Intact**. **Export proof** is a file for a computer, so it stays on the web.
 
 ### Checkpoint it outside Nexul
 

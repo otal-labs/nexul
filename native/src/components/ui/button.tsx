@@ -9,7 +9,7 @@ import { ease, useReducedMotion } from '@/lib/motion';
 
 const buttonVariants = cva(
   cn(
-    'group shrink-0 flex-row items-center justify-center gap-2 rounded-md shadow-none',
+    'group shrink-0 flex-row items-center justify-center gap-2 rounded-full',
     Platform.select({
       web: "focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive whitespace-nowrap outline-none transition-all focus-visible:ring-[3px] disabled:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     })
@@ -28,13 +28,13 @@ const buttonVariants = cva(
           })
         ),
         outline: cn(
-          'border-input bg-card/60 active:bg-accent border',
+          'bg-secondary active:bg-secondary/70',
           Platform.select({
             web: 'hover:bg-accent dark:hover:bg-input/50',
           })
         ),
         secondary: cn(
-          'bg-secondary active:bg-secondary/80',
+          'bg-card active:bg-accent',
           Platform.select({ web: 'hover:bg-secondary/80' })
         ),
         ghost: cn(
@@ -44,9 +44,9 @@ const buttonVariants = cva(
         link: '',
       },
       size: {
-        default: cn('min-h-12 px-5 py-2', Platform.select({ web: 'has-[>svg]:px-3' })),
-        sm: cn('min-h-11 gap-1.5 rounded-md px-3 py-2', Platform.select({ web: 'has-[>svg]:px-2.5' })),
-        lg: cn('min-h-12 rounded-md px-6 py-2', Platform.select({ web: 'has-[>svg]:px-4' })),
+        default: cn('min-h-12.5 px-6 py-2', Platform.select({ web: 'has-[>svg]:px-3' })),
+        sm: cn('min-h-10 gap-1.5 px-4 py-1.5', Platform.select({ web: 'has-[>svg]:px-2.5' })),
+        lg: cn('min-h-14 px-7 py-2', Platform.select({ web: 'has-[>svg]:px-4' })),
         icon: 'h-11 w-11',
       },
     },
@@ -59,7 +59,7 @@ const buttonVariants = cva(
 
 const buttonTextVariants = cva(
   cn(
-    'text-foreground text-body font-medium',
+    'text-foreground text-body font-semibold',
     Platform.select({ web: 'pointer-events-none transition-colors' })
   ),
   {
@@ -80,7 +80,7 @@ const buttonTextVariants = cva(
       },
       size: {
         default: '',
-        sm: '',
+        sm: 'text-label',
         lg: '',
         icon: '',
       },
@@ -92,12 +92,12 @@ const buttonTextVariants = cva(
   }
 );
 
-// A disabled button loses its fill, a filled one keeping its shape as a hairline, and takes muted ink; never a lower opacity.
+// A disabled button keeps its shape in the neutral fill and takes muted ink; never a lower opacity.
 const disabledFill: Record<NonNullable<VariantProps<typeof buttonVariants>['variant']>, string> = {
-  default: 'border border-border bg-transparent active:bg-transparent',
-  destructive: 'border border-border bg-transparent active:bg-transparent',
-  secondary: 'border border-border bg-transparent active:bg-transparent',
-  outline: 'bg-transparent active:bg-transparent',
+  default: 'bg-card active:bg-card',
+  destructive: 'bg-card active:bg-card',
+  secondary: 'bg-card active:bg-card',
+  outline: 'bg-card active:bg-card',
   ghost: '',
   link: '',
 };

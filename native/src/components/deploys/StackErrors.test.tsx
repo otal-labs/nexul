@@ -101,12 +101,21 @@ describe("StackErrors", () => {
     expect(api.patch).toHaveBeenCalledWith("/api/error-groups/g-1", { status: "resolved" });
   });
 
+  test("a move shows on the tap, before the server answers", async () => {
+    jest.mocked(api.patch).mockReturnValue(new Promise(() => undefined));
+    await renderErrors();
+
+    await userEvent.press(await screen.findByRole("button", { name: `Resolve ${group.title}` }));
+
+    expect(await screen.findByRole("button", { name: `Reopen ${group.title}` })).toBeTruthy();
+  });
+
   test("an archived group reopens from the Archived view", async () => {
     archived = { ...archived, groups: [{ ...group, status: "archived" }], total: 1 };
     jest.mocked(api.patch).mockResolvedValue(group);
     await renderErrors();
 
-    await userEvent.press(await screen.findByRole("radio", { name: "Archived" }));
+    await userEvent.press(await screen.findByRole("tab", { name: "Archived" }));
     await userEvent.press(await screen.findByRole("button", { name: `Reopen ${group.title}` }));
 
     expect(api.patch).toHaveBeenCalledWith("/api/error-groups/g-1", { status: "open" });

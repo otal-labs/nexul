@@ -9,7 +9,7 @@ import type { Memory } from "@/models/Memory";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 jest.mock("@/components/docs/DocBody", () => ({ DocBody: () => null }));
-jest.mock("expo-router", () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: "m-1" }) }));
+jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ id: "m-1" }), useRouter: () => ({ back: jest.fn() }) }));
 
 const edited: Memory = {
   id: "m-1",

@@ -1,0 +1,117 @@
+import type { BottomTabBarProps } from "expo-router/js-tabs";
+import { useEffect, useState } from "react";
+import { BackHandler, Keyboard, Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useDerivedValue, withSpring } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useCSSVariable } from "uniwind";
+
+import { BarMenu } from "@/components/bar/BarMenu";
+import { BAR_HEIGHT, useBarStore } from "@/components/bar/barSpace";
+import { useDestinations, useOpenDestination } from "@/components/bar/destinations";
+import { NowOrb } from "@/components/bar/NowOrb";
+import { DnsTrialBanner } from "@/components/DnsTrialBanner";
+import { OfflineBanner } from "@/components/OfflineBanner";
+import { FLOAT } from "@/components/ui/capsule";
+import {
+  ChevronsUpDown, Inbox, InboxFilled, ChatFilled, BoardFilled, DeploysFilled, MessageSquare, Rocket, SquareKanban, type Glyph,
+} from "@/components/ui/glyphs";
+import { useFetchUnreadCount } from "@/hooks/NotificationHooks";
+import { useAreaAccess } from "@/hooks/WorkspaceHooks";
+import { settle } from "@/lib/motion";
+import { cn } from "@/lib/utils";
+
+const PAD = 4;
+
+const TABS: Record<string, { label: string; icon: Glyph; on: Glyph }> = {
+  inbox: { label: "Inbox", icon: Inbox, on: InboxFilled },
+  chat: { label: "Chat", icon: MessageSquare, on: ChatFilled },
+  board: { label: "Board", icon: SquareKanban, on: BoardFilled },
+  deploys: { label: "Deploys", icon: Rocket, on: DeploysFilled },
+};
+
+// Four places and a switch, then the Now mark. The switch opens the bar into the menu of everything else.
+export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
+  const insets = useSafeAreaInsets();
+  const [open, setOpen] = useState(false);
+  const [width, setWidth] = useState(0);
+  const hidden = useBarStore((s) => s.hiders > 0);
+  const [foreground, soft] = useCSSVariable(["--color-foreground", "--color-soft-foreground"]);
+  const { data: unread } = useFetchUnreadCount();
+  const can = useAreaAccess();
+  const showNow = can?.("plays") === true;
+  const { work, admin } = useDestinations();
+  const place = useOpenDestination([...work, ...admin]);
+  const current = state.routes[state.index]?.name;
+  const shown = state.routes.filter(({ name }) => (name !== "board" || can?.("tickets")) && (name !== "deploys" || can?.("stacks")));
+  const slot = shown.length > 0 ? (width - PAD * 2) / shown.length : 0;
+  const index = Math.max(0, shown.findIndex((route) => route.name === current));
+  const x = useDerivedValue(() => withSpring(index * slot, settle), [index, slot]);
+  const selection = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+
+  useEffect(() => {
+    if (!open) return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      setOpen(false);
+      return true;
+    });
+    return () => back.remove();
+  }, [open]);
+
+  const press = (name: string, key: string) => {
+    if (name === "more") {
+      Keyboard.dismiss();
+      setOpen(true);
+      return;
+    }
+    const event = navigation.emit({ type: "tabPress", target: key, canPreventDefault: true });
+    if (name !== current && !event.defaultPrevented) navigation.navigate(name);
+  };
+
+  const bottom = insets.bottom + 8;
+  return (
+    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      {!hidden && (
+        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(100)} pointerEvents="box-none" style={StyleSheet.absoluteFill} className="justify-end">
+          <View pointerEvents="none" style={{ height: bottom + BAR_HEIGHT + 26 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-65% to-background/0" />
+          <View pointerEvents="box-none" style={{ paddingBottom: bottom }} className="gap-2 px-4">
+            <OfflineBanner />
+            <DnsTrialBanner />
+            <View pointerEvents="box-none" className="flex-row gap-2.5">
+              <View
+                role="tablist"
+                onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width - 2)}
+                style={{ height: BAR_HEIGHT, padding: PAD }}
+                className={cn("flex-1 flex-row rounded-full", FLOAT)}
+              >
+                {slot > 0 && <Animated.View style={[{ position: "absolute", left: PAD, top: PAD, bottom: PAD, width: slot }, selection]} className="rounded-full bg-float-selected" />}
+                {shown.map((route) => {
+                  const on = route.name === current;
+                  const tab = TABS[route.name];
+                  const Icon = (tab && (on ? tab.on : tab.icon)) || (on && place?.icon) || ChevronsUpDown;
+                  const count = route.name === "inbox" ? (unread?.count ?? 0) : 0;
+                  return (
+                    <Pressable
+                      key={route.key}
+                      role="tab"
+                      aria-selected={on}
+                      aria-expanded={route.name === "more" ? open : undefined}
+                      aria-label={`${tab?.label ?? (on && place ? `${place.label}, open the menu` : "Menu")}${count > 0 ? `, ${count} unread` : ""}`}
+                      onPress={() => press(route.name, route.key)}
+                      onLongPress={() => setOpen(true)}
+                      className="flex-1 items-center justify-center rounded-full"
+                    >
+                      <Icon size={23} color={String(on ? foreground : soft)} />
+                      {count > 0 && <View className="absolute left-1/2 top-2.5 ml-1 size-2.5 rounded-full border-2 border-float bg-brand" />}
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {showNow && <NowOrb />}
+            </View>
+          </View>
+        </Animated.View>
+      )}
+      {open && <BarMenu bottom={bottom} inset={showNow ? BAR_HEIGHT + 10 : 0} current={current} work={work} admin={admin} unread={unread?.count ?? 0} onClose={() => setOpen(false)} />}
+    </View>
+  );
+};

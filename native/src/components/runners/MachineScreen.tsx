@@ -1,29 +1,35 @@
 import { formatGigabytes, type MachineMetrics } from "@nexul/client-core/machineMetrics";
-import { Stack, useLocalSearchParams } from "expo-router";
-import { ScrollView, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { View } from "react-native";
 
-import { EmptyRow } from "@/components/EmptyRow";
+import { isNotFound } from "@/api/errors";
+import { Dot } from "@/components/Dot";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { MetricChart } from "@/components/runners/MetricChart";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenFill, ScreenScroll } from "@/components/screen/Screen";
+import { RecordSkeleton } from "@/components/Skeleton";
 import { Text } from "@/components/ui/text";
+import { Well } from "@/components/Well";
 import { useFetchMachineMetrics, useMachineName } from "@/hooks/MachineHooks";
 import { formatMessageTime } from "@/lib/time";
 
-// The disk rule as one line: the open episode in the warning hue, else what the rule watches, else that it is off.
+// The disk rule as one line: the open episode as a warning, else what the rule watches, else that it is off.
 // Turning it on or off stays on the web.
 const DiskRule = ({ metrics }: { metrics: MachineMetrics }) => {
   const { disk_alert_since: since, disk_limit_percent: limit, disk_window_minutes: minutes } = metrics;
   return (
-    <View className="flex-row items-center gap-2 px-1">
-      {since && <View className="size-2.5 rounded-full bg-warning-mark" />}
-      {since && <Text className="min-w-0 flex-1 text-body font-medium">{`Over ${limit}% since ${formatMessageTime(since)}`}</Text>}
-      {!since && metrics.disk_alert && (
-        <Text className="min-w-0 flex-1 text-row text-muted-foreground">{`Alerts when disk stays over ${limit}% for ${minutes} minutes`}</Text>
+    <>
+      {since && (
+        <View className="flex-row items-center gap-3 rounded-xl bg-card px-4 py-3">
+          <Dot className="bg-warning-mark" />
+          <Text className="min-w-0 flex-1 text-body font-medium">{`Over ${limit}% since ${formatMessageTime(since)}`}</Text>
+        </View>
       )}
-      {!since && !metrics.disk_alert && <Text className="min-w-0 flex-1 text-row text-muted-foreground">Disk alert off</Text>}
-    </View>
+      {!since && (
+        <Text className="px-1 text-label text-muted-foreground">{metrics.disk_alert ? `Alerts when disk stays over ${limit}% for ${minutes} minutes` : "Disk alert off"}</Text>
+      )}
+    </>
   );
 };
 
@@ -32,38 +38,48 @@ export const MachineScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const name = useMachineName(id);
   const { data, error, isPending } = useFetchMachineMetrics(id);
-  const latest = data?.latest;
+  // A refusal means the machine is gone or no longer the viewer's, so what was read before goes too.
+  const metrics = isNotFound(error) ? undefined : data;
+  const latest = metrics?.latest;
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8">
-      <Stack.Screen options={{ title: "Machine" }} />
-      {isPending && <LoadingDisplay message="Loading the machine" />}
-      {error && <ErrorDisplay error={error} notFound="This machine doesn't exist or you can't see it." />}
-      {data && (
-        <ScreenHeader eyebrow="Machine" title={name ?? "Machine"} meta="Disk and memory over the last 24 hours" className="pt-2" />
+    <Screen title={name ?? "Machine"}>
+      {!metrics && (
+        <ScreenFill>
+          {isPending && <RecordSkeleton message="Loading the machine" />}
+          {error && <ErrorDisplay error={error} notFound="This machine doesn't exist or you can't see it." />}
+        </ScreenFill>
       )}
-      {data && (
-        <View className="gap-4 px-4">
-          <DiskRule metrics={data} />
-          {!latest && <EmptyRow message="No disk or memory samples from this machine in the last 24 hours." />}
-          {latest && (
-            <MetricChart
-              label="Disk"
-              values={data.disk_used_percent}
-              percent={(latest.disk_used * 100) / latest.disk_total}
-              detail={`${formatGigabytes(latest.disk_used)} of ${formatGigabytes(latest.disk_total)}`}
-              limit={data.disk_limit_percent}
-            />
-          )}
-          {latest && latest.memory_total > 0 && (
-            <MetricChart
-              label="Memory"
-              values={data.memory_used_percent}
-              percent={(latest.memory_used * 100) / latest.memory_total}
-              detail={`${formatGigabytes(latest.memory_used)} of ${formatGigabytes(latest.memory_total)}`}
-            />
-          )}
-        </View>
+      {metrics && (
+        <ScreenScroll>
+          {error && <ErrorDisplay error={error} />}
+          <RecordTitle eyebrow={name && "Machine"} title={name ?? "Machine"} meta="Disk and memory over the last 24 hours" />
+          <View className="gap-3.5 px-4">
+            <DiskRule metrics={metrics} />
+            {!latest && <Text className="px-1 text-label text-muted-foreground">No disk or memory samples from this machine in the last 24 hours.</Text>}
+            {latest && (
+              <Well>
+                <MetricChart
+                  label="Disk"
+                  values={metrics.disk_used_percent}
+                  percent={(latest.disk_used * 100) / latest.disk_total}
+                  detail={`${formatGigabytes(latest.disk_used)} of ${formatGigabytes(latest.disk_total)}`}
+                  limit={metrics.disk_limit_percent}
+                />
+              </Well>
+            )}
+            {latest && latest.memory_total > 0 && (
+              <Well>
+                <MetricChart
+                  label="Memory"
+                  values={metrics.memory_used_percent}
+                  percent={(latest.memory_used * 100) / latest.memory_total}
+                  detail={`${formatGigabytes(latest.memory_used)} of ${formatGigabytes(latest.memory_total)}`}
+                />
+              </Well>
+            )}
+          </View>
+        </ScreenScroll>
       )}
-    </ScrollView>
+    </Screen>
   );
 };

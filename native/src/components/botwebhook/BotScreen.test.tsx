@@ -20,7 +20,6 @@ let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
   useRouter: () => mockRouter,
-  Stack: { Screen: () => null },
 }));
 
 const mailBot: Botwebhook = {

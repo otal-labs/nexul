@@ -5,7 +5,8 @@ export const sheetOptions: NativeStackNavigationOptions = {
   presentation: "formSheet",
   headerShown: false,
   sheetAllowedDetents: "fitToContents",
-  // The panel's 12pt corner; the sheet itself rises and swipes away with the platform's own motion.
-  sheetCornerRadius: 12,
+  // SheetBody draws the panel, floating in from the edges, so the platform's own sheet is only the clear thing that moves.
+  contentStyle: { backgroundColor: "transparent" },
+  sheetElevation: 0,
   sheetGrabberVisible: true,
 };

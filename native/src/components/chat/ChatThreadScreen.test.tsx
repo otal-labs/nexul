@@ -31,9 +31,7 @@ jest.mock("expo-router", () => ({
   useIsFocused: () => mockInFront,
   useLocalSearchParams: () => ({ id: "c1" }),
   useRouter: () => ({ push: mockPush }),
-  Stack: { Screen: () => null },
 }));
-jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
 jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 
 // Jest has no layout pass, so this stand-in renders every row in data order and keeps the props for the anchoring checks.
@@ -251,7 +249,7 @@ describe("ChatThreadScreen", () => {
     await renderThread();
 
     expect((await screen.findByLabelText("Avatar of GitHub")).props.source).toEqual([
-      { uri: `${host}/api/botwebhooks/bw_7f3a/avatar?v=2&size=${Math.ceil(32 * PixelRatio.get())}`, headers: { Authorization: "Bearer ses_abc" } },
+      { uri: `${host}/api/botwebhooks/bw_7f3a/avatar?v=2&size=${Math.ceil(30 * PixelRatio.get())}`, headers: { Authorization: "Bearer ses_abc" } },
     ]);
   });
 
@@ -357,6 +355,20 @@ describe("ChatThreadScreen", () => {
     const bodies = screen.getAllByText(/^(first|second|newest)$/).map((node) => node.props.children);
     expect(bodies).toEqual(["first", "second", "newest"]);
     expect(mockListProps.current).toMatchObject({ initialScrollAtEnd: true, alignItemsAtEnd: true, maintainScrollAtEnd: true });
+  });
+
+  test("a composer that grows takes its room from under the last message, never over it", async () => {
+    await renderThread();
+    await screen.findByText("newest");
+    const room = () => (mockListProps.current.ListFooterComponent as { props: { style: { height: number } } }).props.style.height;
+    const grow = (height: number) => fireEvent(screen.getByLabelText("Message"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height } } });
+
+    await grow(96);
+    const before = room();
+    await grow(168);
+
+    expect(before).toBeGreaterThanOrEqual(96);
+    expect(room() - before).toBe(72);
   });
 
   test("a run of one person's messages shows one name, and a pause of more than five minutes starts a new one", async () => {

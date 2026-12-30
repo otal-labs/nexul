@@ -1,41 +1,61 @@
-import Trash2 from "lucide-react-native/icons/trash-2";
-import { FlatList, View } from "react-native";
+import { LegendList } from "@legendapp/list/react-native";
 
 import { DocTrashRow } from "@/components/docs/DocTrashRow";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RefreshList } from "@/components/RefreshList";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenFill, useScreenList } from "@/components/screen/Screen";
+import { Skeleton } from "@/components/Skeleton";
+import { Trash2 } from "@/components/ui/glyphs";
 import { useFetchDocTrash } from "@/hooks/DocTrashHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
+import type { TrashedDoc } from "@/models/Doc";
 
 const keep = "Deleted docs wait here for 30 days, whole, then are deleted for good.";
 
-// A project's deleted docs, newest first, each with Restore and Delete for good.
-export const DocTrashScreen = ({ projectId }: { projectId: string }) => {
+const trashRow = ({ item }: { item: TrashedDoc }) => <DocTrashRow doc={item} />;
+
+const Trash = ({ projectId }: { projectId: string }) => {
+  const { progressViewOffset, ...list } = useScreenList();
   const { data: projects } = useFetchProjects();
   const project = projects?.find((p) => p.id === projectId);
   const { data, error, isPending, isRefetching, refetch } = useFetchDocTrash(projectId);
-  const header = <ScreenHeader eyebrow={project?.name} title="Trash" meta={keep} />;
   const items = data?.items;
-  const listed = items && items.length > 0;
-  return (
-    <View className="flex-1 bg-background">
-      {!listed && header}
-      {isPending && <LoadingDisplay message="Loading the trash" />}
+  const header = (
+    <>
+      <RecordTitle eyebrow={project?.name} title="Trash" meta={keep} />
       {error && <ErrorDisplay error={error} />}
-      {items && items.length === 0 && <EmptyState icon={Trash2} title="The trash is empty" message="Docs deleted in this project wait here for 30 days." />}
-      {listed && (
-        <FlatList
+    </>
+  );
+  return (
+    <>
+      {!(items && items.length > 0) && (
+        <ScreenFill>
+          {header}
+          {isPending && <Skeleton message="Loading the trash" sub />}
+          {items && <EmptyState icon={Trash2} title="The trash is empty" message="Docs deleted in this project wait here for 30 days." />}
+        </ScreenFill>
+      )}
+      {items && items.length > 0 && (
+        <LegendList
+          {...list}
+          className="flex-1"
           data={items}
           keyExtractor={(doc) => doc.id}
+          estimatedItemSize={150}
           ListHeaderComponent={header}
-          contentContainerClassName="pb-6"
-          renderItem={({ item }) => <DocTrashRow doc={item} />}
-          refreshControl={<RefreshList refreshing={isRefetching} onRefresh={() => void refetch()} />}
+          renderItem={trashRow}
+          refreshControl={<RefreshList refreshing={isRefetching} onRefresh={() => void refetch()} progressViewOffset={progressViewOffset} />}
         />
       )}
-    </View>
+    </>
   );
 };
+
+// A project's deleted docs, newest first, each with Restore and Delete for good.
+export const DocTrashScreen = ({ projectId }: { projectId: string }) => (
+  <Screen title="Trash">
+    <Trash projectId={projectId} />
+  </Screen>
+);

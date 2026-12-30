@@ -15,7 +15,7 @@ import {
 const FONTS = {
   "font-sans": "Inter, system-ui, sans-serif",
   "font-mono": "'JetBrains Mono', ui-monospace, monospace",
-  "font-display": "Fraunces, Georgia, serif",
+  "font-display": "Inter, system-ui, sans-serif",
 };
 
 const COLOR_VARIABLES = HTML_PAGE_COLOR_TOKENS.map((token) => `--color-${token}`);

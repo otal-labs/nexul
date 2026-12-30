@@ -11,15 +11,16 @@ interface SwitchChipProps {
   onToggle: () => void;
 }
 
-// A checked control, so on it takes the ember; off it is an outline chip.
+// A filter that is on or off: ink on the ground when on, the quiet fill when off.
 export const SwitchChip = ({ label, name, on, onToggle }: SwitchChipProps) => (
   <Pressable
     role="switch"
     aria-label={name}
     aria-checked={on}
     onPress={onToggle}
-    className={cn("min-h-11 justify-center self-start rounded-md border px-3.5", on ? "border-brand bg-brand" : "border-input active:bg-accent")}
+    hitSlop={{ top: 4, bottom: 4 }}
+    className={cn("min-h-9 justify-center self-start rounded-full px-4", on ? "bg-primary" : "bg-secondary active:opacity-60")}
   >
-    <Text className={cn("text-sm font-medium", on ? "text-brand-foreground" : "text-muted-foreground")}>{label}</Text>
+    <Text className={cn("text-label font-medium", on ? "text-primary-foreground" : "text-soft-foreground")}>{label}</Text>
   </Pressable>
 );

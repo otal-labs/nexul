@@ -7,13 +7,13 @@ import type { Handoff, Message } from "@/models/Chat";
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ id: "h1", conversationId: "c1", messageId: "r1" }),
-  Stack: { Screen: () => null },
+  useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
 }));
 jest.mock("@/stores/sessionStore", () => ({
   useSessionStore: Object.assign(() => "https://nexul.example.com", { getState: () => ({ host: "https://nexul.example.com" }) }),
   readSessionToken: () => "ses_abc",
 }));
-jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => () => true }));
+jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => () => true , areaAccessNow: () => () => true }));
 jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 

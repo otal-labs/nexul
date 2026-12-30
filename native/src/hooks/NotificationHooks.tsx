@@ -6,6 +6,7 @@ import { requires } from "@nexul/client-core/requires";
 import { api } from "@/api/client";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
+import { shownAtOnce } from "@/lib/shownAtOnce";
 import type { Notification, UnreadCount } from "@/models/Notification";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -80,7 +81,9 @@ const refreshNotifications = async (client: QueryClient) => {
 
 export const useMarkNotificationRead = () => {
   const client = useQueryClient();
+  const workspaceId = useCurrentWorkspaceId();
   return useMutation({
+    ...shownAtOnce<Notification[], string>(client, [getNotificationsKey, workspaceId], (list, id) => list.map((n) => (n.id === id ? { ...n, read: true } : n))),
     mutationFn: requires("none", (id: string) => api.post(`/api/notifications/${id}/read`)),
     onSuccess: () => refreshNotifications(client),
   });
@@ -88,7 +91,9 @@ export const useMarkNotificationRead = () => {
 
 export const useMarkNotificationUnread = () => {
   const client = useQueryClient();
+  const workspaceId = useCurrentWorkspaceId();
   return useMutation({
+    ...shownAtOnce<Notification[], string>(client, [getNotificationsKey, workspaceId], (list, id) => list.map((n) => (n.id === id ? { ...n, read: false } : n))),
     mutationFn: requires("none", (id: string) => api.post(`/api/notifications/${id}/unread`)),
     onSuccess: () => refreshNotifications(client),
   });
@@ -102,7 +107,3 @@ export const useMarkAllNotificationsRead = () => {
     onSuccess: () => refreshNotifications(client),
   });
 };
-
-// Hides the tab badge once nothing is unread, rather than showing a stray "0".
-export const unreadBadge = (count: number | undefined): number | undefined =>
-  count && count > 0 ? count : undefined;

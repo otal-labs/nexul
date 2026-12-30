@@ -6,7 +6,7 @@ import { messageTicketAudience, messageTicketTitle } from "@nexul/client-core/me
 import { nameMax } from "@nexul/client-core/textLimits";
 
 import { ConfirmSheet } from "@/components/ConfirmSheet";
-import { Microheader } from "@/components/Microheader";
+import { SectionHead } from "@/components/SectionHead";
 import { ProjectPickerRow } from "@/components/ProjectPickerRow";
 import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
@@ -46,7 +46,7 @@ export const MessageTicketSheet = () => {
     return (
       <SheetBody className="gap-4 px-5">
         <SheetTitle title="Create ticket" className="px-0 pb-0" />
-        <Text className="text-body leading-[22px] text-muted-foreground">This message is gone.</Text>
+        <Text className="text-body text-muted-foreground">This message is gone.</Text>
         <Button variant="outline" onPress={() => router.back()}>
           <Text>Close</Text>
         </Button>
@@ -68,17 +68,17 @@ export const MessageTicketSheet = () => {
       onPress={create}
     >
       <View className="gap-2">
-        <Microheader>Title</Microheader>
+        <SectionHead className="min-h-0 px-0">Title</SectionHead>
         <Input accessibilityLabel="Title" maxLength={nameMax} value={title} onChangeText={setTyped} />
       </View>
       <View className="gap-2">
-        <Microheader>Project</Microheader>
+        <SectionHead className="min-h-0 px-0">Project</SectionHead>
         <ScrollView className="-mx-5 max-h-56">
           {choices.map((p) => (
             <ProjectPickerRow key={p.id} project={p} selected={p.id === project?.id} onPress={(chosen) => setPicked(chosen.id)} />
           ))}
         </ScrollView>
-        <Text className="text-xs leading-5 text-muted-foreground">{messageTicketAudience(project?.name)}</Text>
+        <Text className="text-row text-muted-foreground">{messageTicketAudience(project?.name)}</Text>
       </View>
     </ConfirmSheet>
   );

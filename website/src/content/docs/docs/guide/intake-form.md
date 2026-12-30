@@ -9,7 +9,7 @@ A project can have one public form. Anyone with its address, no account needed, 
 
 ## Turn it on
 
-Open the project's **Settings → General** and find **Intake form**. Type the **Title** strangers read at the top of the form, such as "Report a bug to Acme", then switch on **Take reports**. The card shows the form's address with a copy button. On the phone, the same card is under the board's project settings (the gear), with **Open** and **Copy** for the address.
+Open the project's **Settings → General** and find **Intake form**. Type the **Title** strangers read at the top of the form, such as "Report a bug to Acme", then switch on **Take reports**. The card shows the form's address with a copy button. On the phone, the same card is in **Project settings**, in the **…** at the top of the board, with **Open** and **Copy** for the address.
 
 Only an Owner can switch it on or change its title, and only signed in as themselves in the web or phone app, never with an access token: the permission is **Publish the project's intake form and feedback board** (`tickets:publish`), which no other role holds until you give it one. Anyone who can read the project's tickets sees the card and its address.
 

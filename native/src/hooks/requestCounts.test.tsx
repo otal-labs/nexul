@@ -38,7 +38,6 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => jest.requireActual<typeof import("react")>("react").useContext(mockParams),
   Stack: { Screen: () => null },
 }));
-jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
 jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 
 // Jest has no layout pass, so the list renders the slice of rows a scroll position would mount, and scrollTo moves it.
@@ -52,16 +51,17 @@ const mockScroll = {
   },
 };
 jest.mock("@legendapp/list/react-native", () => ({
-  LegendList: (props: { data: unknown[]; keyExtractor: (item: unknown) => string; renderItem: (info: { item: unknown }) => unknown }) => {
+  LegendList: (props: { data: unknown[]; keyExtractor: (item: unknown) => string; renderItem: (info: { item: unknown }) => unknown; ListHeaderComponent?: unknown }) => {
     const { Fragment, createElement, useSyncExternalStore } = jest.requireActual<typeof import("react")>("react");
     const subscribe = (listener: () => void) => {
       mockScroll.listeners.add(listener);
       return () => void mockScroll.listeners.delete(listener);
     };
     const start = useSyncExternalStore(subscribe, () => mockScroll.start);
-    return props.data
-      .slice(start, start + mockScroll.size)
-      .map((item) => createElement(Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item }) as never));
+    return [
+      createElement(Fragment, { key: "header" }, props.ListHeaderComponent as never),
+      ...props.data.slice(start, start + mockScroll.size).map((item) => createElement(Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item }) as never)),
+    ];
   },
 }));
 
@@ -165,10 +165,10 @@ const responses: Record<string, unknown> = {
     { id: "s-1", project_id: "p-1", name: "api", machine: "box-1", strategy: "run", managed: true },
     { id: "s-2", project_id: "p-1", name: "worker", machine: "box-1", strategy: "run", managed: true },
   ],
+  "/api/stacks/catalog?workspace_id=ws-1": [],
   "/api/plays/queue?target_type=ticket&target_id=t-1": { items: [] },
   "/api/plays/runs/active?target_type=ticket&project_id=p-1": { play_labels: { "t-1": "Implement" } },
   "/api/plays/runs?target_type=ticket&target_id=t-1&steps=last": [run("r-1")],
-  "/api/workspaces/ws-1/plays/applicable?project_id=p-1&type=ticket&stage=backlog": [],
   "/api/stacks/s-1/deploys?limit=1": { items: [], total: 0, last_healthy: null },
   "/api/stacks/s-2/deploys?limit=1": { items: [], total: 0, last_healthy: null },
 };
@@ -237,7 +237,7 @@ beforeEach(() => {
   jest.mocked(fetchAbout).mockReset().mockResolvedValue({ product: "nexul", version: "v9.0.0" });
   useSessionStore.getState().signIn("https://nexul.example.com", "ses_abc");
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
-  useBoardStore.setState({ selectedProjectId: "p-1", views: {} });
+  useBoardStore.setState({ selectedProjectId: "p-1", views: {}, looks: {} });
 });
 
 afterEach(() => {

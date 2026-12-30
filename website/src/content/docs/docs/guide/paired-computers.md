@@ -50,7 +50,7 @@ If you won't run the command after all, the code stays good for an hour. To canc
 
 The computer is named after its hostname; **Rename** in its **…** menu changes that. If you close the dialog before running the command, the computer reads **New computer** with **Add this computer again**, which makes a fresh command for the same computer.
 
-On the phone, **More → Computers** lists your computers and has **Add a computer**: the same command for macOS and Linux or Windows, the line for an agent, each with **Copy**, and the three checks as the computer connects. The command shows only until you press **Done** or leave the screen, and one that expired unused offers **Make a new command**. Picking the computer's providers and folders once it pairs stays on the web.
+On the phone, **Computers**, in the menu, lists your computers and has **Add a computer** at its foot: the same command for macOS and Linux or Windows, the line for an agent, each with **Copy**, and the three checks as the computer connects. The command shows only until you press **Done** or leave the screen, and one that expired unused offers **Make a new command**. Picking the computer's providers and folders once it pairs stays on the web.
 
 ### What the command does on the computer
 

@@ -11,7 +11,6 @@ jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
-  Stack: { Screen: () => null },
   useRouter: () => ({ push: mockPush }),
   useLocalSearchParams: () => ({ id: "s-1", episodeId: "out-1" }),
 }));
@@ -62,7 +61,7 @@ const renderScreen = () => {
 
 test("the state, the ticket and the deploy before it read at a glance, and each opens", async () => {
   await renderScreen();
-  expect(await screen.findByText("web is down")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "web is down" })).toBeTruthy();
   expect(screen.getByText(/^Open for /)).toBeTruthy();
   expect(screen.getByText("exit 137 · out of memory")).toBeTruthy();
 
@@ -85,7 +84,7 @@ test("older lines load only when asked for, from the page's cursor", async () =>
 
 test("a frame for this outage rereads the page and one for another outage does not", async () => {
   await renderScreen();
-  await screen.findByText("web is down");
+  await screen.findByRole("heading", { name: "web is down" });
   const before = episodeReads();
   const frame = { stack_id: "s-1", stack_name: "shop", service: "web", container: "shop-web-1", machine: "m-1", exit_code: 0, oom: false, restart_count: 0, started_at: outage.started_at };
 
@@ -146,7 +145,7 @@ describe("on a resolved episode", () => {
 test("an open episode offers no retrospective", async () => {
   await renderScreen();
 
-  await screen.findByText("web is down");
+  await screen.findByRole("heading", { name: "web is down" });
 
   expect(screen.queryByRole("button", { name: /retrospective/ })).toBeNull();
 });

@@ -37,7 +37,7 @@ The card then shows the page's address, `https://nexul.example.com/pub/status/<a
 
 ## On the phone
 
-In the phone app, the gear beside the project's name on the **Board** opens **Project settings**. Its **Status page** section shows whether the page is public, its address with **Open** and **Copy**, the title and listed services, and each incident with its times and summary. It follows changes as they are made. Changing the page stays in the web app.
+In the phone app, **…** at the top of the **Board** opens **Project settings**. Its **Status page** section shows whether the page is public, its address with **Open** and **Copy**, the title and listed services, and each incident with its times and summary. It follows changes as they are made. Changing the page stays in the web app.
 
 ## Write an incident's summary
 

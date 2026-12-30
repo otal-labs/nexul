@@ -1,11 +1,11 @@
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import QrCode from "lucide-react-native/icons/qr-code";
 import { View } from "react-native";
-import { useCSSVariable } from "uniwind";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { FieldScreen } from "@/components/FieldScreen";
-import { NexulMark } from "@/components/NexulMark";
+import { Orbit } from "@/components/Orbit";
 import { Button } from "@/components/ui/button";
+import { QrCode } from "@/components/ui/glyphs";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 
 type ConnectParams = {
@@ -13,35 +13,37 @@ type ConnectParams = {
   code?: string;
 };
 
-// The phone's showcase surface: the light field, the mark, a display headline, one primary action.
+// The first thing anyone sees: the mark, large and turning, one line of what to do, one act.
 export const ConnectScreen = () => {
   const { host, code } = useLocalSearchParams<ConnectParams>();
   const router = useRouter();
-  const [foreground, brandForeground] = useCSSVariable(["--color-foreground", "--color-brand-foreground"]);
+  const insets = useSafeAreaInsets();
 
   return (
-    <FieldScreen>
+    <View style={{ paddingTop: insets.top, paddingBottom: insets.bottom + 16 }} className="flex-1 bg-background">
       {host && code && <Redirect href={{ pathname: "/connect/manual", params: { host, code, auto: "1" } }} />}
-      <View className="flex-1 justify-end gap-10 px-6 pb-10">
-        <View className="gap-4">
-          <NexulMark size={40} color={String(foreground)} />
-          <Text role="heading" className="font-display text-connect-headline leading-[42px] tracking-[-0.8px]">
+      <View className="flex-1 items-center justify-center">
+        <Orbit size={196} live />
+      </View>
+      <View className="gap-7 px-6">
+        <View className="gap-3">
+          <Text role="heading" className="font-display text-connect-headline tracking-[-1.2px]">
             Connect this phone to Nexul
           </Text>
-          <Text className="text-base leading-6 text-muted-foreground">
+          <Text className="text-body text-muted-foreground">
             On the web, open Your settings, Security, Connect a device and show the code. This phone signs in as you.
           </Text>
         </View>
-        <View className="gap-3">
-          <Button onPress={() => router.push("/connect/scan")}>
-            <QrCode size={18} color={String(brandForeground)} />
+        <View className="gap-2">
+          <Button size="lg" onPress={() => router.push("/connect/scan")}>
+            <Icon as={QrCode} className="size-5" />
             <Text>Scan the code</Text>
           </Button>
-          <Button variant="ghost" onPress={() => router.push("/connect/manual")}>
+          <Button size="lg" variant="ghost" onPress={() => router.push("/connect/manual")}>
             <Text>Enter it by hand</Text>
           </Button>
         </View>
       </View>
-    </FieldScreen>
+    </View>
   );
 };

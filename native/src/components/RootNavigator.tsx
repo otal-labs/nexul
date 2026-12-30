@@ -23,6 +23,11 @@ export const RootNavigator = () => {
           <Stack.Screen name="index" />
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="image" options={{ presentation: "fullScreenModal", animation: "fade" }} />
+          <Stack.Screen name="(sheets)/now" options={sheetOptions} />
+          <Stack.Screen name="(sheets)/run-details" options={sheetOptions} />
+          <Stack.Screen name="(sheets)/board/actions" options={sheetOptions} />
+          <Stack.Screen name="(sheets)/board/ticket-actions" options={sheetOptions} />
+          <Stack.Screen name="(sheets)/board/ticket-plays" options={sheetOptions} />
           <Stack.Screen name="(sheets)/board/failure-label" options={sheetOptions} />
           <Stack.Screen name="(sheets)/board/priority-picker" options={sheetOptions} />
           <Stack.Screen name="(sheets)/board/agent-picker" options={sheetOptions} />
@@ -37,10 +42,14 @@ export const RootNavigator = () => {
           <Stack.Screen name="(sheets)/chat/message-ticket" options={sheetOptions} />
           <Stack.Screen name="(sheets)/chat/schedule" options={sheetOptions} />
           <Stack.Screen name="(sheets)/chat/scheduled" options={sheetOptions} />
+          <Stack.Screen name="(sheets)/chat/thread-menu" options={sheetOptions} />
           <Stack.Screen name="(sheets)/deploys/cancel" options={sheetOptions} />
           <Stack.Screen name="(sheets)/deploys/redeploy" options={sheetOptions} />
           <Stack.Screen name="(sheets)/deploys/run-play" options={sheetOptions} />
+          <Stack.Screen name="(sheets)/deploys/stack-actions" options={sheetOptions} />
+          <Stack.Screen name="(sheets)/deploys/stack-logs" options={sheetOptions} />
           <Stack.Screen name="(sheets)/more/calendar/subscribe" options={sheetOptions} />
+          <Stack.Screen name="(sheets)/more/docs/menu" options={sheetOptions} />
           <Stack.Screen name="(sheets)/more/docs/pick-project" options={sheetOptions} />
           <Stack.Screen name="(sheets)/more/docs/purge" options={sheetOptions} />
           <Stack.Screen name="(sheets)/more/docs/report" options={sheetOptions} />

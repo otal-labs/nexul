@@ -6,8 +6,8 @@ This file is the visual spec of record for all three surfaces: the web app in
 `web/`, the public site in `website/` and the phone app in `native/`. They
 speak one language. The token values live in `web/src/index.css`,
 `website/src/styles/tokens.css` and `native/src/global.css`; the three carry
-the same token names (the phone spells them `--color-*`) and the same values,
-and a change to one is made to the others in the same change. The server's
+the same token names (the phone spells them `--color-*`, with values of its own, ADR 0613),
+and a change to the web's or the site's is made to the other in the same change. The server's
 public pages (docs site, feedback board, intake form and its widget, status
 page) draw from `internal/platform/publicweb/tokens.css`, the roles they use
 copied from `web/src/index.css` with the dark ones under
@@ -70,8 +70,8 @@ and a soft grey in light mode, and behind everything sits a still, soft light
 field drawn from the palette: a tint of the brand top right and bottom left, so a
 palette never shows a hue that is not its own.
 Content sits on raised surfaces, a step lighter than the canvas with a hairline
-ring: opaque panels in the web app, solid cards and sheets on the
-phone, and on the site's reading pages the canvas itself. One ember accent
+ring: opaque panels in the web app, and on the site's reading pages the
+canvas itself (the phone's wells have no ring, see [Phone app](#phone-app)). One ember accent
 marks what you act on and where you are: the primary action, the active nav
 item, selection, your own messages, checked controls and progress. Focus is
 ink, not the ember. Status keeps its own hues as a dot or icon beside plain
@@ -92,12 +92,12 @@ in the three token files; this table holds the roles.
 | Token | Dark | Light | Role | Surface differences |
 |---|---|---|---|---|
 | `background` | `oklch(0.13 0.005 265)` | `oklch(0.95 0.004 265)` | canvas, behind the light field | |
-| `surface-2` | `oklch(0.155 0.005 265)` | `oklch(0.965 0.004 265)` | wells inside a panel: board columns, logs, code, the topology field | phone: the board's columns |
+| `surface-2` | `oklch(0.155 0.005 265)` | `oklch(0.965 0.004 265)` | wells inside a panel: board columns, logs, code, the topology field | phone: the log screens |
 | `well-shade` | `oklch(0 0 0 / 0.45)` | `foreground` at 7% | the board's column well, laid over the panel as a shade so it separates in every palette; a palette with a black panel (Brutalism) sets it lighter, white at 2.5% | web only |
 | `edge-shade` | `oklch(0 0 0 / 0.35)` | `oklch(0.2 0.02 265 / 0.1)` | the 10px gradient a sticky grid column (the Access grids' names, a pinned People column) casts on what scrolls under it | web only |
 | `scrollbar` / `scrollbar-hover` | `foreground` at 18% / 34% | `foreground` at 22% / 40% | a scroller's thumb at rest and under the pointer | web and site; the site's console sets its own, `console-scrollbar` / `console-scrollbar-hover`, white at 18% / 34% |
 | `media` | `oklch(0.16 0 0)` | `oklch(0.16 0 0)` | behind a camera feed or a shared screen, and the name chip over one (at 80%): it frames media, not the theme, so it stays near-black in every palette and mode | web only |
-| `panel` | `card` 60% into `background` | `card` | the panel, painted opaque as `panel-opaque`; `--panel-opacity` (85%) sets its mix | phone: solid, never frosted (`oklch(0.178 0.005 265)` dark, the same mix precomputed) |
+| `panel` | `card` 60% into `background` | `card` | the panel, painted opaque as `panel-opaque`; `--panel-opacity` (85%) sets its mix | not on the phone |
 | `card-tray` | `muted` 30% into `card` | same | a card's footer where it must be opaque: a stuck settings footer, which the body scrolls under | web only |
 | `panel-opaque` | `panel` at `--panel-opacity` over `background` | same | the fill of every panel, and of a band rows scroll under inside one (a list's pinned group row, a record's pinned crumbs) | web only |
 | `card` | `oklch(0.21 0.005 265)` | white | cards and nodes, a step lighter than their panel: in every dark palette at least 0.029 of OKLCH lightness above the panel as it renders | |
@@ -108,7 +108,7 @@ in the three token files; this table holds the roles.
 | `primary` | `foreground` | `foreground` | strong ink for emphasis (`text-primary`); not the action colour | site: Fumadocs' `fd-primary` is this ink |
 | `brand` | `oklch(0.68 0.2 35)` | `oklch(0.565 0.19 35)` | the ember accent, held to [its roles](#the-accent) | |
 | `brand-foreground` | `oklch(0.16 0.03 35)` | white | ink on `brand`, 6.2:1 dark and 5:1 light | |
-| `brand-tint` | `brand` at 16% | `brand` at 12% | your own chat bubble, under ink: the one bubble in the stream reads as yours without shouting over it | web mixes it from `brand` per palette; site: the same mix, as the docs' current row and the phone menu's; phone: precomputed over `background`, `oklch(0.218 0.029 29)` dark, `oklch(0.904 0.021 28)` light |
+| `brand-tint` | `brand` at 16% | `brand` at 12% | your own chat bubble, under ink: the one bubble in the stream reads as yours without shouting over it | web mixes it from `brand` per palette; site: the same mix, as the docs' current row and the phone menu's; phone: under a question that waits for the viewer, precomputed |
 | `success` | `#4ade80` | `#15803d` | health, success, and open pull requests | |
 | `warning` | `#fbbf24` | `#8a6100` | in-flight states, as text and icons | |
 | `warning-mark` | `#fbbf24` | `#a07800` | a `warning` dot or fill; 3.5:1 on every light surface, enough for a mark, and a clear amber beside the `brand` ember where `warning` reads as a darker orange at dot size | site: none, it has no status dot |
@@ -120,12 +120,12 @@ in the three token files; this table holds the roles.
 | `ring` | `brand` | `brand` | canvas selection | site: none; Fumadocs' `fd-ring` is `focus` |
 | `focus` | `foreground` at 80% | `foreground` at 80% | the one focus indicator, see [Focus](#focus) | phone: a colour token, `--color-focus` |
 | `panel-ring` / `panel-highlight` | white at 7% / 5% | ink at 8% / white at 90% | a panel's hairline and its inner top edge | web and site only |
-| `field-warm` / `field-mid` / `field-low` | warm: `brand`'s hue, L 0.5, 70% chroma, 40% alpha; mid: `card` at 55%; low: `brand`'s hue, L 0.45, 50% chroma, 30% alpha | warm: `brand`'s hue, L 0.93, 50% chroma, 40% alpha; mid: `card` at 55%; low: `brand`'s hue, L 0.93, 40% chroma, 28% alpha | the light field's glows, each a relative colour or a mix of palette tokens, never a literal hue; a grey brand adds no stain. The still field behind the app draws warm and low only: `field-mid` lit the middle, under the panels, whose flat fill turned its falloff into a disc, so it stays for the showcase surfaces' live field | web only; site and phone ship the one palette, with `field-warm`, `field-pink` and `field-cool` at fixed values (phone: `--color-field-warm`, `-pink`, `-cool`) |
-| `shadow-elevated` | `0 4px 8px` black at 40%, `0 16px 36px` black at 45% | `0 2px 4px`, `0 12px 28px` in `oklch(0.2 0.02 265)` at 8% / 12% | a lifted surface: a dragged board card, a hovered draggable card | phone: `--shadow-elevated`, the `shadow-elevated` class on the dragged card's shadow layer |
+| `field-warm` / `field-mid` / `field-low` | warm: `brand`'s hue, L 0.5, 70% chroma, 40% alpha; mid: `card` at 55%; low: `brand`'s hue, L 0.45, 50% chroma, 30% alpha | warm: `brand`'s hue, L 0.93, 50% chroma, 40% alpha; mid: `card` at 55%; low: `brand`'s hue, L 0.93, 40% chroma, 28% alpha | the light field's glows, each a relative colour or a mix of palette tokens, never a literal hue; a grey brand adds no stain. The still field behind the app draws warm and low only: `field-mid` lit the middle, under the panels, whose flat fill turned its falloff into a disc, so it stays for the showcase surfaces' live field | web only; the site ships the one palette, with `field-warm`, `field-pink` and `field-cool` at fixed values; the phone has no field |
+| `shadow-elevated` | `0 4px 8px` black at 40%, `0 16px 36px` black at 45% | `0 2px 4px`, `0 12px 28px` in `oklch(0.2 0.02 265)` at 8% / 12% | a lifted surface: a dragged board card, a hovered draggable card | phone: `shadow-float` instead |
 | `shape-sm` to `shape-2xl` | 4, 6, 8, 12, 16px | same | the radius scale behind `rounded-sm` to `rounded-2xl`, see [Shape and depth](#shape-and-depth) | phone: `--radius-*` directly; web: Brutalism zeroes every step |
 | `radius-gap` | 12px less `shape-xl`, never below 0 | same | what a pane's scroller adds back as padding where a square palette leaves its radius inset at 0, so content sits at one height in every palette | web only |
 | `console` / `console-edge` / `console-ink` / `console-control` | `#0b0b0b` / `#232323` / `#d4d4d4` / `#a3a3a3` | same | the docs' code blocks and the web's terminal: the console fill, its hairline, its text and its copy button, dark in both modes and every palette | site and web (the web's terminal window draws its title, prompt and actions in `console-control`); the site's token hues are in `website/src/lib/shiki-mono.ts` |
-| `font-display` | Fraunces Variable | same | titles and showcase headlines, through `type-display` | site: the same family name over one pinned file; phone: `Fraunces Display`, a static cut; see [Type](#type) |
+| `font-display` | Fraunces Variable | same | titles and showcase headlines, through `type-display` | site: the same family name over one pinned file; phone: `Inter Display`, a static cut of Inter; see [Type](#type) |
 | `font-sans` | Inter Variable | same | everything else: UI, body, card and section headings | phone: `Inter`, one embedded family with its weights |
 | `font-mono` | JetBrains Mono Variable | same | technical data | phone: `JetBrains Mono`, one embedded family with its weights |
 
@@ -136,7 +136,7 @@ Fumadocs' `--color-fd-*` onto them; the phone defines `--color-*` directly for
 Uniwind, because it reads every colour through `useCSSVariable`. Palettes,
 which retheme the surface, text and accent roles (and `destructive` where the
 default would fail on them), exist only in the web app;
-the site and the phone show the default palette.
+the site shows the default palette, and the phone one of its own.
 
 A token that a design needs and this table lacks is added to the token file of
 every surface that uses it and to this table in the same change. A one-off
@@ -148,11 +148,11 @@ class is drift.
 
 | Role | Web app | Site | Phone |
 |---|---|---|---|
-| Primary action | the primary button | the home page's copy button, the 404's Open the docs | the send button, once there is text |
-| Active nav | the sidebar's and section nav's 2px edge | the header's current page edge, the docs sidebar and phone menu edge | the active tab |
-| Selection | the current row's tint (`brand` at 12%, 16% in dark), selected rows, the chosen access level, an unsaved Access grid cell, canvas selection (`ring`), text selection (`brand` at 32%) | text selection (`brand` at 32%) | the drop target a held card is over |
-| Your own messages | the chat bubble, as `brand-tint` under ink | | the chat bubble, as `brand-tint` under ink |
-| Checked controls | checkbox, switch (not the Access grids' cells, which are ink; see Access grid) | | the "Only mine" switch |
+| Primary action | the primary button | the home page's copy button, the 404's Open the docs | a screen's one main button; the send button, once there is text |
+| Active nav | the sidebar's and section nav's 2px edge | the header's current page edge, the docs sidebar and phone menu edge | none: a lighter pill in ink |
+| Selection | the current row's tint (`brand` at 12%, 16% in dark), selected rows, the chosen access level, an unsaved Access grid cell, canvas selection (`ring`), text selection (`brand` at 32%) | text selection (`brand` at 32%) | the drop target a held card is over, the check of the current choice in a sheet |
+| Your own messages | the chat bubble, as `brand-tint` under ink | | none: a quiet bubble |
+| Checked controls | checkbox, switch (not the Access grids' cells, which are ink; see Access grid) | | checkbox, radio, switch |
 | Progress | progress fills, the loader's dot | | pull to refresh |
 | Prose links | `brand` text | ink text with a `brand` underline (see [Docs pages](#docs-pages)) | |
 
@@ -210,20 +210,20 @@ Status is a coloured dot or icon in its own hue (`success`, `warning`,
 tinted-background chip: readable in both themes, and it keeps status from
 competing with the accent. A ticket's type follows the same rule: its icon in
 the type hue leads and the name stays `muted-foreground` (`NoFillBadge` with an
-icon, on the phone card and ticket screen; the web board card shows the icon alone, named by its tooltip), so on a
+icon; a chip on the phone's ticket screen, which alone shows it there; the web board card shows the icon alone, named by its tooltip), so on a
 card the type is never a filled shape beside the palette's accent. A label is a neutral chip: a
 `rounded-full` hairline pill at `foreground` 4% with `muted-foreground` text,
 its own hue only on a 6px leading dot (`LabelChip` on the web, drawn once for
 the ticket rail and the board's label filter, and without its pill on the
-board card, where a row of pills outweighed the title; the phone card
-has the same chip). A destructive button is white on `destructive-fill`.
+board card, where a row of pills outweighed the title; the phone
+shows it on the ticket alone, as a chip in the quiet fill). A destructive button is white on `destructive-fill`.
 
 A disabled button keeps its shape but loses its fill and shadow and takes
 `muted-foreground` text (6:1 or better), never a lower opacity: a half-faded
 label sits near 3.5:1 on a settings tray. On the web a filled button keeps its shape as a
 `border` hairline drawn inside its edge, with no tint under the label: ink at
 6% held it at 5.9:1 on a card. The web app's `Button`
-does this once for every variant, and lint rejects a `disabled:opacity-` class passed to it. The phone's `Button` drops the fill for a `border` hairline when disabled, and its lint rejects any `opacity-` class passed to one. A button that is busy keeps its own fill and
+does this once for every variant, and lint rejects a `disabled:opacity-` class passed to it. The phone's `Button` takes the `card` fill when disabled, and its lint rejects any `opacity-` class passed to one. A button that is busy keeps its own fill and
 text: its spinner already says it is working, and grey would read as not allowed. On the phone that state is `aria-busy` on the `Button`, which blocks presses without the disabled look.
 
 A live status (a runner, an execution log, a health dot) reuses the one
@@ -236,11 +236,12 @@ Three families, all bundled locally, no CDN: a font request to a third party
 is a render-blocking dependency the product does not control. No script face,
 and no fourth family.
 
-- Fraunces is the display face, and only that: page, screen and record
+- Fraunces is the display face of the web app and the site (the phone's is Inter Display, see
+  [Phone tokens and type](#phone-tokens-and-type)), and only that: page, screen and record
   titles (except the board's, a work surface titled in the sans), empty-state headlines, and the headlines of the showcase screens
   (the web app's signed-out, onboarding and error pages) and the site's
   landing pages.
-  Never under 20px (20pt on the phone), where the soft serif turns muddy.
+  Never under 20px, where the soft serif turns muddy.
   Its settings are weight 560, `"SOFT" 50, "WONK" 1` (soft terminals, the
   irregular alternates), optical sizing on, `-0.025em` tracking, `1.12`
   leading, set by the `type-display` utility on the web and the site.
@@ -249,14 +250,13 @@ and no fourth family.
 - JetBrains Mono for technical data: ids, repositories, targets, counts,
   timestamps, code, terminal output. Use `.technical` or `font-mono`.
 
-Each surface loads Fraunces the way its platform renders it best, at the same
+The web app and the site load Fraunces the way each platform renders it best, at the same
 axis settings:
 
 | Surface | File | Axes |
 |---|---|---|
 | Web app | `@fontsource-variable/fraunces`, its `full` build: the variable file that carries the SOFT and WONK axes | set at runtime by `type-display`: weight 560, `font-variation-settings: "SOFT" 50, "WONK" 1`, `font-optical-sizing: auto` |
 | Site | one pinned subset, `fraunces-display-latin.woff2` (34KB against the package's 121KB), preloaded | weight 560, SOFT 50 and WONK 1 pinned into the file, optical sizing kept; any other weight renders at 560 |
-| Phone | a static cut, `assets/fonts/Fraunces-Display.ttf`, family `Fraunces Display` | opsz 28, wght 560, SOFT 50, WONK 1 baked in, because Android does not apply variable axes reliably |
 
 The web app's sizes are one named scale, set in `@theme` in
 `web/src/index.css`, and the phone's are the same steps in
@@ -385,8 +385,8 @@ icons beside it, or it reads heavier. Stroked icons draw at 1.75 on the web
 app and the site, set once (`LucideProvider` in `web/src/App.tsx`, one
 `.lucide[stroke-width="2"]` rule in `website/src/styles/tokens.css`); an icon
 that sets its own `strokeWidth`, like the bold checks at 3, keeps it. The phone
-keeps the library's 2: its icons import by path, and the provider that sets a
-default is only exported from the barrel the app must not load.
+keeps the library's 2: its icons are glyphs of a font built from the library's
+own, at that weight.
 
 ### Do and don't
 
@@ -412,7 +412,7 @@ The decisions every surface inherits. Each surface section records its own.
 
 | Decision | Why |
 |---|---|
-| One design language for `web/`, `website/` and `native/`, specified here (2026-10-09) | A person moving from the site to the app to the phone meets one product; one spec means a decision is made once and every surface follows it |
+| One design language for `web/`, `website/` and `native/`, specified here (2026-10-09); the phone keeps its names, meanings and status hues with values, type and structure of its own (2026-12-30, ADR 0613) | A person moving from the site to the app to the phone meets one product; one spec means a decision is made once. The web's look at a phone's width read as a settings app once the phone had sixty screens |
 | Glass over a light field, dark first (ADR 0133) | The monochrome console read flat after every page was cleaned up; floating panels over a soft light field give depth and a recognisable look without decorating the content |
 | One ember accent, held to action, active nav, selection, own messages, checked controls and progress | Used everywhere an accent stops meaning "here" and fights status colour; held to these roles it is the product's voice |
 | Panels opaque, no backdrop blur (2026-11-02); a dialog solid `popover` | At 85% the 20px blur re-sampled the page under every panel on each scroll and drag frame and showed almost nothing; the opaque mix reads the same and keeps body and muted text at least 6:1. Blur stays on the dialog scrim and on sign-in's card over the live field (`panel-frosted`) |
@@ -3152,154 +3152,107 @@ fails a field under 16px or a control under 44px.
 
 ## Phone app
 
-The phone app in `native/` speaks this language on a phone. Its mechanics
-(Uniwind, `useCSSVariable`, Reanimated worklets, the navigation shape) are in
-`practices/native.md`; this section holds how it looks and moves.
-
-Every decision below was built as live variants on the Android emulator with
-the seeded workspace, judged from screenshots, 1x and 0.25x recordings and
-frame strips, and measured with `gfxinfo`; the emulator judges whether motion
-runs and degrades, not its final feel.
+The phone app in `native/` keeps this language's names, meanings and status hues, and has values, type and a structure of
+its own (ADR 0613). Its mechanics (Uniwind, `useCSSVariable`, Reanimated worklets, the navigation shape) are in
+`practices/native.md`; this section holds how it looks and moves, and wins over the shared core where the two differ.
 
 ### What the phone adapts
 
-The phone shares the tokens, the accent's roles, ink focus, status hues, the
-three families, the radii and the web's motion numbers. It adapts these:
+It shares the token names, the accent's roles, the status hues, the glyphs and the web's curves. It differs in these:
 
-- No backdrop blur anywhere: solid surfaces on a still field, which shows
-  behind tab roots only (Phone surfaces).
-- No palette picker, so it shows the default palette; light and dark follow
-  the system until the Appearance setting picks one.
-- Fraunces is a static cut, and titles are sized in points.
-- Push, tab switch and sheets move as the platform does.
-- Press feedback lands on touch, and every gesture has a second way to do the
-  same thing.
-- Rows on a tab root are separated by space, not hairlines.
+- No outlines. A group is a filled well on a flat ground; rows inside it have no rule between them.
+- No serif, no capitals, no letter-spaced labels. Mono is only for code, logs, diffs, commands, hashes, image tags and
+  hostnames people copy.
+- Every control is a pill, and the ones that stay put float over the content.
+- No colour field, no blur, no palette picker; light and dark follow the system until the Appearance setting picks one.
+- Push, back and sheets move as the platform does; every gesture has a second way to do the same thing.
 
 ### Phone tokens and type
 
-Tokens. `native/src/global.css` holds the web's values under the same names,
-dark and light. `focus` and the light field's three glows are colour tokens
-there (`--color-focus`, `--color-field-warm`, `-pink`, `-cool`), because the
-phone reads every colour through `useCSSVariable`. A shadow is a class, not a
-`useCSSVariable` read: `--shadow-elevated` changes per mode, `@theme inline`
-names it, and Uniwind gives its lengths their `px` only through `shadow-*`.
+`native/src/global.css` holds the values, dark and light. Beside the shared names it has:
 
-Type. Fraunces is a static cut at the web's axes (opsz 28, wght 560, SOFT
-50, WONK 1), `Fraunces Display`, for screen titles, record titles and
-empty-state headlines, never under 20pt. A screen title is 30pt, 25pt past 44
-characters and 22pt past 90, three lines at most.
+| Token | Role |
+|---|---|
+| `soft-foreground` | prose, and glyphs that act but aren't the main act |
+| `faint` | a chevron, a mark nobody has to read; never text |
+| `float`, `float-selected`, `float-edge` | the floating material, the pill of what is selected on it, its hairline edge |
+| `popover-card` | a well on a sheet, where `card` would sink into it |
+| `scrim` | what dims the screen behind the menu |
+| `shadow-float` | the one shadow: only what floats has it |
 
-The phone takes `text-initial`, `text-micro`, `text-row`,
-`text-empty-headline` and `text-title` from the shared table at the same
-values, and adds these steps, which only it uses:
+`card` is the well, `secondary` the quiet fill of a chip or a second button, `brand-tint` the ember under a question that
+waits for the viewer.
+
+Type. Inter, and `Inter Display`, a static cut at optical size 32 and weight 600, through `font-display` for titles alone.
 
 | Utility | Size / leading | Use |
 |---|---|---|
-| `text-body` | 15 / 20pt | the reading size: row and card titles, message bodies, sheet copy, buttons and action rows |
-| `text-sheet-title` | 17 / 22pt | a sheet's `SheetTitle` |
-| `text-screen-title`, `-md`, `-sm` | 30, 25, 22pt | a `ScreenHeader` title, by its length |
-| `text-connect-headline` | 38pt | the connect screen's headline |
-
-The display steps carry no leading; each title sets its own. Rejected: the static
-Fraunces SemiBold Google Fonts serves, which sits at opsz 9 with SOFT 0 and
-read wide and sharp next to the web's soft titles.
+| `text-micro` | 12 / 16pt | a count in a badge |
+| `text-row` | 13 / 18pt | the second line of a row, a time, a value |
+| `text-label` | 14 / 20pt | a group's name, a chip, a segment, a small button |
+| `text-body` | 16 / 22pt | a row's title (medium), prose (regular), a button (semibold) |
+| `text-sheet-title` | 19 / 24pt | a sheet's title, an empty screen's |
+| `text-record-title-sm` | 20 / 25pt | a record's title past 70 characters |
+| `text-screen-title` | 25 / 30pt | a tab's name, a record's title |
+| `text-connect-headline` | 36 / 40pt | the connect screen |
 
 ### Phone surfaces
 
-A tab's root sits on the canvas with the still light field behind it and its
-rows straight on the field; pushed screens are the plain canvas; cards, wells
-and sheets are solid. Picked over a raised panel inset 8pt (the field only
-showed in an 8pt frame and the panel cost 16pt of a 412pt width) and the plain
-canvas everywhere (correct and anonymous). The field is one static SVG: Board
-scrolling measured p50 16ms and p90 16ms with it, the same as without it.
-Backdrop blur was tried on the board's drop bar, over a board that holds still
-while a card is held, and lost: frames went to a 95th percentile GPU time of
-4.95s, so the phone has no blur.
-
-Rejected and not built: a theme picker (the phone has none) and blur anywhere.
+- **Screen.** Content runs under the status bar and to the bottom edge. The header is 56pt: a tab's name large at the
+  left, or a back capsule; actions in one capsule at the right, two and then `…`. The ground fades in behind the header
+  and the bar, so nothing is cut by a line; it is solid behind a control, since a row half seen between two of them reads as a fault. A pushed screen's title stands in its content, and the header takes it over
+  once it has scrolled away.
+- **The bar.** A 58pt pill with Inbox, Chat, Board, Deploys and the switch, 8pt over the phone's own inset; the current
+  place is a lighter pill and a filled glyph, and the switch wears the glyph of the place opened from the menu. A screen with a footer of its own (a composer, a record's main acts) puts it
+  where the bar was, and the bar steps aside.
+- **The menu.** The bar grown up: the workspace, search and settings, the four places by name, then what a team works in,
+  in two columns that end in All, a screen that adds what runs the instance. It opens on the switch or by holding any tab.
+- **Now.** The mark in a circle beside the bar. Grey and still, or ink with an ember satellite and turning while a play
+  runs, with an ember count of the questions only the viewer can answer.
+- **Sheets.** A panel 8pt in from the edges with a 32pt corner; a choice in it is a 50pt row, checked in ember.
+- **Wells** have a 20pt corner and stand 14pt apart, 16pt from the edge. A record's properties are chips in one well under
+  its title, reaching 8pt past the text; a person, priority or agent that
+  isn't set is its glyph alone, named only for a screen reader, and a type or release that isn't set is left out.
 
 ### Phone lists and chat
 
-Lists. Rows on a tab root are separated by space, not hairlines: a 36pt tile
-or avatar with its state as a dot on the corner, the title, mono meta
-trailing; read titles turn muted. Rows grouped in a card keep hairlines.
-The board is one grouped list on the field: each status is a section head (its stage
-dot, the name in semibold, the mono count, a chevron), and under it plain rows, no
-card per row: the title in `text-body` medium, two lines at most, over one meta line
-(the mono key, the type icon and name, each label as a dot and its name), whoever
-acts next trailing as a 24pt avatar. A tap on a head folds or opens its section; a
-done status starts folded, since finished work is counted, not read, and the folds
-are kept per project. Rejected: `surface-2` wells of cards (a 430-ticket board was
-mostly Done cards to scroll past) and a chip row showing one status at a time (it
-hid how the board stands). The list sits under a header with the
-project mark, the stage bar and an "Only mine" switch that takes the ember
-when on. The tab bar's active tab is the ember; its unread count is the ink
-pill.
-
-Search. More's first row opens a pushed screen: one field at the top, then
-the web palette's groups as microheaders over plain rows (a muted kind icon,
-the title, the mono key trailing), tickets and docs found only in their text
-under In text, and a quiet line under the list when a kind had more.
-
-Chat. Your messages are the ember-tinted bubble (`brand-tint` under ink) on the right (12pt corners, the
-bottom-right one 2pt); everyone else's text runs plain under a 32pt avatar
-with the name and mono clock time; day dividers are the microheader between
-hairlines. Bot embeds are the web's status-edged cards with facts. The
-composer is one framed field with the send button inside it, ember once there
-is text. An Agent reply's hand-offs are the web's sub-agents fold: a `card`
-with the hairline border, the provider marks overlapped 4pt in 24pt
-`surface-2` discs, "3 sub-agents" over how they stand (`info` while one
-runs), the time once none runs, and a chevron; opened, one 44pt row per agent
-behind a hairline (its mark, title, model in muted mono, state dot), pushing
-its conversation. A helper's thoughts are muted italic lines led by a brain
-between its turns. A hand-off folds each turn of the helper agent into one
-row: the web's outcome mark (the orbit while it runs, a muted check, a
-`destructive` warning when a step failed, a muted dashed circle when a call
-never came back), the step in flight or "Worked for" in medium ink over what it
-did ("Explored 2 files, ran 3 commands"), folding open to the web's step rows
-on a hairline rule dropped from the mark, a listed group's names one to a
-line; a turn of one kind of step opens straight to its names. Open while it
-runs, folded once it ends.
+- A row is 48pt: a mark, one line, and at the right only what changes what the reader would do. A second line where it
+  does. Keys, types and labels live on the record, and in the row's accessibility label.
+- A ticket's stage is a ring that fills: dashed, half, three quarters, a dot in its middle, then a solid disc with a check.
+- The board leads with what is under way: progress, review, testing, then the backlog, and done last.
+- Titles share one left edge down a screen, whatever mark stands before them, and take a second line once the reader's text size passes 1.25.
+- An unread count is ember where something was sent to the viewer, and the quiet fill in a channel.
+- A state that needs a word is a glyph on a disc tinted with its own hue at 15%.
+- Ways to look at one list are segments over it, with a count where it tells something; the pill slides to the one in force.
+- The first answer on its way is a skeleton in the list's own shape, still, held back 300ms. The mark turning is the only
+  spinner but a pull's own.
+- Chat: other people's text runs plain beside a 30pt avatar; the viewer's own is a quiet bubble at the right; a mention is
+  ember. The composer is a floating panel, its send button ember once there is something to send.
 
 ### Phone motion
 
-The numbers are the web's [Motion baseline](#motion-baseline) unless named.
+Motion says where a thing came from or what changed. One spring (`settle` in `lib/motion.ts`) moves the bar, the menu, a
+segment's pill and a mark that changes; a dragged ticket keeps the finger's own path and lands on the out curve.
 
-- Screen push, tab switch and sheets: the platform's. Rejected for push:
-  slide from the right (a 300ms slide on an act repeated all session) and
-  fade from the bottom (the board and the ticket showed through each other,
-  the reason the web dropped its title morph). Sheets take a 12pt corner.
-- Sending a message: Rise, 12px over 240ms from 0.96 out of the bubble's
-  bottom-right corner; the server's copy keeps the pending row's key, so the
-  rise is never cut. Rejected: rising from the composer (64px; on a phone it
-  doubled the list's own scroll to the end and read as two moves), a pop from
-  0.9 (the bubble's text shifted as it scaled) and none (the bubble appeared
-  with the list's jump and nothing said it was yours).
-- Moving a ticket: hold its row 280ms to pick it up; it lifts onto a card at 1.03 with the
-  elevated shadow in 150ms (a shadow layer drawn once and faded, never an
-  animated shadow), follows the finger 1:1, and the statuses rise in as drop
-  targets along the bottom; over one the card shrinks to 0.55 around the
-  finger so the target stays in view and the target takes the ember edge.
-  Dropped, it glides onto the target in 220ms and shrinks into it while the
-  board moves the card at once; let go anywhere else, it springs back
-  (300ms, no bounce). Under reduced motion nothing scales and the glide
-  stays. Drag frames measured p50 16ms, p90 27ms on the emulator, whose input
-  injection paces the frames. Each row also offers "Move to" accessibility
-  actions.
-- Inbox: a row swipes left to flip it between read and unread (its "Mark read"
-  or "Mark unread" action is the alternative); the unread dot shrinks to 0.6 as it fades over 150ms.
-- Pull to refresh: the platform's spinner in the ember, since it is progress.
-  Rejected: a muted spinner, which read as disabled.
-- Press: the `accent` tint on rows and cards, on touch; a labelled button
-  also presses to 0.97 over 100ms and lets go over 150ms; an icon button
-  answers with its background alone. Rejected: the Android ripple (no iOS
-  counterpart, the same at rest, and it doubled the tint where both ran).
-- Empty state: the orbit turns into place as on the web; a compact one fades
-  and rises 4px. Loader: the orbit at 16pt, a linear 1.2s keyframe turn,
-  held back 300ms. Hand-off: content that replaces a loader rises 6px over
-  200ms where it stood. A folded group (a hand-off's turn) opens in one layout
-  step and its rows fade and rise 4px over 200ms, the compact empty state's
-  numbers; its chevron turns at once.
-- Reduced motion (Android's Remove animations): every moment is a 150ms
-  fade or nothing; the loader holds still; a drag still tracks the finger.
+| Moment | How |
+|---|---|
+| Push and back | slide from the right with the screen behind following, on Android too |
+| Tab switch | none; the selection pill slides in the bar |
+| Menu | grows from the bar's bottom edge on the spring while the ground dims; goes back in 150ms |
+| Segments | the pill slides and takes the new width |
+| Title into the header | appears at once when the record's own has scrolled 44pt |
+| Press | a tint on rows, a dim on chips; a button also presses to 0.97 |
+| Sending a message | rises 12pt from 0.96 out of the bubble's corner over 240ms |
+| Moving a ticket | hold 280ms, lifts at 1.03, follows the finger, glides onto the target |
+| A stage, a reply or a run's state changes | its mark pops once from 0.8, never as the screen opens |
+| A fold opens | its content fades in over 180ms, on a stack dropping 6pt into place |
+| Someone else's message | rises 8pt over 200ms |
+| Unread | the dot shrinks to 0.6 as it fades over 150ms |
+| Late content | rises 6pt over 200ms where the skeleton stood; nothing already kept on the phone animates in |
+| The mark while a play runs | one eased turn of 1.1s every 7s, then rest; only a loader turns without a stop, since a mark that never rested had the phone draw every frame |
+| Reduced motion | springs jump, the mark holds still, everything else is a fade of 150ms at most |
+
+An answer to a question wears the question's own tint, and the field beside it the ground, so a choice never looks like an input.
+
+Rejected: a crossfade between tabs (paid on every switch, says nothing), rows arriving one after another, a shimmer over
+the skeleton, blur behind the floating controls.

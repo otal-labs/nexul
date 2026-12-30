@@ -16,7 +16,7 @@ function RadioGroupItem({
   return (
     <RadioGroupPrimitive.Item
       className={cn(
-        'border-muted-foreground dark:bg-input/30 aspect-square size-4 shrink-0 items-center justify-center rounded-full border shadow-sm shadow-black/5',
+        'border-muted-foreground aspect-square size-[22px] shrink-0 items-center justify-center rounded-full border-[1.5px]',
         Platform.select({
           web: 'focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive outline-none transition-all focus-visible:ring-[3px] disabled:cursor-not-allowed',
         }),
@@ -24,7 +24,7 @@ function RadioGroupItem({
         className
       )}
       {...props}>
-      <RadioGroupPrimitive.Indicator className="bg-primary size-2 rounded-full" />
+      <RadioGroupPrimitive.Indicator className="bg-brand size-3 rounded-full" />
     </RadioGroupPrimitive.Item>
   );
 }

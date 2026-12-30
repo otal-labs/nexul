@@ -1,7 +1,5 @@
 const os = require("os");
 
-const { resolveBabelOptions } = require("jest-expo/src/resolveBabelOptions");
-
 module.exports = {
   preset: "jest-expo",
   // As in web/vitest.config.ts: a worker per 3 GB of memory, at most one per core but one.
@@ -15,10 +13,6 @@ module.exports = {
     "^@nexul/client-core/(.*)$": "<rootDir>/../client-core/$1",
   },
   transformIgnorePatterns: [
-    "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind|@rn-primitives|lucide-react-native|react-native-svg))",
+    "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind|@rn-primitives|react-native-svg))",
   ],
-  // lucide-react-native ships .mjs; jest-expo's own transform only targets .js/.ts/.tsx, so this reuses the same babel options for that extension.
-  transform: {
-    "\\.mjs$": ["babel-jest", resolveBabelOptions()],
-  },
 };

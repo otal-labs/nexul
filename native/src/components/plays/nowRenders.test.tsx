@@ -2,13 +2,15 @@ import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react
 import { act, render, screen, waitFor } from "@testing-library/react-native";
 
 import { api } from "@/api/client";
-import { NowSection } from "@/components/plays/NowSection";
+import { NowRuns } from "@/components/now/NowRuns";
 import { dispatch } from "@/hooks/useLiveEvents";
 import type { WorkspacePlay } from "@/models/Play";
 
 jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
+// One router for every render, as the real one is, or each row's press handler would change under it.
+const mockRouter = { push: jest.fn(), back: jest.fn() };
+jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
 
 // Each row renders its start time once per render, so the count per start time is that row's render count.
 const mockRenders = new Map<string, number>();
@@ -49,10 +51,10 @@ test("a step of one run re-renders that run's row in the Now list and no other",
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await render(
     <QueryClientProvider client={client}>
-      <NowSection plays={[play]} />
+      <NowRuns plays={[play]} />
     </QueryClientProvider>,
   );
-  await screen.findByText("WEB-3 · Fix with AI");
+  await screen.findByText("Ticket 3");
   // A run's first frame moves its state from unknown, which refetches its play's pages; the steps after it patch.
   await act(async () => dispatch(client)(frame(3, "go vet ./...")));
   await waitFor(() => expect(client.isFetching()).toBe(0));
@@ -60,6 +62,6 @@ test("a step of one run re-renders that run's row in the Now list and no other",
 
   await act(async () => dispatch(client)(frame(3, "go test ./...")));
 
-  expect(screen.getByText("go test ./...")).toBeTruthy();
+  expect(screen.getByText("Fix with AI · go test ./...")).toBeTruthy();
   expect(Object.fromEntries(mockRenders)).toEqual({ [startedAt(3)]: 1 });
 });

@@ -1,39 +1,33 @@
-import { importStateLabel, ImportState, type Import } from "@nexul/client-core/imports";
+import { ImportState, type Import } from "@nexul/client-core/imports";
 import { View } from "react-native";
 
-import { FactRow } from "@/components/FactRow";
+import { Dot } from "@/components/Dot";
 import { Text } from "@/components/ui/text";
-import { cn } from "@/lib/utils";
 
 const DOT: Record<ImportState, string> = {
   scanning: "bg-info",
-  ready: "bg-warning",
+  ready: "bg-warning-mark",
   importing: "bg-info",
   completed: "bg-success",
   failed: "bg-destructive",
   cancelled: "bg-muted-foreground",
 };
 
-export const ImportStateLine = ({ state }: { state: ImportState }) => (
-  <>
-    <View className={cn("size-2.5 rounded-full", DOT[state])} />
-    <Text className="text-row">{importStateLabel[state]}</Text>
-  </>
-);
+export const ImportStateDot = ({ state }: { state: ImportState }) => <Dot className={DOT[state]} />;
 
 // The records that did not come in and why; past the first 200 only the count goes on.
 export const ImportFailures = ({ imp }: { imp: Import }) => (
-  <View className="border-t border-border px-4 py-3">
-    <Text className="text-row font-medium">{`${imp.failed.toLocaleString()} did not come in`}</Text>
+  <View className="px-4 pb-3 pt-1">
+    <Text className="text-label font-medium">{`${imp.failed.toLocaleString()} did not come in`}</Text>
     {imp.failed > imp.report.failures.length && (
-      <Text className="text-xs text-muted-foreground">{`The first ${imp.report.failures.length} are listed.`}</Text>
+      <Text className="text-row text-muted-foreground">{`The first ${imp.report.failures.length} are listed.`}</Text>
     )}
     {imp.report.failures.map((f) => (
       <View key={`${f.kind}:${f.source_id}`} className="pt-2">
-        <Text numberOfLines={1} className="text-row">
+        <Text numberOfLines={1} className="text-label">
           {f.title || f.source_id}
         </Text>
-        <Text className="text-xs text-destructive">{f.error}</Text>
+        <Text className="text-row text-destructive">{f.error}</Text>
       </View>
     ))}
   </View>
@@ -46,16 +40,14 @@ export const ImportProgress = ({ imp }: { imp: Import }) => {
     .filter(Boolean)
     .join(" · ");
   return (
-    <>
-      <FactRow label="Handled">
-        <Text className="font-mono text-row">{`${handled.toLocaleString()}/${imp.total.toLocaleString()}`}</Text>
-      </FactRow>
-      <View className="gap-2 px-4 pb-3">
-        <View role="progressbar" aria-label="Import progress" aria-valuemin={0} aria-valuemax={imp.total} aria-valuenow={handled} className="h-1 overflow-hidden rounded-full bg-muted">
-          <View className="h-full bg-brand" style={{ width: `${share}%` }} />
-        </View>
-        {detail !== "" && <Text className="text-xs text-muted-foreground">{detail}</Text>}
+    <View className="gap-2 px-4 pb-3 pt-1">
+      <View role="progressbar" aria-label="Import progress" aria-valuemin={0} aria-valuemax={imp.total} aria-valuenow={handled} className="h-1 overflow-hidden rounded-full bg-secondary">
+        <View className="h-full rounded-full bg-info" style={{ width: `${share}%` }} />
       </View>
-    </>
+      <View className="flex-row justify-between gap-3">
+        <Text className="text-row tabular-nums text-muted-foreground">{`${handled.toLocaleString()}/${imp.total.toLocaleString()}`}</Text>
+        {detail !== "" && <Text className="shrink text-right text-row text-muted-foreground">{detail}</Text>}
+      </View>
+    </View>
   );
 };

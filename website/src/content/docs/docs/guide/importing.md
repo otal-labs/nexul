@@ -28,7 +28,7 @@ Only the workspace's Owner can run an import.
 
 A scan waits 24 hours to be confirmed, then cancels itself. A workspace runs one import at a time.
 
-On the phone, the Owner finds the same steps under **More → Import**, for every source but a Slack export, whose zip is uploaded from the web. The run shows its progress as it goes, and **Cancel import** stops it there too.
+On the phone, the Owner finds the same steps in **Import**, under **All** in the menu, for every source but a Slack export, whose zip is uploaded from the web. The run shows its progress as it goes, and **Cancel import** stops it there too.
 
 ## Tokens
 

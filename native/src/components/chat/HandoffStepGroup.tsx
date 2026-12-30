@@ -1,14 +1,9 @@
-import CircleX from "lucide-react-native/icons/circle-x";
-import FilePen from "lucide-react-native/icons/file-pen";
-import FileSearch from "lucide-react-native/icons/file-search";
-import Plug from "lucide-react-native/icons/plug";
-import SquareTerminal from "lucide-react-native/icons/square-terminal";
-import Wrench from "lucide-react-native/icons/wrench";
-import type { LucideIcon } from "lucide-react-native";
+import { memo } from "react";
 import { View } from "react-native";
 
 import { groupHeadline, isFailedStep, isMcpTool, listedAct, stepAct, stepPhrase, type ListedAct, type StepAct, type StepGroup, type AgentStep } from "@nexul/client-core/agentSteps";
 
+import { CircleX, FilePen, FileSearch, type Glyph, Plug, SquareTerminal, Wrench } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
@@ -25,19 +20,19 @@ interface HandoffStepGroupProps {
 
 // The web's step icons: a file search for reads, a file pen for edits, a terminal for a command, a plug for an MCP
 // call, a wrench for any other tool.
-const iconOf = (act: StepAct, tool: string | undefined): LucideIcon => {
+const iconOf = (act: StepAct, tool: string | undefined): Glyph => {
   if (act === "explore") return FileSearch;
   if (act === "edit") return FilePen;
   if (act === "command") return SquareTerminal;
   return isMcpTool(tool) ? Plug : Wrench;
 };
 
-const StepIcon = ({ act, tool }: { act: StepAct; tool: string | undefined }) => <Icon as={iconOf(act, tool)} className="size-3.5 text-muted-foreground" />;
+const StepIcon = ({ act, tool }: { act: StepAct; tool: string | undefined }) => <Icon as={iconOf(act, tool)} className="size-4 text-muted-foreground" />;
 
 const Failed = () => (
   <View className="flex-row items-center gap-1">
     <Icon as={CircleX} className="size-3.5 text-destructive" />
-    <Text className="text-xs text-muted-foreground">failed</Text>
+    <Text className="text-micro text-muted-foreground">failed</Text>
   </View>
 );
 
@@ -48,12 +43,12 @@ const nameOf = (step: AgentStep, root: string | null): string => {
   return object;
 };
 
-const NameLine = ({ step, root }: { step: AgentStep; root: string | null }) => {
+const NameLineView = ({ step, root }: { step: AgentStep; root: string | null }) => {
   const failed = isFailedStep(step);
   const name = nameOf(step, root);
   return (
-    <View accessible aria-label={failed ? `${name}, failed` : name} className="flex-row items-center gap-1.5 pl-[22px]">
-      <Text numberOfLines={1} className={cn("shrink font-mono text-xs leading-5 text-foreground/80", failed && "text-destructive")}>
+    <View accessible aria-label={failed ? `${name}, failed` : name} className="flex-row items-center gap-1.5 pl-6">
+      <Text numberOfLines={1} className={cn("shrink font-mono text-micro leading-5 text-soft-foreground", failed && "text-destructive")}>
         {name}
       </Text>
       {failed && <Failed />}
@@ -61,12 +56,14 @@ const NameLine = ({ step, root }: { step: AgentStep; root: string | null }) => {
   );
 };
 
+const NameLine = memo(NameLineView);
+
 const StepList = ({ act, entries, root, bare }: { act: ListedAct; entries: AgentStep[]; root: string | null; bare: boolean }) => (
   <View className="gap-0.5 py-1">
     {!bare && (
       <View className="flex-row items-center gap-2">
         <StepIcon act={act} tool={undefined} />
-        <Text className="text-sm text-muted-foreground">{groupHeadline(act, entries, false)}</Text>
+        <Text className="text-label text-muted-foreground">{groupHeadline(act, entries, false)}</Text>
       </View>
     )}
     {entries.map((step, i) => (
@@ -81,8 +78,8 @@ const StepLine = ({ step, root, running }: { step: AgentStep; root: string | nul
   return (
     <View accessible aria-label={`${verb} ${object}${failed ? ", failed" : ""}`} className="flex-row items-center gap-2 py-1">
       <StepIcon act={stepAct(step)} tool={step.tool} />
-      <Text className="text-sm text-muted-foreground">{verb}</Text>
-      <Text numberOfLines={1} className="shrink font-mono text-xs text-foreground/80">
+      <Text className="text-label text-muted-foreground">{verb}</Text>
+      <Text numberOfLines={1} className="shrink font-mono text-micro text-soft-foreground">
         {object}
       </Text>
       {failed && <Failed />}
@@ -92,16 +89,27 @@ const StepLine = ({ step, root, running }: { step: AgentStep; root: string | nul
 
 // One step group of a helper's turn, the web's rows in the phone's type: neighbouring files or commands under a count,
 // one name a line; a lone command or tool as its icon, verb and mono name; the helper's own sentence as text.
-export const HandoffStepGroup = ({ group, root, running, bare = false }: HandoffStepGroupProps) => {
+const HandoffStepGroupView = ({ group, root, running, bare = false }: HandoffStepGroupProps) => {
   const first = group.entries[0];
   const listed = listedAct(group);
   return (
     <>
       {listed !== null && <StepList act={listed} entries={group.entries} root={root} bare={bare} />}
       {listed === null && first && group.act === "say" && (
-        <Text className={cn("py-1 text-sm text-foreground/85", first.kind === "note" && "italic text-muted-foreground")}>{first.detail || first.summary}</Text>
+        <Text className={cn("py-1 text-label text-soft-foreground", first.kind === "note" && "italic text-muted-foreground")}>{first.detail || first.summary}</Text>
       )}
       {listed === null && first && group.act !== "say" && <StepLine step={first} root={root} running={running} />}
     </>
   );
 };
+
+// A live run hands over new groups with every step, but a step it already had stays the same object.
+const sameGroup = (a: HandoffStepGroupProps, b: HandoffStepGroupProps) =>
+  a.root === b.root &&
+  a.running === b.running &&
+  a.bare === b.bare &&
+  a.group.act === b.group.act &&
+  a.group.entries.length === b.group.entries.length &&
+  a.group.entries.every((step, i) => step === b.group.entries[i]);
+
+export const HandoffStepGroup = memo(HandoffStepGroupView, sameGroup);

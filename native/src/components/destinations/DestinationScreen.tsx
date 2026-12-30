@@ -1,3 +1,4 @@
+import { LegendList } from "@legendapp/list/react-native";
 import {
   alertEventLabel,
   deliveryOutcome,
@@ -7,123 +8,138 @@ import {
   type DestinationDelivery,
   type NotificationDestination,
 } from "@nexul/client-core/notificationDestinations";
-import { Stack, useLocalSearchParams } from "expo-router";
-import { ScrollView, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { memo } from "react";
+import { View } from "react-native";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
-import { toneDot } from "@/components/destinations/destinationMarks";
-import { EmptyRow } from "@/components/EmptyRow";
+import { Chip, ChipWell } from "@/components/Chip";
+import { kindIcon, toneDot } from "@/components/destinations/destinationMarks";
+import { Dot } from "@/components/Dot";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { RelativeTime } from "@/components/RelativeTime";
-import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Row } from "@/components/Row";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenFill, useScreenList } from "@/components/screen/Screen";
+import { SectionHead } from "@/components/SectionHead";
+import { RecordSkeleton, Skeleton } from "@/components/Skeleton";
+import { CircleUser } from "@/components/ui/glyphs";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { Well } from "@/components/Well";
+import { When } from "@/components/When";
 import { useFetchDeliveries, useFetchDestinations, useSwitchDestination, useTestDestination } from "@/hooks/NotificationDestinationHooks";
-import { cn } from "@/lib/utils";
 
-const Dot = ({ className }: { className: string }) => <View className={cn("size-2.5 rounded-full", className)} />;
-
-const DeliveryRow = ({ delivery, first }: { delivery: DestinationDelivery; first: boolean }) => (
-  <View className={cn("gap-1 px-4 py-3", !first && "border-t border-border")}>
-    <View className="flex-row items-baseline gap-3">
-      <Text numberOfLines={2} className="min-w-0 flex-1 text-body">
-        {delivery.title || alertEventLabel[delivery.event]}
-      </Text>
-      <Text className="shrink-0 font-mono text-xs text-muted-foreground">
-        <RelativeTime iso={delivery.created_at} />
-      </Text>
-    </View>
-    <View className="flex-row items-center gap-2">
-      <Dot className={toneDot[deliveryTone[delivery.status]]} />
-      <Text className="min-w-0 flex-1 text-row text-muted-foreground">{`${deliveryOutcome(delivery)} · ${alertEventLabel[delivery.event]}`}</Text>
-    </View>
-  </View>
+const DeliveryRowView = ({ delivery }: { delivery: DestinationDelivery }) => (
+  <Row
+    className="items-start"
+    leading={<Dot className={`mt-[7px] ${toneDot[deliveryTone[delivery.status]]}`} />}
+    title={delivery.title || alertEventLabel[delivery.event]}
+    lines={2}
+    sub={<Text className="text-row text-muted-foreground">{`${deliveryOutcome(delivery)} · ${alertEventLabel[delivery.event]}`}</Text>}
+    trailing={<When iso={delivery.created_at} />}
+  />
 );
 
-const LastSends = ({ destinationId }: { destinationId: string }) => {
-  const { data, error, isPending } = useFetchDeliveries(destinationId);
+const DeliveryRow = memo(DeliveryRowView);
+
+const SendTest = ({ destination: d }: { destination: NotificationDestination }) => {
+  const test = useTestDestination();
+  const sent = test.data;
   return (
     <View className="gap-2">
-      <Text className="px-1 text-row text-muted-foreground">The last 50, newest first, without those about something you can&apos;t open. A failed send is tried five times.</Text>
-      {isPending && <LoadingDisplay message="Loading its sends" />}
-      {error && <ErrorDisplay error={error} className="px-0" />}
-      {data && data.length === 0 && <EmptyRow message="Nothing sent yet. Send test checks the URL now." />}
-      {data && data.length > 0 && (
-        <SettingsCard title="Last sends">
-          {data.map((d, i) => (
-            <DeliveryRow key={d.id} delivery={d} first={i === 0} />
-          ))}
-        </SettingsCard>
+      <ActionButton
+        permission="destinations:write"
+        verb="send test messages"
+        name="Send test"
+        workspaceId={d.workspace_id}
+        variant="outline"
+        aria-busy={test.isPending}
+        disabled={test.isPending}
+        onPress={() => test.mutate(d.id)}
+      >
+        <Text>{test.isPending ? "Sending…" : "Send test"}</Text>
+      </ActionButton>
+      {sent && (
+        <View className="flex-row items-center gap-2 px-1">
+          <Dot className={toneDot[deliveryTone[sent.status]]} />
+          <Text className="min-w-0 flex-1 text-label">{testOutcome(sent)}</Text>
+        </View>
       )}
+      {test.error && <ErrorDisplay error={test.error} className="px-1" />}
     </View>
   );
 };
 
-const Destination = ({ destination: d }: { destination: NotificationDestination }) => {
-  const workspaceId = d.workspace_id;
+const DestinationHead = ({ destination: d }: { destination: NotificationDestination }) => {
   const toggle = useSwitchDestination();
-  const test = useTestDestination();
   const enabled = toggle.isPending ? toggle.variables.enabled : d.enabled;
-  const sent = test.data;
   return (
-    <View className="gap-6">
-      <SettingsCard>
-        <FactRow first label="Type">
-          <Text className="text-row">{destinationKindLabel[d.kind]}</Text>
-        </FactRow>
-        <FactRow label="Host">
-          <Text numberOfLines={1} className="min-w-0 shrink font-mono text-xs">
+    <>
+      <RecordTitle title={d.name} className="pb-3" />
+      <ChipWell>
+        <Chip leading={<Icon as={kindIcon[d.kind]} className="size-4 text-muted-foreground" />} label={destinationKindLabel[d.kind]} />
+        <Chip>
+          <Text numberOfLines={1} className="shrink font-mono text-row">
             {d.url_host}
           </Text>
-        </FactRow>
-        <FactRow label="Events">
-          <Text className="min-w-0 shrink text-right text-row">{d.events.map((e) => alertEventLabel[e]).join(", ")}</Text>
-        </FactRow>
-        <FactRow label="Sends as">
-          <Text numberOfLines={1} className="min-w-0 shrink text-row">
-            {d.owner_name}
-          </Text>
-        </FactRow>
-        <FactRow label="Sending">
-          <ActionSwitch
-            permission="destinations:write"
-            verb="turn notification destinations on and off"
-            workspaceId={workspaceId}
-            label={`Send to ${d.name}`}
-            value={enabled}
-            disabled={toggle.isPending}
-            onValueChange={(next) => toggle.mutate({ id: d.id, enabled: next })}
-          />
-        </FactRow>
-      </SettingsCard>
-      {toggle.error && <ErrorDisplay error={toggle.error} className="px-0" />}
-      {d.failures > 0 && <Text className="px-1 text-row text-warning">{`${d.failures} ${d.failures === 1 ? "send" : "sends"} failed in a row; three switch it off.`}</Text>}
-      <View className="gap-2">
-        <ActionButton
-          permission="destinations:write"
-          verb="send test messages"
-          name="Send test"
-          workspaceId={workspaceId}
-          variant="outline"
-          aria-busy={test.isPending}
-          disabled={test.isPending}
-          onPress={() => test.mutate(d.id)}
-        >
-          <Text>{test.isPending ? "Sending…" : "Send test"}</Text>
-        </ActionButton>
-        {sent && (
-          <View className="flex-row items-center gap-2 px-1">
-            <Dot className={toneDot[deliveryTone[sent.status]]} />
-            <Text className="min-w-0 flex-1 text-row">{testOutcome(sent)}</Text>
-          </View>
-        )}
-        {test.error && <ErrorDisplay error={test.error} className="px-0" />}
+        </Chip>
+        <View accessible aria-label={`Sends as ${d.owner_name}`} className="max-w-full">
+          <Chip leading={<Icon as={CircleUser} className="size-4 text-muted-foreground" />} label={d.owner_name} />
+        </View>
+      </ChipWell>
+      <View className="gap-3.5 px-4 pt-3.5">
+        <Well>
+          <FactRow label="Sending">
+            <ActionSwitch
+              permission="destinations:write"
+              verb="turn notification destinations on and off"
+              workspaceId={d.workspace_id}
+              label={`Send to ${d.name}`}
+              value={enabled}
+              disabled={toggle.isPending}
+              onValueChange={(next) => toggle.mutate({ id: d.id, enabled: next })}
+            />
+          </FactRow>
+          <FactRow label="Events">
+            <Text className="min-w-0 shrink text-right text-label">{d.events.map((e) => alertEventLabel[e]).join(", ")}</Text>
+          </FactRow>
+        </Well>
+        {toggle.error && <ErrorDisplay error={toggle.error} className="px-1" />}
+        {d.failures > 0 && <Text className="px-1 text-label text-warning">{`${d.failures} ${d.failures === 1 ? "send" : "sends"} failed in a row; three switch it off.`}</Text>}
+        <SendTest destination={d} />
       </View>
-      <LastSends destinationId={d.id} />
-    </View>
+      <SectionHead className="mt-2">Last sends</SectionHead>
+    </>
+  );
+};
+
+const renderDelivery = ({ item }: { item: DestinationDelivery }) => <DeliveryRow delivery={item} />;
+
+const Destination = ({ destination }: { destination: NotificationDestination }) => {
+  const { progressViewOffset: _pull, ...list } = useScreenList();
+  const { data, error, isPending } = useFetchDeliveries(destination.id);
+  return (
+    <LegendList
+      {...list}
+      className="flex-1"
+      data={data ?? []}
+      keyExtractor={(delivery) => delivery.id}
+      estimatedItemSize={58}
+      ListHeaderComponent={<DestinationHead destination={destination} />}
+      ListEmptyComponent={
+        <>
+          {isPending && <Skeleton message="Loading its sends" mark={9} sub />}
+          {error && <ErrorDisplay error={error} />}
+          {data && <Text className="px-5 py-2 text-label text-muted-foreground">Nothing sent yet. Send test checks the URL now.</Text>}
+        </>
+      }
+      ListFooterComponent={
+        <Text className="px-5 py-3 text-row text-muted-foreground">The last 50, newest first, without those about something you can&apos;t open. A failed send is tried five times.</Text>
+      }
+      renderItem={renderDelivery}
+    />
   );
 };
 
@@ -134,15 +150,15 @@ export const DestinationScreen = () => {
   const { data, error, isPending } = useFetchDestinations(workspace);
   const destination = data?.find((d) => d.id === id);
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8">
-      <Stack.Screen options={{ title: "Destination" }} />
-      {destination && <ScreenHeader eyebrow={destinationKindLabel[destination.kind]} title={destination.name} meta={destination.url_host} className="pt-2" />}
-      <View className="gap-6 px-4">
-        {isPending && <LoadingDisplay message="Loading the destination" />}
-        {error && <ErrorDisplay error={error} notFound="You can't see this workspace's notification destinations." className="px-0" />}
-        {data && !destination && <EmptyRow message="This destination was deleted, or belongs to another workspace." />}
-        {destination && <Destination destination={destination} />}
-      </View>
-    </ScrollView>
+    <Screen title={destination?.name ?? "Destination"}>
+      {!destination && (
+        <ScreenFill>
+          {isPending && <RecordSkeleton message="Loading the destination" />}
+          {error && <ErrorDisplay error={error} notFound="You can't see this workspace's notification destinations." />}
+          {data && <Text className="px-5 py-2 text-label text-muted-foreground">This destination was deleted, or belongs to another workspace.</Text>}
+        </ScreenFill>
+      )}
+      {destination && <Destination destination={destination} />}
+    </Screen>
   );
 };

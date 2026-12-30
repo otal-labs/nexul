@@ -6,6 +6,7 @@ import { AREA_PERMISSION, projectPermissions, type Area, type MyWorkspaceInfo } 
 import { api } from "@/api/client";
 import { grantsLess } from "@/lib/keptAnswers";
 import { defineQuery } from "@/lib/liveQuery";
+import { queryClient } from "@/lib/queryClient";
 import type { Workspace } from "@/models/Workspace";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -66,6 +67,14 @@ export const useAreaAccess = (projectId?: string): ((area: Area) => boolean) | u
   const { data, isFetched } = useFetchMyRole();
   if (!data && !isFetched) return undefined;
   const held = projectPermissions(data, projectId);
+  return (area) => held.includes(AREA_PERMISSION[area]);
+};
+
+// The same answer read once, on a press: a list of a hundred links must not follow the viewer's role a hundred times.
+export const areaAccessNow = (): ((area: Area) => boolean) | undefined => {
+  const info = queryClient.getQueryData<MyWorkspaceInfo>(myRoleQuery.options(useWorkspaceStore.getState().selectedWorkspaceId ?? undefined).queryKey);
+  if (!info) return undefined;
+  const held = projectPermissions(info, undefined);
   return (area) => held.includes(AREA_PERMISSION[area]);
 };
 

@@ -10,7 +10,7 @@ jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 jest.mock("@/hooks/PeopleHooks", () => ({ useMentionName: () => () => undefined }));
 jest.mock("@/hooks/WorkspaceHooks", () => ({
   useSelectedWorkspace: () => ({ id: "ws-1", name: "Acme", slug: "acme", mention_chip_template: "{ticket.Ticket} {ticket.Status}" }),
-  useAreaAccess: () => () => true,
+  useAreaAccess: () => () => true, areaAccessNow: () => () => true,
 }));
 jest.mock("@/stores/sessionStore", () => ({ useSessionStore: { getState: () => ({ host: "https://nexul.example.com" }) } }));
 

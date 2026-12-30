@@ -1,8 +1,5 @@
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import Bot from "lucide-react-native/icons/bot";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
-import Plus from "lucide-react-native/icons/plus";
-import { Pressable, ScrollView, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { View } from "react-native";
 
 import { BOT_CAP, capNote, type Botwebhook } from "@nexul/client-core/botwebhook";
 import { personLabel } from "@nexul/client-core/person";
@@ -11,11 +8,15 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { BotAvatar } from "@/components/chat/BotAvatar";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
+import { Row } from "@/components/Row";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenScroll } from "@/components/screen/Screen";
+import { Skeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/button";
+import { Bot, Plus } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { Well } from "@/components/Well";
 import { useFetchBotwebhooks, useUpdateBotwebhook } from "@/hooks/BotwebhookHooks";
 import { useFetchConversations } from "@/hooks/ChatHooks";
 import { usePersonLookup } from "@/hooks/PeopleHooks";
@@ -31,24 +32,19 @@ const BotRow = ({ bot, onOpen }: { bot: Botwebhook; onOpen: (() => void) | undef
   const now = useClockStore((s) => s.now);
   const meta = bot.stopped ?? `${activity(bot, now)} · made by ${creator}`;
   return (
-    <Pressable
-      role={onOpen ? "button" : undefined}
-      disabled={!onOpen}
-      onPress={onOpen}
-      className="min-h-14 flex-row items-center gap-3 border-t border-border px-4 py-2.5 active:bg-accent"
-    >
-      <BotAvatar src={bot.avatar} name={bot.name} />
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="text-row font-medium">
-          {bot.name}
-        </Text>
-        <Text className={bot.stopped ? "text-xs text-warning" : "text-xs text-muted-foreground"}>
+    <Row
+      inset
+      chevron={!!onOpen}
+      leading={<BotAvatar src={bot.avatar} name={bot.name} />}
+      title={bot.name}
+      sub={
+        <Text className={bot.stopped ? "text-row text-warning" : "text-row text-muted-foreground"}>
           {bot.kind === "email" ? "Email · " : ""}
           {meta}
         </Text>
-      </View>
-      {onOpen && <Icon as={ChevronRight} size={16} className="text-muted-foreground" />}
-    </Pressable>
+      }
+      onPress={onOpen}
+    />
   );
 };
 
@@ -59,27 +55,29 @@ const DeletedBots = ({ conversationId, full }: { conversationId: string; full: b
   if (error) return <ErrorDisplay error={error} />;
   if (!deleted || deleted.length === 0) return null;
   return (
-    <View className="mt-6">
-      <Microheader className="px-4 pb-2">Deleted</Microheader>
+    <Well title="Deleted">
       {deleted.map((bot) => (
-        <View key={bot.id} className="min-h-14 flex-row items-center gap-3 border-t border-border px-4 py-2.5">
-          <BotAvatar src={bot.avatar} name={bot.name} />
-          <Text numberOfLines={1} className="min-w-0 flex-1 text-row text-muted-foreground">
-            {bot.name}
-          </Text>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={full || restore.isPending}
-            onPress={() => restore.mutate({ bot, change: { deleted: false } })}
-            aria-label={`Restore ${bot.name}`}
-          >
-            <Text>Restore</Text>
-          </Button>
-        </View>
+        <Row
+          key={bot.id}
+          inset
+          quiet
+          leading={<BotAvatar src={bot.avatar} name={bot.name} />}
+          title={bot.name}
+          trailing={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={full || restore.isPending}
+              onPress={() => restore.mutate({ bot, change: { deleted: false } })}
+              aria-label={`Restore ${bot.name}`}
+            >
+              <Text>Restore</Text>
+            </Button>
+          }
+        />
       ))}
-      {restore.error && <ErrorDisplay error={restore.error} />}
-    </View>
+      {restore.error && <ErrorDisplay error={restore.error} className="px-4" />}
+    </Well>
   );
 };
 
@@ -94,32 +92,30 @@ export const BotsScreen = () => {
   const full = (bots?.length ?? 0) >= BOT_CAP;
   const open = (botId?: string) => router.push({ pathname: "/chat/bot", params: { conversationId: id, ...(botId ? { botId } : {}) } });
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8">
-      <Stack.Screen options={{ title: "Bots" }} />
-      <View className="flex-row items-baseline justify-between gap-2 px-4 pt-4">
-        <Text className="min-w-0 flex-1 text-sm text-muted-foreground">{"Outside tools post here through a webhook URL, and mail through an email bot's address."}</Text>
-        {bots && (
-          <Text className="font-mono text-xs text-muted-foreground">
-            {bots.length} of {BOT_CAP}
-          </Text>
-        )}
-      </View>
-      <View className="mt-4">
-        {isPending && <LoadingDisplay message="Loading bots" />}
+    <Screen title="Bots">
+      <ScreenScroll>
+        <RecordTitle title="Bots" meta="Outside tools post here through a webhook URL, and mail through an email bot's address." />
+        {isPending && <Skeleton message="Loading bots" mark={30} sub rows={4} />}
         {error && <ErrorDisplay error={error} />}
         {bots && bots.length === 0 && <EmptyState size="compact" icon={Bot} title="No bots yet" message="Create one to post here from another tool or by mail." />}
-        {bots?.map((bot) => <BotRow key={bot.id} bot={bot} onOpen={editor ? () => open(bot.id) : undefined} />)}
-      </View>
-      {bots && (
-        <View className="gap-2 px-4 pt-4">
-          <ActionButton permission="botwebhook:write" verb="create bots" name="New bot" variant="outline" disabled={full} onPress={() => open()}>
-            <Icon as={Plus} size={16} className="text-foreground" />
-            <Text>New bot</Text>
-          </ActionButton>
-          {editor && full && <Text className="text-xs text-muted-foreground">{capNote(kind)}</Text>}
+        <View className="gap-3.5 px-4">
+          {bots && bots.length > 0 && (
+            <Well title="Posting here" trailing={`${bots.length} of ${BOT_CAP}`}>
+              {bots.map((bot) => (
+                <BotRow key={bot.id} bot={bot} onOpen={editor ? () => open(bot.id) : undefined} />
+              ))}
+            </Well>
+          )}
+          {bots && (
+            <ActionButton permission="botwebhook:write" verb="create bots" name="New bot" variant="outline" disabled={full} onPress={() => open()}>
+              <Icon as={Plus} className="size-[18px]" />
+              <Text>New bot</Text>
+            </ActionButton>
+          )}
+          {editor && full && <Text className="px-1 text-row text-muted-foreground">{capNote(kind)}</Text>}
+          {editor && <DeletedBots conversationId={id} full={full} />}
         </View>
-      )}
-      {editor && <DeletedBots conversationId={id} full={full} />}
-    </ScrollView>
+      </ScreenScroll>
+    </Screen>
   );
 };

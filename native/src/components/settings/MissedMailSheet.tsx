@@ -34,7 +34,7 @@ const MissedMailForm = ({ preference }: { preference: MailPreference }) => {
         ))}
       </View>
       <View className="gap-2 px-5 pt-3">
-        <Text className="text-sm font-medium">Address</Text>
+        <Text className="text-label font-medium text-muted-foreground">Address</Text>
         <Input
           value={address}
           onChangeText={setAddress}
@@ -46,7 +46,7 @@ const MissedMailForm = ({ preference }: { preference: MailPreference }) => {
           editable={!save.isPending}
           aria-label="Address"
         />
-        <Text className="text-xs text-muted-foreground">Every mail carries a link that turns these off.</Text>
+        <Text className="text-row text-muted-foreground">Every mail carries a link that turns these off.</Text>
       </View>
       {save.error && <ErrorDisplay error={save.error} className="px-5 pt-3" />}
       <View className="px-5 pt-4">

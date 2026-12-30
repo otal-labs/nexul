@@ -11,7 +11,7 @@ import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
-jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn() }) }));
 
 const counts = { tickets: 3, comments: 1, docs: 0, files: 2 };
 const base = { workspace_id: "ws-1", project_id: "p-1", created_by: "u-1", counts, size: 2048, created_at: "2026-12-20T10:00:00Z", updated_at: "2026-12-20T10:01:00Z" };

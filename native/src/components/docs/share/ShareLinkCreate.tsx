@@ -6,8 +6,8 @@ import { SHARE_LINK_DAYS } from "@nexul/client-core/docSharing";
 import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { OneTimeAddress } from "@/components/OneTimeAddress";
+import { Segments, type Segment } from "@/components/Segments";
 import { Text } from "@/components/ui/text";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useCreateDocShareLink } from "@/hooks/DocShareLinkHooks";
 import { instanceAddress } from "@/lib/instanceAddress";
 import { useSessionStore } from "@/stores/sessionStore";
@@ -18,6 +18,8 @@ interface ShareLinkCreateProps {
   archived: boolean;
 }
 
+const DAYS: Segment<string>[] = SHARE_LINK_DAYS.map((d) => ({ value: String(d), label: String(d), name: d === 1 ? "1 day" : `${d} days` }));
+
 // Makes a link that lasts the picked days; its address shows here once, as the server keeps only its hash.
 export const ShareLinkCreate = ({ docId, projectId, archived }: ShareLinkCreateProps) => {
   const create = useCreateDocShareLink(docId);
@@ -25,26 +27,12 @@ export const ShareLinkCreate = ({ docId, projectId, archived }: ShareLinkCreateP
   const host = useSessionStore((s) => s.host);
   const address = create.data?.url && instanceAddress(create.data.url, host);
   return (
-    <View className="gap-3">
-      <Text nativeID="share-link-days" className="text-row text-muted-foreground">
+    <View className="gap-2">
+      <Text aria-hidden className="px-2 text-label font-medium text-muted-foreground">
         Expires after (days)
       </Text>
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        value={days}
-        // Pressing the active item reports an empty value; the picked days stay.
-        onValueChange={(next) => next && setDays(next)}
-        aria-labelledby="share-link-days"
-        className="w-full"
-      >
-        {SHARE_LINK_DAYS.map((d, i) => (
-          <ToggleGroupItem key={d} value={String(d)} isFirst={i === 0} isLast={i === SHARE_LINK_DAYS.length - 1} className="min-h-11 flex-1" aria-label={d === 1 ? "1 day" : `${d} days`}>
-            <Text>{d}</Text>
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-      {create.error && <ErrorDisplay error={create.error} className="px-0" />}
+      <Segments label="Expires after (days)" segments={DAYS} value={days} onChange={setDays} className="-mx-3" />
+      {create.error && <ErrorDisplay error={create.error} className="px-2" />}
       <ActionButton
         permission="docs:publish"
         projectId={projectId}
@@ -56,7 +44,7 @@ export const ShareLinkCreate = ({ docId, projectId, archived }: ShareLinkCreateP
       >
         <Text>{create.isPending ? "Creating…" : "Create link"}</Text>
       </ActionButton>
-      {archived && <Text className="text-xs text-muted-foreground">Restore the doc to share it.</Text>}
+      {archived && <Text className="px-2 text-row text-muted-foreground">Restore the doc to share it.</Text>}
       {address && <OneTimeAddress address={address} what="share link" />}
     </View>
   );

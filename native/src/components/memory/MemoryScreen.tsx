@@ -1,13 +1,14 @@
-import { Stack, useLocalSearchParams } from "expo-router";
-import { ScrollView, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { View } from "react-native";
 
 import { DocBody } from "@/components/docs/DocBody";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { MemoryPublishState } from "@/components/memory/MemoryPublishState";
-import { ScreenHeader } from "@/components/ScreenHeader";
-import { SettingsCard } from "@/components/SettingsCard";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenScroll } from "@/components/screen/Screen";
+import { RecordSkeleton } from "@/components/Skeleton";
 import { Text } from "@/components/ui/text";
+import { Well } from "@/components/Well";
 import { useFetchMemory } from "@/hooks/MemoryHooks";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 
@@ -19,29 +20,35 @@ export const MemoryScreen = () => {
   const waiting = memory && (memory.state === "draft" || memory.unpublished_changes);
 
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8">
-      <Stack.Screen options={{ title: "Memory" }} />
-      {isPending && <LoadingDisplay message="Loading the memory" />}
-      {error && <ErrorDisplay error={error} notFound="This memory doesn't exist or you can't read it." />}
-      {memory && (
-        <>
-          <ScreenHeader eyebrow={project?.name} title={memory.title} className="pt-2" />
-          <View className="gap-6 px-4">
-            <View className="gap-1">
-              <MemoryPublishState memory={memory} />
-              {waiting && <Text className="text-row text-muted-foreground">Publish it from the web app.</Text>}
-            </View>
+    <Screen title={memory?.title ?? "Memory"}>
+      <ScreenScroll>
+        {isPending && <RecordSkeleton message="Loading the memory" />}
+        {error && <ErrorDisplay error={error} notFound="This memory doesn't exist or you can't read it." />}
+        {memory && (
+          <>
+            <RecordTitle
+              eyebrow={project?.name}
+              title={memory.title}
+              meta={
+                <View className="gap-0.5 pt-1">
+                  <MemoryPublishState memory={memory} />
+                  {waiting && <Text className="text-label text-muted-foreground">Publish it from the web app.</Text>}
+                </View>
+              }
+            />
             {memory.when_to_use !== "" && (
-              <SettingsCard title="When to use">
-                <Text selectable className="px-4 py-3 text-body">
+              <Well title="When to use" className="mx-4 mb-4">
+                <Text selectable className="px-4 pb-3 text-body text-soft-foreground">
                   {memory.when_to_use}
                 </Text>
-              </SettingsCard>
+              </Well>
             )}
-            <DocBody body={memory.body} />
-          </View>
-        </>
-      )}
-    </ScrollView>
+            <View className="px-5">
+              <DocBody body={memory.body} />
+            </View>
+          </>
+        )}
+      </ScreenScroll>
+    </Screen>
   );
 };

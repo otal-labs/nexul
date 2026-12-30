@@ -5,7 +5,7 @@ import { extendTailwindMerge } from "tailwind-merge";
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
-      text: ["initial", "micro", "row", "body", "sheet-title", "empty-headline", "title", "screen-title", "screen-title-md", "screen-title-sm", "connect-headline"],
+      text: ["initial", "micro", "row", "label", "body", "sheet-title", "record-title-sm", "screen-title", "connect-headline"],
     },
   },
 });

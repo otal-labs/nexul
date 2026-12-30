@@ -49,7 +49,7 @@ The server keeps the countdown, not the page, so a change is removed even if you
 
 Keeping a change takes DNS write and your own signed-in browser or the Nexul phone app. An agent or a personal access token can't keep a change, because only a working session of your own shows the change left Nexul reachable. Ask a person to click **Keep change** when an agent creates one. While trials are on, only a person in the web app sets the instance's own domain; an agent or a token can't. Setting it on a gateway that is still on trial keeps that gateway.
 
-The phone app shows the same banner above its tabs, on every tab, to anyone with DNS read: the countdown, **Keep change**, and for a failed removal **Retry revert** and **Keep what's left**. It follows changes as they happen, so a change kept or removed elsewhere leaves it at once.
+The phone app shows the same banner above the bar at the bottom, on every screen that has the bar, to anyone with DNS read: the countdown, **Keep change**, and for a failed removal **Retry revert** and **Keep what's left**. It follows changes as they happen, so a change kept or removed elsewhere leaves it at once.
 
 Turning trials off keeps every change still on trial, as if you had clicked **Keep change** on each, and the audit log says so.
 

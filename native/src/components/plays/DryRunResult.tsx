@@ -1,24 +1,19 @@
 import { router } from "expo-router";
-import type { LucideIcon } from "lucide-react-native";
-import CircleCheck from "lucide-react-native/icons/circle-check";
-import CircleDashed from "lucide-react-native/icons/circle-dashed";
-import CircleMinus from "lucide-react-native/icons/circle-minus";
-import CircleX from "lucide-react-native/icons/circle-x";
-import Loader from "lucide-react-native/icons/loader";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { DRY_OUTCOME_WORDS, dryRunDetail, dryRunSummary, type DryOutcome, type DryRun, type DryRunLine } from "@nexul/client-core/dryRun";
 
 import { FoldBar } from "@/components/chat/FoldBar";
+import { CircleCheck, CircleDashed, CircleMinus, CircleX, Clock, type Glyph } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
 // What the queue would do with a ticket, in the web's icons and hues.
-const LOOKS: Record<DryOutcome, { icon: LucideIcon; tone: string }> = {
+const LOOKS: Record<DryOutcome, { icon: Glyph; tone: string }> = {
   start: { icon: CircleCheck, tone: "text-success" },
-  wait: { icon: Loader, tone: "text-muted-foreground" },
+  wait: { icon: Clock, tone: "text-muted-foreground" },
   not_run: { icon: CircleX, tone: "text-warning" },
   not_tried: { icon: CircleDashed, tone: "text-muted-foreground" },
   skip: { icon: CircleMinus, tone: "text-muted-foreground" },
@@ -29,17 +24,17 @@ const DryRunRow = ({ line }: { line: DryRunLine }) => {
   const [promptOpen, setPromptOpen] = useState(false);
   const look = LOOKS[line.outcome];
   return (
-    <View className="border-t border-border py-1">
+    <View>
       <Pressable
         role="link"
         aria-label={`${line.key} ${line.title}, ${DRY_OUTCOME_WORDS[line.outcome]}`}
         onPress={() => router.push(`/board/ticket/${line.ticket_id}`, { withAnchor: true })}
-        className="min-h-11 flex-row items-start gap-3 rounded-md py-1.5 active:bg-accent"
+        className="min-h-12 flex-row items-start gap-3 py-2 active:opacity-60"
       >
-        <Icon as={look.icon} className={cn("mt-0.5 size-4", look.tone)} />
-        <View className="min-w-0 flex-1 gap-0.5">
-          <Text numberOfLines={2} className="text-body">
-            <Text className="font-mono text-xs text-muted-foreground">{line.key} </Text>
+        <Icon as={look.icon} className={cn("mt-0.5 size-[18px]", look.tone)} />
+        <View className="min-w-0 flex-1">
+          <Text numberOfLines={2} className="text-body font-medium tracking-[-0.2px]">
+            <Text className="text-label text-muted-foreground">{line.key} </Text>
             {line.title || line.key}
           </Text>
           <Text className="text-row text-muted-foreground">
@@ -49,10 +44,10 @@ const DryRunRow = ({ line }: { line: DryRunLine }) => {
         </View>
       </Pressable>
       {line.prompt !== "" && (
-        <View className="gap-1 pb-1.5 pl-[22px]">
+        <View className="gap-1 pb-1.5 pl-6">
           <FoldBar label="Prompt" open={promptOpen} onToggle={() => setPromptOpen((open) => !open)} />
           {promptOpen && (
-            <Text selectable className="rounded-md border border-border bg-background p-2 font-mono text-xs text-foreground">
+            <Text selectable className="rounded-lg bg-secondary p-3 font-mono text-micro">
               {line.prompt}
             </Text>
           )}

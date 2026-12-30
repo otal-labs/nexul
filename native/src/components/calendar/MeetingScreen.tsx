@@ -1,55 +1,61 @@
 import { useLocalSearchParams } from "expo-router";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 
-import { isCancelled } from "@nexul/client-core/calendar";
+import { isCancelled, myReply } from "@nexul/client-core/calendar";
 
 import { CallNotesSection } from "@/components/calendar/CallNotesSection";
-import { MeetingFacts } from "@/components/calendar/MeetingFacts";
+import { MeetingChips } from "@/components/calendar/MeetingChips";
 import { MeetingRepliesSection } from "@/components/calendar/MeetingRepliesSection";
 import { MeetingReplyBar } from "@/components/calendar/MeetingReplyBar";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Microheader } from "@/components/Microheader";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { KeyboardRoom } from "@/components/screen/KeyboardRoom";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenFill, ScreenScroll } from "@/components/screen/Screen";
+import { RecordSkeleton } from "@/components/Skeleton";
 import { Text } from "@/components/ui/text";
+import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchMeeting } from "@/hooks/CalendarHooks";
 import { occurrenceEnd, timeRange } from "@/lib/meetingTime";
 import { formatDayLabel } from "@/lib/time";
+
+const GONE = "This meeting doesn't exist, or you're not in it.";
 
 // One meeting, read-only but for the invitee's reply and its call notes; `at` is the occurrence the agenda opened, else the row's own start.
 export const MeetingScreen = () => {
   const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
   const { data: meeting, error, isPending } = useFetchMeeting(id);
+  const { data: me } = useFetchMe(true);
   const startsAt = at ?? meeting?.starts_at ?? "";
+  // Only an invitee has a reply to give, and a cancelled meeting takes none.
+  const reply = meeting && me && !isCancelled(meeting) ? myReply(meeting, me.user.id) : undefined;
 
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8">
-      {isPending && <LoadingDisplay message="Loading the meeting" />}
-      {error && <ErrorDisplay error={error} notFound="This meeting doesn't exist, or you're not in it." />}
-      {meeting && (
-        <ScreenHeader
-          title={meeting.title}
-          meta={`${formatDayLabel(startsAt)} · ${timeRange(startsAt, occurrenceEnd(meeting, startsAt))}`}
-          className="pt-2"
-        />
-      )}
-      {meeting && (
-        <View className="gap-5 px-4">
-          <MeetingFacts meeting={meeting} />
-          {!isCancelled(meeting) && <MeetingReplyBar meeting={meeting} />}
-          {meeting.notes !== "" && (
-            <View className="gap-2">
-              <Microheader>Notes</Microheader>
-              <Text selectable className="text-body leading-6">
+    <KeyboardRoom>
+      <Screen title={meeting?.title ?? "Meeting"} footer={meeting && me && reply && <MeetingReplyBar meeting={meeting} userId={me.user.id} reply={reply} />}>
+        {!meeting && (
+          <ScreenFill>
+            {isPending && <RecordSkeleton message="Loading the meeting" />}
+            {error && <ErrorDisplay error={error} notFound={GONE} />}
+          </ScreenFill>
+        )}
+        {meeting && (
+          <ScreenScroll>
+            <RecordTitle title={meeting.title} meta={`${formatDayLabel(startsAt)} · ${timeRange(startsAt, occurrenceEnd(meeting, startsAt))}`} className="pb-3.5" />
+            {error && <ErrorDisplay error={error} notFound={GONE} className="pb-3.5" />}
+            <MeetingChips meeting={meeting} reply={reply} />
+            {meeting.notes !== "" && (
+              <Text selectable className="px-5 pt-4 text-body text-soft-foreground">
                 {meeting.notes}
               </Text>
+            )}
+            <View className="gap-3.5 px-4 pt-4">
+              {/* Without the occurrence a link named, a series' own start is its first one, weeks ago: no notes, as on the web. */}
+              <CallNotesSection meeting={meeting} slot={meeting.repeats === "none" ? startsAt : (at ?? "")} />
+              <MeetingRepliesSection meeting={meeting} />
             </View>
-          )}
-          {/* Without the occurrence a link named, a series' own start is its first one, weeks ago: no notes, as on the web. */}
-          <CallNotesSection meeting={meeting} slot={meeting.repeats === "none" ? startsAt : (at ?? "")} />
-          <MeetingRepliesSection meeting={meeting} />
-        </View>
-      )}
-    </ScrollView>
+          </ScreenScroll>
+        )}
+      </Screen>
+    </KeyboardRoom>
   );
 };

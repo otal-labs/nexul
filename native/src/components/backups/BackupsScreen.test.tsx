@@ -12,7 +12,7 @@ jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 
 const mockParams: { current: { notice?: string } } = { current: {} };
 jest.mock("expo-router", () => ({
-  Stack: { Screen: () => null },
+  useRouter: () => ({ back: jest.fn() }),
   useLocalSearchParams: () => mockParams.current,
 }));
 
@@ -135,7 +135,7 @@ test("a proposal's frame says one waits on the web, and offers no way to approve
   frame("instance.backup_proposal_changed", { proposal_id: "p-1", state: "waiting" });
 
   expect(await screen.findByText(/A change to these settings is proposed/)).toBeTruthy();
-  expect(screen.queryAllByRole("button")).toHaveLength(0);
+  expect(screen.queryAllByRole("button").map((button) => button.props["aria-label"] ?? button.props.accessibilityLabel)).toEqual(["Back"]);
 });
 
 test("an applied restore with nothing kept says the instance now holds that copy", async () => {
@@ -163,6 +163,6 @@ test("a notice opens with its title read from the server, and nothing on the scr
 
   expect(await screen.findByText("Tonight's backup failed")).toBeTruthy();
   await waitFor(() => expect(screen.getByText("Completed")).toBeTruthy());
-  expect(screen.queryAllByRole("button")).toHaveLength(0);
+  expect(screen.queryAllByRole("button").map((button) => button.props["aria-label"] ?? button.props.accessibilityLabel)).toEqual(["Back"]);
   expect(screen.queryAllByRole("switch")).toHaveLength(0);
 });

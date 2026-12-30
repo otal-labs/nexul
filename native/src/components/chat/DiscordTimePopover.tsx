@@ -1,5 +1,4 @@
 import { createEventInCalendarAsync } from "expo-calendar/legacy";
-import CalendarPlus from "lucide-react-native/icons/calendar-plus";
 import { useContext } from "react";
 import { Modal, Pressable, useWindowDimensions, View } from "react-native";
 
@@ -8,9 +7,12 @@ import { fullDiscordTime, type DiscordTime } from "@nexul/client-core/discordTim
 import { CalendarTitleContext } from "@/components/chat/calendarTitle";
 import { CopyButton } from "@/components/CopyButton";
 import { Button } from "@/components/ui/button";
+import { FLOAT } from "@/components/ui/capsule";
+import { CalendarPlus } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { popoverPlace } from "@/lib/popoverPlace";
+import { cn } from "@/lib/utils";
 
 export interface PressPoint {
   x: number;
@@ -43,7 +45,7 @@ const TimeActions = ({ time, onClose }: { time: DiscordTime; onClose: () => void
     <View className="gap-2 pt-1.5">
       <CopyButton value={time.code} what="time code" label="Copy code" />
       <Button variant="outline" size="sm" onPress={() => addToCalendar(time.date, title, onClose)}>
-        <Icon as={CalendarPlus} size={14} className="text-foreground" />
+        <Icon as={CalendarPlus} className="size-4" />
         <Text>Add to calendar</Text>
       </Button>
     </View>
@@ -64,7 +66,7 @@ export const DiscordTimePopover = ({ open, onClose }: DiscordTimePopoverProps) =
           <View
             accessibilityViewIsModal
             onStartShouldSetResponder={() => true}
-            className="absolute gap-1.5 rounded-xl border border-border bg-popover p-3.5"
+            className={cn("absolute gap-1.5 rounded-2xl p-4", FLOAT)}
             style={{ ...place, left, width }}
           >
             <Text className="text-body font-medium">{fullDiscordTime(open.time.date)}</Text>

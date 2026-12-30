@@ -1,27 +1,30 @@
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import Bot from "lucide-react-native/icons/bot";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 
 import { botCredential, isEmailBot, parseSenders, type BotKind, type Botwebhook } from "@nexul/client-core/botwebhook";
 
-import { errorMessage } from "@/api/errors";
 import { ActionButton } from "@/components/action/ActionButton";
 import { CopyButton } from "@/components/CopyButton";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { KeyboardRoom } from "@/components/screen/KeyboardRoom";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenScroll } from "@/components/screen/Screen";
+import { Segments, type Segment } from "@/components/Segments";
+import { RecordSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/button";
+import { Bot } from "@/components/ui/glyphs";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Well } from "@/components/Well";
 import { useCreateBotwebhook, useDeleteBotwebhook, useFetchBotwebhooks, useUpdateBotwebhook } from "@/hooks/BotwebhookHooks";
 import { instanceAddress } from "@/lib/instanceAddress";
 import { useSessionStore } from "@/stores/sessionStore";
 
 const SendersField = ({ value, onChange, editable }: { value: string; onChange: (text: string) => void; editable: boolean }) => (
   <View className="gap-1.5">
-    <Text className="text-sm font-medium">Takes mail from</Text>
+    <Text className="px-1 text-label font-medium text-muted-foreground">Takes mail from</Text>
     <Input
       value={value}
       onChangeText={onChange}
@@ -32,13 +35,13 @@ const SendersField = ({ value, onChange, editable }: { value: string; onChange: 
       editable={editable}
       aria-label="Takes mail from"
     />
-    <Text className="text-xs text-muted-foreground">Leave it empty to take mail from anyone who has the address. Other mail is dropped without a reply.</Text>
+    <Text className="px-1 text-row text-muted-foreground">Leave it empty to take mail from anyone who has the address. Other mail is dropped without a reply.</Text>
   </View>
 );
 
 const NameField = ({ value, onChange, editable, email }: { value: string; onChange: (text: string) => void; editable: boolean; email: boolean }) => (
   <View className="gap-1.5">
-    <Text className="text-sm font-medium">Name</Text>
+    <Text className="px-1 text-label font-medium text-muted-foreground">Name</Text>
     <Input value={value} onChangeText={onChange} placeholder={email ? "Vendor mail" : "CI"} maxLength={80} editable={editable} aria-label="Name" />
   </View>
 );
@@ -50,30 +53,31 @@ const Credential = ({ bot }: { bot: Botwebhook }) => {
   const sent = email ? bot.address : bot.url;
   const value = sent && instanceAddress(sent, host);
   return (
-    <View className="gap-1.5">
-      <Text className="text-sm font-medium">{email ? "Mail address" : "Webhook URL"}</Text>
-      {value && (
-        <>
-          <Text selectable className="font-mono text-xs text-muted-foreground">
-            {value}
+    <Well title={email ? "Mail address" : "Webhook URL"}>
+      <View className="gap-2.5 px-4 pb-3">
+        {value && (
+          <>
+            <Text selectable className="font-mono text-row text-soft-foreground">
+              {value}
+            </Text>
+            <View className="self-start">
+              <CopyButton key={value} value={value} what="bot address" />
+            </View>
+          </>
+        )}
+        {email && !value && <Text className="text-label text-muted-foreground">Inbound mail is off, so this bot has no address. An admin turns it on under Settings, Connectors, Email.</Text>}
+        {!!bot.dropped_last_hour && (
+          <Text className="text-row text-muted-foreground">
+            {bot.dropped_last_hour} {bot.dropped_last_hour === 1 ? "mail" : "mails"} dropped in the last hour
           </Text>
-          <View className="self-start">
-            <CopyButton key={value} value={value} what="bot address" />
-          </View>
-        </>
-      )}
-      {email && !value && <Text className="text-xs text-muted-foreground">Inbound mail is off, so this bot has no address. An admin turns it on under Settings, Connectors, Email.</Text>}
-      {!!bot.dropped_last_hour && (
-        <Text className="text-xs text-muted-foreground">
-          {bot.dropped_last_hour} {bot.dropped_last_hour === 1 ? "mail" : "mails"} dropped in the last hour
-        </Text>
-      )}
-      {!!bot.files_left_out_last_hour && (
-        <Text className="text-xs text-muted-foreground">
-          {bot.files_left_out_last_hour} mailed {bot.files_left_out_last_hour === 1 ? "file" : "files"} left out in the last hour
-        </Text>
-      )}
-    </View>
+        )}
+        {!!bot.files_left_out_last_hour && (
+          <Text className="text-row text-muted-foreground">
+            {bot.files_left_out_last_hour} mailed {bot.files_left_out_last_hour === 1 ? "file" : "files"} left out in the last hour
+          </Text>
+        )}
+      </View>
+    </Well>
   );
 };
 
@@ -98,25 +102,25 @@ const DangerActions = ({ bot, onRegenerated, onDeleted }: { bot: Botwebhook; onR
     );
   const failure = update.error ?? remove.error;
   return (
-    <View className="gap-2 border-t border-border pt-4">
+    <View className="gap-2">
       {failure && <ErrorDisplay error={failure} className="px-0" />}
       {confirming === null && (
         <View className="flex-row flex-wrap gap-2">
           <Button variant="outline" size="sm" onPress={() => setConfirming("regenerate")}>
             <Text>Regenerate {credential}</Text>
           </Button>
-          <ActionButton permission="botwebhook:delete" verb="delete bots" name="Delete bot" variant="outline" size="sm" className="border-destructive" onPress={() => setConfirming("delete")}>
+          <ActionButton permission="botwebhook:delete" verb="delete bots" name="Delete bot" variant="outline" size="sm" onPress={() => setConfirming("delete")}>
             <Text className="text-destructive">Delete bot</Text>
           </ActionButton>
         </View>
       )}
       {confirming === "regenerate" && (
         <View className="gap-2">
-          <Text className="text-xs text-muted-foreground">
+          <Text className="px-1 text-label text-muted-foreground">
             {isEmailBot(bot) ? "Mail to the old address is dropped without a reply from now on." : "Anything still posting to the old URL gets a 404 until it uses the new one."}
           </Text>
           <View className="flex-row flex-wrap gap-2">
-            <Button size="sm" aria-busy={busy} disabled={busy} onPress={regenerate}>
+            <Button size="sm" variant="destructive" aria-busy={busy} disabled={busy} onPress={regenerate}>
               <Text>{update.isPending ? "Regenerating…" : `Regenerate ${credential}`}</Text>
             </Button>
             <Button size="sm" variant="outline" disabled={busy} onPress={() => setConfirming(null)}>
@@ -127,7 +131,7 @@ const DangerActions = ({ bot, onRegenerated, onDeleted }: { bot: Botwebhook; onR
       )}
       {confirming === "delete" && (
         <View className="gap-2">
-          <Text className="text-xs text-muted-foreground">
+          <Text className="px-1 text-label text-muted-foreground">
             Anything sent to its {credential} is refused. Its messages stay where they were posted, and you can restore it later with a new {credential}.
           </Text>
           <View className="flex-row flex-wrap gap-2">
@@ -161,25 +165,30 @@ const EditBot = ({ bot }: { bot: Botwebhook }) => {
     );
   return (
     <View className="gap-5">
+      {bot.stopped && <Text className="px-1 text-label text-warning">{bot.stopped}</Text>}
+      <Credential bot={bot} />
+      {note && (
+        <Text role="status" className="px-1 text-label text-muted-foreground">
+          {note}
+        </Text>
+      )}
       <NameField value={name} onChange={setName} editable={!update.isPending} email={email} />
       {email && <SendersField value={senders} onChange={setSenders} editable={!update.isPending} />}
-      {update.error && <Text className="text-xs text-destructive">{errorMessage(update.error)}</Text>}
+      {update.error && <ErrorDisplay error={update.error} className="px-1" />}
       {(renamed || resent) && (
         <Button size="sm" className="self-start" aria-busy={update.isPending} disabled={update.isPending || name.trim() === ""} onPress={save}>
           <Text>{update.isPending ? "Saving…" : "Save"}</Text>
         </Button>
       )}
-      <Credential bot={bot} />
-      {note && (
-        <Text role="status" className="text-xs text-muted-foreground">
-          {note}
-        </Text>
-      )}
-      {bot.stopped && <Text className="text-sm text-warning">{bot.stopped}</Text>}
       <DangerActions bot={bot} onRegenerated={() => setNote(`New ${botCredential(bot)}. The old one no longer works.`)} onDeleted={() => router.back()} />
     </View>
   );
 };
+
+const KINDS: Segment<BotKind>[] = [
+  { value: "email", label: "Email address" },
+  { value: "webhook", label: "Webhook URL" },
+];
 
 const NewBot = ({ conversationId }: { conversationId: string }) => {
   const router = useRouter();
@@ -194,22 +203,24 @@ const NewBot = ({ conversationId }: { conversationId: string }) => {
       { onSuccess: (bot) => router.setParams({ botId: bot.id }) },
     );
   return (
-    <View className="gap-5">
-      <ToggleGroup type="single" variant="outline" value={kind} onValueChange={(next) => next && setKind(next as BotKind)} aria-label="Posts from">
-        <ToggleGroupItem value="email" isFirst className="min-h-11 flex-1" aria-label="Email address">
-          <Text>Email address</Text>
-        </ToggleGroupItem>
-        <ToggleGroupItem value="webhook" isLast className="min-h-11 flex-1" aria-label="Webhook URL">
-          <Text>Webhook URL</Text>
-        </ToggleGroupItem>
-      </ToggleGroup>
-      <NameField value={name} onChange={setName} editable={!create.isPending} email={email} />
-      {email && <SendersField value={senders} onChange={setSenders} editable={!create.isPending} />}
-      {create.error && <Text className="text-xs text-destructive">{errorMessage(create.error)}</Text>}
-      <Button className="self-start" aria-busy={create.isPending} disabled={create.isPending || name.trim() === ""} onPress={submit}>
-        <Text>{create.isPending ? "Creating…" : "Create bot"}</Text>
-      </Button>
-    </View>
+    <Screen
+      title="New bot"
+      footer={
+        <Button size="lg" className="flex-1" aria-busy={create.isPending} disabled={create.isPending || name.trim() === ""} onPress={submit}>
+          <Text>{create.isPending ? "Creating…" : "Create bot"}</Text>
+        </Button>
+      }
+    >
+      <ScreenScroll>
+        <RecordTitle title="New bot" className="pb-2" />
+        <Segments label="Posts from" segments={KINDS} value={kind} onChange={setKind} className="pb-3" />
+        <View className="gap-5 px-4">
+          <NameField value={name} onChange={setName} editable={!create.isPending} email={email} />
+          {email && <SendersField value={senders} onChange={setSenders} editable={!create.isPending} />}
+          {create.error && <ErrorDisplay error={create.error} className="px-1" />}
+        </View>
+      </ScreenScroll>
+    </Screen>
   );
 };
 
@@ -219,13 +230,25 @@ export const BotScreen = () => {
   const { data: bots, error, isPending } = useFetchBotwebhooks(conversationId);
   const bot = botId ? bots?.find((b) => b.id === botId) : undefined;
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-5 px-4 pt-4 pb-8" keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: bot?.name ?? (botId ? "Bot" : "New bot") }} />
+    <KeyboardRoom>
       {!botId && <NewBot conversationId={conversationId} />}
-      {botId && isPending && <LoadingDisplay message="Loading bot" />}
-      {botId && error && <ErrorDisplay error={error} className="px-0" />}
-      {botId && bots && !bot && <EmptyState size="compact" icon={Bot} title="This bot was deleted" message="Restore it from the conversation's Bots." />}
-      {bot && <EditBot key={bot.id} bot={bot} />}
-    </ScrollView>
+      {botId && (
+        <Screen title={bot?.name ?? "Bot"}>
+          <ScreenScroll>
+            {isPending && <RecordSkeleton message="Loading bot" />}
+            {error && <ErrorDisplay error={error} />}
+            {bots && !bot && <EmptyState size="compact" icon={Bot} title="This bot was deleted" message="Restore it from the conversation's Bots." />}
+            {bot && (
+              <>
+                <RecordTitle title={bot.name} meta={isEmailBot(bot) ? "Posts what is mailed to it" : "Posts what a tool sends it"} />
+                <View className="px-4">
+                  <EditBot key={bot.id} bot={bot} />
+                </View>
+              </>
+            )}
+          </ScreenScroll>
+        </Screen>
+      )}
+    </KeyboardRoom>
   );
 };

@@ -34,7 +34,7 @@ export const ReportDocSheet = () => {
     return (
       <SheetBody className="gap-4 px-5">
         <SheetTitle title={report.data.joined ? "Added to the open feedback ticket" : "Feedback ticket opened"} className="px-0 pb-0" />
-        <Text className="text-body leading-[22px] text-muted-foreground">
+        <Text className="text-body text-muted-foreground">
           {report.data.joined ? "This doc already had an open feedback ticket, so your report went on its thread." : "Your report opened a ticket on the project's board."}
         </Text>
         <Button variant="outline" onPress={() => router.replace(`/board/ticket/${report.data.ticket.id}`)}>
@@ -53,7 +53,7 @@ export const ReportDocSheet = () => {
       <SheetBody className="gap-4 px-5">
         <SheetTitle title="Pick the passage" className="px-0 pb-0" />
         <SelectableDocText text={plain} onQuote={setPicked} />
-        <Text numberOfLines={3} className="text-xs text-muted-foreground">
+        <Text numberOfLines={3} className="text-row text-muted-foreground">
           {picked === "" ? "Hold a word, then drag the handles over the text you mean." : picked}
         </Text>
         <Button
@@ -76,11 +76,11 @@ export const ReportDocSheet = () => {
     <SheetBody className="gap-4 px-5">
       <SheetTitle title="Report a problem" className="px-0 pb-0" />
       <Text className="text-row text-muted-foreground">It goes on this doc&apos;s open feedback ticket, or opens one on the board.</Text>
-      <Textarea aria-label="What's wrong?" placeholder="What's wrong?" value={text} onChangeText={setText} numberOfLines={4} maxLength={TEXT_MAX} autoFocus className="text-body" />
+      <Textarea aria-label="What's wrong?" placeholder="What's wrong?" value={text} onChangeText={setText} numberOfLines={4} maxLength={TEXT_MAX} autoFocus />
       <View className="gap-1">
-        <Textarea aria-label="Passage (optional)" placeholder="Passage (optional)" value={quote} onChangeText={setQuote} numberOfLines={3} maxLength={QUOTE_MAX} className="text-body" />
+        <Textarea aria-label="Passage (optional)" placeholder="Passage (optional)" value={quote} onChangeText={setQuote} numberOfLines={3} maxLength={QUOTE_MAX} />
         <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <Text className="shrink text-xs text-muted-foreground">Everyone who can see this project&apos;s board will see it.</Text>
+          <Text className="shrink text-row text-muted-foreground">Everyone who can see this project&apos;s board will see it.</Text>
           {plain !== "" && (
             <Button variant="ghost" size="sm" onPress={() => setPicking(true)}>
               <Text>Pick from the doc</Text>

@@ -6,7 +6,6 @@ import { formatDiscordTime, type DiscordTime } from "@nexul/client-core/discordT
 import { DiscordTimePopover, type OpenTime } from "@/components/chat/DiscordTimePopover";
 import { openLink } from "@/components/chat/MessageMarkdown";
 import { Text } from "@/components/ui/text";
-import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { useClockStore } from "@/stores/clockStore";
 import { parseDiscordMarkdown, type InlinePart, type MarkdownLine } from "@nexul/client-core/discordMarkdown";
 import { rtlRow, rtlText } from "@/lib/rtl";
@@ -27,9 +26,8 @@ const TimeText = ({ time }: { time: DiscordTime }) => {
 };
 
 const LinkText = ({ url, children }: { url: string; children: ReactNode }) => {
-  const canRead = useAreaAccess();
   return (
-    <Span role="link" onPress={() => openLink(url, canRead)} className="underline">
+    <Span role="link" onPress={() => openLink(url)} className="underline">
       {children}
     </Span>
   );
@@ -40,8 +38,8 @@ const InlineParts = ({ parts }: { parts: InlinePart[] }) => parts.map((part, i) 
 const Inline = ({ part }: { part: InlinePart }) => (
   <>
     {part.kind === "text" && part.text}
-    {part.kind === "mention" && <Span className="font-semibold">{part.text}</Span>}
-    {part.kind === "code" && <Span className="bg-surface-2 font-mono">{part.text}</Span>}
+    {part.kind === "mention" && <Span className="font-medium text-brand">{part.text}</Span>}
+    {part.kind === "code" && <Span className="bg-secondary font-mono">{part.text}</Span>}
     {part.kind === "bold" && (
       <Span className="font-semibold">
         <InlineParts parts={part.parts} />
@@ -106,7 +104,7 @@ interface DiscordMarkdownProps {
 }
 
 // Bot content only; nested spans are bare Text so they inherit the line's size and color.
-export const DiscordMarkdown = ({ text, mentionHandles, textClassName = "text-body leading-[21px]", maxLines }: DiscordMarkdownProps) => {
+export const DiscordMarkdown = ({ text, mentionHandles, textClassName = "text-body leading-[23px] text-soft-foreground", maxLines }: DiscordMarkdownProps) => {
   const [open, setOpen] = useState<OpenTime | null>(null);
   return (
     <OpenTimeContext value={setOpen}>

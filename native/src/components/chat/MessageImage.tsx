@@ -26,9 +26,9 @@ export const MessageImage = ({ src, alt }: MessageImageProps) => {
           accessible
           role="img"
           aria-label={alt || "Image unavailable"}
-          className="h-24 max-w-xs items-center justify-center rounded-md border border-dashed border-border"
+          className="h-24 max-w-xs items-center justify-center rounded-lg bg-card"
         >
-          <Text variant="muted">Image unavailable</Text>
+          <Text className="text-label text-muted-foreground">Image unavailable</Text>
         </View>
       )}
       {!failed && (
@@ -46,7 +46,7 @@ export const MessageImage = ({ src, alt }: MessageImageProps) => {
             onError={() => setFailed(true)}
             onLoad={({ nativeEvent: { source } }) => source.height > 0 && setAspectRatio(source.width / source.height)}
             style={{ aspectRatio, width: Math.min(maxWidth, maxHeight * aspectRatio) }}
-            className="max-w-full rounded-md border border-border"
+            className="max-w-full rounded-lg bg-card"
           />
         </Pressable>
       )}

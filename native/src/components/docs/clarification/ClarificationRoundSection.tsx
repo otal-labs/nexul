@@ -1,12 +1,12 @@
 import { questionRow, type ClarificationRound } from "@nexul/client-core/clarification";
 import { countLine } from "@nexul/client-core/questionChecklist";
-import ChevronDown from "lucide-react-native/icons/chevron-down";
 import { Pressable, View } from "react-native";
 
 import { AnythingElseBox } from "@/components/docs/clarification/AnythingElseBox";
 import { AnythingElseReply } from "@/components/docs/clarification/AnythingElseReply";
 import { ClarificationQuestionForm } from "@/components/docs/clarification/ClarificationQuestionForm";
 import { ClarificationQuestionRow } from "@/components/docs/clarification/ClarificationQuestionRow";
+import { ChevronDown } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
@@ -25,21 +25,21 @@ interface ClarificationRoundSectionProps {
   around: (key: string) => { prevKey: string | null; nextKey: string | null };
 }
 
-// One round as a foldable section of numbered rows, ending with its "Anything else?".
+// One round as a foldable well of numbered rows, ending with its "Anything else?".
 export const ClarificationRoundSection = ({ round, number, current, readOnly, folded, open, onToggleFold, onMove, onDraft, around }: ClarificationRoundSectionProps) => (
-  <View>
+  <View className="overflow-hidden rounded-xl bg-card">
     <Pressable
       role="button"
       aria-expanded={!folded}
       aria-label={`Round ${number}`}
       onPress={onToggleFold}
-      className="min-h-12 flex-row flex-wrap items-center justify-between gap-x-2 border-b border-border py-2 active:bg-accent"
+      className="min-h-12 flex-row flex-wrap items-center justify-between gap-x-2 px-4 py-2 active:bg-accent"
     >
       <View className="flex-row items-center gap-1">
-        <Text role="heading" className="font-semibold">{`Round ${number}`}</Text>
+        <Text role="heading" className="text-label font-medium text-muted-foreground">{`Round ${number}`}</Text>
         <Icon as={ChevronDown} size={16} className={cn("size-4 text-muted-foreground", folded && "-rotate-90")} />
       </View>
-      <Text className="min-w-0 shrink font-mono text-xs leading-snug text-muted-foreground">{countLine(round.questions.map(questionRow))}</Text>
+      <Text className="min-w-0 shrink text-row tabular-nums text-muted-foreground">{countLine(round.questions.map(questionRow))}</Text>
     </Pressable>
     {!folded &&
       round.questions.map((question, i) => (

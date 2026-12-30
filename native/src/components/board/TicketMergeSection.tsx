@@ -1,12 +1,12 @@
 import { useRouter } from "expo-router";
-import GitMerge from "lucide-react-native/icons/git-merge";
 import { View } from "react-native";
 
 import { linkedTicketKey } from "@nexul/client-core/ticketLinks";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { LinkedTicketRow } from "@/components/board/LinkedTicketRow";
-import { SettingsCard } from "@/components/SettingsCard";
+import { Well } from "@/components/Well";
+import { GitMerge } from "@/components/ui/glyphs";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ticketQuery } from "@/hooks/TicketHooks";
@@ -32,7 +32,7 @@ interface TicketMergeSectionProps {
 }
 
 // The merges a ticket takes part in (ADR 0265): where it went, what came into it, and a merge an agent proposed; each
-// write asks first in the merge sheet. A ticket neither merged nor waiting on a proposal offers Merge into.
+// write asks first in the merge sheet. Merging it into another starts from the ticket's … sheet.
 export const TicketMergeSection = ({ ticketId, projectId }: TicketMergeSectionProps) => {
   const router = useRouter();
   const { data: links } = useFetchTicketLinkSet(ticketId);
@@ -49,15 +49,15 @@ export const TicketMergeSection = ({ ticketId, projectId }: TicketMergeSectionPr
   const write = { permission: "tickets:write", projectId, verb: "merge tickets" } as const;
 
   return (
-    <View className="gap-5">
+    <>
       {into && (
-        <SettingsCard title="Merged into">
+        <Well title="Merged into">
           <LinkedTicketRow
             ticket={into}
-            first
+            showKey
             onOpen={open}
             action={
-              <ActionButton {...write} name="Un-merge" variant="outline" size="sm" className="min-h-11"
+              <ActionButton {...write} name="Un-merge" variant="outline" size="sm" hitSlop={4}
                 aria-label={`Un-merge from ${linkedTicketKey(into)}`}
                 onPress={() => sheet({ action: "unmerge", ticketId, projectId, intoId: into.id, intoKey: linkedTicketKey(into), key: "" })}
               >
@@ -65,18 +65,18 @@ export const TicketMergeSection = ({ ticketId, projectId }: TicketMergeSectionPr
               </ActionButton>
             }
           />
-        </SettingsCard>
+        </Well>
       )}
       {from.length > 0 && (
-        <SettingsCard title="Merged from">
-          {from.map((t, i) => (
+        <Well title="Merged from">
+          {from.map((t) => (
             <LinkedTicketRow
               key={t.id}
               ticket={t}
-              first={i === 0}
+              showKey
               onOpen={open}
               action={
-                <ActionButton {...write} name="Un-merge" variant="outline" size="sm" className="min-h-11"
+                <ActionButton {...write} name="Un-merge" variant="outline" size="sm" hitSlop={4}
                   aria-label={`Un-merge ${linkedTicketKey(t)}`}
                   onPress={() => sheet({ action: "unmerge", ticketId: t.id, projectId, intoId: ticketId, intoKey: "this ticket", key: linkedTicketKey(t) })}
                 >
@@ -85,33 +85,27 @@ export const TicketMergeSection = ({ ticketId, projectId }: TicketMergeSectionPr
               }
             />
           ))}
-        </SettingsCard>
+        </Well>
       )}
       {proposed && (
-        <SettingsCard title="Merge proposed into">
-          <LinkedTicketRow ticket={proposed} first onOpen={open} />
-          <View className="flex-row flex-wrap gap-2 border-t border-border px-4 py-3">
-            <ActionButton {...write} name={`Merge into ${linkedTicketKey(proposed)}`} variant="outline" className="grow"
+        <Well title="Merge proposed into">
+          <LinkedTicketRow ticket={proposed} showKey onOpen={open} />
+          <View className="flex-row flex-wrap gap-2 px-4 pb-3 pt-1">
+            <ActionButton {...write} name={`Merge into ${linkedTicketKey(proposed)}`} variant="outline" size="sm" hitSlop={4} className="grow"
               onPress={() => sheet({ action: "merge", ticketId, projectId, intoId: proposed.id, intoKey: linkedTicketKey(proposed) })}
             >
               <Icon as={GitMerge} className="size-4 text-muted-foreground" />
               <Text>Merge into {linkedTicketKey(proposed)}</Text>
             </ActionButton>
-            <ActionButton {...write} name="Dismiss" variant="outline" className="grow"
+            <ActionButton {...write} name="Dismiss" variant="outline" size="sm" hitSlop={4} className="grow"
               aria-label={`Dismiss the proposed merge into ${linkedTicketKey(proposed)}`}
               onPress={() => sheet({ action: "dismiss", ticketId, projectId, intoId: proposed.id, intoKey: linkedTicketKey(proposed) })}
             >
               <Text>Dismiss</Text>
             </ActionButton>
           </View>
-        </SettingsCard>
+        </Well>
       )}
-      {!into && !proposed && (
-        <ActionButton {...write} name="Merge into…" variant="outline" onPress={() => sheet({ action: "merge", ticketId, projectId })}>
-          <Icon as={GitMerge} className="size-4 text-muted-foreground" />
-          <Text>Merge into…</Text>
-        </ActionButton>
-      )}
-    </View>
+    </>
   );
 };

@@ -58,11 +58,46 @@ setUpTests();
 // Screens read the status bar inset; the library's own mock gives every inset as zero.
 jest.mock("react-native-safe-area-context", () => jest.requireActual("react-native-safe-area-context/jest/mock").default);
 
+// A screen's footer asks the navigator whether it has focus, which a screen rendered alone has none of.
+jest.mock("@/components/bar/useHideBar", () => ({ useHideBar: () => undefined }));
+
+// The list draws rows only once it is laid out, which never happens here, so the fake draws its header, every row (or the
+// empty state) and its footer. A test that counts mounted rows brings a fake of its own.
+jest.mock("@legendapp/list/react-native", () => {
+  const { Fragment, createElement, isValidElement } = jest.requireActual("react");
+  const { View } = jest.requireActual("react-native");
+  const part = (it: unknown) => (typeof it === "function" ? createElement(it) : (it ?? null));
+  return {
+    LegendList: (props: Record<string, any>) =>
+      createElement(
+        View,
+        { testID: props.testID, refreshControl: props.refreshControl },
+        isValidElement(props.refreshControl) ? props.refreshControl : null,
+        part(props.ListHeaderComponent),
+        props.data.length === 0 ? part(props.ListEmptyComponent) : null,
+        ...props.data.map((item: unknown, index: number) => createElement(Fragment, { key: props.keyExtractor?.(item, index) ?? index }, props.renderItem({ item, index }))),
+        part(props.ListFooterComponent),
+      ),
+  };
+});
+
 // The WebView is a native view; the fake is a View that keeps its props, so a test reads what the page was given.
 jest.mock("react-native-webview", () => {
   const { createElement } = jest.requireActual("react");
   const { View } = jest.requireActual("react-native");
   return { WebView: (props: object) => createElement(View, { testID: "webview", ...props }) };
+});
+
+// The testing library reads hidden text into a control's name, which no phone does, so a glyph with no label is an empty hidden box here.
+jest.mock("@/components/ui/glyphs", () => {
+  const { createElement } = jest.requireActual("react");
+  const { View } = jest.requireActual("react-native");
+  const glyphs = jest.requireActual("@/components/ui/glyphs");
+  const spoken = ([name, Glyph]: [string, unknown]) => [
+    name,
+    (props: { "aria-label"?: string }) => (props["aria-label"] ? createElement(Glyph, props) : createElement(View, { "aria-hidden": true })),
+  ];
+  return Object.fromEntries((Object.entries(glyphs) as [string, unknown][]).map(spoken));
 });
 
 // findBy and waitFor give up on a wall-clock timer without a last look, so a starved process missed text already on screen at 1s.

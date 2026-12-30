@@ -1,10 +1,14 @@
 import { Text } from "@/components/ui/text";
+import { cn } from "@/lib/utils";
 
-// The solid ink pill for an unread count: a muted pill vanished on the light canvas and a bare number read as a count of items.
-export const UnreadBadge = ({ count }: { count: number }) => (
+// The ember pill for an unread count, the same as the bar's; quiet in a channel, where it counts talk and not something sent to you.
+export const UnreadBadge = ({ count, quiet = false }: { count: number; quiet?: boolean }) => (
   <Text
     aria-label={`${count} unread`}
-    className="min-w-5 overflow-hidden rounded-full bg-foreground px-1.5 text-center font-mono text-micro leading-5 text-background"
+    className={cn(
+      "min-w-[22px] overflow-hidden rounded-full px-1.5 text-center text-micro font-semibold leading-[22px]",
+      quiet ? "bg-secondary text-soft-foreground" : "bg-brand text-brand-foreground",
+    )}
   >
     {count > 99 ? "99+" : count}
   </Text>
