@@ -1,4 +1,4 @@
-import { memo, useContext, type ReactNode } from "react";
+import { memo, useState, useContext, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { interpolate, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { createStore, useStore } from "zustand";
@@ -97,6 +97,8 @@ interface PulledProps {
 
 // The row under the finger, slid aside: behind it the glyph and word of the move it makes, growing in as it is pulled.
 const Pulled = ({ x, icon, label, children }: PulledProps) => {
+  // The move is made as the finger lets go, and the row still slides home over the name of the one it made.
+  const [move] = useState({ icon, label });
   const slid = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   const shown = useAnimatedStyle(() => {
     const progress = Math.min(1, -x.get() / ACTION_WIDTH);
@@ -106,8 +108,8 @@ const Pulled = ({ x, icon, label, children }: PulledProps) => {
     <View className="overflow-hidden">
       <View style={{ width: ACTION_WIDTH }} className="absolute inset-y-0 right-0 items-center justify-center">
         <Animated.View style={shown} className="items-center gap-1">
-          <Icon as={icon} className="size-5 text-soft-foreground" />
-          <Text className="text-micro font-medium text-soft-foreground">{label}</Text>
+          <Icon as={move.icon} className="size-5 text-soft-foreground" />
+          <Text className="text-micro font-medium text-soft-foreground">{move.label}</Text>
         </Animated.View>
       </View>
       <Animated.View style={slid}>{children}</Animated.View>
