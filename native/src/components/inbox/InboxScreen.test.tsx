@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-lib
 
 import { api } from "@/api/client";
 import { InboxScreen, subjectRoute } from "@/components/inbox/InboxScreen";
-import { queryClient } from "@/lib/queryClient";
+import { dispatch } from "@/hooks/useLiveEvents";
 import type { Notification } from "@/models/Notification";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -12,9 +12,22 @@ jest.mock("@/api/client", () => ({
 }));
 
 const mockPush = jest.fn();
+const mockRouter = { push: mockPush };
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => mockRouter,
 }));
+
+// Every row draws one disc each time it renders.
+const mockDiscs = { drawn: 0 };
+jest.mock("@/components/Disc", () => {
+  const { Disc } = jest.requireActual<typeof import("@/components/Disc")>("@/components/Disc");
+  return {
+    Disc: (props: React.ComponentProps<typeof Disc>) => {
+      mockDiscs.drawn += 1;
+      return <Disc {...props} />;
+    },
+  };
+});
 
 const ticketNotification = {
   id: "n1",
@@ -51,13 +64,14 @@ const mockInbox = (notifications: unknown[], permissions: string[] = ["tickets:r
     return Promise.reject(new Error(`unexpected GET ${path}`));
   });
 
-const renderScreen = () => {
+const renderScreen = async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  await render(
     <QueryClientProvider client={client}>
       <InboxScreen />
     </QueryClientProvider>,
   );
+  return client;
 };
 
 beforeEach(() => {
@@ -353,6 +367,20 @@ describe("InboxScreen", () => {
     await fireEvent.press(screen.getByText(/Fix login/));
     expect(mockPush).toHaveBeenLastCalledWith("/board/ticket/t-3", { withAnchor: true });
     expect(jest.mocked(api.get).mock.calls[0]).toEqual(["/api/tickets/t-3"]);
+  });
+
+  test("a new notice renders its own row and no other", async () => {
+    const subjects = ["Fix login", "Add board", "Ship it", "Write docs"].map((title, i) => ({ ...docNotification, id: `d${i}`, subject_id: `doc-${i}`, subject_title: title }));
+    mockInbox(subjects);
+    const client = await renderScreen();
+    await screen.findByText("Write docs");
+    mockInbox([{ ...docNotification, id: "d9", subject_id: "doc-9", subject_title: "Brand new" }, ...subjects]);
+    mockDiscs.drawn = 0;
+
+    await act(async () => dispatch(client)({ topic: "notification.created", type: "event", payload: {} }));
+
+    expect(await screen.findByText("Brand new")).toBeTruthy();
+    expect(mockDiscs.drawn).toBe(1);
   });
 
   test("mark all read marks only the selected workspace read", async () => {

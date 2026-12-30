@@ -12,11 +12,11 @@ import { Screen, ScreenFill } from "@/components/screen/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { CapsuleButton } from "@/components/ui/capsule";
 import { CheckCheck, Inbox, Search } from "@/components/ui/glyphs";
-import { useFetchNotifications, useMarkAllNotificationsRead, useMarkNotificationRead, useMarkNotificationUnread } from "@/hooks/NotificationHooks";
+import { useFetchNotifications, useMarkAllNotificationsRead, useMarkNotificationUnread, useMarkSubjectRead } from "@/hooks/NotificationHooks";
 import { ticketQuery } from "@/hooks/TicketHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { useReadAhead } from "@/lib/readAhead";
-import { noticesAbout, type Notification } from "@/models/Notification";
+import type { Notification } from "@/models/Notification";
 import { WAITING_RUN } from "@/models/Play";
 
 // A notice about a doc's questions opens the doc on them.
@@ -88,20 +88,14 @@ export const InboxScreen = () => {
   const router = useRouter();
   const readAhead = useReadAhead();
   const { data, error, isPending, isRefetching, refetch } = useFetchNotifications();
-  const { mutate: markRead } = useMarkNotificationRead();
+  const readAll = useMarkSubjectRead();
   const { mutate: markUnread } = useMarkNotificationUnread();
   const markAllRead = useMarkAllNotificationsRead();
   const canReadTickets = useAreaAccess()?.("tickets") ?? false;
   const waited = useLoaderShown(isPending);
   const unread = data?.some((n) => !n.read) ?? false;
 
-  // A row stands for every notice about its subject, so reading it reads them all.
-  const readAll = useCallback(
-    (notification: Notification) => {
-      for (const notice of noticesAbout(data ?? [], notification)) if (!notice.read) markRead(notice.id);
-    },
-    [data, markRead],
-  );
+  const unreadAgain = useCallback((notification: Notification) => markUnread(notification.id), [markUnread]);
   const onSelect = useCallback(
     (notification: Notification) => {
       const target = noticeRoute(notification, canReadTickets);
@@ -146,7 +140,7 @@ export const InboxScreen = () => {
             onRefresh={() => void refetch()}
             onSelect={onSelect}
             onMarkRead={readAll}
-            onMarkUnread={(notification) => markUnread(notification.id)}
+            onMarkUnread={unreadAgain}
           />
         </HandOff>
       )}
