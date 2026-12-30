@@ -56,3 +56,8 @@ test("each week's digest keeps its row", () => {
   const digest = (id: string) => notice({ id, kind: "shipped.digest", subject_type: "shipped", subject_id: "p1" });
   expect(noticesAbout([digest("this"), digest("last")], digest("this")).map((n) => n.id)).toEqual(["this"]);
 });
+
+test("a question already read joins the news about its ticket", () => {
+  const rows = [notice({ id: "news" }), notice({ id: "asked", kind: "play.run_waiting" })];
+  expect(noticesAbout(rows, rows[0]!).map((n) => n.id)).toEqual(["news", "asked"]);
+});

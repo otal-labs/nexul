@@ -87,7 +87,7 @@ export const Orbit = ({ size, live = false, plain = false, spinning = false, cla
         </Animated.View>
       )}
       {!spinning && live && !reduced && <Turning size={size} plain={plain} />}
-      {(!lit || reduced) && (
+      {(!(live || spinning) || reduced) && (
         <View style={box}>
           <Moons size={size} plain={plain} live={lit} />
         </View>

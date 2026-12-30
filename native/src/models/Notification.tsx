@@ -30,10 +30,9 @@ const NEWS: ReadonlySet<NotificationKind> = new Set([
   NotificationKind.MemoryUpdated,
 ]);
 
-// The row a notice stands in: news about one thing shares a row, and a run's question shares one with its own reminders.
-// Anything else asks or tells its reader something of its own, so nothing newer may cover it or mark it read.
+// The row a notice stands in: only news shares one, and a run's question once it is read, so nothing newer covers what still asks something of its reader.
 export const noticeKey = (notice: Notification): string => {
-  if (NEWS.has(notice.kind)) return `${notice.subject_type}:${notice.subject_id}`;
+  if (NEWS.has(notice.kind) || (notice.kind === NotificationKind.PlayRunWaiting && notice.read)) return `${notice.subject_type}:${notice.subject_id}`;
   return notice.kind === NotificationKind.PlayRunWaiting ? `${notice.kind}:${notice.subject_id}` : notice.id;
 };
 
