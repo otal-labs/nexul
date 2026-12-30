@@ -40,7 +40,19 @@ export const TicketChips = ({ ticket, status }: { ticket: Ticket; status: BoardS
   const agent = agents?.[ticket.id];
   const canWrite = useActionState({ permission: "tickets:write", projectId: ticket.project_id }).state === "live";
   return (
-    <ChipWell>
+    <ChipWell
+      action={
+        (priority === "" || !agent) &&
+        canWrite && (
+          <Chip
+            leading={<Icon as={Plus} className="size-4 text-muted-foreground" />}
+            aria-label="Set a priority or an agent"
+            className="px-1.5"
+            onPress={() => router.push({ pathname: "/board/ticket-actions", params: { ticketId: ticket.id } })}
+          />
+        )
+      }
+    >
       <TicketStatusChip ticket={ticket} status={status} />
       {priority !== "" && (
         <TicketFieldChip
@@ -73,14 +85,6 @@ export const TicketChips = ({ ticket, status }: { ticket: Ticket; status: BoardS
       {labels.map((label) => (
         <LabelChip key={label} label={label} color={colors?.[label]} />
       ))}
-      {(priority === "" || !agent) && canWrite && (
-        <Chip
-          leading={<Icon as={Plus} className="size-4 text-muted-foreground" />}
-          aria-label="Set a priority or an agent"
-          className="ml-auto px-1.5"
-          onPress={() => router.push({ pathname: "/board/ticket-actions", params: { ticketId: ticket.id } })}
-        />
-      )}
     </ChipWell>
   );
 };
