@@ -121,6 +121,16 @@ describe("StackErrors", () => {
     expect(api.patch).toHaveBeenCalledWith("/api/error-groups/g-1", { status: "open" });
   });
 
+  test("the Archived view never shows the open groups while it is read", async () => {
+    await renderErrors();
+    await screen.findByText(group.title);
+    jest.mocked(api.get).mockReturnValue(new Promise(() => undefined));
+
+    await userEvent.press(screen.getByRole("tab", { name: "Archived" }));
+
+    expect(screen.queryByText(group.title)).toBeNull();
+  });
+
   test("a group's ticket opens from its row", async () => {
     await renderErrors();
 
