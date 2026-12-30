@@ -1,40 +1,67 @@
-import { ScrollView } from "react-native";
+import { LegendList } from "@legendapp/list/react-native";
+import { useCallback, useMemo, useState } from "react";
+import { Pressable } from "react-native";
 
-import type { Conversation, DMLabelContext, UnreadCounts } from "@nexul/client-core/chat";
+import type { Conversation, DMLabelContext } from "@nexul/client-core/chat";
 
-import { ConversationSection } from "@/components/chat/ConversationSection";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { ConversationRow } from "@/components/chat/ConversationRow";
+import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { useScreenList } from "@/components/screen/Screen";
+import { SectionHead } from "@/components/SectionHead";
+import { Text } from "@/components/ui/text";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchChatUnread } from "@/hooks/ChatHooks";
 import { usePersonLookup } from "@/hooks/PeopleHooks";
-import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
-import { groupConversations, type ConversationGroup } from "@/models/Chat";
-
-// Counts only the rows listed here, so a voice channel's unread never shows as a number with no row behind it.
-const unreadLine = (groups: ConversationGroup[], unread: UnreadCounts | undefined) => {
-  const count = groups.flatMap((g) => g.conversations).filter((c) => (unread?.[c.id] ?? 0) > 0).length;
-  return count === 0 ? undefined : `${count} with unread messages`;
-};
+import { conversationRows, type ConversationListRow } from "@/models/Chat";
 
 interface ConversationsFeedProps {
   workspaceId: string | undefined;
   conversations: Conversation[];
+  // A refresh that failed, shown over the rows it could not replace.
+  error: Error | null;
 }
 
-export const ConversationsFeed = ({ workspaceId, conversations }: ConversationsFeedProps) => {
-  const workspace = useSelectedWorkspace();
+// What waits for the viewer first, then each kind; a long kind shows its first rows and mounts the rest when asked.
+export const ConversationsFeed = ({ workspaceId, conversations, error }: ConversationsFeedProps) => {
+  const { progressViewOffset: _, ...list } = useScreenList();
   const { data: me } = useFetchMe(true);
   const { data: unread } = useFetchChatUnread(workspaceId);
   const resolvePerson = usePersonLookup(workspaceId);
-  const groups = groupConversations(conversations);
-  const dmCtx: DMLabelContext = { currentUserId: me?.user.id, resolvePerson };
+  const [opened, setOpened] = useState<string[]>([]);
+  const rows = useMemo(() => conversationRows(conversations, unread, opened), [conversations, unread, opened]);
+  const meId = me?.user.id;
+  const dmCtx = useMemo<DMLabelContext>(() => ({ currentUserId: meId, resolvePerson }), [meId, resolvePerson]);
+
+  const renderItem = useCallback(
+    ({ item }: { item: ConversationListRow }) => (
+      <>
+        {item.kind === "head" && <SectionHead trailing={item.count === undefined ? undefined : String(item.count)}>{item.title}</SectionHead>}
+        {item.kind === "conversation" && <ConversationRow conversation={item.conversation} unreadCount={item.unread} dmCtx={dmCtx} />}
+        {item.kind === "more" && (
+          <Pressable
+            role="button"
+            aria-label={`${item.hidden} more in ${item.title}`}
+            onPress={() => setOpened((now) => [...now, item.title])}
+            className="min-h-12 justify-center pl-16 pr-5 active:bg-accent"
+          >
+            <Text className="text-label font-medium text-muted-foreground">{`${item.hidden} more`}</Text>
+          </Pressable>
+        )}
+      </>
+    ),
+    [dmCtx],
+  );
 
   return (
-    <ScrollView className="flex-1" contentContainerClassName="pb-6">
-      <ScreenHeader eyebrow={workspace?.name} title="Chat" meta={unreadLine(groups, unread)} />
-      {groups.map((group) => (
-        <ConversationSection key={group.title} group={group} unread={unread} dmCtx={dmCtx} />
-      ))}
-    </ScrollView>
+    <LegendList
+      {...list}
+      className="flex-1"
+      data={rows}
+      keyExtractor={(row) => row.key}
+      getItemType={(row) => row.kind}
+      estimatedItemSize={48}
+      ListHeaderComponent={error ? <ErrorDisplay error={error} /> : null}
+      renderItem={renderItem}
+    />
   );
 };

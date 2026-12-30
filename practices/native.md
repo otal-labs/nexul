@@ -239,11 +239,15 @@ as written. In particular:
   one off, for an answer with a secret or an address that is a credential in it,
   something live, or an answer that is wrong and not merely old when shown late, a
   row an edit sends back whole included. `hooks/liveTopics.test.ts` lists those with
-  the reason for each. A list that also holds rows still being sent gives `kept` a
-  function that leaves them out, as the chat thread does. `isFetched` is false until
-  the server has answered this launch, so an effect that acts on what the server says
-  now (marking a thread read) waits for it, and a gate that only needs data asks for
-  `data` first. Outside a screen, `fetchQuery` reads a kept answer again and
+  the reason for each. Read the server's struct before keeping one, not the phone's
+  type: where it sends a value, a log or an address the phone doesn't show, `kept` is
+  `only<T>({...})`, which names every field and leaves out the rest. The same function
+  drops rows still being sent, as the chat thread's does. What the screen says without
+  those fields must still be true. An answer that says what the
+  viewer may do has `narrows`, which drops everything kept when it grants less. An
+  effect that acts on what the server says now (marking a thread read) waits for
+  `useServerAnswered(queryKey)`, since `isFetched` is also true after a failed read or a
+  patch; a gate that only needs data asks for `data` first. Outside a screen, `fetchQuery` reads a kept answer again and
   `ensureQueryData` doesn't.
 - A row that opens a record starts its read on the press: `useReadAhead()` with the
   definition's options, before `router.push`, and the screen joins that request. On

@@ -26,7 +26,7 @@ export const RedeployScreen = () => {
       busyLabel="Redeploying…"
       onPress={() => deploy.mutate({ stackId, image }, { onSuccess: () => router.back() })}
     >
-      <Text className="rounded-md bg-surface-2 px-3 py-2.5 font-mono text-xs" numberOfLines={1}>
+      <Text className="rounded-lg bg-popover-card px-4 py-3 font-mono text-row" numberOfLines={1}>
         {image}
       </Text>
     </ConfirmSheet>

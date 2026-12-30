@@ -13,7 +13,7 @@ jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn(), patch
 
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
-  Stack: { Screen: () => null },
+  useRouter: () => ({ back: jest.fn() }),
   useLocalSearchParams: () => mockParams,
 }));
 

@@ -14,14 +14,14 @@ export const DocCommentLine = ({ message }: { message: Message }) => {
   return (
     <View className="gap-0.5">
       <View className="flex-row items-center gap-2">
-        <Text numberOfLines={1} className="shrink text-row font-semibold">
+        <Text numberOfLines={1} className="shrink text-label font-semibold">
           {name}
         </Text>
-        <Text className="font-mono text-micro text-muted-foreground">
+        <Text className="text-row tabular-nums text-muted-foreground">
           <RelativeTime iso={message.created_at} />
         </Text>
       </View>
-      <Text className="text-body leading-5">{message.body}</Text>
+      <Text className="text-body leading-[23px] text-soft-foreground">{message.body}</Text>
     </View>
   );
 };

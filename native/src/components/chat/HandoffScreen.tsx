@@ -1,11 +1,11 @@
-import { Stack, useLocalSearchParams } from "expo-router";
-import { View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 
 import { isNotFound } from "@/api/errors";
 import { HandoffConversation } from "@/components/chat/HandoffConversation";
-import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { EmptyState } from "@/components/EmptyState";
+import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { Screen, ScreenFill } from "@/components/screen/Screen";
+import { RecordSkeleton } from "@/components/Skeleton";
 import { useFetchMessages } from "@/hooks/ChatHooks";
 
 type HandoffParams = { id: string; conversationId: string; messageId: string };
@@ -17,12 +17,15 @@ export const HandoffScreen = () => {
   const messages = isNotFound(error) ? undefined : data;
   const handoff = messages?.find((m) => m.id === messageId)?.handoffs?.find((h) => h.id === id);
   return (
-    <View className="flex-1 bg-background">
-      <Stack.Screen options={{ title: handoff?.title ?? "Hand-off" }} />
-      {isPending && <LoadingDisplay />}
-      {error && <ErrorDisplay error={error} notFound="This conversation doesn't exist or was deleted." />}
-      {messages && !handoff && <EmptyState size="compact" title="This hand-off is gone" message="It is no longer on the reply that started it." />}
+    <Screen title={handoff?.title ?? "Hand-off"}>
+      {!handoff && (
+        <ScreenFill>
+          {isPending && <RecordSkeleton message="Loading the hand-off" />}
+          {error && <ErrorDisplay error={error} notFound="This conversation doesn't exist or was deleted." />}
+          {messages && !error && <EmptyState title="This hand-off is gone" message="It is no longer on the reply that started it." />}
+        </ScreenFill>
+      )}
       {handoff && <HandoffConversation key={handoff.id} handoff={handoff} />}
-    </View>
+    </Screen>
   );
 };

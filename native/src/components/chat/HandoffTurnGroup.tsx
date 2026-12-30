@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { interpolate, useAnimatedStyle } from "react-native-reanimated";
-import { useCSSVariable } from "uniwind";
 
 import { formatElapsed, groupSteps, listedAct, liveStepLabel, runDirectory, turnOutcome, turnPhrase, turnSpanSeconds, type TurnOutcome, type AgentStep } from "@nexul/client-core/agentSteps";
 
@@ -11,6 +10,7 @@ import { ChevronRight, CircleCheck, CircleDashed, TriangleAlert } from "@/compon
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useEntrance, useReducedMotion } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 
 interface HandoffTurnGroupProps {
   entries: AgentStep[];
@@ -49,7 +49,6 @@ const Reveal = ({ children }: { children: ReactNode }) => {
 // the fold resets when the turn finishes.
 export const HandoffTurnGroup = ({ entries, running, from, until }: HandoffTurnGroupProps) => {
   const [open, setOpen] = useState(running);
-  const [muted] = useCSSVariable(["--color-muted-foreground"]);
   const title = running ? liveStepLabel(entries) : worked(turnSpanSeconds(entries, until, from));
   const phrase = sentence(turnPhrase(entries));
   const root = runDirectory(entries);
@@ -63,20 +62,20 @@ export const HandoffTurnGroup = ({ entries, running, from, until }: HandoffTurnG
         aria-expanded={open}
         aria-label={phrase === "" ? title : `${title}, ${phrase}`}
         onPress={() => setOpen(!open)}
-        className="min-h-11 flex-row items-center gap-2.5 rounded-md px-1 active:bg-accent"
+        className="min-h-11 flex-row items-center gap-2.5 active:opacity-60"
       >
         <TurnGlyph outcome={turnOutcome(entries, running)} />
         <View className="min-w-0 flex-1">
-          <Text numberOfLines={1} className={running ? "text-sm text-muted-foreground" : "text-sm font-medium"}>
+          <Text numberOfLines={1} className={cn("text-label", running ? "text-muted-foreground" : "font-medium")}>
             {title}
           </Text>
-          {phrase !== "" && <Text className="text-xs text-muted-foreground">{phrase}</Text>}
+          {phrase !== "" && <Text className="text-row text-muted-foreground">{phrase}</Text>}
         </View>
-        <ChevronRight color={String(muted)} size={14} style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }} />
+        <Icon as={ChevronRight} className="size-3.5 text-muted-foreground" style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }} />
       </Pressable>
       {open && entries.length > 0 && (
         <Reveal>
-          <View className="mb-2 ml-[11px] mt-1 border-l border-border pl-[18px]">
+          <View className="mb-2 ml-2 mt-0.5 border-l border-border pl-[18px]">
             {groups.map((group, i) => (
               <HandoffStepGroup key={`${group.act}-${i}`} group={group} root={root} running={running} bare={bare} />
             ))}

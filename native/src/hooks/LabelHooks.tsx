@@ -13,6 +13,7 @@ const labelColorsQuery = defineQuery({
     api.post<Record<string, string>>("/api/tickets/labels/colors", { project_id: projectId, labels }),
   ),
   refreshes: { "ticket.label_colors_changed": { key: (p) => p.project_id } },
+  wordKeys: true,
 });
 
 // A ticket's labels with a colour of their own; one without takes a hue from its name.

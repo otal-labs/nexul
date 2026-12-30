@@ -44,7 +44,7 @@ export const useSessionStore = create<SessionStore>((set) => ({
     sessionToken = token;
     // A request answered while signed out may have written the last account's data after signOut cleared it.
     queryClient.getQueryCache().clear();
-    dropAnswers();
+    dropAnswers(queryClient);
     keepAnswersOf({ host, token });
     useChatDraftStore.setState({ drafts: {} });
     set({ host, signedIn: true });
@@ -53,7 +53,7 @@ export const useSessionStore = create<SessionStore>((set) => ({
     sessionToken = null;
     // Before anything renders signed out, which could read an answer back in.
     keepAnswersOf(null);
-    dropAnswers();
+    dropAnswers(queryClient);
     set({ host: null, signedIn: false });
     queryClient.clear();
     forgetSecret(TOKEN_KEY);

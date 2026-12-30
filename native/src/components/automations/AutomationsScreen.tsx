@@ -1,77 +1,92 @@
+import { LegendList } from "@legendapp/list/react-native";
 import { automationTrigger } from "@nexul/client-core/automationRun";
-import { Stack, useRouter } from "expo-router";
-import { Pressable, ScrollView, View } from "react-native";
+import { useRouter } from "expo-router";
+import { memo, useCallback } from "react";
 
-import { EmptyRow } from "@/components/EmptyRow";
+import { Dot } from "@/components/Dot";
+import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RefreshList } from "@/components/RefreshList";
-import { ScreenHeader } from "@/components/ScreenHeader";
-import { Well } from "@/components/Well";
-import { StatusTile } from "@/components/StatusTile";
+import { Row } from "@/components/Row";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenFill, useScreenList } from "@/components/screen/Screen";
+import { Skeleton } from "@/components/Skeleton";
 import { Workflow } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
-import { useFetchAutomations } from "@/hooks/AutomationHooks";
-import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
-import { cn } from "@/lib/utils";
+import { automationQuery, useFetchAutomations } from "@/hooks/AutomationHooks";
+import { useReadAhead } from "@/lib/readAhead";
 import { automationStateLabel, type Automation } from "@/models/Automation";
 
-// Stopped with its creator's account reads amber, on with a last run that failed red, on otherwise green; an off one has no dot and a dashed tile.
+const lastRunFailed = (a: Automation) => a.enabled && !a.creator_inactive && !!a.last_run && a.last_run.outcome !== "success";
+
+// Stopped with its creator's account reads amber, on with a last run that failed red, on otherwise green, off grey.
 const stateDot = (a: Automation) => {
-  if (!a.enabled) return undefined;
-  if (a.creator_inactive) return "bg-warning";
-  return a.last_run && a.last_run.outcome !== "success" ? "bg-destructive" : "bg-success";
+  if (!a.enabled) return "bg-faint";
+  if (a.creator_inactive) return "bg-warning-mark";
+  return lastRunFailed(a) ? "bg-destructive" : "bg-success";
 };
 
-const AutomationRow = ({ automation: a, first }: { automation: Automation; first: boolean }) => {
-  const router = useRouter();
+const AutomationRowView = ({ automation: a, onOpen }: { automation: Automation; onOpen: (id: string) => void }) => {
   const trigger = automationTrigger(a.subscriptions, !!a.run_inputs);
   const state = automationStateLabel(a);
+  // On is what the green dot says; anything else is worth its words.
+  const why = (lastRunFailed(a) && "Last run failed") || (state !== "On" && state);
   return (
-    <Pressable
-      role="button"
-      aria-label={`${a.name}, ${state}, ${trigger}`}
-      onPress={() => router.push(`/more/automations/${a.id}`)}
-      className={cn("min-h-[64px] flex-row items-center gap-3 px-4 py-3 active:bg-accent", !first && "border-t border-border")}
-    >
-      <StatusTile icon={Workflow} dot={stateDot(a)} dashed={!a.enabled} />
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text numberOfLines={1} className={cn("text-body font-medium", !a.enabled && "font-normal text-muted-foreground")}>
-          {a.name}
-        </Text>
-        <Text numberOfLines={1} className="font-mono text-xs text-muted-foreground">
-          {`${state} · ${trigger}`}
-        </Text>
-      </View>
-    </Pressable>
+    <Row
+      aria-label={[a.name, state, lastRunFailed(a) && "last run failed", trigger].filter(Boolean).join(", ")}
+      quiet={!a.enabled}
+      leading={<Dot className={stateDot(a)} />}
+      title={a.name}
+      sub={[why, trigger].filter(Boolean).join(" · ")}
+      onPress={() => onOpen(a.id)}
+    />
+  );
+};
+
+const AutomationRow = memo(AutomationRowView);
+
+const AutomationFeed = ({ automations, refreshing, onRefresh }: { automations: Automation[]; refreshing: boolean; onRefresh: () => void }) => {
+  const router = useRouter();
+  const readAhead = useReadAhead();
+  const { progressViewOffset, ...list } = useScreenList();
+  const open = useCallback(
+    (id: string) => {
+      readAhead(automationQuery.options(id));
+      router.push(`/more/automations/${id}`);
+    },
+    [readAhead, router],
+  );
+  const renderItem = useCallback(({ item }: { item: Automation }) => <AutomationRow automation={item} onOpen={open} />, [open]);
+  return (
+    <LegendList
+      {...list}
+      className="flex-1"
+      data={automations}
+      keyExtractor={(a) => a.id}
+      estimatedItemSize={56}
+      ListHeaderComponent={<RecordTitle title="Automations" meta="Code that runs on the workspace's events" />}
+      ListFooterComponent={<Text className="px-5 py-3 text-row text-muted-foreground">Creating, editing and switching automations on or off stay on the web.</Text>}
+      renderItem={renderItem}
+      refreshControl={<RefreshList refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={progressViewOffset} />}
+    />
   );
 };
 
 // The workspace's automations, read-only: what each hears and whether it's on; creating, editing and switching stay on the web.
 export const AutomationsScreen = () => {
-  const workspace = useSelectedWorkspace();
   const { data, error, isPending, isRefetching, refetch } = useFetchAutomations();
+  const listed = !!data && data.length > 0;
   return (
-    <ScrollView
-      className="flex-1 bg-background"
-      contentContainerClassName="pb-8"
-      refreshControl={<RefreshList refreshing={isRefetching} onRefresh={() => void refetch()} />}
-    >
-      <Stack.Screen options={{ title: "Automations" }} />
-      <ScreenHeader eyebrow={workspace?.name} title="Automations" meta="Code that runs on the workspace's events" className="pt-2" />
-      <View className="gap-6 px-4">
-        {isPending && <LoadingDisplay message="Loading automations" />}
-        {error && <ErrorDisplay error={error} notFound="You can't see this workspace's automations." className="px-0" />}
-        {data && data.length === 0 && <EmptyRow message="No automations yet. Add one on the web, under Automations." />}
-        {data && data.length > 0 && (
-          <Well>
-            {data.map((a, i) => (
-              <AutomationRow key={a.id} automation={a} first={i === 0} />
-            ))}
-          </Well>
-        )}
-        {data && <Text className="px-1 text-row text-muted-foreground">Creating, editing and switching automations on or off stay on the web.</Text>}
-      </View>
-    </ScrollView>
+    <Screen title="Automations">
+      {!listed && (
+        <ScreenFill>
+          <RecordTitle title="Automations" meta="Code that runs on the workspace's events" />
+          {isPending && <Skeleton message="Loading automations" mark={9} sub />}
+          {error && <ErrorDisplay error={error} notFound="You can't see this workspace's automations." />}
+          {data && !error && <EmptyState icon={Workflow} title="No automations yet" message="Add one on the web, under Automations." />}
+        </ScreenFill>
+      )}
+      {listed && <AutomationFeed automations={data} refreshing={isRefetching} onRefresh={() => void refetch()} />}
+    </Screen>
   );
 };

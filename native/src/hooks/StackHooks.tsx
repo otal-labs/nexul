@@ -12,6 +12,7 @@ import type { StackStats } from "@nexul/client-core/stackStats";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
+import { only, type Parts } from "@/lib/keptParts";
 import { defineQuery } from "@/lib/liveQuery";
 import type { Container, Deploy, Stack } from "@/models/Stack";
 import type { StackChecks } from "@/models/StackCheck";
@@ -26,12 +27,28 @@ export const getStackStatsKey = "getStackStats";
 export const getStackCatalogKey = "getStackCatalog";
 export const getStackOwnershipKey = "getStackOwnership";
 
+// Whoever may write a stack is sent the values of its variables and its rules' overrides, which nothing on the phone reads: they
+// are left out as the answer lands, so not even the cache holds them.
+const stackParts: Parts<Stack> = {
+  id: true, project_id: true, derived_from: true, name: true, slug: true, machine: true, strategy: true, managed: true, secrets_changed: true, created_at: true, updated_at: true,
+  build_source: { repo_owner: true, repo_name: true },
+  runbooks: { doc_id: true, title: true, snippet: true },
+  outages: { id: true, service: true, container: true, started_at: true, exit_code: true, oom: true, restart_count: true },
+  degraded: { id: true, service: true, container: true, started_at: true, output: true, ended_at: true, ended_by: true },
+};
+const readStack = only<Stack>(stackParts);
+const readStacks = only<Stack[]>(stackParts);
+
+// What a healthcheck last printed is a log, which is never kept.
+const withoutOutput = (stack: Stack): Stack => ({ ...stack, ...(stack.degraded && { degraded: stack.degraded.map(({ output: _output, ...episode }) => episode) }) });
+
 const stacksQuery = defineQuery({
   key: getStacksKey,
-  fetch: (workspaceId: string | undefined) =>
-    api.get<Stack[]>(`/api/stacks?workspace_id=${encodeURIComponent(workspaceId ?? "")}`),
+  fetch: async (workspaceId: string | undefined) =>
+    readStacks(await api.get<Stack[]>(`/api/stacks?workspace_id=${encodeURIComponent(workspaceId ?? "")}`)),
   // A stack carries its machine by name.
   refreshes: { "machine.updated": "all", "service.created": "all", "service.updated": "all", "service.deleted": "all" },
+  kept: (stacks) => readStacks(stacks).map(withoutOutput),
 });
 
 export const useFetchStacks = () => {
@@ -63,6 +80,11 @@ const catalogQuery = defineQuery({
     "deploy.status_changed": "all",
   },
   untilPushed: true,
+  // How a repository is built can have a token typed into its command.
+  kept: only<CatalogEntry[]>({
+    id: true, project_id: true, name: true, machine: true, owner: true, health: true, last_deploy: true, last_deploy_hidden: true, open_tickets: true, runbooks: true, scorecard: true,
+    build_source: { repo_owner: true, repo_name: true },
+  }),
 });
 
 export const useFetchCatalog = () => {
@@ -73,7 +95,7 @@ export const useFetchCatalog = () => {
 // The read carries the stack's open outages and error-rate episode, so a service going down, coming back or turning unhealthy and the error rate crossing or recovering refetch the stack they name, and so do a change in the value of a secret it references and a runbook linked or unlinked.
 export const stackQuery = defineQuery({
   key: getStackKey,
-  fetch: (id: string | undefined) => api.get<Stack>(`/api/stacks/${id}`),
+  fetch: async (id: string | undefined) => readStack(await api.get<Stack>(`/api/stacks/${id}`)),
   refreshes: {
     "machine.updated": "all",
     "service.container_stopped": { key: (p) => p.stack_id },
@@ -93,6 +115,7 @@ export const stackQuery = defineQuery({
     },
     "doc.folder.deleted": "all",
   },
+  kept: (stack) => withoutOutput(readStack(stack)),
 });
 
 export const useFetchStack = (id: string | undefined) => useQuery({ ...stackQuery.options(id), enabled: !!id });
@@ -120,6 +143,7 @@ const stackChecksQuery = defineQuery({
     "stack.check_recovered": { key: (p) => p.stack_id },
     "stack.check_switched_off": { key: (p) => p.stack_id },
   },
+  kept: only<StackChecks>({ checks: { id: true, name: true, enabled: true, failing_since: true } }),
 });
 
 export const useFetchStackChecks = (stackId: string | undefined) =>
@@ -186,6 +210,8 @@ export const useFetchStackDeployHistory = (stackId: string | undefined) =>
 export interface StackWithLatestDeploy {
   stack: Stack;
   latest: Deploy | undefined;
+  // Its deploys could not be read, so nothing is said about them.
+  unread?: boolean;
 }
 
 // The stack list's status dot and last-deploy time need each stack's latest deploy, which /api/stacks doesn't
@@ -199,13 +225,12 @@ export const useFetchStacksWithLatestDeploy = () => {
   });
 
   const isPending = stacks.isPending || results.some((r) => r.isPending);
-  const error = stacks.error ?? results.find((r) => r.error)?.error;
   const data: StackWithLatestDeploy[] | undefined =
-    stacks.data && results.every((r) => r.data)
-      ? stacks.data.map((stack, i) => ({ stack, latest: latestDeploy(results[i]?.data?.items) }))
+    stacks.data && results.every((r) => r.data ?? r.error)
+      ? stacks.data.map((stack, i) => ({ stack, latest: latestDeploy(results[i]?.data?.items), unread: !results[i]?.data }))
       : undefined;
 
-  return { data, isPending, error };
+  return { data, isPending, error: stacks.error };
 };
 
 // The runner's pre-built-image path only knows the run strategy: it removes the container and runs the image

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { AREA_PERMISSION, projectPermissions, type Area, type MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
 import { api } from "@/api/client";
+import { grantsLess } from "@/lib/keptAnswers";
 import { defineQuery } from "@/lib/liveQuery";
 import type { Workspace } from "@/models/Workspace";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -16,6 +17,7 @@ export const workspacesQuery = defineQuery({
   fetch: () => api.get<Workspace[]>("/api/workspaces"),
   refreshes: { "workspace.updated": "all", "workspace.archived": "all", "workspace.restored": "all" },
   untilPushed: true,
+  narrows: (before, after) => grantsLess(before.map((w) => w.id), after.map((w) => w.id)),
 });
 
 export const useFetchWorkspaces = () => useQuery(workspacesQuery.options());
@@ -31,6 +33,15 @@ export const useCurrentWorkspaceId = (): string | undefined => useSelectedWorksp
 
 export const getMyRoleKey = "getMyRole";
 
+const roleNarrows = (before: MyWorkspaceInfo, after: MyWorkspaceInfo): boolean =>
+  grantsLess(before.permissions, after.permissions) ||
+  (before.projects ?? []).some((held) => grantsLess([held.project_id, ...held.actions], grantedIn(after, held.project_id)));
+
+const grantedIn = ({ projects }: MyWorkspaceInfo, projectId: string): string[] => {
+  const held = projects?.find((project) => project.project_id === projectId);
+  return held ? [held.project_id, ...held.actions] : [];
+};
+
 // Shared with push routing, which checks a tapped ticket's workspace outside any screen. A role frame names no holder,
 // so the viewer's own permissions in that workspace refetch and every gate follows them; a rule for a role names no
 // workspace, so every workspace's refetch.
@@ -39,6 +50,7 @@ export const myRoleQuery = defineQuery({
   fetch: (workspaceId: string | undefined) => api.get<MyWorkspaceInfo>(`/api/workspaces/${workspaceId}/me`),
   refreshes: { "role.updated": { key: (p) => p.workspace_id }, "access.grant.changed": "all" },
   untilPushed: true,
+  narrows: roleNarrows,
 });
 
 // A screen opened from another workspace's notice names that workspace; everything else reads the selected one.

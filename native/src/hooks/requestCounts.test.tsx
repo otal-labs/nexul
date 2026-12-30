@@ -5,6 +5,7 @@ import { AppState } from "react-native";
 
 import { api } from "@/api/client";
 import { fetchAbout } from "@/api/connect";
+import { ApiError } from "@/api/errors";
 import { BoardScreen } from "@/components/board/BoardScreen";
 import { TicketScreen } from "@/components/board/TicketScreen";
 import { ChatListScreen } from "@/components/chat/ChatListScreen";
@@ -37,7 +38,6 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => jest.requireActual<typeof import("react")>("react").useContext(mockParams),
   Stack: { Screen: () => null },
 }));
-jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
 jest.mock("react-native-enriched-markdown", () => jest.requireActual("react-native-enriched-markdown/jest"));
 
 // Jest has no layout pass, so the list renders the slice of rows a scroll position would mount, and scrollTo moves it.
@@ -165,6 +165,7 @@ const responses: Record<string, unknown> = {
     { id: "s-1", project_id: "p-1", name: "api", machine: "box-1", strategy: "run", managed: true },
     { id: "s-2", project_id: "p-1", name: "worker", machine: "box-1", strategy: "run", managed: true },
   ],
+  "/api/stacks/catalog?workspace_id=ws-1": [],
   "/api/plays/queue?target_type=ticket&target_id=t-1": { items: [] },
   "/api/plays/runs/active?target_type=ticket&project_id=p-1": { play_labels: { "t-1": "Implement" } },
   "/api/plays/runs?target_type=ticket&target_id=t-1&steps=last": [run("r-1")],
@@ -295,6 +296,37 @@ describe("a cold start with every answer kept", () => {
   });
 });
 
+const readsOfThread = () => jest.mocked(api.post).mock.calls.map(([path]) => path).filter((path) => path === "/api/chat/conversations/c1/read");
+
+// What came since the thread was kept is not on screen until the server answers, so neither a failed read nor a frame marks it read.
+test("a kept thread is marked read by the server's answer alone", async () => {
+  const THREAD = "/api/chat/conversations/c1/messages?limit=100";
+  const first = await renderKeptSession();
+  await waitFor(() => expect(first.client.isFetching()).toBe(0));
+  jest.mocked(AppState.addEventListener).mock.calls.forEach(([, change]) => change("background"));
+  await first.unmount();
+  first.client.clear();
+  jest.mocked(api.post).mockClear();
+  const answer = async (path: string) => responses[path];
+  get.mockImplementation(async (path: string) => {
+    if (path === THREAD) throw new ApiError(500, null, "failed");
+    return answer(path);
+  });
+
+  const { client } = await renderKeptSession();
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(screen.getByText("message 39")).toBeTruthy();
+  expect(readsOfThread()).toEqual([]);
+  await act(async () => upsertCachedMessage(client, { ...message(41), author_id: "ana" }));
+  expect(readsOfThread()).toEqual([]);
+
+  get.mockImplementation(answer);
+  await act(async () => void (await client.refetchQueries({ queryKey: ["getChatMessages", "c1"] })));
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(readsOfThread()).toHaveLength(1);
+  emptyPhone();
+});
+
 describe("requests a session sends", () => {
   // Every query any mounted screen holds refetches once: the socket was closed in the background, so it may be behind.
   test("coming back to the foreground refetches each open read once", async () => {
@@ -307,7 +339,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(34);
+    expect(gets).toHaveLength(35);
     expect(jest.mocked(fetchAbout).mock.calls.length - aboutBefore).toBe(1);
   });
 
@@ -322,7 +354,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(35);
+    expect(gets).toHaveLength(36);
     expect(gets).toContain("/api/ticket-views?project_id=p-1");
   });
 
@@ -477,7 +509,7 @@ describe("requests a session sends", () => {
     const gets = await requestsDuring(client, () => dispatch(client)(roleFrame("r-member")));
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(34);
+    expect(gets).toHaveLength(35);
   });
 
   const unreadPath = "/api/chat/unread?workspace_id=ws-1";

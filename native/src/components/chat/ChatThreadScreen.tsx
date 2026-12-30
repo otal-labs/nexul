@@ -1,88 +1,93 @@
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
-import { KeyboardAvoidingView, Pressable, View } from "react-native";
-import { useCSSVariable } from "uniwind";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { View } from "react-native";
 
 import { isNotFound } from "@/api/errors";
+import { CalendarTitleContext } from "@/components/chat/calendarTitle";
 import { ChatComposer } from "@/components/chat/ChatComposer";
-import { ChatThreadTitle } from "@/components/chat/ChatThreadTitle";
 import { HuddleRow, HuddleStartButton } from "@/components/chat/HuddleRow";
 import { MessageList } from "@/components/chat/MessageList";
 import { ScheduledMessagesLine } from "@/components/chat/ScheduledMessagesLine";
+import { ThreadName, useThreadName } from "@/components/chat/ThreadName";
+import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { HandOff, useLoaderShown } from "@/components/HandOff";
-import { EmptyState } from "@/components/EmptyState";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { Bot, MessagesSquare } from "@/components/ui/glyphs";
-import { useFetchMessages, useMarkThreadRead } from "@/hooks/ChatHooks";
-import { useAreaAccess } from "@/hooks/WorkspaceHooks";
+import { KeyboardRoom } from "@/components/screen/KeyboardRoom";
+import { Screen, ScreenFill } from "@/components/screen/Screen";
+import { Skeleton } from "@/components/Skeleton";
+import { CapsuleButton, FLOAT } from "@/components/ui/capsule";
+import { Ellipsis, MessagesSquare } from "@/components/ui/glyphs";
+import { messagesQuery, useFetchMessages, useMarkThreadRead } from "@/hooks/ChatHooks";
+import { useServerAnswered } from "@/lib/keptAnswers";
+import { cn } from "@/lib/utils";
 import { useMessageEditStore } from "@/stores/messageEditStore";
 
-// Bots shows to anyone who may read them; creating and changing one is gated on its own screen.
-const BotsButton = ({ conversationId }: { conversationId: string }) => {
-  const router = useRouter();
-  const can = useAreaAccess();
-  const [foreground] = useCSSVariable(["--color-foreground"]);
-  if (!can?.("bots")) return null;
+interface ThreadFootProps {
+  conversationId: string;
+  name: string;
+  // A refresh that failed while older messages stay up.
+  error: Error | null;
+}
+
+// What floats over the thread's end, within a thumb's reach: the huddle, your scheduled messages, then the composer.
+const ThreadFoot = ({ conversationId, name, error }: ThreadFootProps) => {
+  const editing = useMessageEditStore((s) => (s.editing?.conversationId === conversationId ? s.editing : null));
   return (
-    <Pressable
-      role="button"
-      aria-label="Bots"
-      onPress={() => router.push({ pathname: "/chat/bots/[id]", params: { id: conversationId } })}
-      className="h-11 w-11 items-center justify-center rounded-md active:bg-accent"
-    >
-      <Bot color={String(foreground)} size={20} />
-    </Pressable>
+    <View pointerEvents="box-none" className="-mx-1.5 flex-1 gap-2">
+      {error && <ErrorDisplay error={error} className={cn("rounded-2xl px-4 py-2.5", FLOAT)} />}
+      <HuddleRow conversationId={conversationId} />
+      <ScheduledMessagesLine conversationId={conversationId} />
+      <ChatComposer key={editing?.messageId ?? "new"} conversationId={conversationId} name={name} editing={editing} />
+    </View>
   );
 };
 
-const headerActions = (conversationId: string) =>
-  function ThreadHeaderActions() {
-    return (
-      <View className="flex-row">
-        <HuddleStartButton conversationId={conversationId} />
-        <BotsButton conversationId={conversationId} />
-      </View>
-    );
-  };
-
 export const ChatThreadScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data, error, isPending, isFetched } = useFetchMessages(id);
+  const router = useRouter();
+  const { data, error, isPending } = useFetchMessages(id);
+  const answered = useServerAnswered(messagesQuery.options(id).queryKey);
   const waited = useLoaderShown(isPending);
   // A refetch keeps the last messages; a thread that is gone (deleted, or a private channel the viewer left) drops them.
   const gone = isNotFound(error);
   const messages = gone ? undefined : data;
   const latest = messages?.at(-1);
   // Messages kept from an earlier launch say nothing of what came since, so the thread is read once the server has answered.
-  useMarkThreadRead(id, !isFetched || latest?.pending ? undefined : latest?.id);
-  // Edge-to-edge Android never resizes the window for the keyboard, and this view's frame starts below the header.
-  const headerHeight = useHeaderHeight();
-  const editing = useMessageEditStore((s) => (s.editing?.conversationId === id ? s.editing : null));
+  useMarkThreadRead(id, !answered || latest?.pending ? undefined : latest?.id);
+  const { name, kind } = useThreadName(id);
   return (
-    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} className="flex-1 bg-background">
-      <Stack.Screen options={{ headerRight: gone ? () => null : headerActions(id) }} />
-      <ChatThreadTitle conversationId={id}>
-        {!gone && <HuddleRow conversationId={id} />}
-        {isPending && <LoadingDisplay message="Loading messages" />}
-        {error && (
-          <View className="flex-1 px-4">
-            <ErrorDisplay error={error} className="px-0" notFound="This conversation doesn't exist or was deleted." />
-          </View>
-        )}
-        {messages && messages.length === 0 && (
-          <View className="flex-1 justify-center">
-            <EmptyState size="compact" icon={MessagesSquare} title="No messages yet" message="Say the first thing; everyone in here sees it." />
-          </View>
-        )}
-        {messages && messages.length > 0 && (
-          <HandOff after={waited}>
-            <MessageList messages={messages} />
-          </HandOff>
-        )}
-      </ChatThreadTitle>
-      {!gone && <ScheduledMessagesLine conversationId={id} />}
-      {!gone && <ChatComposer key={editing?.messageId ?? "new"} conversationId={id} editing={editing} />}
-    </KeyboardAvoidingView>
+    <KeyboardRoom>
+      <Screen
+        title={name || "Chat"}
+        center={<ThreadName name={name} kind={kind} />}
+        actions={
+          !gone && (
+            <>
+              <HuddleStartButton conversationId={id} />
+              <CapsuleButton icon={Ellipsis} label="More" onPress={() => router.push({ pathname: "/chat/thread-menu", params: { conversationId: id } })} />
+            </>
+          )
+        }
+        footer={!gone && <ThreadFoot conversationId={id} name={name} error={messages ? error : null} />}
+      >
+        <CalendarTitleContext value={name || "Nexul"}>
+          {!messages && (
+            <ScreenFill>
+              {isPending && <Skeleton message="Loading messages" mark={30} sub />}
+              {error && <ErrorDisplay error={error} notFound="This conversation doesn't exist or was deleted." />}
+            </ScreenFill>
+          )}
+          {messages && messages.length === 0 && (
+            <ScreenFill>
+              <EmptyState icon={MessagesSquare} title="No messages yet" message="Say the first thing; everyone in here sees it." />
+            </ScreenFill>
+          )}
+          {messages && messages.length > 0 && (
+            <HandOff after={waited}>
+              <MessageList messages={messages} answered={answered} />
+            </HandOff>
+          )}
+        </CalendarTitleContext>
+      </Screen>
+    </KeyboardRoom>
   );
 };

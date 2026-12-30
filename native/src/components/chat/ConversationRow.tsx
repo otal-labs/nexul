@@ -1,9 +1,10 @@
 import { useRouter } from "expo-router";
-import { Pressable, View } from "react-native";
-import { useCSSVariable } from "uniwind";
+import { memo } from "react";
+import { Pressable } from "react-native";
 
 import type { Conversation, DMLabelContext } from "@nexul/client-core/chat";
 
+import { Disc } from "@/components/Disc";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { FileText, Hash, Lock, SquareKanban, Users } from "@/components/ui/glyphs";
 import { Text } from "@/components/ui/text";
@@ -18,30 +19,23 @@ interface ConversationRowProps {
   dmCtx: DMLabelContext;
 }
 
-// A direct message with one other person leads with their avatar; everything else with a muted glyph on a tile.
+const MARK = 32;
+
+// A direct message with one other person leads with their avatar; everything else with its kind on a quiet disc.
 const ConversationMark = ({ conversation, dmCtx }: Pick<ConversationRowProps, "conversation" | "dmCtx">) => {
-  const [muted] = useCSSVariable(["--color-muted-foreground"]);
   const others = (conversation.participant_ids ?? []).filter((id) => id !== dmCtx.currentUserId);
   const other = conversation.kind === "dm" && others.length === 1 && others[0];
-  const Icon =
+  const icon =
     (conversation.private && Lock) ||
     (conversation.kind === "dm" && Users) ||
     (conversation.kind === "ticket_thread" && SquareKanban) ||
     (conversation.kind === "doc_thread" && FileText) ||
     Hash;
-  return (
-    <>
-      {other && <PersonAvatar person={dmCtx.resolvePerson(other)} size={30} />}
-      {!other && (
-        <View className="size-[30px] items-center justify-center rounded-md border border-border bg-card">
-          <Icon color={String(muted)} size={15} />
-        </View>
-      )}
-    </>
-  );
+  if (other) return <PersonAvatar person={dmCtx.resolvePerson(other)} size={MARK} />;
+  return <Disc icon={icon} size={MARK} />;
 };
 
-export const ConversationRow = ({ conversation, unreadCount, dmCtx }: ConversationRowProps) => {
+const ConversationRowView = ({ conversation, unreadCount, dmCtx }: ConversationRowProps) => {
   const router = useRouter();
   const label = useConversationLabel(conversation, dmCtx);
   const unread = unreadCount > 0;
@@ -54,14 +48,18 @@ export const ConversationRow = ({ conversation, unreadCount, dmCtx }: Conversati
     <Pressable
       role="button"
       aria-label={conversation.private ? `${label}, private` : label}
+      aria-valuetext={unread ? `${unreadCount} unread` : undefined}
       onPress={open}
-      className="min-h-[52px] flex-row items-center gap-3.5 px-5 py-2.5 active:bg-accent"
+      className="min-h-12 flex-row items-center gap-3 px-5 py-2 active:bg-accent"
     >
       <ConversationMark conversation={conversation} dmCtx={dmCtx} />
-      <Text numberOfLines={1} className={cn("min-w-0 flex-1 text-body", unread ? "font-medium" : "text-muted-foreground")}>
+      <Text numberOfLines={1} className={cn("min-w-0 flex-1 text-body tracking-[-0.2px]", unread ? "font-medium" : "text-soft-foreground")}>
         {label}
       </Text>
       {unread && <UnreadBadge count={unreadCount} />}
     </Pressable>
   );
 };
+
+// A frame that moves one count keeps the other rows' props, so only that row renders again.
+export const ConversationRow = memo(ConversationRowView);

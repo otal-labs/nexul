@@ -11,7 +11,7 @@ export const MemoryPublishState = ({ memory }: { memory: MemoryPublishFields }) 
   return (
     <View accessible accessibilityLabel={label} className="flex-row items-center gap-2">
       <View className={cn("size-2 rounded-full", waiting ? "bg-warning-mark" : "bg-success")} />
-      <Text className="shrink text-row text-muted-foreground">{label}</Text>
+      <Text className="shrink text-label text-muted-foreground">{label}</Text>
     </View>
   );
 };

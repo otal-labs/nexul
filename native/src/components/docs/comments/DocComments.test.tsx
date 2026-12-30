@@ -5,18 +5,17 @@ import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
-import { DocCommentsSection } from "@/components/docs/comments/DocCommentsSection";
+import { DocScreen } from "@/components/docs/DocScreen";
 import type { Message } from "@/models/Chat";
-import type { Doc } from "@/models/Doc";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), put: jest.fn() } }));
 
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }), router: { push: jest.fn() } }));
 
 const body = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Ship the new login flow on Monday." }] }] });
-const doc = { id: "d-1", project_id: "p-1", title: "Launch plan", body } as Doc;
+const doc = { id: "d-1", project_id: "p-1", folder_id: "f-1", title: "Launch plan", body, version: 1, archived: false, locked: false, created_at: "", updated_at: "" };
 const note = (id: string, more: Partial<Message> = {}): Message => ({
   id, conversation_id: "c-1", author_id: "u-2", author_kind: "user", body: `${id} says`, mentions: null, created_at: new Date().toISOString(), updated_at: "", ...more,
 });
@@ -24,11 +23,11 @@ const note = (id: string, more: Partial<Message> = {}): Message => ({
 let me: MyWorkspaceInfo;
 let comments: Message[];
 
-const renderSection = () => {
+const renderComments = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DocCommentsSection doc={doc} />
+      <DocScreen docId="d-1" openedOn="comments" />
     </QueryClientProvider>,
   );
 };
@@ -48,15 +47,16 @@ beforeEach(() => {
     if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
     if (url === "/api/workspaces/ws-1/me") return me;
     if (url === "/api/workspaces/ws-1/people") return { people: [{ user_id: "u-2", login: "alice", display_name: "Alice", avatar_url: "" }] };
+    if (url === "/api/docs/d-1") return doc;
     if (url === "/api/chat/docs/d-1/comments") return { conversation_id: "c-1", comments };
     throw new Error(`unexpected GET ${url}`);
   });
 });
 
-describe("DocCommentsSection", () => {
+describe("a doc's comments", () => {
   test("a refused resolve shows the server's reason and keeps the thread open", async () => {
     jest.mocked(api.put).mockRejectedValue(new ApiError(403, { message: "only its author resolves it here" }, "PUT failed: 403"));
-    await renderSection();
+    await renderComments();
 
     await userEvent.setup().press(await screen.findByRole("button", { name: "Resolve open says" }));
 
@@ -65,7 +65,7 @@ describe("DocCommentsSection", () => {
   });
 
   test("lists open threads with their quote and replies, flags a quote edited away, and keeps resolved ones behind a toggle", async () => {
-    await renderSection();
+    await renderComments();
 
     expect(await screen.findByText("new login flow")).toBeTruthy();
     expect(screen.getByText("reply says")).toBeTruthy();
@@ -80,7 +80,7 @@ describe("DocCommentsSection", () => {
 
   test("Resolve sends the resolve and the thread leaves the open list", async () => {
     jest.mocked(api.put).mockResolvedValue({ ...comments[0], resolved_at: "2026-12-19T00:00:00Z" });
-    await renderSection();
+    await renderComments();
 
     await userEvent.setup().press(await screen.findByRole("button", { name: "Resolve open says" }));
 
@@ -91,7 +91,7 @@ describe("DocCommentsSection", () => {
 
   test("a role without the doc thread reads the comments but gets no Comment, Reply or Resolve", async () => {
     me = { role_name: "Client", permissions: ["docs:read"], show_locked_actions: false };
-    await renderSection();
+    await renderComments();
 
     expect(await screen.findByText("new login flow")).toBeTruthy();
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/me"));

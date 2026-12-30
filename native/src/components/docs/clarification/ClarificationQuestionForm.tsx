@@ -41,16 +41,16 @@ export const ClarificationQuestionForm = ({ question, progress, prevKey, nextKey
     );
 
   return (
-    <View className="pb-4 pl-9">
-      <Text className="font-mono text-xs leading-snug text-muted-foreground">{progress}</Text>
+    <View className="px-4 pb-4 pl-[52px]">
+      <Text className="text-row tabular-nums text-muted-foreground">{progress}</Text>
       {question.why !== "" && (
-        <Text className="mt-1 text-sm leading-snug text-muted-foreground">
-          <Text className="text-sm leading-snug">{"Why we're asking: "}</Text>
+        <Text className="mt-1 text-label text-muted-foreground">
+          <Text className="text-label text-soft-foreground">{"Why we're asking: "}</Text>
           {question.why}
         </Text>
       )}
       <ClarificationOptions item={questionRow(question).item} draft={draft} onDraft={edit} />
-      {failure && <Text role="alert" className="mt-2 text-sm leading-snug text-destructive">{errorMessage(failure)}</Text>}
+      {failure && <Text role="alert" className="mt-2 text-label text-destructive">{errorMessage(failure)}</Text>}
       <View className="mt-3 flex-row flex-wrap items-center justify-end gap-x-1">
         {answered && (
           <Button variant="ghost" size="sm" disabled={busy} onPress={() => clear.mutate(question.id, { onSuccess: () => edit(undefined) })} className="mr-auto">

@@ -62,7 +62,7 @@ test("picking a service charts it alone, falls back to the whole stack when it l
   jest.mocked(api.get).mockResolvedValue(stats(GB));
   await renderResources();
 
-  await userEvent.press(await screen.findByRole("radio", { name: "worker" }));
+  await userEvent.press(await screen.findByRole("tab", { name: "worker" }));
   expect(await screen.findByText("1 GB of 4 GB")).toBeTruthy();
 
   const withoutWorker = stats(3 * GB);
@@ -71,7 +71,7 @@ test("picking a service charts it alone, falls back to the whole stack when it l
   expect(await screen.findByText("3 GB of 4 GB")).toBeTruthy();
 
   jest.mocked(api.get).mockResolvedValue({ ...stats(GB), services: [], deploys: [] });
-  await userEvent.press(screen.getByRole("radio", { name: "Last 7 days" }));
+  await userEvent.press(screen.getByRole("tab", { name: "Last 7 days" }));
   expect(await screen.findByText(/samples from this stack's containers in the last 7 days/)).toBeTruthy();
   await waitFor(() => expect(statsCalls().at(-1)?.[0]).toBe("/api/stacks/s-1/stats?hours=168"));
 });

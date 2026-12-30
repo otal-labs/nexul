@@ -12,7 +12,6 @@ jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 
 const mockBack = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ back: mockBack }) }));
-jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
 
 const text = "Ship the new login flow on Monday.";
 const body = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });

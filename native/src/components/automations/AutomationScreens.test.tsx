@@ -12,9 +12,8 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => ({ push: mockPush, back: jest.fn() }),
   useLocalSearchParams: () => ({ id: "auto-1", runId: "run-2" }),
-  Stack: { Screen: () => null },
 }));
 
 const run: AutomationRun = {

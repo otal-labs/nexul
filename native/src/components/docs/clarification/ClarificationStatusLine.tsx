@@ -23,10 +23,10 @@ const StatusIcon = ({ icon }: { icon: ClarificationStatus["icon"] }) => (
 export const ClarificationStatusLine = ({ clarification, locked }: ClarificationStatusLineProps) => {
   const { icon, label, detail } = clarificationStatus(clarification, clarification.can_close, locked);
   return (
-    <View className="flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
+    <View className="flex-row flex-wrap items-center gap-x-2 gap-y-0.5 px-1">
       <StatusIcon icon={icon} />
-      <Text className={cn("text-sm leading-snug", icon ? "font-medium" : "text-muted-foreground")}>{label}</Text>
-      {detail !== "" && <Text className="text-sm leading-snug text-muted-foreground">· {detail}</Text>}
+      <Text className={cn("text-label", icon ? "font-medium" : "text-muted-foreground")}>{label}</Text>
+      {detail !== "" && <Text className="text-label text-muted-foreground">· {detail}</Text>}
     </View>
   );
 };

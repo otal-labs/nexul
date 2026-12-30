@@ -9,7 +9,7 @@ export const SelectableDocText = ({ text, onQuote }: { text: string; onQuote: (q
     scrollEnabled
     aria-label="Doc text"
     onSelectionChange={({ nativeEvent: { selection } }) => onQuote(text.slice(selection.start, selection.end).trim())}
-    className="max-h-80 rounded-xl border border-border bg-card px-4 py-3 text-body leading-[22px] text-foreground"
+    className="max-h-80 rounded-xl bg-card px-4 py-3 text-body text-soft-foreground"
     textAlignVertical="top"
   />
 );

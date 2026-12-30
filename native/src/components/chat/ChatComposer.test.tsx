@@ -141,6 +141,18 @@ describe("ChatComposer", () => {
     expect(field.props.selection).toEqual({ start: 19, end: 19 });
   });
 
+  test("Ask the Agent puts @Agent where the caret stands, apart from the word before it", async () => {
+    await renderComposer();
+    const field = screen.getByLabelText("Message");
+    await act(async () => fireEvent.changeText(field, "Look here please"));
+    await act(async () => fireEvent(field, "selectionChange", { nativeEvent: { selection: { start: 9, end: 9 } } }));
+
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Ask the Agent" })));
+
+    expect(field.props.value).toBe("Look here @Agent please");
+    expect(field.props.selection).toEqual({ start: 17, end: 17 });
+  });
+
   test("outside a ticket's thread @Agent offers no plays and fetches none", async () => {
     await renderComposer();
     await act(async () => fireEvent.changeText(screen.getByLabelText("Message"), "@Agent "));

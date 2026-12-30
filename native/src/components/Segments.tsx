@@ -13,6 +13,8 @@ export interface Segment<T extends string> {
   count?: number | undefined;
   // Read out where the short label alone doesn't say it.
   name?: string;
+  // The whole of what is read out, where the count needs words of its own.
+  spoken?: string | undefined;
 }
 
 interface SegmentsProps<T extends string> {
@@ -60,7 +62,7 @@ export const Segments = <T extends string>({ segments, value, onChange, label, c
             key={segment.value}
             role="tab"
             aria-selected={on}
-            aria-label={[segment.name ?? segment.label, segment.count].filter((part) => part !== undefined).join(", ")}
+            aria-label={segment.spoken ?? [segment.name ?? segment.label, segment.count].filter((part) => part !== undefined).join(", ")}
             onLayout={(e) => {
               const { layout } = e.nativeEvent;
               setBoxes((now) => ({ ...now, [segment.value]: layout }));

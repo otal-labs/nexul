@@ -1,26 +1,29 @@
-import { Stack, useLocalSearchParams } from "expo-router";
-import { ScrollView, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { View } from "react-native";
 
-import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { MessageBody } from "@/components/chat/MessageBody";
+import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Screen, ScreenScroll } from "@/components/screen/Screen";
+import { RecordSkeleton } from "@/components/Skeleton";
 import { useFetchNoteMarkdown } from "@/hooks/AttachmentHooks";
 
+// An Agent's note, read-only: editing stays on the web.
 export const NoteScreen = () => {
-  const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
+  const { id, name = "Note" } = useLocalSearchParams<{ id: string; name?: string }>();
   const { data: markdown, error, isPending } = useFetchNoteMarkdown(id);
   return (
-    <View className="flex-1 bg-background">
-      <Stack.Screen options={{ title: name ?? "Note" }} />
-      {isPending && <LoadingDisplay message="Loading the note" />}
-      {error && <ErrorDisplay error={error} notFound="This note doesn't exist or was deleted." />}
-      {markdown !== undefined && (
-        <ScrollView contentContainerClassName="p-3 pb-8">
-          <View className="gap-3 rounded-xl border border-border bg-card px-4 py-5">
-            <MessageBody body={markdown} />
+    <Screen title={name}>
+      <ScreenScroll>
+        {!isPending && <RecordTitle title={name} />}
+        {isPending && <RecordSkeleton message="Loading the note" />}
+        {error && <ErrorDisplay error={error} notFound="This note doesn't exist or was deleted." />}
+        {markdown !== undefined && (
+          <View className="gap-3 px-5">
+            <MessageBody body={markdown} prose="reader" />
           </View>
-        </ScrollView>
-      )}
-    </View>
+        )}
+      </ScreenScroll>
+    </Screen>
   );
 };

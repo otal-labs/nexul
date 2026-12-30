@@ -14,7 +14,7 @@ import { getProjectsKey, useFetchProject } from "@/hooks/ProjectHooks";
 import { takeTicket, useFetchTicket } from "@/hooks/TicketHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
-import type { Message } from "@/models/Chat";
+import { withoutStepDetail, type Message } from "@/models/Chat";
 import type { Project } from "@/models/Project";
 import { ticketKey, type Ticket } from "@/models/Ticket";
 import type { MeResponse } from "@/models/User";
@@ -119,7 +119,7 @@ export const messagesQuery = defineQuery({
         }),
     },
   },
-  kept: (messages) => messages.filter((m) => !m.pending),
+  kept: (messages) => messages.filter((m) => !m.pending).map(withoutStepDetail),
 });
 
 export const useFetchMessages = (conversationId: string | undefined) =>

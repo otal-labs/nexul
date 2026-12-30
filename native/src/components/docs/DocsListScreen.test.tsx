@@ -22,6 +22,7 @@ const projectB = { id: "proj-b", name: "Beta", prefix: "BE" };
 const docA = {
   id: "doc-a",
   project_id: "proj-a",
+  folder_id: "f-main",
   title: "Alpha spec",
   version: 1,
   archived: false,
@@ -37,10 +38,11 @@ const renderScreen = () => {
   );
 };
 
-const mockGet = (docsByProject: Record<string, unknown>, projects = [projectA, projectB]) => {
+const mockGet = (docsByProject: Record<string, unknown>, projects = [projectA, projectB], folders: unknown = []) => {
   jest.mocked(api.get).mockImplementation((path: string) => {
     if (path === "/api/workspaces") return Promise.resolve([workspace]);
     if (path === `/api/projects?workspace_id=${workspace.id}`) return Promise.resolve(projects);
+    if (path.startsWith("/api/docs/folders?")) return folders instanceof Error ? Promise.reject(folders) : Promise.resolve(folders);
     const match = /project_id=([^&]+)/.exec(path);
     return Promise.resolve(match ? docsByProject[match[1] ?? ""] ?? [] : []);
   });
@@ -66,6 +68,30 @@ describe("DocsListScreen", () => {
 
     await userEvent.setup().press(screen.getByRole("button", { name: /Alpha spec/ }));
     expect(mockPush).toHaveBeenCalledWith("/more/docs/doc-a");
+  });
+
+  test("docs stand under their folders, a nested one named by its path", async () => {
+    const inFolder = (id: string, folder_id: string, title: string) => ({ ...docA, id, folder_id, title });
+    const folders = [
+      { id: "f-main", project_id: "proj-a", name: "Main", parent_id: "" },
+      { id: "f-guides", project_id: "proj-a", name: "Guides", parent_id: "" },
+      { id: "f-setup", project_id: "proj-a", name: "Setup", parent_id: "f-guides" },
+    ];
+    mockGet({ [projectA.id]: [inFolder("d-1", "f-setup", "Install"), docA, inFolder("d-2", "f-gone", "Loose note")] }, undefined, folders);
+    await renderScreen();
+
+    expect(await screen.findByRole("heading", { name: "Guides / Setup" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Guides" })).toBeNull();
+    expect(screen.getAllByText(/^(Main|Guides \/ Setup|Install|Alpha spec|Loose note)$/).map((node) => node.props.children)).toEqual(["Loose note", "Main", "Alpha spec", "Guides / Setup", "Install"]);
+  });
+
+  test("folders that can't be read leave the docs in one plain list", async () => {
+    mockGet({ [projectA.id]: [docA, { ...docA, id: "d-2", folder_id: "f-2", title: "Rollout" }] }, undefined, new Error("folders failed"));
+    await renderScreen();
+
+    expect(await screen.findByText("Rollout")).toBeTruthy();
+    expect(screen.getByText("Alpha spec")).toBeTruthy();
+    expect(screen.queryByText("folders failed")).toBeNull();
   });
 
   test("switching the selected project loads that project's docs", async () => {

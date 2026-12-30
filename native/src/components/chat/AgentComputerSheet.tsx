@@ -2,10 +2,10 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { View } from "react-native";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { PickerRow } from "@/components/PickerRow";
 import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
+import { Skeleton } from "@/components/Skeleton";
 import { useAgentComputer } from "@/hooks/useAgentComputer";
 import { cn } from "@/lib/utils";
 import { computerName, computerReady, computerStateText } from "@/models/Computer";
@@ -23,7 +23,7 @@ export const AgentComputerSheet = () => {
   return (
     <SheetBody role="radiogroup">
       <SheetTitle title="@Agent runs on" />
-      {isPending && <LoadingDisplay />}
+      {isPending && <Skeleton message="Loading your computers" rows={3} mark={10} />}
       {error && <ErrorDisplay error={error} />}
       {!isPending && (
         <PickerRow label="Run order" meta="first ready" selected={computerId === ""} onPress={() => choose("")} leading={<View className="size-2.5" />} />

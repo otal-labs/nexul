@@ -35,7 +35,7 @@ export const ClarificationRoundsFeed = ({ clarification, readOnly }: Clarificati
   };
 
   return (
-    <View className="mt-4 gap-5">
+    <View className="mt-3 gap-3.5">
       {[...rounds].reverse().map((round, i) => (
         <ClarificationRoundSection
           key={round.round}

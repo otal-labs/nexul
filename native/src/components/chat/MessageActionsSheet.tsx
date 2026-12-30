@@ -1,13 +1,18 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
+import { View } from "react-native";
 
 import { ticketAction } from "@nexul/client-core/messageTicket";
 
-import { SheetBody } from "@/components/SheetBody";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { Row } from "@/components/Row";
+import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
 import { Button } from "@/components/ui/button";
+import { FilePenLine, Ticket, Trash2 } from "@/components/ui/glyphs";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { Well } from "@/components/Well";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useDeleteMessage, useFetchMessages } from "@/hooks/ChatHooks";
 import { useTicketProjects } from "@/hooks/useTicketProjects";
@@ -39,57 +44,46 @@ export const MessageActionsSheet = () => {
     router.push(`/board/ticket/${message?.ticket_id}`, { withAnchor: true });
   };
   const createTicket = () => router.replace({ pathname: "/chat/message-ticket", params: { conversationId, messageId } });
+  const listed = message && !confirming && (own || !!ticket);
 
   return (
-    <SheetBody className="gap-4 px-5">
-      <SheetTitle title={confirming ? "Delete this message?" : own ? "Your message" : "Message"} className="px-0 pb-0" />
-      {message && (
-        <Text className="rounded-md bg-surface-2 px-3 py-2.5 text-body leading-[22px]" numberOfLines={4}>
-          {message.body}
-        </Text>
-      )}
-      {!message && <Text className="text-body leading-[22px] text-muted-foreground">This message is gone.</Text>}
-      {message && confirming && (
-        <Text className="text-body leading-[22px] text-muted-foreground">
-          It is removed for everyone in this conversation and cannot be brought back.
-        </Text>
-      )}
-      {remove.error && <ErrorDisplay error={remove.error} className="px-0" />}
-      {message && !confirming && ticket === "open" && (
-        <Button variant={own ? "outline" : "default"} onPress={openTicket}>
-          <Text>Open ticket</Text>
-        </Button>
-      )}
-      {message && !confirming && ticket === "create" && (
-        <Button variant={own ? "outline" : "default"} onPress={createTicket}>
-          <Text>Create ticket</Text>
-        </Button>
-      )}
-      {message && own && !confirming && (
-        <>
-          <Button onPress={edit}>
-            <Text>Edit</Text>
+    <SheetBody>
+      <SheetTitle title={confirming ? "Delete this message?" : own ? "Your message" : "Message"} className="pb-1" />
+      <View className="gap-4">
+        {message && (
+          <Text className="px-5 text-body text-muted-foreground" numberOfLines={confirming ? 4 : 2}>
+            {message.body}
+          </Text>
+        )}
+        {!message && <Text className="px-5 text-body text-muted-foreground">This message is gone.</Text>}
+        {message && confirming && (
+          <Text className="px-5 text-body text-soft-foreground">It is removed for everyone in this conversation and cannot be brought back.</Text>
+        )}
+        {remove.error && <ErrorDisplay error={remove.error} />}
+        {listed && (
+          <Well className="mx-3 bg-popover-card">
+            {ticket === "open" && <Row inset leading={<Icon as={Ticket} className="size-5 text-soft-foreground" />} title="Open ticket" onPress={openTicket} />}
+            {ticket === "create" && <Row inset leading={<Icon as={Ticket} className="size-5 text-soft-foreground" />} title="Create ticket" onPress={createTicket} />}
+            {own && <Row inset leading={<Icon as={FilePenLine} className="size-5 text-soft-foreground" />} title="Edit" onPress={edit} />}
+            {own && <Row inset leading={<Icon as={Trash2} className="size-5 text-destructive" />} title="Delete" onPress={() => setConfirming(true)} />}
+          </Well>
+        )}
+        {message && confirming && (
+          <View className="gap-2.5 px-5">
+            <Button variant="destructive" aria-busy={remove.isPending} onPress={() => remove.mutate(messageId, { onSuccess: () => router.back() })}>
+              <Text>{remove.isPending ? "Deleting…" : "Delete message"}</Text>
+            </Button>
+            <Button variant="outline" disabled={remove.isPending} onPress={() => router.back()}>
+              <Text>Keep message</Text>
+            </Button>
+          </View>
+        )}
+        {(!message || (!own && !confirming)) && (
+          <Button variant="outline" className="mx-5" onPress={() => router.back()}>
+            <Text>{message ? "Cancel" : "Close"}</Text>
           </Button>
-          <Button variant="outline" onPress={() => setConfirming(true)}>
-            <Text>Delete</Text>
-          </Button>
-        </>
-      )}
-      {message && confirming && (
-        <>
-          <Button variant="destructive" aria-busy={remove.isPending} onPress={() => remove.mutate(messageId, { onSuccess: () => router.back() })}>
-            <Text>{remove.isPending ? "Deleting…" : "Delete message"}</Text>
-          </Button>
-          <Button variant="outline" disabled={remove.isPending} onPress={() => router.back()}>
-            <Text>Keep message</Text>
-          </Button>
-        </>
-      )}
-      {(!message || (!own && !confirming)) && (
-        <Button variant="outline" onPress={() => router.back()}>
-          <Text>{message ? "Cancel" : "Close"}</Text>
-        </Button>
-      )}
+        )}
+      </View>
     </SheetBody>
   );
 };

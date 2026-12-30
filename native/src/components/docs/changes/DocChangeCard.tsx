@@ -25,24 +25,24 @@ export const DocChangeCard = ({ docId, projectId, change, current }: DocChangeCa
   const decide = useDecideDocChange(docId);
   const deciding = decide.isPending ? decide.variables?.accept : undefined;
   return (
-    <View aria-label={`Change from ${label}`} className="gap-3 rounded-xl border border-border bg-card px-4 py-3">
+    <View aria-label={`Change from ${label}`} className="gap-3 rounded-xl bg-card px-4 py-3.5">
       <View className="flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
-        <Text className="text-row font-semibold">{label}</Text>
-        {!!change.proposed_via && <Text className="font-mono text-micro text-muted-foreground">via {change.proposed_via}</Text>}
-        <Text className="font-mono text-micro text-muted-foreground">
+        <Text className="text-label font-semibold">{label}</Text>
+        {!!change.proposed_via && <Text className="text-row tabular-nums text-muted-foreground">via {change.proposed_via}</Text>}
+        <Text className="text-row tabular-nums text-muted-foreground">
           <RelativeTime iso={change.proposed_at} />
         </Text>
       </View>
       {change.stale ? (
-        <View className="gap-0.5 rounded-md border border-warning/40 px-3 py-2">
-          <Text className="text-row font-semibold text-warning">Stale: the doc changed under this request</Text>
+        <View className="gap-0.5">
+          <Text className="text-label font-semibold text-warning">Stale: the doc changed under this request</Text>
           <Text className="text-row text-muted-foreground">{change.stale}. Decline it and ask for a new one.</Text>
         </View>
       ) : (
         <DocChangeDiff current={current} after={change.after ?? ""} />
       )}
       {decide.error && <ErrorDisplay error={decide.error} className="px-0" />}
-      <View className="flex-row flex-wrap justify-end gap-2">
+      <View className="flex-row flex-wrap gap-2">
         <ActionButton
           permission="docs:write"
           projectId={projectId}

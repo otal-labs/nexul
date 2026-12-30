@@ -5,6 +5,7 @@ import { api } from "@/api/client";
 import { RunnersScreen } from "@/components/runners/RunnersScreen";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn() }) }));
 
 const runners = [
   { id: "r-1", name: "build-box", connected: true, last_seen: "2026-09-29T10:00:00Z", version: "v0.2.0", machine: "hetzner-1", running_job: null },
@@ -28,8 +29,7 @@ describe("RunnersScreen", () => {
     await renderScreen();
 
     expect(await screen.findByText("build-box")).toBeTruthy();
-    expect(screen.getByText("hetzner-1")).toBeTruthy();
-    expect(screen.getByText("v0.2.0")).toBeTruthy();
+    expect(screen.getByText("hetzner-1 · v0.2.0")).toBeTruthy();
     expect(screen.getByText("spare-box")).toBeTruthy();
     expect(screen.getByText("v0.1.9")).toBeTruthy();
   });

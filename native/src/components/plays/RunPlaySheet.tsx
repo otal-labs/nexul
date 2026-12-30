@@ -12,7 +12,7 @@ import { RunPlayInputs } from "@/components/plays/RunPlayInputs";
 import { SheetTitle } from "@/components/SheetTitle";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
-import { useFetchApplicablePlays } from "@/hooks/PlayHooks";
+import { useApplicablePlaysAnswered, useFetchApplicablePlays } from "@/hooks/PlayHooks";
 import { useRunPlay } from "@/hooks/TrailHooks";
 import { runRoute, type PlayType } from "@/models/Play";
 
@@ -32,7 +32,9 @@ export const RunPlaySheet = () => {
   const [instructions, setInstructions] = useState("");
   const [edits, setEdits] = useState<Record<string, string>>({});
   // The list the sheet opened from, so its inputs are cached already and follow a live edit of the play.
-  const plays = useFetchApplicablePlays(projectId, targetType, (stage || undefined) as PlayStage | undefined);
+  const atStage = (stage || undefined) as PlayStage | undefined;
+  const plays = useFetchApplicablePlays(projectId, targetType, atStage);
+  const answered = useApplicablePlaysAnswered(projectId, targetType, atStage);
   const inputs = plays.data?.find((play) => play.id === playId)?.inputs ?? [];
   const values = { ...initialInputValues(inputs), ...edits };
   const missing = missingInput(inputs, values);
@@ -82,7 +84,7 @@ export const RunPlaySheet = () => {
         verb="run plays"
         name={`Run ${label}`}
         aria-busy={run.isPending}
-        disabled={plays.isLoading || !!missing}
+        disabled={plays.isLoading || !!missing || (inputs.length > 0 && !answered)}
         onPress={start}
       >
         <Text>{run.isPending ? "Starting…" : "Run"}</Text>

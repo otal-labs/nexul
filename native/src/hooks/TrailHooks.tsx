@@ -8,6 +8,7 @@ import { isTrailActive, mergeLiveSteps, type TrailState } from "@nexul/client-co
 import { api } from "@/api/client";
 import { meQuery, useFetchMe } from "@/hooks/AuthHooks";
 import { useActionState } from "@/hooks/useActionState";
+import { only, type Parts } from "@/lib/keptParts";
 import { defineQuery } from "@/lib/liveQuery";
 import { queryClient } from "@/lib/queryClient";
 import { shownAtOnce } from "@/lib/shownAtOnce";
@@ -47,11 +48,20 @@ const patchTargetRuns = (client: QueryClient, frame: RunFrame) => {
   client.setQueryData<Trail[]>(queryKey, runs.map((run) => (run.id === frame.trail_id ? patchRow(run, frame) : run)));
 };
 
+// A list shows a step's one line; its detail is the raw arguments or output of a tool, and the inputs are what somebody typed.
+const runParts: Parts<Trail> = {
+  id: true, notice: true, workspace_id: true, play_id: true, play_label: true, target_type: true, target_id: true, project_id: true, starter_id: true,
+  custom_instructions: true, state: true, started_at: true, ended_at: true, last_error: true, question: true, teammates_steer: true, toolset: true, masked: true, usage: true,
+  activity: { kind: true, call_id: true, tool: true, summary: true, detail: false, at: true },
+  inputs: false,
+};
+
 // A ticket's or doc's runs, newest first, each with its newest step.
 export const targetRunsQuery = defineQuery({
   key: getTrailsKey,
   fetch: (targetType: PlayType, targetId: string) => api.get<Trail[]>(`/api/plays/runs?target_type=${targetType}&target_id=${targetId}&steps=last`),
   refreshes: { "play.run": { patch: patchTargetRuns } },
+  kept: only<Trail[]>(runParts),
 });
 
 // A waiting notice names the run's target and goes to its starter alone; offline or failing it gives up at once, unretried.
@@ -75,6 +85,7 @@ export const trailQuery = defineQuery({
         void client.setQueryData<Trail>([getTrailKey, frame.trail_id], (trail) => trail && applyRunFrame(trail, frame, mergeLiveSteps(trail.activity, [frame.changed, frame.activity].filter((step) => !!step)))),
     },
   },
+  kept: false,
 });
 
 export const useFetchTrail = (trailId: string | undefined) => useQuery({ ...trailQuery.options(trailId ?? ""), enabled: !!trailId });
@@ -98,6 +109,7 @@ const playRunsQuery = defineQuery({
   fetch: (playId: string, waiting: boolean, limit: number) =>
     api.get<PlayRunsPage>(`/api/plays/runs?play_id=${playId}&limit=${limit}${waiting ? "&state=waiting" : ""}`),
   refreshes: { "play.run": { patch: patchPlayRuns } },
+  kept: only<PlayRunsPage>({ total: true, items: { ...runParts, target_key: true, target_title: true, auto_play_id: true } }),
 });
 
 // A longer page keeps the rows it already shows while it is on its way.

@@ -158,3 +158,25 @@ test("an episode link opens in the browser, not the Deploys tab, without the sta
   expect(openURL).toHaveBeenCalledWith("https://nexul.example.com/otal/stacks/s-1/episodes/out-1");
   expect(mockPush).not.toHaveBeenCalled();
 });
+
+describe("an @handle the server took as a mention", () => {
+  test("goes to the renderer marked, and a tap on it leads nowhere", async () => {
+    await render(<MessageMarkdown markdown="@Agent look at this" mentions={["Agent"]} />);
+    expect(screen.getByRole("link")).toHaveTextContent("[@Agent](nexul-mention:) look at this");
+
+    await userEvent.press(screen.getByRole("link"));
+
+    expect(openURL).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["inline code", "run `@Agent help`"],
+    ["a link's label", "[@Agent docs](https://example.com/a)"],
+    ["a quoted block", "~~~\n@Agent help\n~~~"],
+    ["a mail address", "write to ops@Agent.example.com"],
+  ])("stays as typed in %s", async (_, markdown) => {
+    await render(<MessageMarkdown markdown={markdown} mentions={["Agent"]} />);
+    expect(screen.getByRole("link").props.children).toBe(markdown);
+  });
+});

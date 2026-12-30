@@ -6,72 +6,70 @@ import type { EntityAnswer } from "@nexul/client-core/actionState";
 import { commitOf, ErrorGroupStatus, type ErrorGroup } from "@nexul/client-core/errorGroups";
 
 import { ActionButton } from "@/components/action/ActionButton";
-import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { SectionHead } from "@/components/SectionHead";
 import { RelativeTime } from "@/components/RelativeTime";
+import { Segments } from "@/components/Segments";
+import { Skeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useFetchStackErrors, useSetErrorGroupStatus } from "@/hooks/ErrorHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
-import { cn } from "@/lib/utils";
 
 interface RowProps {
   group: ErrorGroup;
-  first: boolean;
+  stackId: string;
+  archived: boolean;
   projectId: string | undefined;
   answer: EntityAnswer | undefined;
   canReadTickets: boolean;
 }
 
 // What was raised and where, how often and how lately, the deploy it first showed under, then the one move it offers: resolve or archive an open group, reopen one filed away.
-const ErrorGroupRow = ({ group, first, projectId, answer, canReadTickets }: RowProps) => {
+const ErrorGroupRow = ({ group, stackId, archived, projectId, answer, canReadTickets }: RowProps) => {
   const router = useRouter();
-  const setStatus = useSetErrorGroupStatus();
+  const setStatus = useSetErrorGroupStatus(stackId, archived);
   const isOpen = group.status === ErrorGroupStatus.Open;
   const gate = { permission: "stacks:write" as const, projectId, answer, verb: "change this stack's errors" };
   const move = (status: ErrorGroupStatus) => setStatus.mutate({ id: group.id, status });
   return (
-    <View className={cn("gap-2 px-4 py-3", !first && "border-t border-border")}>
+    <View className="gap-1.5 px-4 py-2.5">
       <View className="gap-0.5">
         <Text className="text-body font-medium" numberOfLines={2}>
           {group.title}
         </Text>
         {group.culprit && (
-          <Text className="font-mono text-xs text-muted-foreground" numberOfLines={1}>
+          <Text className="font-mono text-micro text-muted-foreground" numberOfLines={1}>
             {group.culprit}
           </Text>
         )}
-        <Text className="font-mono text-xs text-muted-foreground">
+        <Text className="text-row tabular-nums text-muted-foreground">
           {`${group.count.toLocaleString()}× · last seen `}
           <RelativeTime iso={group.last_seen} />
           {group.first_deploy && ` · since ${commitOf(group.first_deploy)}`}
-          {group.status === ErrorGroupStatus.Resolved && <Text className="font-mono text-xs text-success">{" · resolved"}</Text>}
+          {group.status === ErrorGroupStatus.Resolved && <Text className="text-row tabular-nums text-success">{" · resolved"}</Text>}
           {group.status === ErrorGroupStatus.Archived && " · archived"}
-          {isOpen && group.regressed_in && <Text className="font-mono text-xs text-warning">{` · regressed in ${commitOf(group.regressed_in)}`}</Text>}
+          {isOpen && group.regressed_in && <Text className="text-row tabular-nums text-warning">{` · regressed in ${commitOf(group.regressed_in)}`}</Text>}
         </Text>
       </View>
       {setStatus.error && <ErrorDisplay error={setStatus.error} className="px-0" />}
       <View className="flex-row flex-wrap justify-end gap-2">
         {group.ticket_id && canReadTickets && (
-          <Button variant="ghost" aria-label={`Ticket of ${group.title}`} onPress={() => router.push(`/board/ticket/${group.ticket_id}`)}>
+          <Button variant="ghost" size="sm" aria-label={`Ticket of ${group.title}`} onPress={() => router.push(`/board/ticket/${group.ticket_id}`)}>
             <Text>Ticket</Text>
           </Button>
         )}
         {isOpen && (
-          <ActionButton {...gate} name="Archive" variant="ghost" aria-label={`Archive ${group.title}`} disabled={setStatus.isPending} onPress={() => move(ErrorGroupStatus.Archived)}>
+          <ActionButton {...gate} name="Archive" variant="ghost" size="sm" aria-label={`Archive ${group.title}`} disabled={setStatus.isPending} onPress={() => move(ErrorGroupStatus.Archived)}>
             <Text>Archive</Text>
           </ActionButton>
         )}
         {isOpen && (
-          <ActionButton {...gate} name="Resolve" variant="outline" aria-label={`Resolve ${group.title}`} disabled={setStatus.isPending} onPress={() => move(ErrorGroupStatus.Resolved)}>
+          <ActionButton {...gate} name="Resolve" variant="outline" size="sm" aria-label={`Resolve ${group.title}`} disabled={setStatus.isPending} onPress={() => move(ErrorGroupStatus.Resolved)}>
             <Text>Resolve</Text>
           </ActionButton>
         )}
         {!isOpen && (
-          <ActionButton {...gate} name="Reopen" variant="outline" aria-label={`Reopen ${group.title}`} disabled={setStatus.isPending} onPress={() => move(ErrorGroupStatus.Open)}>
+          <ActionButton {...gate} name="Reopen" variant="outline" size="sm" aria-label={`Reopen ${group.title}`} disabled={setStatus.isPending} onPress={() => move(ErrorGroupStatus.Open)}>
             <Text>Reopen</Text>
           </ActionButton>
         )}
@@ -87,30 +85,24 @@ export const StackErrors = ({ stackId, projectId, answer }: { stackId: string; p
   const canReadTickets = useAreaAccess(projectId)?.("tickets") === true;
   const empty = archived ? "No archived errors." : data?.dsn ? "No errors yet." : "Error tracking is off. Turn it on from the web.";
   return (
-    <View className="gap-2">
-      <View className="flex-row items-center justify-between px-1">
-        <SectionHead>Errors</SectionHead>
-        <ToggleGroup type="single" variant="outline" value={archived ? "archived" : "current"} onValueChange={(next) => next && setArchived(next === "archived")} aria-label="Show">
-          <ToggleGroupItem value="current" className="min-h-11 px-3">
-            <Text>Current</Text>
-          </ToggleGroupItem>
-          <ToggleGroupItem value="archived" className="min-h-11 px-3">
-            <Text>Archived</Text>
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </View>
-      {isPending && <LoadingDisplay message="Loading errors" />}
-      {error && <ErrorDisplay error={error} className="px-0" />}
-      {data && data.groups.length === 0 && <EmptyRow message={empty} />}
-      {data && data.groups.length > 0 && (
-        <View className="overflow-hidden rounded-xl border border-border bg-card">
-          {data.groups.map((g, i) => (
-            <ErrorGroupRow key={g.id} group={g} first={i === 0} projectId={projectId} answer={answer} canReadTickets={canReadTickets} />
-          ))}
-        </View>
-      )}
+    <View className="pb-1">
+      <Segments
+        label="Show"
+        value={archived ? "archived" : "current"}
+        onChange={(next) => setArchived(next === "archived")}
+        segments={[
+          { value: "current", label: "Current" },
+          { value: "archived", label: "Archived" },
+        ]}
+      />
+      {isPending && <Skeleton message="Loading errors" rows={3} mark={0} sub className="px-1" />}
+      {error && <ErrorDisplay error={error} className="px-4" />}
+      {data && data.groups.length === 0 && <Text className="px-4 py-2 text-label text-muted-foreground">{empty}</Text>}
+      {data?.groups.map((g) => (
+        <ErrorGroupRow key={g.id} group={g} stackId={stackId} archived={archived} projectId={projectId} answer={answer} canReadTickets={canReadTickets} />
+      ))}
       {data && data.total > data.groups.length && (
-        <Text className="px-1 text-xs text-muted-foreground">{`Showing the ${data.groups.length} most recent of ${data.total.toLocaleString()}.`}</Text>
+        <Text className="px-4 py-2 text-row text-muted-foreground">{`Showing the ${data.groups.length} most recent of ${data.total.toLocaleString()}.`}</Text>
       )}
     </View>
   );

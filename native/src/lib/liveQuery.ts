@@ -1,7 +1,7 @@
 import type { EventPayloads } from "@otal-labs/nexul-sdk/events";
 import { queryOptions, type Query, type QueryClient } from "@tanstack/react-query";
 
-import { isRestored, keptOptions, type Keep } from "@/lib/keptAnswers";
+import { isRestored, keptOptions, type Keep, type Narrows } from "@/lib/keptAnswers";
 import { recordQueries } from "@/lib/queryClient";
 import type { RunFrame } from "@/models/Trail";
 
@@ -31,8 +31,12 @@ interface Definition<Args extends unknown[], Data, R extends Refreshes> {
   // Cached until a topic refreshes it and refetched only on foreground and reconnect; with no topic nothing ever would.
   untilPushed?: [keyof R] extends [never] ? never : true;
   // Left off the disk (ADR 0612): a secret, something live, or an answer that is wrong and not merely old when shown late.
-  // A function names the part to keep, for a list that also holds rows still being sent.
+  // A function names the part to keep, for an answer that also holds what the phone doesn't show, or rows still being sent.
   kept?: false | Keep<Data>;
+  // For an answer keyed by words people chose, such as labels: one called "token" is not taken for a secret's name.
+  wordKeys?: true;
+  // For an answer that says what the viewer may do: a later one that grants less drops everything kept.
+  narrows?: Narrows<Data>;
 }
 
 type LooseRefresh =
@@ -43,7 +47,8 @@ type LooseRefresh =
 
 interface LiveQuery {
   key: string;
-  kept: boolean;
+  kept: false | ((data: never) => unknown);
+  wordKeys?: true | undefined;
   refreshes: Partial<Record<string, LooseRefresh>>;
 }
 
@@ -61,15 +66,15 @@ export const liveQueries = (): Iterable<LiveQuery> => registry.values();
 const whole = <Data>(data: Data) => data;
 
 export const defineQuery = <Args extends unknown[], Data, const R extends Refreshes>(definition: Definition<Args, Data, R>) => {
-  const { key, fetch, refreshes, untilPushed, kept = whole } = definition;
+  const { key, fetch, refreshes, untilPushed, kept = whole, narrows, wordKeys } = definition;
   if (untilPushed && Object.keys(refreshes).length === 0) throw new Error(`${key} is cached until pushed but no topic refreshes it`);
-  registry.set(key, { key, kept: kept !== false, refreshes });
+  registry.set(key, { key, kept, wordKeys, refreshes });
   return {
     options: (...args: Args) =>
       queryOptions({
         queryKey: [key, ...args],
         queryFn: () => fetch(...args),
-        ...(kept && keptOptions([key, ...args], kept)),
+        ...(kept && keptOptions([key, ...args], kept, { narrows, wordKeys })),
         ...(untilPushed && untilPushedOptions),
       }),
   };
