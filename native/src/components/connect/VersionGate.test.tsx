@@ -1,12 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { AppState, Text } from "react-native";
 
 import { api } from "@/api/client";
 import { fetchAbout } from "@/api/connect";
 import { VersionGate } from "@/components/connect/VersionGate";
+import { queryClient } from "@/lib/queryClient";
+import { keptRows } from "@/lib/sqliteFake";
 import { useSessionStore } from "@/stores/sessionStore";
 
+jest.mock("expo-sqlite", () => jest.requireActual<typeof import("@/lib/sqliteFake")>("@/lib/sqliteFake").sqliteFake);
 jest.mock("@/api/client", () => ({ api: { delete: jest.fn() } }));
 jest.mock("@/api/connect", () => ({ fetchAbout: jest.fn() }));
 
@@ -42,5 +45,13 @@ describe("VersionGate", () => {
 
     await waitFor(() => expect(useSessionStore.getState().signedIn).toBe(false));
     expect(await screen.findByText("Connect")).toBeTruthy();
+  });
+
+  test("a refusal is not kept for the next launch, when the server may have been upgraded", async () => {
+    await render(<QueryClientProvider client={queryClient}><VersionGate><Text>Connect</Text></VersionGate></QueryClientProvider>);
+    await screen.findByText("This server needs an upgrade");
+    jest.mocked(AppState.addEventListener).mock.calls.forEach(([, change]) => change("background"));
+
+    expect(keptRows()).toEqual([]);
   });
 });

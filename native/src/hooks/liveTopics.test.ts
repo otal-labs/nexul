@@ -33,6 +33,7 @@ describe("the phone's live topics", () => {
 
 // Everything else is written to the phone's disk (ADR 0612), so a query leaves or joins this list as a decision.
 const notKept: Record<string, string> = {
+  getAbout: "an upgraded server would still be refused as too old",
   getAccessReview: "read as pages outside its definition, and it lists every account",
   getAttachmentTrace: "a run's raw tool output can hold whatever the tools printed",
   getAutoPlays: "a switch sends the whole row back, so an old one would undo a newer edit",
