@@ -1,4 +1,3 @@
-import { useRouter } from "expo-router";
 import { useState } from "react";
 
 import { LinkedTicketRow } from "@/components/board/LinkedTicketRow";
@@ -7,23 +6,17 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { Well } from "@/components/Well";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
-import { ticketQuery } from "@/hooks/TicketHooks";
+import { useOpenTicket } from "@/hooks/useOpenTicket";
 import { useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
-import { useReadAhead } from "@/lib/readAhead";
 
 const SHOWN = 8;
 
 // The ticket this one is a sub-ticket of, and its own sub-tickets with how many are done; nothing when it has neither.
 export const TicketSubTicketsSection = ({ ticketId, projectId }: { ticketId: string; projectId: string }) => {
-  const router = useRouter();
+  const open = useOpenTicket("board");
   const { data: links, error } = useFetchTicketLinkSet(ticketId);
   const { data: statuses } = useFetchProjectStatuses(projectId);
-  const readAhead = useReadAhead();
   const [all, setAll] = useState(false);
-  const open = (id: string) => {
-    readAhead(ticketQuery.options(id, ""));
-    router.push(`/board/ticket/${id}`);
-  };
   const stageOf = (statusId: string) => statuses?.find((s) => s.id === statusId)?.kind;
   const children = links?.children ?? [];
   const shown = all ? children : children.slice(0, SHOWN);

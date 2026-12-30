@@ -1,5 +1,4 @@
 import { LegendList } from "@legendapp/list/react-native";
-import { useRouter } from "expo-router";
 import { useCallback } from "react";
 
 import { RELEASE_TICKET_LIMIT, releaseStateLabel, releaseTicketKey } from "@nexul/client-core/releases";
@@ -14,26 +13,17 @@ import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/ui/text";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchReleaseTickets } from "@/hooks/ReleaseHooks";
-import { ticketQuery } from "@/hooks/TicketHooks";
-import { useReadAhead } from "@/lib/readAhead";
+import { useOpenTicket } from "@/hooks/useOpenTicket";
 import type { Release, ReleaseEntry } from "@/models/Release";
 
 const entryKey = (entry: ReleaseEntry) => entry.id;
 
 export const ReleaseFeed = ({ release, error }: { release: Release; error: Error | null }) => {
-  const router = useRouter();
   const list = useScreenList();
   const tickets = useFetchReleaseTickets(release.id);
   const { data: projects } = useFetchProjects();
   const project = projects?.find((p) => p.id === release.project_id);
-  const readAhead = useReadAhead();
-  const open = useCallback(
-    (id: string) => {
-      readAhead(ticketQuery.options(id, ""));
-      router.push(`/board/ticket/${id}`);
-    },
-    [router, readAhead],
-  );
+  const open = useOpenTicket("board");
   const renderItem = useCallback(
     ({ item }: { item: ReleaseEntry }) => <ReleaseTicketRow entry={item} ticketKey={releaseTicketKey(item, projects)} onOpen={open} />,
     [projects, open],

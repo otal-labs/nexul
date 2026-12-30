@@ -22,7 +22,7 @@ const QUOTE_MAX = 2000;
 // Reports a problem with a doc: it joins the doc's open feedback ticket, or opens one on the project's board.
 export const ReportDocSheet = () => {
   const router = useRouter();
-  const openTicket = useOpenTicket(true);
+  const openTicket = useOpenTicket("sheet");
   const { docId, projectId } = useLocalSearchParams<{ docId: string; projectId: string }>();
   const [text, setText] = useState("");
   const [quote, setQuote] = useState("");

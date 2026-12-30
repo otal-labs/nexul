@@ -20,7 +20,7 @@ const Inbox = () => {
 };
 
 const Sheet = () => {
-  const openTicket = useOpenTicket(true);
+  const openTicket = useOpenTicket("sheet");
   return <Pressable role="button" aria-label="Open from the sheet" onPress={() => openTicket("t-1")} />;
 };
 

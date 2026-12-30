@@ -1,5 +1,4 @@
 import { LegendList } from "@legendapp/list/react-native";
-import { useRouter } from "expo-router";
 import { useCallback, useMemo, type ReactElement } from "react";
 import { View, type ScrollViewProps } from "react-native";
 import { GestureDetector, ScrollView } from "react-native-gesture-handler";
@@ -14,11 +13,10 @@ import { useActionState } from "@/hooks/useActionState";
 import { useTicketPersonLookup } from "@/hooks/PeopleHooks";
 import { useFetchTicketAgents } from "@/hooks/PlayQueueHooks";
 import { useFetchProvenTickets } from "@/hooks/TicketEvidenceHooks";
-import { ticketQuery } from "@/hooks/TicketHooks";
+import { useOpenTicket } from "@/hooks/useOpenTicket";
 import { useFetchSubProgress } from "@/hooks/TicketLinkHooks";
 import type { TicketType } from "@/hooks/TicketTypeHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
-import { useReadAhead } from "@/lib/readAhead";
 import type { Project } from "@/models/Project";
 import type { BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
@@ -44,7 +42,6 @@ const rowKind = (row: BoardRow) => row.kind;
 
 // Every status's section in one list, and the layer a held row is dragged on over it.
 export const BoardFeed = ({ project, statuses, tickets, ticketTypes, doneIn, doneCounts, header, onMove }: BoardFeedProps) => {
-  const router = useRouter();
   const list = useScreenList();
   const personOf = useTicketPersonLookup(useCurrentWorkspaceId());
   const folds = useBoardStore((s) => s.folds[project.id]);
@@ -57,14 +54,7 @@ export const BoardFeed = ({ project, statuses, tickets, ticketTypes, doneIn, don
     [statuses, tickets, ticketTypes, folds, subProgress, proven, agents, personOf, doneIn, doneCounts],
   );
   const toggleSection = useCallback((statusId: string, open: boolean) => setFolded(project.id, statusId, open), [project.id, setFolded]);
-  const readAhead = useReadAhead();
-  const openTicket = useCallback(
-    (id: string) => {
-      readAhead(ticketQuery.options(id, ""));
-      router.push(`/board/ticket/${id}`);
-    },
-    [router, readAhead],
-  );
+  const openTicket = useOpenTicket("board");
   const drag = useBoardDragState(statuses, onMove);
   const holding = useLifted(drag, (held) => !!held);
   // The drop targets take the bar's place.
