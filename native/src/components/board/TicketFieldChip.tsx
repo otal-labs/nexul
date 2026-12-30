@@ -18,7 +18,7 @@ interface TicketFieldChipProps {
   reads: string;
   label: string;
   leading: ReactNode;
-  // Nothing set: the label then names the field.
+  // Nothing set: the glyph stands alone, and only a screen reader needs the field's name.
   unset?: boolean;
   onPress: () => void;
 }
@@ -39,14 +39,16 @@ export const TicketFieldChip = ({ ticket, permission, verb, name, reads, label, 
           size="sm"
           // The touch area reaches 44pt past the chip's 32.
           hitSlop={{ top: 6, bottom: 6 }}
-          className={cn("min-h-8 max-w-full shrink py-1 pl-2 pr-3", unset && "border border-input bg-transparent")}
+          className={cn("min-h-8 max-w-full shrink py-1 pl-2 pr-3", unset && "min-w-8 bg-transparent px-2")}
           aria-label={`${reads}${state === "live" ? ". Change" : ""}`}
           onPress={onPress}
         >
           {leading}
-          <Text numberOfLines={1} className={cn("shrink text-label font-medium", unset && "text-muted-foreground")}>
-            {label}
-          </Text>
+          {!unset && (
+            <Text numberOfLines={1} className="shrink text-label font-medium">
+              {label}
+            </Text>
+          )}
         </ActionButton>
       )}
     </>

@@ -43,7 +43,8 @@ export const TicketFooter = ({ ticket, onOpenThread, opening }: TicketFooterProp
           projectId={ticket.project_id}
           verb="assign tickets"
           name="Assign to me"
-          className="h-[58px] px-5"
+          variant="outline"
+          className={cn("h-[58px] px-5 active:bg-float-selected", FLOAT)}
           onPress={() => setPerson.mutate({ id: ticket.id, role: TicketRole.Developer, login: me.user.login })}
         >
           <Text>Assign to me</Text>

@@ -42,7 +42,7 @@ export const DeploysScreen = () => {
     >
       {!listed && (
         <ScreenFill>
-          {isPending && <Skeleton message="Loading stacks" mark={9} />}
+          {isPending && <Skeleton message="Loading stacks" mark={9} className="pt-12" />}
           {error && <ErrorDisplay error={error} />}
           {data && !error && <EmptyState icon={Rocket} title="Nothing deployed yet" message="Stacks set up on the web show their deploys here." />}
         </ScreenFill>

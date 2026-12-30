@@ -7,6 +7,7 @@ import { SettingsRow } from "@/components/settings/SettingsRow";
 import { ShippedDigestCard } from "@/components/settings/ShippedDigestCard";
 import { SignInAccounts } from "@/components/settings/SignInAccounts";
 import { SignOutButton } from "@/components/settings/SignOutButton";
+import { RecordTitle } from "@/components/screen/RecordTitle";
 import { Screen, ScreenScroll } from "@/components/screen/Screen";
 import { BuildingComplex, MonitorSmartphone, SunMoon } from "@/components/ui/glyphs";
 import { Well } from "@/components/Well";
@@ -21,6 +22,7 @@ export const SettingsScreen = () => {
   return (
     <Screen title="Your settings">
       <ScreenScroll>
+        <RecordTitle title="Your settings" />
         <ProfileSection />
         <View className="gap-3.5 px-4 pt-5">
           <Well>

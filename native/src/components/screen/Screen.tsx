@@ -69,8 +69,8 @@ export const Screen = ({ title, root = false, leading, trailing, onTitlePress, t
     <View className="flex-1 bg-background">
       <ScreenContext value={space}>{children}</ScreenContext>
       <View pointerEvents="box-none" className="absolute inset-x-0 top-0">
-        <View pointerEvents="none" style={{ height: top - 10 }} className="absolute inset-x-0 top-0 bg-background" />
-        <View pointerEvents="none" style={{ top: top - 10 }} className="absolute inset-x-0 h-6 bg-linear-to-b from-background to-background/0" />
+        <View pointerEvents="none" style={{ height: top - 4 }} className="absolute inset-x-0 top-0 bg-background" />
+        <View pointerEvents="none" style={{ top: top - 4 }} className="absolute inset-x-0 h-5 bg-linear-to-b from-background to-background/0" />
         <View pointerEvents="box-none" style={{ marginTop: insets.top, height: HEADER_HEIGHT }} className="flex-row items-center gap-2.5 px-4">
           {!root && (
             <Capsule>
@@ -95,7 +95,7 @@ export const Screen = ({ title, root = false, leading, trailing, onTitlePress, t
       </View>
       {!!footer && (
         <View pointerEvents="box-none" className="absolute inset-x-0 bottom-0">
-          <View pointerEvents="none" style={{ height: bottom + 24 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-30% to-background/0" />
+          <View pointerEvents="none" style={{ height: bottom + 14 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-65% to-background/0" />
           <View
             pointerEvents="box-none"
             onLayout={(e: LayoutChangeEvent) => setFooterHeight(Math.round(e.nativeEvent.layout.height))}

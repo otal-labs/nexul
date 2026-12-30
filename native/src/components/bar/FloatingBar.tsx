@@ -72,7 +72,7 @@ export const FloatingBar = ({ state, navigation }: BottomTabBarProps) => {
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {!hidden && (
         <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(100)} pointerEvents="box-none" style={StyleSheet.absoluteFill} className="justify-end">
-          <View pointerEvents="none" style={{ height: bottom + BAR_HEIGHT + 34 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-30% to-background/0" />
+          <View pointerEvents="none" style={{ height: bottom + BAR_HEIGHT + 26 }} className="absolute inset-x-0 bottom-0 bg-linear-to-t from-background from-65% to-background/0" />
           <View pointerEvents="box-none" style={{ paddingBottom: bottom }} className="gap-2 px-4">
             <OfflineBanner />
             <DnsTrialBanner />

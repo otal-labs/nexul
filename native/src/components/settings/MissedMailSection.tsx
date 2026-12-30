@@ -24,10 +24,8 @@ export const MissedMailSection = () => {
         <Well title="Missed-item emails">
           <SettingsRow icon={MailClock} label="Send" meta={mailLevelLabels[data.level]} onPress={edit} />
           <SettingsRow icon={AtSign} label="Address" meta={data.address || "Not set"} onPress={edit} />
+          {!data.mail_on && <Text className="px-4 pb-3 pt-1 text-row text-warning">Mail is off on this instance: your choice is kept, but nothing is sent until it is turned on.</Text>}
         </Well>
-      )}
-      {data && !data.mail_on && (
-        <Text className="px-4 text-row text-warning">Mail is off on this instance: your choice is kept, but nothing is sent until it is turned on.</Text>
       )}
     </View>
   );

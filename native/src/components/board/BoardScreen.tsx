@@ -44,7 +44,7 @@ export const BoardScreen = () => {
       {project && canReadTickets && <BoardSection key={project.id} project={project} />}
       {!(project && canReadTickets) && (
         <ScreenFill>
-          {(isPending || (project && canReadTickets === undefined)) && <Skeleton message="Loading the board" />}
+          {(isPending || (project && canReadTickets === undefined)) && <Skeleton message="Loading the board" className="pt-12" />}
           {error && !projects && <ErrorDisplay error={error} />}
           {revoked && <ProjectRevokedState />}
           {canReadTickets === false && project && <EmptyState title="This page doesn't exist" message="You can't see this project's board." />}

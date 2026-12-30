@@ -134,10 +134,10 @@ const NotificationRowView = ({ notification, onPress, onMarkRead, onMarkUnread }
         <Disc icon={notificationKindIcon[notification.kind] ?? Circle} tone={toneOf(notification.kind)} className={unread ? undefined : "opacity-60"} />
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-1.5">
+            {unread && <UnreadDot unread />}
             <Text numberOfLines={titleLines()} className={cn("min-w-0 shrink text-body font-medium tracking-[-0.2px]", !unread && "text-muted-foreground")}>
               {notification.subject_title}
             </Text>
-            <UnreadDot unread={unread} />
           </View>
           <View className="flex-row items-center gap-3">
             <Text numberOfLines={1} className="min-w-0 flex-1 text-row text-muted-foreground">

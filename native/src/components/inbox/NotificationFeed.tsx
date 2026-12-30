@@ -1,5 +1,5 @@
-import { LegendList } from "@legendapp/list/react-native";
 import { useCallback, type ReactElement } from "react";
+import { FlatList } from "react-native";
 
 import { LanesSection } from "@/components/inbox/LanesSection";
 import { NotificationRow } from "@/components/inbox/NotificationRow";
@@ -28,12 +28,14 @@ export const NotificationFeed = ({ notifications, lanes, empty, refreshing, onRe
     [onSelect, onMarkRead, onMarkUnread],
   );
   return (
-    <LegendList
+    <FlatList
       {...list}
       className="flex-1"
       data={notifications}
       keyExtractor={(notification) => notification.id}
-      estimatedItemSize={62}
+      // The server sends fifty at most, so every row stays mounted: rebuilding one with its swipe mid-fling cost more than keeping it.
+      initialNumToRender={8}
+      removeClippedSubviews={false}
       ListHeaderComponent={
         <>
           {lanes && <LanesSection />}

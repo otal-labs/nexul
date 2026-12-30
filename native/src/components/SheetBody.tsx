@@ -15,7 +15,7 @@ export const SheetBody = ({ className, role, children }: SheetBodyProps) => {
   return (
     <View style={{ paddingBottom: Math.max(insets.bottom, 8) }} className="px-2">
       <View role={role} className={cn("overflow-hidden rounded-3xl border border-float-edge bg-popover pb-5", className)}>
-        {Platform.OS === "android" && <View className="mt-2.5 h-[5px] w-9 self-center rounded-full bg-secondary" />}
+        {Platform.OS === "android" && <View className="mt-2.5 h-[5px] w-9 self-center rounded-full bg-faint" />}
         {children}
       </View>
     </View>

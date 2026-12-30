@@ -14,18 +14,20 @@ export const ProfileSection = () => {
   const name = user ? user.display_name || user.name || user.login : "";
 
   return (
-    <View className="items-center px-5 pt-2">
+    <View className="flex-row items-center gap-3.5 px-5">
       {isPending && <LoadingDisplay message="Loading your profile" />}
       {error && <ErrorDisplay error={error} className="px-0" />}
       {user && (
         <>
-          <PersonAvatar person={{ user_id: user.id, login: user.login, display_name: name, avatar_url: effectiveAvatar(user) }} size={84} />
-          <Text role="heading" numberOfLines={1} className="mt-3 font-display text-record-title-sm tracking-[-0.4px]">
-            {name}
-          </Text>
-          <Text numberOfLines={1} className="text-label text-muted-foreground">
-            {user.login}
-          </Text>
+          <PersonAvatar person={{ user_id: user.id, login: user.login, display_name: name, avatar_url: effectiveAvatar(user) }} size={48} />
+          <View className="min-w-0 flex-1">
+            <Text numberOfLines={1} className="text-body font-semibold">
+              {name}
+            </Text>
+            <Text numberOfLines={1} className="text-label text-muted-foreground">
+              {user.login}
+            </Text>
+          </View>
         </>
       )}
     </View>

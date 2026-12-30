@@ -76,11 +76,11 @@ describe("DestinationScreen", () => {
     jest.mocked(api.patch).mockRejectedValue(new ApiError(409, { message: "destination nd-1 was deleted" }, "PATCH failed: 409"));
     await renderScreen();
 
-    await act(async () => fireEvent(await screen.findByRole("switch", { name: "Send to #ops" }), "valueChange", false));
+    await act(async () => fireEvent.press(await screen.findByRole("switch", { name: "Send to #ops" })));
 
     expect(api.patch).toHaveBeenCalledWith("/api/notification-destinations/nd-1", { enabled: false });
     expect(await screen.findByText(/was deleted/)).toBeTruthy();
-    expect(screen.getByRole("switch", { name: "Send to #ops" }).props.value).toBe(true);
+    expect(screen.getByRole("switch", { name: "Send to #ops" })).toBeChecked();
   });
 
   test("a member who may only read sees the switch disabled and no Send test", async () => {

@@ -57,9 +57,9 @@
       --color-float: oklch(0.225 0.005 285);
       --color-float-selected: oklch(0.31 0.006 285);
       --color-float-edge: oklch(1 0 0 / 0.08);
-      --color-popover: oklch(0.172 0.004 285);
+      --color-popover: oklch(0.205 0.005 285);
       --color-popover-foreground: oklch(0.97 0.002 285);
-      --color-popover-card: oklch(0.225 0.005 285);
+      --color-popover-card: oklch(0.255 0.005 285);
       --color-secondary: oklch(0.26 0.005 285);
       --color-secondary-foreground: oklch(0.97 0.002 285);
       --color-muted: oklch(0.26 0.005 285);
@@ -71,7 +71,7 @@
       --color-brand: oklch(0.69 0.2 38);
       --color-brand-foreground: oklch(0.16 0.03 38);
       /* Brand at about 13% over a sheet, precomputed because the native renderer cannot mix colours. */
-      --color-brand-tint: oklch(0.232 0.034 42);
+      --color-brand-tint: oklch(0.262 0.04 42);
 
       --color-success: #4cc38a;
       --color-warning: #f2b93b;
@@ -85,7 +85,7 @@
       --color-input: oklch(1 0 0 / 0.12);
       --color-ring: oklch(0.69 0.2 38);
       --color-focus: oklch(0.97 0.002 285 / 0.8);
-      --color-scrim: oklch(0 0 0 / 0.55);
+      --color-scrim: oklch(0 0 0 / 0.45);
 
       --shadow-float: 0 8px 24px oklch(0 0 0 / 0.5);
     }
@@ -101,7 +101,7 @@
       --color-card-foreground: oklch(0.2 0.006 285);
       --color-float: oklch(1 0 0);
       --color-float-selected: oklch(0.945 0.002 285);
-      --color-float-edge: oklch(0 0 0 / 0.06);
+      --color-float-edge: oklch(0 0 0 / 0.025);
       --color-popover: oklch(0.99 0 0);
       --color-popover-foreground: oklch(0.2 0.006 285);
       --color-popover-card: oklch(0.955 0.002 285);
@@ -129,9 +129,9 @@
       --color-input: oklch(0.2 0.006 285 / 0.14);
       --color-ring: oklch(0.535 0.185 35);
       --color-focus: oklch(0.2 0.006 285 / 0.8);
-      --color-scrim: oklch(0 0 0 / 0.22);
+      --color-scrim: oklch(0 0 0 / 0.1);
 
-      --shadow-float: 0 6px 22px oklch(0.2 0.02 285 / 0.13);
+      --shadow-float: 0 4px 36px oklch(0.2 0.02 285 / 0.13);
     }
   }
 }

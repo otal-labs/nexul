@@ -53,10 +53,10 @@ describe("IntakeFormSection", () => {
     const toggle = screen.getByRole("switch", { name: "Take reports" });
     await waitFor(() => expect(toggle).toBeEnabled());
 
-    await act(async () => fireEvent(toggle, "valueChange", true));
+    await act(async () => fireEvent.press(toggle));
 
     expect(await screen.findByText("publishing needs your own signed-in session")).toBeTruthy();
-    expect(screen.getByRole("switch", { name: "Take reports" }).props.value).toBe(false);
+    expect(screen.getByRole("switch", { name: "Take reports" })).not.toBeChecked();
     expect(screen.queryByText("Address")).toBeNull();
   });
 
@@ -78,7 +78,7 @@ describe("IntakeFormSection", () => {
     const toggle = screen.getByRole("switch", { name: "Take reports" });
     await waitFor(() => expect(toggle).toBeEnabled());
 
-    await act(async () => fireEvent(toggle, "valueChange", true));
+    await act(async () => fireEvent.press(toggle));
 
     expect(api.put).toHaveBeenCalledWith("/api/projects/p-1/intake-form", { title: "Report a problem", public: true });
     expect(await screen.findByText("/pub/intake/abc123")).toBeTruthy();

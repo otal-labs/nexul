@@ -1,6 +1,7 @@
 import { View } from "react-native";
 
 import { StatusKind } from "@nexul/client-core/boardStage";
+import { reporterLabel } from "@nexul/client-core/ticketReporter";
 
 import { TestTargetSection } from "@/components/board/TestTargetSection";
 import { TicketChips } from "@/components/board/TicketChips";
@@ -13,9 +14,12 @@ import { TicketSubTicketsSection } from "@/components/board/TicketSubTicketsSect
 import { TicketWorkSection } from "@/components/board/TicketWorkSection";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { RecordTitle } from "@/components/screen/RecordTitle";
+import { Text } from "@/components/ui/text";
+import { usePersonNamer } from "@/hooks/PeopleHooks";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useTicketRefusal } from "@/hooks/TicketChangeHooks";
+import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { ticketKey, type Ticket } from "@/models/Ticket";
 
 // What the ticket is, then its words, then a well for each thing that is going on; a section with nothing to say stays out.
@@ -23,6 +27,8 @@ export const TicketRecord = ({ ticket, bodyPending }: { ticket: Ticket; bodyPend
   const { data: project } = useFetchProject(ticket.project_id);
   const { data: statuses } = useFetchProjectStatuses(ticket.project_id);
   const refusal = useTicketRefusal(ticket.id);
+  const nameOf = usePersonNamer(useCurrentWorkspaceId());
+  const reporter = ticket.reporter ? reporterLabel(ticket.reporter, nameOf) : "";
   const status = statuses?.find((s) => s.id === ticket.status);
   return (
     <>
@@ -42,6 +48,7 @@ export const TicketRecord = ({ ticket, bodyPending }: { ticket: Ticket; bodyPend
         <TicketEvidenceSection ticketId={ticket.id} projectId={ticket.project_id} />
         <TicketPlaysSection ticket={ticket} stage={status?.kind} />
       </View>
+      {reporter !== "" && <Text className="px-5 pt-4 text-row text-muted-foreground">{`Filed by ${reporter}`}</Text>}
     </>
   );
 };

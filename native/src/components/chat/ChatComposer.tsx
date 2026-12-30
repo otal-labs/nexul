@@ -50,7 +50,7 @@ interface SendButtonProps {
 // Comes in once there is something to send. Holding it queues the message behind the Agent's turn instead of steering into it.
 const SendButton = ({ saving, ready, onSend, onQueue }: SendButtonProps) => {
   const reduced = useReducedMotion();
-  const [ink] = useCSSVariable(["--color-brand-foreground"]);
+  const [ink, faint] = useCSSVariable(["--color-brand-foreground", "--color-faint"]);
   const shown = useDerivedValue(() => (reduced ? withTiming(ready ? 1 : 0, { duration: 150, easing: ease.standard }) : withSpring(ready ? 1 : 0, settle)), [ready, reduced]);
   const style = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ scale: reduced ? 1 : 0.6 + 0.4 * shown.get() }] }));
   const Mark = saving ? Check : ArrowUp;
@@ -68,9 +68,12 @@ const SendButton = ({ saving, ready, onSend, onQueue }: SendButtonProps) => {
       })}
       className="size-11 items-center justify-center active:opacity-80"
     >
-      <Animated.View style={style} className="size-9 items-center justify-center rounded-full bg-brand">
-        <Mark color={String(ink)} size={20} />
-      </Animated.View>
+      <View className="size-9 items-center justify-center rounded-full bg-secondary">
+        <Mark color={String(faint)} size={20} />
+        <Animated.View style={style} className="absolute size-9 items-center justify-center rounded-full bg-brand">
+          <Mark color={String(ink)} size={20} />
+        </Animated.View>
+      </View>
     </Pressable>
   );
 };

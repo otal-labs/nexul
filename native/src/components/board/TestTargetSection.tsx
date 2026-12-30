@@ -21,16 +21,18 @@ const targetNote = (target: TestTarget) => {
 export const TestTargetSection = ({ ticketId }: { ticketId: string }) => {
   const { data: target, error, isPending } = useFetchTestTarget(ticketId);
   const note = target && targetNote(target);
+  if (target?.url === "") {
+    return (
+      <Text role="status" className="px-1 text-row text-muted-foreground">
+        {noTestTargetLine} in the web app.
+      </Text>
+    );
+  }
   return (
     <Well title="Where to test">
       {isPending && <Skeleton message="Finding a test environment" rows={1} className="px-4" />}
       {error && <ErrorDisplay error={error} className="px-4 pb-3" />}
-      {target?.url === "" && (
-        <Text role="status" className="px-4 pb-3 text-row text-muted-foreground">
-          {noTestTargetLine} in the web app.
-        </Text>
-      )}
-      {target && target.url !== "" && (
+      {target && (
         <Row
           inset
           role="link"

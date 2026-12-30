@@ -35,7 +35,7 @@ const TapAnswers = ({ item, sending, disabled, onAnswer }: TapAnswersProps) => (
         <Button
           key={value}
           variant="outline"
-          className={cn("px-4", item.options.length === 2 && item.options.every(isShort) && "flex-1")}
+          className={cn("bg-brand/15 px-4 active:bg-brand/25", item.options.length === 2 && item.options.every(isShort) && "flex-1")}
           aria-label={option.label}
           accessibilityHint={option.description}
           aria-busy={sending === value}
@@ -87,7 +87,7 @@ export const RunQuestionCard = ({ trail, bare = false }: { trail: Trail; bare?: 
               placeholder="Something else…"
               value={drafts[item.id]?.text ?? ""}
               onChangeText={(text) => draft(item, { text })}
-              className="mt-1 h-auto min-h-12"
+              className="mt-1 h-auto min-h-12 bg-background/70"
             />
           )}
           {open && !tapped && <ClarificationOptions item={item} pickOnly={!mayType} draft={drafts[item.id]} onDraft={(value) => draft(item, value)} />}

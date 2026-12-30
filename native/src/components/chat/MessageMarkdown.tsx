@@ -49,7 +49,7 @@ const useMarkdownStyle = (prose: Prose): MarkdownStyle => {
     const gap = reader ? 12 : 8;
     const body = { fontFamily: sans, fontSize: 16, lineHeight: reader ? 24 : 23, color, marginBottom: gap };
     const small = { fontFamily: sans, fontWeight: "600", fontSize: 16, lineHeight: 24, color: ink, marginTop: reader ? 8 : 0, marginBottom: 4 };
-    const title = (fontSize: number, lineHeight: number) => ({ ...small, fontFamily: display, fontSize, lineHeight, marginTop: 14, marginBottom: 6 });
+    const title = (fontSize: number, lineHeight: number) => ({ ...small, fontFamily: display, fontSize, lineHeight, marginTop: 20, marginBottom: 8 });
     const box = { borderColor: line, borderRadius: 14, marginBottom: gap };
     return {
       paragraph: body,
@@ -63,10 +63,10 @@ const useMarkdownStyle = (prose: Prose): MarkdownStyle => {
       em: { color },
       link: { color: ink, underline: true },
       linkVariants: { [`^${MENTION_LINK}`]: { color: brand, underline: false } },
-      list: { ...body, bulletColor: muted, markerColor: muted, itemSpacing: 4 },
+      list: { ...body, bulletColor: muted, markerColor: muted, itemSpacing: reader ? 8 : 4 },
       blockquote: { ...body, color: muted, borderColor: input, borderWidth: 2, gapWidth: 12, backgroundColor: "transparent" },
       code: { fontFamily: mono, fontSize: 14, color: ink, backgroundColor: prose === "own" ? card : chip, borderColor: "transparent" },
-      codeBlock: { ...box, fontFamily: mono, fontSize: 13, lineHeight: 20, color: ink, backgroundColor: card, borderWidth: 0, padding: 14 },
+      codeBlock: { ...box, fontFamily: mono, fontSize: 13, lineHeight: 20, color: ink, backgroundColor: card, borderWidth: 0, padding: 14, marginTop: reader ? 16 : 6, marginBottom: reader ? 20 : gap },
       table: {
         ...box,
         fontFamily: sans,
@@ -81,7 +81,7 @@ const useMarkdownStyle = (prose: Prose): MarkdownStyle => {
       },
       thematicBreak: { color: line, height: 1 },
       // The web's box: an outline, filled with the ember once ticked; the line keeps its own colour.
-      taskList: { borderColor: input, checkedColor: brand, checkmarkColor: onBrand, checkedTextColor: color, checkedStrikethrough: false },
+      taskList: { checkboxSize: 20, checkboxBorderRadius: 6, borderColor: input, checkedColor: brand, checkmarkColor: onBrand, checkedTextColor: color, checkedStrikethrough: false },
       image: { borderRadius: 14, marginBottom: gap },
       inlineImage: { size: 16 },
       math: { color: ink, backgroundColor: card, marginBottom: gap },

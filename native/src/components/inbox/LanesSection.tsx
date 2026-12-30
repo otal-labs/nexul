@@ -52,7 +52,11 @@ const LaneRow = ({ item, prefix }: { item: LaneItem<LaneTicket>; prefix: string 
       <Row
         className="flex-1"
         aria-label={`${ticket.title}, ${key}, ${why}`}
-        leading={<LaneMark item={item} />}
+        leading={
+          <View className="w-[38px] items-center">
+            <LaneMark item={item} />
+          </View>
+        }
         title={ticket.title}
         sub={`${key} · ${why}`}
         onPress={open}
@@ -107,7 +111,7 @@ export const LanesSection = () => {
             </View>
           )}
           {hidden > 0 && (
-            <Button variant="ghost" size="sm" className="ml-9 self-start" onPress={() => setLimit((n) => Math.min(n + MORE, MAX))}>
+            <Button variant="ghost" size="sm" className="ml-[54px] self-start" onPress={() => setLimit((n) => Math.min(n + MORE, MAX))}>
               <Text className="text-muted-foreground">{`${hidden} more`}</Text>
             </Button>
           )}
