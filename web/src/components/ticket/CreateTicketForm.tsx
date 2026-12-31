@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 
+import { messageTicketAudience } from "@nexul/client-core/messageTicket";
 import { nameMax } from "@nexul/client-core/textLimits";
 
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
@@ -14,7 +15,7 @@ import { CategoryPill, DocChip, PersonPill, TypePill } from "@/components/ticket
 import { dialogTitleInputClass } from "@/components/ticket/ticketFormPillStyles";
 import { useFetchCategories } from "@/hooks/CategoryHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
-import { ticketQuery, useCreateTicket, useUpdateTicket } from "@/hooks/TicketHooks";
+import { ticketQuery, useCreateTicket, useTicketFromMessage, useUpdateTicket } from "@/hooks/TicketHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { useFileStage } from "@/hooks/useFileStage";
 import { isSendShortcut } from "@/lib/composing";
@@ -30,6 +31,8 @@ interface CreateTicketFormProps {
   // Report a bug: only the bug type is offered and the found-in pill shows; allowOriginUnknown adds its checkbox.
   bug?: boolean;
   allowOriginUnknown?: boolean;
+  // Files this chat message, which the opener prefilled title and body from.
+  messageId?: string;
 }
 
 const resolveActiveProjectId = (projectId: string, defaultProjectId: string, projects: Project[] | undefined) =>
@@ -86,10 +89,12 @@ export const CreateTicketForm = ({
   defaultCategoryId = "",
   bug = false,
   allowOriginUnknown = false,
+  messageId,
 }: CreateTicketFormProps) => {
   const { register, watch, setValue, getValues, formState, onSubmit, setLoading, submit } =
     useFormDialogContext<SaveTicketFormData>();
   const createTicket = useCreateTicket();
+  const fileMessage = useTicketFromMessage();
   const updateTicket = useUpdateTicket();
   const client = useQueryClient();
   const stage = useFileStage();
@@ -121,9 +126,22 @@ export const CreateTicketForm = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, projectId, ticketTypes]);
 
-  onSubmit(async (input) => {
+  const create = async (input: SaveTicketFormData, opened: SaveTicketFormData, body: string) => {
+    if (!messageId) return createTicket.mutateAsync({ ...input, body });
+    const { project_id, title, type_id, category_id, developer, tester } = input;
+    const { ticket, joined } = await fileMessage.mutateAsync({
+      message_id: messageId, project_id, title, type_id, category_id, developer, tester,
+      // Left as it opened, the server quotes the message itself, cutting one too long to save.
+      body: body === opened.body ? undefined : body,
+    });
+    // The ticket is one someone else filed, so nothing pasted here goes on it.
+    if (joined) stage.clear();
+    return ticket;
+  };
+
+  onSubmit(async (input, opened) => {
     const ticket = await createWithStagedFiles(stage, input.body, {
-      create: (body) => createTicket.mutateAsync({ ...input, body }),
+      create: (body) => create(input, opened, body),
       ownerOf: (created) => ({ ticket_id: created.id }),
       reload: (created) => client.fetchQuery({ ...ticketQuery(created.id), staleTime: 0 }),
       save: (created, now) => updateTicket.mutateAsync({ id: created.id, title: now.title, body: now.body, silent: true }),
@@ -185,6 +203,12 @@ export const CreateTicketForm = ({
             {bug && <FoundInPill allowUnknown={allowOriginUnknown} />}
             {docIdValue && <DocChip docId={docIdValue} />}
           </div>
+          {messageId && (
+            <p className="text-xs text-muted-foreground">
+              Who wrote it and a link back here are added below the text.{" "}
+              {messageTicketAudience(projects?.find((p) => p.id === projectId)?.name)}
+            </p>
+          )}
         </div>
       )}
     </div>

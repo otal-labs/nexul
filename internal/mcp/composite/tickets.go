@@ -352,7 +352,7 @@ type ticketCreateIn struct {
 	ParentID      string        `json:"parent_id,omitempty" jsonschema:"The parent ticket's id or key, in the same project."`
 	Feedback      bool          `json:"feedback,omitzero" jsonschema:"true reports doc_id as wrong, body saying why: noted on its open doc-feedback ticket (joined), else filed in its project."`
 	Quote         string        `json:"quote,omitempty" jsonschema:"With feedback: the passage it is about."`
-	MessageID     string        `json:"message_id,omitempty" jsonschema:"A chat message to file, quoted; title defaults to its first line. If filed, answers joined."`
+	MessageID     string        `json:"message_id,omitempty" jsonschema:"A chat message to file, quoted unless body replaces it; title defaults to its first line. If filed, answers joined."`
 	Priority      string        `json:"priority,omitempty" jsonschema:"urgent, high, normal or low."`
 	BlockerIDs    []string      `json:"blocker_ids,omitempty" jsonschema:"Tickets it waits on."`
 }
@@ -383,11 +383,11 @@ func ticketCreateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			if in.Feedback {
 				return reportDoc(ctx, t, w, in)
 			}
-			if in.MessageID != "" {
-				return fileMessage(ctx, t, w, in)
-			}
 			if err := meToLogin(ctx, t, &in.Developer, &in.Tester); err != nil {
 				return nil, err
+			}
+			if in.MessageID != "" {
+				return fileMessage(ctx, t, w, in)
 			}
 			if err := in.checkBatch(); err != nil {
 				return nil, err
@@ -419,7 +419,7 @@ func ticketCreateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 		}).With(
 		mcptool.Only("feedback", "doc_id", "body", "quote"),
 		mcptool.Needs("quote", "feedback"),
-		mcptool.Only("message_id", "title"),
+		mcptool.Only("message_id", "title", "body", "type_id", "category_id", "developer", "tester"),
 	)
 }
 
@@ -443,7 +443,10 @@ func reportDoc(ctx context.Context, t *tickets.Service, w *workspace.Service, in
 }
 
 func fileMessage(ctx context.Context, t *tickets.Service, w *workspace.Service, in ticketCreateIn) (feedbackResult, error) {
-	res, err := t.CreateFromMessage(ctx, tickets.MessageTicket{MessageID: in.MessageID, ProjectID: in.ProjectID, Title: in.Title, ViaMCP: true})
+	res, err := t.CreateFromMessage(ctx, tickets.MessageTicket{
+		MessageID: in.MessageID, ProjectID: in.ProjectID, Title: in.Title, Body: in.Body, TypeID: in.TypeID,
+		CategoryID: in.CategoryID, Developer: in.Developer, Tester: in.Tester, ViaMCP: true,
+	})
 	if err != nil {
 		return feedbackResult{}, err
 	}

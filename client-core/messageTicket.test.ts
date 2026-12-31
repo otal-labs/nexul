@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import mirrored from "@nexul/client-core/testdata/mirrored.json";
 
 import type { ChatMessage } from "./chat";
-import { linksNewTicket, messageTicketTitle, renameMessageTicket, ticketAction, ticketProjects } from "./messageTicket";
+import { linksNewTicket, messageTicketBody, messageTicketTitle, renameMessageTicket, ticketAction, ticketProjects } from "./messageTicket";
 
 describe("messageTicketTitle", () => {
   test("a mailed message is titled from its fenced text, not the unchecked-sender note above it", () => {
@@ -55,6 +55,12 @@ describe("linksNewTicket", () => {
 
   test("a thread nobody has loaded refetches nothing", () => {
     expect(linksNewTicket(undefined, filed("m1", { ticket_id: "t-2" }))).toBe(false);
+  });
+});
+
+describe("messageTicketBody", () => {
+  test("quotes every line of the message", () => {
+    expect(messageTicketBody({ body: "Login loops\n\nSafari only\n" })).toBe("> Login loops\n> \n> Safari only");
   });
 });
 

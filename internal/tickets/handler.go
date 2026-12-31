@@ -246,9 +246,14 @@ func (h *Handler) reportDoc(w http.ResponseWriter, r *http.Request) {
 }
 
 type fromMessageRequest struct {
-	MessageID string `json:"message_id"`
-	ProjectID string `json:"project_id"`
-	Title     string `json:"title"`
+	MessageID  string `json:"message_id"`
+	ProjectID  string `json:"project_id"`
+	Title      string `json:"title"`
+	Body       string `json:"body"`
+	TypeID     string `json:"type_id"`
+	CategoryID string `json:"category_id"`
+	Developer  string `json:"developer"`
+	Tester     string `json:"tester"`
 }
 
 // fromMessage answers 201 when it made the message's ticket and 200 when the message already had one.
@@ -258,7 +263,10 @@ func (h *Handler) fromMessage(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	res, err := h.svc.CreateFromMessage(r.Context(), MessageTicket{MessageID: req.MessageID, ProjectID: req.ProjectID, Title: req.Title})
+	res, err := h.svc.CreateFromMessage(r.Context(), MessageTicket{
+		MessageID: req.MessageID, ProjectID: req.ProjectID, Title: req.Title, Body: req.Body, TypeID: req.TypeID,
+		CategoryID: req.CategoryID, Developer: req.Developer, Tester: req.Tester,
+	})
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

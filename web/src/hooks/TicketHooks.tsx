@@ -38,7 +38,7 @@ import { getProjectStatusesKey } from "@/hooks/StatusHooks";
 import { getTicketLinkSetKey } from "@/hooks/TicketLinkHooks";
 import type { DocFeedbackFormData } from "@/models/Doc";
 import type { BoardStatus } from "@/models/Status";
-import type { BranchLink, LinkBranchFormData, LinkPRFormData, MessageTicketFormData, PRLink, SaveTicketFormData, Ticket, TicketLinks } from "@/models/Ticket";
+import type { BranchLink, LinkBranchFormData, LinkPRFormData, PRLink, SaveTicketFormData, Ticket, TicketLinks } from "@/models/Ticket";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import { type RunFrame } from "@/models/Trail";
 import { followEach, type LiveFollower } from "@/lib/live";
@@ -144,11 +144,17 @@ export const useReportDoc = () => {
   });
 };
 
+// Without a body the server quotes the message.
+type MessageTicketInput = Pick<SaveTicketFormData, "project_id" | "title" | "type_id" | "category_id" | "developer" | "tester"> & {
+  message_id: string;
+  body?: string | undefined;
+};
+
 // A message files one ticket: asked again, the server answers the one it already has (joined).
 export const useTicketFromMessage = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("tickets:write", async (input: MessageTicketFormData & { message_id: string }) =>
+    mutationFn: requires("tickets:write", async (input: MessageTicketInput) =>
       (await api.post<{ ticket: Ticket; joined: boolean }>("/api/tickets/from-message", input)).data),
     onSuccess: async ({ ticket, joined }) => {
       await (joined ? ticketChanged(client, ticket.id) : ownTicketCreated(client, ticket));

@@ -13,6 +13,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/richtext"
 
 	"github.com/otal-labs/nexul/internal/platform/mirrortest"
 )
@@ -128,6 +129,30 @@ func TestCreateFromMessage_FilesOnceTellingOnlyItsAuthorAndCopyingTenFiles(t *te
 	assert.True(t, again.Joined)
 	assert.Equal(t, first.Ticket.ID, again.Ticket.ID)
 	assert.Len(t, repo.tickets, 1)
+}
+
+// TestCreateFromMessage_AnEditedBodyKeepsItsSource: the filer's own text, in either form, still names the message's author
+// and place, copies only the files left in it, and tells the author and the people the filer added.
+func TestCreateFromMessage_AnEditedBodyKeepsItsSource(t *testing.T) {
+	const edited = "Safari only, ask [@carol](/people/u-carol) or [@bob](/people/u-bob)\n\n![shot](/api/attachments/f1)"
+	for name, body := range map[string]string{"markdown": edited, "the editor's": richtext.Normalize(edited)} {
+		t.Run(name, func(t *testing.T) {
+			s, repo, msgs := messageRig("Login loops, ask [@bob](/people/u-bob) ![a](/api/attachments/f1) ![b](/api/attachments/f2)")
+			msgs.files = map[string]string{"f1": "c-eng", "f2": "c-eng"}
+
+			got, err := s.CreateFromMessage(t.Context(), MessageTicket{MessageID: "m-1", ProjectID: "p-1", Body: body, Developer: "alice"})
+			require.NoError(t, err)
+			md := strings.TrimSpace(richtext.ToMarkdown(got.Ticket.Body))
+			assert.True(t, strings.HasPrefix(md, "Safari only"), md)
+			assert.Contains(t, md, "/api/attachments/copy-f1)")
+			assert.True(t, strings.HasSuffix(md, "\n\nFrom [@alice](/people/u-alice) in [chat](/acme/chat/c-eng)."), md)
+			assert.Equal(t, 1, msgs.copied)
+			assert.Equal(t, "alice", got.Ticket.Developer)
+			created := repo.eventsFor(TopicCreated)
+			require.Len(t, created, 1)
+			assert.Equal(t, []string{"u-alice", "u-carol"}, created[0].Payload.(CreatedEvent).MentionedUserIDs)
+		})
+	}
 }
 
 // TestCreateFromMessage_AMailIsNamedByItsOwnText: a mailed post and a reply by email open with the same note that

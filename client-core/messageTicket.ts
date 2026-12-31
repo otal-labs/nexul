@@ -16,6 +16,9 @@ export const messageTicketTitle = (message: Pick<ChatMessage, "body" | "via">): 
   return characters.length > TITLE_LENGTH ? `${characters.slice(0, TITLE_LENGTH - 1).join("")}…` : line;
 };
 
+// The body starts as the message quoted, as the server quotes it when sent none.
+export const messageTicketBody = (message: Pick<ChatMessage, "body">): string => `> ${message.body.trim().replaceAll("\n", "\n> ")}`;
+
 // The projects the viewer may file tickets in, the one in view first (ADR 0262).
 export const ticketProjects = <P extends { id: string }>(me: MyWorkspaceInfo | undefined, projects: P[] | undefined, inView: string | null | undefined): P[] => {
   if (!me) return [];
