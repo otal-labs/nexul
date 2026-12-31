@@ -9,9 +9,22 @@ const messageText = (message: Pick<ChatMessage, "body" | "via">) => {
 
 const TITLE_LENGTH = 80;
 
+// A title is plain text, so markup goes and its words stay; a lone * or _ is left. internal/tickets/message.go has the same list.
+const TITLE_MARKUP: [RegExp, string][] = [
+  [/^(?:#{1,6}|>|[-*+]) +/, ""],
+  [/!?\[([^\]]*)\]\([^)]*\)/g, "$1"],
+  [/`([^`]+)`/g, "$1"],
+  [/\*\*([^*]+)\*\*/g, "$1"],
+  [/~~([^~]+)~~/g, "$1"],
+  [/(^|[^\w*])\*([^ *](?:[^*]*[^ *])?)\*/g, "$1$2"],
+];
+
+const plainLine = (line: string): string =>
+  TITLE_MARKUP.reduce((text, [markup, words]) => text.replace(markup, words), line).trim() || line;
+
 // The title starts as the message's first line, as the server would name it: counted in characters, so none is cut in half.
 export const messageTicketTitle = (message: Pick<ChatMessage, "body" | "via">): string => {
-  const line = (messageText(message).trim().split("\n")[0] ?? "").trim();
+  const line = plainLine((messageText(message).trim().split("\n")[0] ?? "").trim());
   const characters = [...line];
   return characters.length > TITLE_LENGTH ? `${characters.slice(0, TITLE_LENGTH - 1).join("")}…` : line;
 };

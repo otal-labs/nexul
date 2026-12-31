@@ -114,7 +114,7 @@ func TestCreateFromMessage_FilesOnceTellingOnlyItsAuthorAndCopyingTenFiles(t *te
 	first, err := s.CreateFromMessage(t.Context(), MessageTicket{MessageID: "m-1", ProjectID: "p-1"})
 	require.NoError(t, err)
 	assert.False(t, first.Joined)
-	assert.Equal(t, "Login loops, ask [@bob](/people/u-bob)", first.Ticket.Title)
+	assert.Equal(t, "Login loops, ask @bob", first.Ticket.Title)
 	assert.Equal(t, MaxMessageFiles, msgs.copied)
 	assert.Contains(t, first.Ticket.Body, "/api/attachments/copy-f9)")
 	assert.Contains(t, first.Ticket.Body, "/api/attachments/f10)", "files past the cap stay links")
@@ -165,7 +165,7 @@ func TestCreateFromMessage_AMailIsNamedByItsOwnText(t *testing.T) {
 
 	got, err := s.CreateFromMessage(t.Context(), MessageTicket{MessageID: "m-1", ProjectID: "p-1"})
 	require.NoError(t, err)
-	assert.Equal(t, "Disk full [x](https://example.com)", got.Ticket.Title)
+	assert.Equal(t, "Disk full x", got.Ticket.Title)
 }
 
 func TestCreateFromMessage_ALinkThatFailsFilesNothing(t *testing.T) {
