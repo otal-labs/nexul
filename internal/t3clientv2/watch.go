@@ -752,6 +752,16 @@ func (w *watch) standingNote() *harness.Activity {
 	return &harness.Activity{Kind: harness.ActivityNote, CallID: "handoff:" + w.run.ID, Summary: summary}
 }
 
+// held is whether a run waits in the thread's queue until someone resumes it.
+func (w *watch) held() bool {
+	for _, r := range w.runs {
+		if r.Status == runQueued && r.QueueHeld {
+			return true
+		}
+	}
+	return false
+}
+
 // busy is whether a run on the thread is queued or live, which a runtime-mode change would detach.
 func (w *watch) busy() bool {
 	for _, r := range w.runs {

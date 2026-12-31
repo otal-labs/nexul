@@ -149,8 +149,8 @@ func (h *Harness) Hold(ctx context.Context, s harness.Session) (harness.Conn, er
 	return c, nil
 }
 
-// settleCommand is protocol 1's thread.settle shape, which protocol 2 kept; settledAt is optional and left out.
-type settleCommand struct {
+// threadCommand is a command that names only its thread: thread.settle, whose settledAt is optional, and queue.resume.
+type threadCommand struct {
 	Type      string `json:"type"`
 	CommandID string `json:"commandId"`
 	ThreadID  string `json:"threadId"`
@@ -184,7 +184,7 @@ func (h *Harness) Settle(ctx context.Context, target harness.Target) (err error)
 	defer func() {
 		err = errors.Join(err, c.Close())
 	}()
-	_, err = c.Call(ctx, "orchestration.dispatchCommand", settleCommand{Type: "thread.settle", CommandID: ids.New(), ThreadID: target.SessionID})
+	_, err = c.Call(ctx, "orchestration.dispatchCommand", threadCommand{Type: "thread.settle", CommandID: ids.New(), ThreadID: target.SessionID})
 	if err != nil {
 		return fmt.Errorf("settle t3 thread: %w", err)
 	}

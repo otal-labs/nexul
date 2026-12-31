@@ -9,7 +9,9 @@ Decision: while a turn is open, a message a person types in T3 on its thread bel
 - **Which messages.** A user message T3 records as written by the user (`createdBy` `user`) in its web or mobile app
   (`creationSource` `web` or `mobile`). Nexul sends every message of its own with an id starting `nexul-`, and T3 makes
   an answer given in message mode `async-answer:<request>`; neither is ever a typed message, whoever T3 names as its
-  author, since Nexul's dispatch also says `user` and `web`.
+  author, since T3 calls everything on this connection `user`'s, and Nexul said `web` until 2026-12-31. It says `mcp`
+  now, T3's word for work from outside its own apps, and resumes a held queue itself, which T3 does only for a message
+  from one of those.
 - **What the turn follows.** A typed message steered into a followed run shows where it landed. A run a typed message
   started after the turn's own run joins the followed set like a wake does (ADR 0116), so its steps stream into the
   trail, its reply becomes the turn's reply, and the turn stays open while it is queued or working, under the same

@@ -26,6 +26,8 @@ const (
 	launchThread    = "orchestration.launchThread"
 	refreshStatus   = "vcs.refreshStatus"
 	fullAccess      = "full-access"
+	// fromOutside is T3's word for work from outside its own apps; only their own, web and mobile, release a held queue.
+	fromOutside = "mcp"
 	// missingThread is the failure an initial subscribe ends with when the thread does not exist.
 	missingThread = "OrchestrationV2GetThreadProjectionError"
 	notFullAccess = "This T3 thread is not in full access"
@@ -570,7 +572,7 @@ func (t *turn) create(ctx context.Context, title string, prompts harness.TurnPro
 		notes = append(notes, note(noBranchNote))
 	}
 	_, err = t.conn.Call(ctx, dispatchCommand, threadCreate{
-		Type: "thread.create", CreatedBy: "user", CreationSource: "web", CommandID: ids.New(), ThreadID: t.threadID,
+		Type: "thread.create", CreatedBy: "user", CreationSource: fromOutside, CommandID: ids.New(), ThreadID: t.threadID,
 		ProjectID: t.target.ProjectID, Title: title, ModelSelection: selection, RuntimeMode: fullAccess, InteractionMode: "default",
 	})
 	if err != nil {
@@ -586,7 +588,7 @@ func (t *turn) launch(ctx context.Context, title, base string, selection modelSe
 		return nil, err
 	}
 	err = t.send(ctx, launchThread, threadLaunch{
-		CommandID: ids.New(), CreationSource: "web", ThreadID: t.threadID, ProjectID: t.target.ProjectID, Title: title,
+		CommandID: ids.New(), CreationSource: fromOutside, ThreadID: t.threadID, ProjectID: t.target.ProjectID, Title: title,
 		ModelSelection: selection, RuntimeMode: fullAccess, InteractionMode: "default",
 		WorkspaceStrategy: workspaceStrategy{Type: "worktree", BaseRef: base, Branch: worktreeBranch(title, t.threadID)},
 		InitialMessage:    launchMessage{MessageID: t.messageID, Text: prompts.Full, Attachments: refs},
@@ -730,14 +732,24 @@ func (t *turn) dispatch(ctx context.Context, w *watch, fresh bool, prompts harne
 		return nil, err
 	}
 	err = t.send(ctx, dispatchCommand, messageDispatch{
-		Type: "message.dispatch", CreatedBy: "user", CreationSource: "web", CommandID: ids.New(), ThreadID: t.threadID,
+		Type: "message.dispatch", CreatedBy: "user", CreationSource: fromOutside, CommandID: ids.New(), ThreadID: t.threadID,
 		MessageID: t.messageID, Text: text, Attachments: refs, ModelSelection: selection, DispatchMode: dispatchMode{Type: "queue_after_active"},
 	})
 	if err != nil {
 		return nil, refused("send the message to T3 Code", err)
 	}
 	t.prompted = true
+	if w.held() {
+		t.resumeQueue(ctx)
+	}
 	return append(notes, more...), nil
+}
+
+// resumeQueue lets go of the held queue the message just sent waits in; a refusal ends nothing, since a run still held says so.
+func (t *turn) resumeQueue(ctx context.Context) {
+	if _, err := t.conn.Call(ctx, dispatchCommand, threadCommand{Type: "queue.resume", CommandID: ids.New(), ThreadID: t.threadID}); err != nil {
+		t.h.log().Warn("t3clientv2: could not resume a held T3 queue", "thread", t.threadID, "error", err)
+	}
 }
 
 // send makes the call that carries the prompt, once the caller knows which thread it goes to.

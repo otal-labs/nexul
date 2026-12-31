@@ -104,7 +104,7 @@ func TestStartTurn_NewThread_CreatesItWithEveryRequiredKeyAndWatchesItsRun(t *te
 	require.True(t, ids.Minted(threadID), "the id alone tells it was opened from here (ADR 0485)")
 	require.NotEmpty(t, create["commandId"])
 	assert.Equal(t, map[string]any{
-		"type": "thread.create", "createdBy": "user", "creationSource": "web", "commandId": create["commandId"],
+		"type": "thread.create", "createdBy": "user", "creationSource": "mcp", "commandId": create["commandId"],
 		"threadId": threadID, "projectId": "pr-1", "title": "Fix login",
 		"modelSelection": map[string]any{"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
 		"runtimeMode":    "full-access", "interactionMode": "default", "branch": nil, "worktreePath": nil,
@@ -196,7 +196,7 @@ func TestStartTurn_NeverSteers(t *testing.T) {
 	dispatch := t3rpctest.WaitFor(t, f.Dispatched, "message.dispatch")
 	require.NoError(t, (<-done).err)
 	assert.Equal(t, map[string]any{
-		"type": "message.dispatch", "createdBy": "user", "creationSource": "web", "commandId": dispatch["commandId"],
+		"type": "message.dispatch", "createdBy": "user", "creationSource": "mcp", "commandId": dispatch["commandId"],
 		"threadId": "th-1", "messageId": dispatch["messageId"], "text": "what is new", "attachments": []any{},
 		"dispatchMode": map[string]any{"type": "queue_after_active"},
 	}, dispatch, "queued behind the running run, never steered into it, so the message gets a run of its own")
@@ -518,6 +518,39 @@ func TestStartTurn_KeptThreadGone_FailsSessionGoneWithoutANewThread(t *testing.T
 	assert.Empty(t, f.Dispatched, "no replacement thread and no message: the caller decides what a gone thread means")
 }
 
+func TestStartTurn_HeldQueue_IsResumedOnceTheMessageIsOut(t *testing.T) {
+	t.Parallel()
+	held := runOf("msg-0", runQueued)
+	held["queueHeld"] = true
+	refusal := map[string]any{"queue.resume": []any{map[string]any{"_tag": "Fail", "error": map[string]any{
+		"_tag": "OrchestrationV2DispatchCommandError", "commandId": "cmd-2", "commandType": "queue.resume", "message": "Thread th-1 is archived."}}}}
+	tests := []struct {
+		name    string
+		run     map[string]any
+		refused map[string]any
+		want    []string
+	}{
+		{"T3 would hold the new message too, so the queue is let go", held, nil, []string{"message.dispatch", "queue.resume"}},
+		{"a refused resume leaves the sent message's turn going", held, refusal, []string{"message.dispatch"}},
+		{"a queue nobody holds is left alone", runOf("msg-0", runQueued), nil, []string{"message.dispatch"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f, h := newFake(t, 2)
+			f.CommandCauses = tt.refused
+			done := begin(t, h, laptop(f), "th-1")
+			f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread"), snapshotWith(t, nil, tt.run)))
+			require.NoError(t, (<-done).err)
+			for _, want := range tt.want {
+				cmd := t3rpctest.WaitFor(t, f.Dispatched, want)
+				assert.Equal(t, []any{want, "th-1"}, []any{cmd["type"], cmd["threadId"]})
+			}
+			assert.Empty(t, f.Dispatched)
+		})
+	}
+}
+
 func TestStartTurn_DispatchRefused_FailsWithT3sMessage(t *testing.T) {
 	t.Parallel()
 	f, h := newFake(t, 2)
@@ -602,7 +635,7 @@ func TestStartTurn_Worktree_LaunchesOnTheFoldersBranchWithThePromptAndWatchesIts
 	require.NotEmpty(t, threadID)
 	require.NotEmpty(t, messageID)
 	assert.Equal(t, map[string]any{
-		"commandId": launch["commandId"], "creationSource": "web", "threadId": threadID, "projectId": "proj-live", "title": "Fix login",
+		"commandId": launch["commandId"], "creationSource": "mcp", "threadId": threadID, "projectId": "proj-live", "title": "Fix login",
 		"modelSelection": map[string]any{"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
 		"runtimeMode":    "full-access", "interactionMode": "default",
 		"workspaceStrategy": map[string]any{"type": "worktree", "baseRef": "master", "branch": "fix-login-" + threadID[len(threadID)-6:]},
