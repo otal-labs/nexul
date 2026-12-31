@@ -5,6 +5,8 @@ import { ContextAwareConfirmation } from "react-confirm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
+// Loaded up front: the dialog imports the form on first open, and tiptap can outlast findBy on a busy machine.
+import "@/components/ticket/CreateTicketForm";
 import { useMessageTicketDialog } from "@/hooks/useMessageTicketDialog";
 import type { Message } from "@/models/Chat";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
