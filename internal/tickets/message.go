@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -242,9 +243,30 @@ func messageText(m SourceMessage) string {
 	return strings.ReplaceAll(text, "\u200b", "")
 }
 
+// titleMarkup is the markdown a title drops, keeping its words; client-core/messageTicket.ts has the same list.
+var titleMarkup = []struct {
+	markup *regexp.Regexp
+	words  string
+}{
+	{regexp.MustCompile(`^(?:#{1,6}|>|[-*+]) +`), ""},
+	{regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`), "$1"},
+	{regexp.MustCompile("`([^`]+)`"), "$1"},
+	{regexp.MustCompile(`\*\*([^*]+)\*\*`), "$1"},
+	{regexp.MustCompile(`~~([^~]+)~~`), "$1"},
+	{regexp.MustCompile(`(^|[^\w*])\*([^ *](?:[^*]*[^ *])?)\*`), "$1$2"},
+}
+
+func plainLine(line string) string {
+	plain := line
+	for _, m := range titleMarkup {
+		plain = m.markup.ReplaceAllString(plain, m.words)
+	}
+	return cmp.Or(strings.TrimSpace(plain), line)
+}
+
 func firstLine(body string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(body), "\n")
-	line = strings.TrimSpace(line)
+	line = plainLine(strings.TrimSpace(line))
 	if utf8.RuneCountInString(line) > feedbackTitleLen {
 		line = string([]rune(line)[:feedbackTitleLen-1]) + "…"
 	}

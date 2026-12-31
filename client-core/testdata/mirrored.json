@@ -61,6 +61,26 @@
   ],
   "messageTitles": [
     {
+      "name": "markdown is left out of a title",
+      "body": "🚨 **Backup alert:** `InvalidOperationException` - *The nightly one failed*",
+      "want": "🚨 Backup alert: InvalidOperationException - The nightly one failed"
+    },
+    {
+      "name": "a heading, a link and a mention keep their words",
+      "body": "## ~~Old~~ [Login](https://example.com/a) loops for [@bob](/people/u-bob)",
+      "want": "Old Login loops for @bob"
+    },
+    {
+      "name": "stars and underscores that mark nothing stay",
+      "body": "2*3*4 deletes *.log and *.tmp in my_old_dir",
+      "want": "2*3*4 deletes *.log and *.tmp in my_old_dir"
+    },
+    {
+      "name": "a line of nothing but markup stays as written",
+      "body": "![](/api/attachments/f1)",
+      "want": "![](/api/attachments/f1)"
+    },
+    {
       "name": "the first line, its spaces trimmed",
       "body": "  Login times out \nsince noon",
       "want": "Login times out"
