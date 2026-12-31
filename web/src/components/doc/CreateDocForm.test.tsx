@@ -188,8 +188,14 @@ describe("New doc dialog", () => {
     mockApi();
     globalThis.URL.createObjectURL = vi.fn(() => "blob:staged-1");
     globalThis.URL.revokeObjectURL = vi.fn();
-    vi.mocked(api.post).mockImplementation(async (url: string) => {
-      if (url === "/api/docs") return { data: { id: "doc-1", title: "Runbook" } };
+    const get = vi.mocked(api.get).getMockImplementation();
+    let stored = {};
+    vi.mocked(api.get).mockImplementation(async (url, config) => (url === "/api/docs/doc-1" ? { data: stored } : get?.(url, config)));
+    vi.mocked(api.post).mockImplementation(async (url: string, payload: unknown) => {
+      if (url === "/api/docs") {
+        stored = { ...(payload as object), id: "doc-1" };
+        return { data: stored };
+      }
       if (url === "/api/attachments") return { data: { id: "a-7", name: "shot.png", content_type: "image/png", size: 3 } };
       return { data: { chips: [] } };
     });

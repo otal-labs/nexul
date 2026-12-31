@@ -96,12 +96,13 @@ interface StagedSteps<T extends Written> {
   save: (created: T, now: Written) => Promise<unknown>;
 }
 
-const attachAndSave = async <T extends Written>(staged: [string, File][], created: T, body: string, steps: StagedSteps<T>) => {
+const attachAndSave = async <T extends Written>(staged: [string, File][], created: T, { body, sent }: { body: string; sent: string }, steps: StagedSteps<T>) => {
   const paths = await attachStagedFiles(staged, steps.ownerOf(created));
   if (!paths) return;
   const now = await steps.reload(created).catch((error: unknown) => void toast.error(`Couldn't add the files to the text: ${errorMessage(error)}`));
   if (!now) return;
-  const next = now.body === created.body ? rewriteBody(body, paths) : withFilesAdded(now.body, body, paths);
+  // The server may have added to what was sent (a type's checklist, a message's author), which a rewrite would drop.
+  const next = now.body === sent ? rewriteBody(body, paths) : withFilesAdded(now.body, body, paths);
   // The save's own hook already toasts a failure.
   await steps.save(created, { title: now.title, body: next }).catch(() => undefined);
 };
@@ -112,10 +113,11 @@ export const createWithStagedFiles = async <T extends Written>(
   body: string,
   steps: StagedSteps<T>,
 ): Promise<T> => {
+  const sent = withoutStagedFiles(stage, body);
+  const created = await steps.create(sent);
   const staged = stagedIn(stage, body);
-  const created = await steps.create(withoutStagedFiles(stage, body));
   // Cleared now, not after the upload: with Create more, the next entity's files are staged meanwhile.
   stage.clear();
-  void attachAndSave(staged, created, body, steps);
+  void attachAndSave(staged, created, { body, sent }, steps);
   return created;
 };

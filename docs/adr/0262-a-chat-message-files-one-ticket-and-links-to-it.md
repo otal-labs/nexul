@@ -14,11 +14,14 @@ seam wired in `server/cmd`, so it still imports neither chat nor attachments (AD
 - **Which project.** The person picks it; a channel has none. The dialog lists the projects they may file in, the one
   in view first, and says the message and its files become visible to everyone who can see that project's board, since
   the project's readers may not read the conversation.
-- **What the ticket carries.** The message as a blockquote, then who wrote it and a link to the conversation. A person
-  is a mention, so the usual ticket mention notice tells them, and only if they may read the ticket; nobody the quote
-  itself mentions is told, since a stranger's post could name anyone. A bot's or outside sender's shown name is
+- **What the ticket carries.** The message as a blockquote, then who wrote it and a link to the conversation. The web
+  opens the usual New ticket dialog with that quote as its description, so the person can edit it and set the type,
+  category, developer and tester; the server still ends whatever they send with the author and the link, and
+  `ticket_create` takes the same fields. A person is a mention, so the usual ticket mention notice tells them, and only
+  if they may read the ticket; nobody the message itself mentions is told, since a stranger's post could name anyone,
+  while people the filer adds are. A bot's or outside sender's shown name is
   escaped text, never a link or mention. The title is the person's, prefilled from the
-  message's first line. The first ten files the text links that belong to the message's conversation are copied onto the ticket
+  message's first line. The first ten files the description links that belong to the message's conversation are copied onto the ticket
   through the caller's own read and write checks (the same copy as `attachment_create`'s `from_attachment_id`), so
   ticket readers can open them; more files, and links to anything else, stay as they are. Ten keeps a filing, which
   holds doc feedback's lock, to a bounded amount of copying. The copy rewrites the new ticket's body once, without a

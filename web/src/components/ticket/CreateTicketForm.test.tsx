@@ -128,8 +128,14 @@ const mockCreateWithUploads = () => {
   let objectUrls = 0;
   globalThis.URL.createObjectURL = vi.fn(() => `blob:staged-${++objectUrls}`);
   globalThis.URL.revokeObjectURL = vi.fn();
+  const get = vi.mocked(api.get).getMockImplementation();
+  let stored = {};
+  vi.mocked(api.get).mockImplementation(async (url, config) => (url === "/api/tickets/t-20" ? { data: stored } : get?.(url, config)));
   vi.mocked(api.post).mockImplementation(async (url: string, payload: unknown) => {
-    if (url === "/api/tickets") return { data: { id: "t-20", title: "With a screenshot" } };
+    if (url === "/api/tickets") {
+      stored = { ...(payload as SaveTicketFormData), id: "t-20" };
+      return { data: stored };
+    }
     if (url !== "/api/attachments") return { data: { chips: [] } };
     const name = (payload as FormData).get("name");
     if (name === "shot-fail.png") throw new Error("too large");

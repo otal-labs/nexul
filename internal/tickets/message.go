@@ -54,12 +54,18 @@ type SourceMessage struct {
 // SetSourceMessages wires the chat message seam; unset, CreateFromMessage refuses.
 func (s *Service) SetSourceMessages(m SourceMessages) { s.messages = m }
 
-// MessageTicket asks for a ticket in ProjectID made from a chat message; an empty Title takes the message's first line.
+// MessageTicket asks for a ticket in ProjectID made from a chat message; an empty Title takes the message's first line
+// and an empty Body quotes it.
 type MessageTicket struct {
-	MessageID string
-	ProjectID string
-	Title     string
-	ViaMCP    bool
+	MessageID  string
+	ProjectID  string
+	Title      string
+	Body       string
+	TypeID     string
+	CategoryID string
+	Developer  string
+	Tester     string
+	ViaMCP     bool
 }
 
 var fileRef = regexp.MustCompile(`/api/attachments/([\w-]+)`)
@@ -154,7 +160,7 @@ func (s *Service) messageTicket(ctx context.Context, m SourceMessage) (*Ticket, 
 // fileMessage files the ticket linked to the message and gives it its files; a copy that fails takes the ticket and its
 // link back out, so a retry files it whole.
 func (s *Service) fileMessage(ctx context.Context, in MessageTicket, m SourceMessage) (*Ticket, error) {
-	typeID, err := s.typeOrDefault(ctx, in.ProjectID, "")
+	typeID, err := s.typeOrDefault(ctx, in.ProjectID, in.TypeID)
 	if err != nil {
 		return nil, err
 	}
@@ -166,13 +172,22 @@ func (s *Service) fileMessage(ctx context.Context, in MessageTicket, m SourceMes
 	if title == "" {
 		title = firstLine(messageText(m))
 	}
-	// Only the author hears of it: people the quote mentions were mentioned in chat, maybe by a stranger's post.
+	// The message's own mentions are not told, since a stranger's post could name anyone; only its author and people the filer added are.
 	mentioned := []string{}
 	if m.AuthorID != "" {
 		mentioned = []string{m.AuthorID}
 	}
-	t, err := s.Create(ctx, in.ProjectID, title, messageMarkdown(m), "", "", CreateOptions{
-		TypeID: typeID, ViaMCP: in.ViaMCP, OriginUnknown: bug, Quiet: m.AuthorID == "", Mentioned: mentioned, FromMessage: m.ID,
+	body := messageMarkdown(m)
+	if strings.TrimSpace(in.Body) != "" {
+		body = withSource(in.Body, m)
+		for _, id := range richtext.AddedPersonMentions(m.Body, in.Body) {
+			if id != m.AuthorID {
+				mentioned = append(mentioned, id)
+			}
+		}
+	}
+	t, err := s.Create(ctx, in.ProjectID, title, body, "", in.Developer, CreateOptions{
+		TypeID: typeID, CategoryID: in.CategoryID, Tester: in.Tester, ViaMCP: in.ViaMCP, OriginUnknown: bug, Quiet: m.AuthorID == "", Mentioned: mentioned, FromMessage: m.ID,
 	})
 	if err != nil {
 		return nil, err
@@ -193,11 +208,11 @@ func (s *Service) discard(ctx context.Context, t *Ticket, cause error) error {
 	return cause
 }
 
-// copyFiles gives the ticket its own copy of the first MaxMessageFiles files of the message's conversation the text
+// copyFiles gives the ticket its own copy of the first MaxMessageFiles files of the message's conversation its body
 // links, so ticket readers who cannot read the conversation can open them; links to anything else stay as they are.
 func (s *Service) copyFiles(ctx context.Context, t *Ticket, m SourceMessage) error {
 	copies, seen := map[string]string{}, map[string]bool{}
-	for _, ref := range fileRef.FindAllStringSubmatch(m.Body, -1) {
+	for _, ref := range fileRef.FindAllStringSubmatch(t.Body, -1) {
 		if seen[ref[1]] || len(copies) == MaxMessageFiles {
 			continue
 		}
@@ -256,5 +271,19 @@ func messageMarkdown(m SourceMessage) string {
 	quote := "> " + strings.ReplaceAll(strings.TrimSpace(m.Body), "\n", "\n> ")
 	// Quoting makes a long message longer.
 	quote, _ = richtext.Fit(quote)
-	return quote + "\n\nFrom " + m.Author + " in [chat](" + m.Link + ")."
+	return quote + "\n\n" + m.source()
+}
+
+func (m SourceMessage) source() string {
+	return "From " + m.Author + " in [chat](" + m.Link + ")."
+}
+
+// withSource ends the filer's own text, markdown or the editor's, with who wrote the message and where.
+func withSource(body string, m SourceMessage) string {
+	doc, err := richtext.UnmarshalJSON(body)
+	if err != nil {
+		return strings.TrimSpace(body) + "\n\n" + m.source()
+	}
+	doc.Content = append(doc.Content, richtext.MarkdownToDoc(m.source()).Content...)
+	return richtext.MarshalJSON(doc)
 }
