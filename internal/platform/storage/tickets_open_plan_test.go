@@ -39,7 +39,10 @@ func TestTicketsRepo_WhatWaitsOnAPerson_ReadsNoDoneTicketsRow(t *testing.T) {
 			plan := queryPlan(t, s.db, c.Text, c.Args...)
 			assert.Contains(t, plan, "SEARCH x USING COVERING INDEX idx_tickets_developer_status (developer=?)", name)
 			assert.Contains(t, plan, "SEARCH x USING COVERING INDEX idx_tickets_tester_status (tester=?)", name)
-			assert.NotRegexp(t, `SCAN [tx](;|$)`, plan, "%s: no ticket is found by walking the rows", name)
+			if name != "the waiting list" {
+				assert.Contains(t, plan, "SEARCH x USING COVERING INDEX idx_tickets_claimed_by (claimed_by=?)", name)
+			}
+			assert.NotRegexp(t, `SCAN [tx]( |;|$)`, plan, "%s: no ticket is found by walking the rows", name)
 			assert.Contains(t, plan, "SEARCH t USING INTEGER PRIMARY KEY (rowid=?)", "%s: only what is left is read", name)
 		}
 	}

@@ -72,7 +72,7 @@ func laneReason(login string) (string, []any) {
 func (q *pageQuery) laneCandidates(login string) {
 	// The conditions below imply this one: it finds login's tickets by index, so nobody else's row or stage is read for them.
 	q.where("t.rowid IN ("+openOfPerson+`
-		UNION SELECT x.rowid FROM tickets x WHERE x.claimed_by = ? AND x.rowid IN (SELECT o.rowid FROM tickets o WHERE o.status `+notDone+`)
+		UNION SELECT x.rowid FROM tickets x WHERE x.claimed_by = ? AND x.claimed_by != '' AND x.status `+notDone+`
 		UNION SELECT x.rowid FROM tickets x WHERE x.id IN (`+activeTargets+`) AND x.status `+notDone+`)`, login, login, login, login, login)
 	q.where(ticketStage + " != 'done'")
 	q.where("((CASE "+ticketStage+" WHEN 'testing' THEN t.tester ELSE t.developer END) "+personIn+
