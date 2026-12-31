@@ -1,5 +1,7 @@
 # A play run on its starter's own computer reaches Nexul with its own token
 
+Amended by ADR 0614: the run goes on the person's own provider where it can, and the copy is what is left for the rest.
+
 ADR 0257 left one gap: a play run with every tool, on its starter's own computer, used that computer's token, so its audit rows
 said `computer` and could not tell the run from the person's own agent. The token of a run could only be given on a provider
 instance of its own, and a thread loses its history with the instance (ADR 0510). So the most common run stayed unnamed.

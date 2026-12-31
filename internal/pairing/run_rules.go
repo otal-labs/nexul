@@ -498,7 +498,7 @@ func (s *Service) keepHeld(ctx context.Context, computerID string) (left []strin
 var ErrNoRuleKeeping = fmt.Errorf("%w: the Nexul app on it is too old for this; it updates itself, then try again", apperrs.ErrConflict)
 
 // leaveNoRules takes what rules left on a computer off it as it is removed from Nexul, while its app is still there to do it:
-// the hook in its copy of the provider, then the rules. Best effort: a thread with no rules file passes the hook anyway.
+// the rules, then the hook in its copy of the provider, which T3 Code may take long over. Best effort: a thread with no rules file passes the hook anyway.
 func (s *Service) leaveNoRules(ctx context.Context, userID string, computer Computer) {
 	ruled, ok := s.harnesses[computer.Kind].(harness.RuledInstances)
 	if s.ruleKeeper == nil || !ok || !computer.Paired() {
@@ -506,11 +506,12 @@ func (s *Service) leaveNoRules(ctx context.Context, userID string, computer Comp
 	}
 	ctx, cancel := context.WithTimeout(ctx, snapshotTimeout)
 	defer cancel()
+	forgot := s.ruleKeeper.ForgetRules(ctx, computer.ID)
 	session, err := s.sessionComputer(ctx, userID, computer.ID)
 	if err == nil {
 		err = ruled.RetireRuled(ctx, session.Session())
 	}
-	if err = errors.Join(err, s.ruleKeeper.ForgetRules(ctx, computer.ID)); err != nil {
+	if err = errors.Join(forgot, err); err != nil {
 		logging.FromCtx(ctx).Info("a removed computer may keep a copy of a provider", "computer_id", computer.ID, "error", err)
 	}
 }

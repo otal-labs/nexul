@@ -455,6 +455,7 @@ func TestDeleteComputer_LeavesNoHookAndNoRulesOnIt(t *testing.T) {
 	require.True(t, ok)
 	var retired []string
 	client.RetireRuledFn = func(_ context.Context, session harness.Session) error {
+		assert.Equal(t, 1, c.forgot, "a T3 Code that hangs doesn't keep the app from cleaning up")
 		retired = append(retired, session.ComputerID)
 		return nil
 	}

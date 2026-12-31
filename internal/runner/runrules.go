@@ -76,6 +76,9 @@ type RunRules struct {
 	// Token is the one token_put keeps, and Tokens the ids of those of the computer's runs that still go.
 	Token  *RunToken `json:"token,omitempty"`
 	Tokens []string  `json:"tokens,omitempty"`
+	// URL is the Nexul a token_helper asks for, and InSettings whether the person's own Claude settings ask the helper for it.
+	URL        string `json:"url,omitempty"`
+	InSettings bool   `json:"in_settings,omitempty"`
 }
 
 // Refusal is one tool call a rule stopped: What is its command or file with secrets masked.
@@ -141,7 +144,7 @@ func (h *Handler) RunRules(ctx context.Context, computerID string, ask RunRules)
 // ---- runner side ----
 
 func (c *Client) answerRunRules(ctx context.Context, conn *websocket.Conn, f Frame) {
-	answer, err := c.runRules(*f.RunRules)
+	answer, err := c.runRules(ctx, *f.RunRules)
 	if err != nil {
 		c.log.Warn("a run's rules", "action", f.RunRules.Action, "error", err)
 		c.sendFrame(ctx, conn, Frame{Type: FrameRunRulesResult, ID: f.ID, Error: err.Error()})
@@ -150,7 +153,7 @@ func (c *Client) answerRunRules(ctx context.Context, conn *websocket.Conn, f Fra
 	c.sendFrame(ctx, conn, Frame{Type: FrameRunRulesResult, ID: f.ID, RunRules: &answer})
 }
 
-func (c *Client) runRules(ask RunRules) (RunRules, error) {
+func (c *Client) runRules(ctx context.Context, ask RunRules) (RunRules, error) {
 	if !c.cfg.Personal {
 		return RunRules{}, errors.New("this runner is not a personal runner")
 	}
@@ -173,11 +176,17 @@ func (c *Client) runRules(ask RunRules) (RunRules, error) {
 	case RunRulesKeep:
 		err = held.keep(ask.Sessions)
 	case RunRulesForget:
-		if err = errors.Join(os.RemoveAll(held.dir), os.RemoveAll(tokens.dir)); err != nil {
+		if err = errors.Join(leaveSettings(ctx, tokens.dir), os.RemoveAll(held.dir), os.RemoveAll(tokens.dir)); err != nil {
 			err = fmt.Errorf("remove the rules and tokens of runs: %w", err)
 		}
 	case RunTokensHelper:
-		answer.Hook, err = tokens.helper()
+		if answer.Hook, err = tokens.helper(); err != nil {
+			return answer, err
+		}
+		var kept error
+		if answer.InSettings, kept = askInSettings(ctx, ask.URL, answer.Hook); kept != nil {
+			c.log.Warn("runs go on a copy of the provider: Claude's settings could not ask for their headers", "error", kept)
+		}
 	case RunTokensPut:
 		err = tokens.put(ask.Session, *ask.Token, ask.Tokens)
 	case RunTokensKeep:

@@ -45,8 +45,8 @@ func (c *tokenComputer) RevokeRunToken(_ context.Context, _, id string) error {
 	return nil
 }
 
-func (c *tokenComputer) TokenHelper(context.Context, string) (string, error) {
-	return "helper", c.helperErr
+func (c *tokenComputer) TokenHelper(_ context.Context, _, mcpURL string) (harness.RunMCP, error) {
+	return harness.RunMCP{URL: mcpURL, HeadersHelper: "helper"}, c.helperErr
 }
 
 func (c *tokenComputer) PutRunToken(_ context.Context, _, session string, t RunToken, going []string) error {

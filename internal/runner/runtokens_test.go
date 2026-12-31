@@ -40,9 +40,7 @@ func TestAnswerHeaders_ARunsTokenThatCantBeReadIsNeverThePersons(t *testing.T) {
 	ownSettings(t, personsNexul)
 	r := runTokens{dir: t.TempDir()}
 	require.NoError(t, os.WriteFile(r.file("s-1"), []byte("half a fi"), 0o600))
-	var out bytes.Buffer
-	require.Error(t, AnswerHeaders(r.dir, "s-1", nexulURL, &out))
-	assert.Empty(t, out.String())
+	assert.Equal(t, "Bearer unreadable", authOf(t, r, "s-1"), "a helper that failed would leave Claude Code the person's")
 }
 
 func TestAnswerHeaders_EachSessionHasItsOldestGoingRunsTokenAndThePersonsOnceOver(t *testing.T) {

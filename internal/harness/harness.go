@@ -302,8 +302,12 @@ type Hook struct{ Command, Shell string }
 const DriverClaude = "claudeAgent"
 
 // RunMCP is Nexul's MCP address and the command that prints the headers a session reaches it with, a run's own token while one
-// goes there (ADR 0606); a zero one leaves the agent the connection it was set up with.
-type RunMCP struct{ URL, HeadersHelper string }
+// goes there (ADR 0606); a zero one leaves the agent the connection it was set up with. InSettings is whether the person's own Claude
+// settings run that command already (ADR 0614).
+type RunMCP struct {
+	URL, HeadersHelper string
+	InSettings         bool `json:"-"`
+}
 
 // Conn is a held connection; Done fires when the server drops it.
 type Conn interface {
@@ -715,7 +719,7 @@ type GuestInstances interface {
 // turn, and that no list of providers names.
 type RuledInstances interface {
 	// OpenRuled returns that instance's id, making it on first use. idle says no turn runs on it, so one whose base has
-	// changed since may be replaced. ErrConflict when the session or the provider cannot.
+	// changed since may be replaced. It is base itself when base needs nothing added. ErrConflict when the session or the provider cannot.
 	OpenRuled(ctx context.Context, s Session, base string, hook Hook, mcp RunMCP, idle bool) (string, error)
 	// RetireRuled takes the hook and the helper out of every such instance made for s's computer, as it is removed from Nexul. The instance
 	// stays: T3 refuses the next message on a thread whose instance is gone, and starts over without its history elsewhere.
