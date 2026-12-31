@@ -1,5 +1,5 @@
 import { useRouter, type Href } from "expo-router";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 
 import { groupSearchHits, searchCut, type SearchHit } from "@nexul/client-core/search";
@@ -34,6 +34,7 @@ export const SearchScreen = () => {
   const workspace = useSelectedWorkspace();
   const [text, setText] = useState("");
   const { data, error, isFetching, settled } = useSearchWorkspace(workspace?.id, text);
+  const onSelect = useCallback((hit: SearchHit) => router.push(searchHitRoute(hit), { withAnchor: true }), [router]);
   const typed = text.trim().length >= 2;
   const groups = typed && data ? groupSearchHits(data.hits) : [];
   const waiting = typed && (!settled || isFetching);
@@ -74,7 +75,7 @@ export const SearchScreen = () => {
           {typed && !waiting && data && <EmptyState icon={SearchIcon} title="No results" message={`Nothing you can open here matches “${text.trim()}”. Try other words.`} />}
         </ScreenFill>
       )}
-      {groups.length > 0 && <SearchFeed groups={groups} cut={searchCut(data)} error={error} onSelect={(hit) => router.push(searchHitRoute(hit), { withAnchor: true })} />}
+      {groups.length > 0 && <SearchFeed groups={groups} cut={searchCut(data)} error={error} onSelect={onSelect} />}
     </Screen>
   );
 };

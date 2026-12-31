@@ -9,6 +9,10 @@ const javaLocale = {
   selector: "MemberExpression[property.name=/^(localeCompare|toLocaleDateString|toLocaleTimeString)$/]",
   message: "Hermes on Android makes a Java collator or formatter for every call: ascending() in @/lib/order, or a format in @/lib/time.",
 };
+const feedHandler = {
+  selector: "JSXOpeningElement[name.name=/Feed$/] > JSXAttribute[name.name=/^on(?!Refresh)/] > JSXExpressionContainer > ArrowFunctionExpression",
+  message: "A Feed hands this to every memo row, and a new function draws them all again: useCallback.",
+};
 const arbitraryTextSize = String.raw`/(^|[\s"'\x60:])text-\[\d+(\.\d+)?(px|rem)\]/`;
 const typeScaleMessage = "Use a step of the type scale in global.css (text-micro, text-row, text-body…), not an arbitrary text size.";
 const buttonClassName = String.raw`JSXOpeningElement[name.name=/^(Button|ActionButton|LockedActionButton)$/] > JSXAttribute[name.name="className"]`;
@@ -56,7 +60,7 @@ module.exports = defineConfig([
   {
     files: ["src/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-syntax": ["error", noElse, noBarrel, javaLocale, ...colourSyntax,
+      "no-restricted-syntax": ["error", noElse, noBarrel, javaLocale, feedHandler, ...colourSyntax,
         { selector: `Literal[value=${arbitraryTextSize}]`, message: typeScaleMessage },
         { selector: `TemplateElement[value.raw=${arbitraryTextSize}]`, message: typeScaleMessage },
         { selector: `${buttonClassName} Literal[value=${opacityClass}]`, message: opacityMessage },
