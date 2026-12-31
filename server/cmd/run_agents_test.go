@@ -119,7 +119,9 @@ func (lastingClient) RetireRuled(context.Context, harness.Session) error { retur
 // keptTokens is a computer's runner as pairing sees it, by session.
 type keptTokens map[string]string
 
-func (keptTokens) TokenHelper(context.Context, string) (string, error) { return "helper", nil }
+func (keptTokens) TokenHelper(_ context.Context, _, mcpURL string) (harness.RunMCP, error) {
+	return harness.RunMCP{URL: mcpURL, HeadersHelper: "helper"}, nil
+}
 
 func (k keptTokens) PutRunToken(_ context.Context, _, session string, token pairing.RunToken, _ []string) error {
 	k[session] = token.Value

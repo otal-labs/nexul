@@ -51,8 +51,10 @@ func (r runTokens) helper() (string, error) {
 	if strings.ContainsAny(exe+dir, "\"'$`\\!%") {
 		return "", errors.New("the Nexul app's folder has a character in its name an agent's settings can't be given")
 	}
-	return `"` + exe + `" ` + HeadersCommand + ` "` + dir + `"`, nil
+	return `"` + exe + `"` + helperArgs(dir), nil
 }
+
+func helperArgs(dir string) string { return " " + HeadersCommand + ` "` + filepath.ToSlash(dir) + `"` }
 
 func (r runTokens) read(session string) ([]RunToken, error) {
 	raw, err := os.ReadFile(r.file(session))
@@ -138,14 +140,14 @@ func (r runTokens) keepOnly(ids []string) error {
 }
 
 // AnswerHeaders is the helper: it writes the headers the agent of session reaches Nexul with, the going run's own token or,
-// with no run going there, the person's as set up in Claude's own settings for the Nexul at serverURL. A run's token that can't be read is an error,
-// never the person's instead.
+// with no run going there, the person's as set up in Claude's own settings for the Nexul at serverURL. A run's token that can't be read is
+// answered with one Nexul refuses: Claude Code goes on with the person's own when its helper fails.
 func AnswerHeaders(dir, session, serverURL string, out io.Writer) error {
 	headers := map[string]string{}
 	if plainName(session) {
 		kept, err := runTokens{dir: dir}.read(session)
 		if err != nil {
-			return err
+			kept = []RunToken{{Value: "unreadable"}}
 		}
 		if len(kept) > 0 {
 			headers["Authorization"] = "Bearer " + kept[0].Value
@@ -170,15 +172,11 @@ func AnswerHeaders(dir, session, serverURL string, out io.Writer) error {
 // ownHeaders are those of the nexul server in Claude Code's own settings, which setting the computer up writes. A computer set
 // up for another Nexul since holds that one's token there, which this one must never be sent.
 func ownHeaders(serverURL string) (map[string]string, error) {
-	dir := os.Getenv("CLAUDE_CONFIG_DIR")
-	if dir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return nil, fmt.Errorf("find the home folder: %w", err)
-		}
-		dir = home
+	path, err := claudeSettingsPath()
+	if err != nil {
+		return nil, err
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, ".claude.json"))
+	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return map[string]string{}, nil
 	}

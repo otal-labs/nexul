@@ -38,9 +38,9 @@ func (d *countingDialer) DialComputer(ctx context.Context, computerID string) (n
 	return d.next.DialComputer(ctx, computerID)
 }
 
-func TestIntegration_PersonalRunnerReachesT3Code(t *testing.T) {
-	t.Parallel()
-	t3 := t3rpctest.New(t)
+// connectPersonalRunner starts the Nexul app of alice's laptop, c-laptop, beside t3 and waits until the server has it.
+func connectPersonalRunner(t *testing.T, t3 *t3rpctest.Server, version string) *runnerComputers {
+	t.Helper()
 	db := migrated.DB(t)
 	router, store, svc := routerOver(t, db)
 	srv := httptest.NewServer(router)
@@ -65,7 +65,7 @@ func TestIntegration_PersonalRunnerReachesT3Code(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	personal := runner.NewClient(runner.ClientConfig{
 		URL: base + "/ws/runner", StreamURL: base + "/api/runners/streams", Credential: credential, Name: "computer-ab12cd34",
-		Logger: logger, Executor: runner.NewShellExecutor(nil, runner.ExecutorConfig{}, logger), Personal: true, T3Home: home,
+		Logger: logger, Executor: runner.NewShellExecutor(nil, runner.ExecutorConfig{}, logger), Personal: true, T3Home: home, Version: version,
 	})
 	runCtx, stop := context.WithCancel(ctx)
 	stopped := make(chan error, 1)
@@ -78,9 +78,16 @@ func TestIntegration_PersonalRunnerReachesT3Code(t *testing.T) {
 		rn, err := store.Runners.GetByID(ctx, "r-laptop")
 		return err == nil && rn.Connected
 	}, loopWait, 10*time.Millisecond)
+	return svc.computers
+}
 
-	dials := &countingDialer{next: svc.computers}
-	client := harnessHTTPClient(dials)
+func TestIntegration_PersonalRunnerReachesT3Code(t *testing.T) {
+	t.Parallel()
+	t3 := t3rpctest.New(t)
+	computers, ctx := connectPersonalRunner(t, t3, ""), t.Context()
+
+	dials := &countingDialer{next: computers}
+	client, logger := harnessHTTPClient(dials), slog.New(slog.DiscardHandler)
 	address := "http://c-laptop" + pairing.ComputerHostSuffix
 
 	desc, err := t3rpc.Describe(ctx, client, address)
@@ -106,4 +113,26 @@ func TestHarnessHTTPClient_RefusesAnAddressThatIsNotAComputersRunner(t *testing.
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "a computer paired before the Nexul app is never dialled at its own address")
 	assert.Contains(t, err.Error(), "add this computer with the Nexul app")
 	assert.Zero(t, dials.dials.Load())
+}
+
+func TestIntegration_ARunsTokenIsAskedForInThePersonsOwnClaudeSettings(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	t.Setenv("HOME", dir)
+	settings := filepath.Join(dir, ".claude.json")
+	require.NoError(t, os.WriteFile(settings, []byte(`{"mcpServers":{"nexul":{"type":"http","url":"https://nexul.example.com/mcp","headers":{"Authorization":"Bearer person"}}}}`), 0o600))
+	computers := connectPersonalRunner(t, t3rpctest.New(t), "v0.3.129-beta")
+
+	mcp, err := computers.TokenHelper(t.Context(), "c-laptop", "https://nexul.example.com/mcp")
+	require.NoError(t, err)
+	assert.True(t, mcp.InSettings)
+	assert.Equal(t, "https://nexul.example.com/mcp", mcp.URL)
+	raw, err := os.ReadFile(settings)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "headersHelper")
+
+	require.NoError(t, computers.ForgetRules(t.Context(), "c-laptop"))
+	raw, err = os.ReadFile(settings)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "headersHelper", "a computer removed from Nexul keeps nothing of it")
 }

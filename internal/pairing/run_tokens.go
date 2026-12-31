@@ -17,8 +17,8 @@ const ownRunLimit = 7 * 24 * time.Hour
 
 // RunTokenKeeper reaches the tokens of the runs going on a computer, through its runner (ADR 0606).
 type RunTokenKeeper interface {
-	// TokenHelper is the command that prints the headers a session there reaches Nexul with.
-	TokenHelper(ctx context.Context, computerID string) (string, error)
+	// TokenHelper is how a session there reaches the Nexul at mcpURL with the headers of the run on it.
+	TokenHelper(ctx context.Context, computerID, mcpURL string) (harness.RunMCP, error)
 	// PutRunToken keeps token for the session, and like KeepRunTokens lets go of every other token but those named going.
 	PutRunToken(ctx context.Context, computerID, session string, token RunToken, going []string) error
 	KeepRunTokens(ctx context.Context, computerID string, going []string) error
@@ -74,7 +74,7 @@ func (s *Service) openForToken(ctx context.Context, computer Computer, ruled har
 	if err != nil {
 		return "", err
 	}
-	helper, err := s.tokenKeeper.TokenHelper(ctx, computer.ID)
+	mcp, err := s.tokenKeeper.TokenHelper(ctx, computer.ID, url)
 	if errors.Is(err, ErrNoRuleKeeping) {
 		// It updates itself within minutes, so an answer that meets it waits as for a computer that is away.
 		return "", apperrs.Retryable(fmt.Errorf("the Nexul app on %s is too old to give a run a token of its own; it updates itself, then try again", computer.Name))
@@ -86,7 +86,7 @@ func (s *Service) openForToken(ctx context.Context, computer Computer, ruled har
 	if err != nil {
 		return "", err
 	}
-	return ruled.OpenRuled(ctx, target.Session, target.Provider, target.Hook, harness.RunMCP{URL: url, HeadersHelper: helper}, idle)
+	return ruled.OpenRuled(ctx, target.Session, target.Provider, target.Hook, mcp, idle)
 }
 
 // ownRun is one turn of a run with a token of its own.

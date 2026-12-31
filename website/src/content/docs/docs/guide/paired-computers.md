@@ -200,6 +200,8 @@ Every command and terminal is kept with who ran it, from where, when and how it 
 
 Setup gives the computer its own personal access token, "Nexul MCP on <computer>", for its providers to reach Nexul. It shows in the row's details. **Replace** mints a new one, shown once, and **Revoke MCP token** cuts it off. With none, press **Mint MCP token**. Only you mint one, in the web app signed in as yourself: a token or an agent is refused, so an agent asks you to do this step. An agent can still run setup again on a computer that has its token.
 
+A play run on Claude reaches Nexul with a token of its own instead, on the Claude you already have in T3 Code. For that the Nexul app adds a `headersHelper` to the `nexul` server in your `~/.claude.json` as the first run starts, and takes it out when you remove the computer. T3 Code shows a second Claude, such as "Claude (Nexul rules)", only for runs that need settings of their own, such as those held to a workspace's rules. It is the same sign-in and the same plan.
+
 ## Share a computer
 
 A computer is yours alone until you share it: nobody else sees it, a workspace Owner and the instance's Owner included. To let someone use it, open **Share…** in its row's **…** menu, press **Add a person**, pick them, and set what they may do, then **Save**:

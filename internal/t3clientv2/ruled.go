@@ -64,6 +64,9 @@ func (h *Harness) OpenRuled(ctx context.Context, s harness.Session, base string,
 	if err != nil {
 		return "", err
 	}
+	if mcp.InSettings && hook == (harness.Hook{}) && readsOwnSettings(instances[base]) {
+		return base, nil
+	}
 	inst, err := ruledInstance(instances, base, hook, mcp)
 	if err != nil {
 		return "", err
@@ -83,6 +86,18 @@ func (h *Harness) OpenRuled(ctx context.Context, s harness.Session, base string,
 		return "", fmt.Errorf("add the t3 provider instance for Nexul's runs: %w", err)
 	}
 	return id, h.awaitInstance(ctx, s, id)
+}
+
+// readsOwnSettings is whether inst's agent finds its MCP servers in the settings of the home folder the Nexul app is in, so
+// that a run's token reaches it with no copy (ADR 0614).
+func readsOwnSettings(inst providerInstance) bool {
+	home, _ := inst.Config["homePath"].(string)
+	args := launchArgs(inst)
+	elsewhere := func(flag string) bool { return strings.Contains(args, flag) }
+	return home == "" && !slices.ContainsFunc([]string{"mcp-config", "--setting-sources", "--bare"}, elsewhere) &&
+		!slices.ContainsFunc(inst.Environment, func(v envVar) bool {
+			return slices.Contains([]string{"CLAUDE_CONFIG_DIR", "HOME", "USERPROFILE"}, strings.ToUpper(v.Name))
+		})
 }
 
 // sameCopy is whether have is still inst: copied from the same settings, with the hook nobody has taken out since.

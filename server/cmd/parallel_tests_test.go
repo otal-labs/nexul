@@ -14,14 +14,15 @@ import (
 
 // serialTests change process-wide state, so they run alone: version.Version, the environment, or the memo suite's testMemo.
 var serialTests = map[string]bool{
-	"TestAboutHandler_WithoutAuth_ReturnsOnlyProductAndVersion":      true,
-	"TestContainerTerminal_TakesTheMachinesRightAndTheStacks":        true,
-	"TestDatabaseCommands_WithoutAPath_MakeNoAuthSecretWhereTheyRun": true,
-	"TestInstanceUpgradeGetHandler":                                  true,
-	"TestInstanceUpgradePostHandler":                                 true,
-	"TestIntegration_PersonalRunnerPairsT3CodeWithNoHumanInput":      true,
-	"TestIntegration_PermissionSuitesAnswerTheSameWithAMemoPerCall":  true,
-	"TestIntegration_PermissionSuitesAnswerTheSameWithOneMemo":       true,
+	"TestAboutHandler_WithoutAuth_ReturnsOnlyProductAndVersion":         true,
+	"TestContainerTerminal_TakesTheMachinesRightAndTheStacks":           true,
+	"TestDatabaseCommands_WithoutAPath_MakeNoAuthSecretWhereTheyRun":    true,
+	"TestInstanceUpgradeGetHandler":                                     true,
+	"TestInstanceUpgradePostHandler":                                    true,
+	"TestIntegration_ARunsTokenIsAskedForInThePersonsOwnClaudeSettings": true,
+	"TestIntegration_PersonalRunnerPairsT3CodeWithNoHumanInput":         true,
+	"TestIntegration_PermissionSuitesAnswerTheSameWithAMemoPerCall":     true,
+	"TestIntegration_PermissionSuitesAnswerTheSameWithOneMemo":          true,
 }
 
 // TestTests_EveryTopLevelTestRunsInParallel keeps the -race run inside the CI timeout, which serial tests outgrew.

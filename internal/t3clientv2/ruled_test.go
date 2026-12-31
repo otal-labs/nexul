@@ -177,3 +177,34 @@ func TestOpenRuled_RunsWithATokenOfTheirOwnShareOneLastingCopy(t *testing.T) {
 	assert.NotContains(t, string(raw2), "mcp-headers")
 	assert.NotContains(t, string(raw2), "check-tool-call")
 }
+
+func TestOpenRuled_ARunGoesOnThePersonsOwnProviderWhenItsSettingsAskForTheToken(t *testing.T) {
+	f, h := newFake(t, protocol)
+	f.SessionPermissions = []string{"orchestration:operate", "providers:manage"}
+	s, asked := f.Session(), testMCP
+	asked.InSettings = true
+
+	id, err := h.OpenRuled(t.Context(), s, "claudeAgent", harness.Hook{}, asked, true)
+	require.NoError(t, err)
+	assert.Equal(t, "claudeAgent", id)
+	assert.Empty(t, f.SettingsUpdates, "T3 Code gets no second Claude")
+
+	copied, err := h.OpenRuled(t.Context(), s, "claudeAgent", testHook, testMCP, true)
+	require.NoError(t, err)
+	_, err = h.OpenRuled(t.Context(), s, "claudeAgent", testHook, asked, true)
+	require.NoError(t, err)
+	assert.Len(t, f.SettingsUpdates, 1, "a copy made before stays as it is")
+	assert.NotEqual(t, "claudeAgent", copied, "rules still need launch arguments of their own")
+}
+
+func TestReadsOwnSettings_NotWhereItsServersComeFromElsewhere(t *testing.T) {
+	assert.True(t, readsOwnSettings(providerInstance{Config: map[string]any{"launchArgs": "--add-dir /srv"}}))
+	for name, inst := range map[string]providerInstance{
+		"another home":           {Config: map[string]any{"homePath": "/home/alice/.claude-work"}},
+		"servers of its own":     {Config: map[string]any{"launchArgs": "--strict-mcp-config"}},
+		"some settings only":     {Config: map[string]any{"launchArgs": "--setting-sources project"}},
+		"a home from its values": {Environment: []envVar{{Name: "CLAUDE_CONFIG_DIR", Value: "/srv/claude"}}},
+	} {
+		assert.False(t, readsOwnSettings(inst), name)
+	}
+}

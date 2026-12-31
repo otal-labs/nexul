@@ -77,9 +77,9 @@ func (r *runnerComputers) ForgetRules(ctx context.Context, computerID string) er
 }
 
 // TokenHelper and the three after it are pairing's seam for the runs' own tokens a computer keeps (ADR 0606).
-func (r *runnerComputers) TokenHelper(ctx context.Context, computerID string) (string, error) {
-	answer, err := r.askRules(ctx, computerID, runner.RunRules{Action: runner.RunTokensHelper})
-	return answer.Hook, err
+func (r *runnerComputers) TokenHelper(ctx context.Context, computerID, mcpURL string) (harness.RunMCP, error) {
+	answer, err := r.askRules(ctx, computerID, runner.RunRules{Action: runner.RunTokensHelper, URL: mcpURL})
+	return harness.RunMCP{URL: mcpURL, HeadersHelper: answer.Hook, InSettings: answer.InSettings}, err
 }
 
 func (r *runnerComputers) PutRunToken(ctx context.Context, computerID, session string, t pairing.RunToken, going []string) error {
