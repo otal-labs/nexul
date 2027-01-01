@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { HistoryVersionSummary } from "@/models/History";
 import { keptCounts, restoredLabel, versionSize } from "@/utils/HistoryVersionUtility";
@@ -31,7 +31,12 @@ describe("versionSize", () => {
 describe("restoredLabel", () => {
   const kept = summary({ version: 2, created_at: "2026-10-02T10:00:00Z" });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("names the restored version by its time while it is kept, and by its number once a prune dropped it", () => {
+    vi.useFakeTimers({ now: new Date("2026-11-01T10:00:00Z") }); // the label adds the year once it is not this one
     expect(restoredLabel(summary({ version: 4, restored_from: 2 }), [kept])).toMatch(/^Restored from \d{1,2} Oct \d{2}:00$/);
     expect(restoredLabel(summary({ version: 4, restored_from: 1 }), [kept])).toBe("Restored from version 1");
   });
