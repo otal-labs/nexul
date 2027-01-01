@@ -37,7 +37,7 @@ function EmojiPickerSearch({
   return (
     <div
       className={cn(
-        "flex h-9 items-center gap-2 rounded-md bg-secondary px-2.5 ring-1 ring-transparent transition-shadow duration-150 ease-standard focus-within:ring-input pointer-coarse:h-11",
+        "flex h-9 items-center gap-2 rounded-md bg-secondary/60 px-2.5 ring-1 ring-transparent transition-shadow duration-150 ease-standard focus-within:ring-input pointer-coarse:h-11",
         className
       )}
       data-slot="emoji-picker-search-wrapper"

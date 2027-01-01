@@ -27,7 +27,7 @@ export const QuickReactions = ({ mine, onPick, onMore }: QuickReactionsProps) =>
         {emoji}
       </button>
     ))}
-    <button type="button" aria-label="More emoji" onClick={onMore} className={cn(cellClass, "bg-secondary text-muted-foreground hover:bg-accent hover:text-foreground")}>
+    <button type="button" aria-label="More emoji" onClick={onMore} className={cn(cellClass, "text-muted-foreground hover:bg-accent hover:text-foreground")}>
       <Plus className="size-5" aria-hidden />
     </button>
   </div>
