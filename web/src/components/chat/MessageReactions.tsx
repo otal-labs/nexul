@@ -27,7 +27,7 @@ const ReactionChip = ({ reaction, mine, names, onToggle }: ReactionChipProps) =>
       mine ? "border-ring/50 bg-accent" : "border-border bg-card hover:bg-accent",
     )}
   >
-    <span aria-hidden>{reaction.emoji}</span>
+    <span aria-hidden className="text-base leading-none">{reaction.emoji}</span>
     <span className="font-mono text-muted-foreground tabular-nums">{reaction.user_ids.length}</span>
   </button>
 );
@@ -37,7 +37,7 @@ const ReactionChipRow = ({ message, reactions }: { message: Message; reactions: 
   const resolvePerson = usePersonLookup(useWorkspaceStore((s) => s.selectedWorkspaceId));
   const toggle = useToggleReaction(message);
   return (
-    <div data-slot="reactions" className="-mt-1 flex flex-wrap gap-1 pointer-coarse:gap-x-2 pointer-coarse:gap-y-7">
+    <div data-slot="reactions" className="flex flex-wrap gap-1 pointer-coarse:gap-x-2 pointer-coarse:gap-y-7">
       {reactions.map((r) => (
         <ReactionChip
           key={r.emoji}
