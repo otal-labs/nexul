@@ -92,3 +92,38 @@ export function bodyToMarkdown(body: string): string {
 export function bodyToPlainText(body: string): string {
   return generateText(parseBodyToJSON(body), extensions, { blockSeparator: " " }).trim();
 }
+
+// Chat shows a tag as the characters typed, and a "[note]: text" line is words, not a definition that vanishes.
+const asTyped = () => undefined;
+const chatMarkdown = new MarkdownManager().instance;
+chatMarkdown.use({ tokenizer: { html: asTyped, tag: asTyped, def: asTyped } });
+
+type Lexed = ReturnType<typeof chatMarkdown.lexer>[number];
+type BlockName = "space" | "heading" | "paragraph" | "text" | "list" | "blockquote" | "code" | "table" | "hr";
+type InlineName = "escape" | "strong" | "em" | "del" | "codespan" | "br" | "link" | "image" | "checkbox";
+export type MessageToken = Extract<Lexed, { type: BlockName | InlineName }>;
+
+const MAX_MESSAGE_DEPTH = 60;
+// shortcut: the lexer's time grows with the square of a long text, so past this a message stays plain; raise it with a faster lexer.
+const MAX_MESSAGE_MARKDOWN = 20_000;
+
+const nestedIn = (token: MessageToken): Lexed[][] => {
+  if (token.type === "list") return token.items.map((item) => item.tokens);
+  if (token.type === "table") return [...token.header, ...token.rows.flat()].map((cell) => cell.tokens);
+  return "tokens" in token && token.tokens ? [token.tokens] : [];
+};
+
+const tooDeep = (tokens: Lexed[], depth = 0): boolean =>
+  depth > MAX_MESSAGE_DEPTH || (tokens as MessageToken[]).some((token) => nestedIn(token).some((list) => tooDeep(list, depth + 1)));
+
+// A chat message's markdown as tokens; null where it would freeze the page, which then shows it as typed.
+export const messageTokens = (text: string): MessageToken[] | null => {
+  if (text.length > MAX_MESSAGE_MARKDOWN) return null;
+  try {
+    const tokens = chatMarkdown.lexer(text);
+    return tooDeep(tokens) ? null : (tokens as MessageToken[]);
+  } catch (err) {
+    if (err instanceof RangeError) return null;
+    throw err;
+  }
+};
