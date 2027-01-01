@@ -27,7 +27,7 @@ const ReactionChip = ({ reaction, mine, names, onToggle }: ReactionChipProps) =>
       mine ? "border-ring/50 bg-accent" : "border-border bg-card hover:bg-accent",
     )}
   >
-    <span aria-hidden>{reaction.emoji}</span>
+    <span aria-hidden className="text-base leading-none">{reaction.emoji}</span>
     <span className="font-mono text-muted-foreground tabular-nums">{reaction.user_ids.length}</span>
   </button>
 );

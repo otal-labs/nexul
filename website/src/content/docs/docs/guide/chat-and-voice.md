@@ -33,7 +33,7 @@ Writing a channel's rules takes `channels:write`, and you can only allow, or lif
 
 Messages are markdown. **Enter** sends, **Shift+Enter** starts a new line. Paste, drop, or attach images. Type `@` to mention a member, or `@Agent` to bring in an agent. In a ticket's or a doc's thread, mentioning someone who can open it also tells them in their inbox. In a ticket's thread, `@Agent` followed by a ticket play's name starts that play on the ticket instead of a reply; see [Assign a ticket to an agent](/docs/guide/running-plays/#assign-a-ticket-to-an-agent).
 
-Hover a message to react, or to edit or delete your own; on a touch screen, tap the message to show those buttons and its time. A deleted message leaves its place in the conversation.
+Hover a message to react, or to edit or delete your own; on a touch screen, tap the message to show those buttons and its time. The react button offers six common emoji, with yours marked: select a marked one to take it back, or **+** for the full set, where you can search, jump to a category, or pick one you used recently in this browser. A deleted message leaves its place in the conversation.
 
 ### HTML pages
 
