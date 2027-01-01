@@ -1758,7 +1758,11 @@ sidebar's own conversation sections. Your own messages are the one bubble
 last line, a grouped one's only on hover or focus; everyone else's text runs plain under a 32px avatar and a header
 of the name in 13px semibold and the mono clock time (the full time on hover),
 2px over the text and held to 72ch, so a long thread reads as a transcript instead of a stack of
-boxes. A new author starts 12px under the last message; a run of one person's messages drops the avatar and header after the
+boxes. A message is markdown at the stream's 14px: headings in
+Inter 600 at 18, 16 and 14px, blocks 8px apart, lists indented 20px, a quote
+behind a 2px `input` rule at full ink, a
+table as hairline rows that scrolls in its own box, and links underlined in ink;
+mail and the server's notices stay as typed. `MessageBlocks` and `MessageInlines` are the reference. A new author starts 12px under the last message; a run of one person's messages drops the avatar and header after the
 first and keeps 6px between messages, each grouped one with its mono clock time beside it. Once a run's header has scrolled above the stream's top edge, a pill pinned there over the body indent names it, the sender in semibold `foreground` and the day muted ("Deploy Notifier · Thu 8 Oct", `bg-card`, `shadow-card`, a ring), until a row with its own header reaches the edge. A row's actions pill
 sits at the row's top-right, beside the header line and clear of the 72ch text;
 your own bubble keeps it on the bubble's corner. The pill and a grouped message's time show on the row's hover or focus; on a touch screen a tap on the message shows them, and the pill's 24px buttons sit 20px apart, the pill flush with the bubble's edge, so their 44px hit areas never overlap or leave the stream. The pill also carries Create ticket, or Open ticket once the message has one, and that ticket shows under the message as a bordered `text-xs` link with its mono key. Each day opens with a divider: the

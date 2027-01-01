@@ -75,7 +75,7 @@ const SystemMessageRow = ({ body, trailBlock }: { body: string; trailBlock: Trai
   <div className="px-3 py-1">
     {trailBlock && <MessageTrailTurns turns={trailBlock.turns} />}
     <div className="text-xs text-muted-foreground italic">
-      <MessageBody body={body} mentionHandles={[]} />
+      <MessageBody body={body} mentionHandles={[]} plain />
     </div>
   </div>
 );

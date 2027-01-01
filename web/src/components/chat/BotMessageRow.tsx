@@ -42,7 +42,7 @@ const BotMessageBubble = ({ message }: { message: ChatMessage }) => {
     >
       <MessageActions message={message} corner="row" />
       {/* A mailed post reads as a mailed comment does: its fenced text stays a code block and no link of the sender's forms. */}
-      {message.via === "email" && <MessageBody body={message.body} mentionHandles={[]} />}
+      {message.via === "email" && <MessageBody body={message.body} mentionHandles={[]} plain />}
       {message.body !== "" && message.via !== "email" && (
         <DiscordMarkdown text={message.body} mentionHandles={(message.mentions ?? []).map((m) => m.handle)} className="space-y-0.5" />
       )}
