@@ -62,17 +62,22 @@ passed_before() {
   done
 }
 
+# How many processes the kernel has killed for memory in this session; nothing where that isn't counted (macOS).
+oom_kills() { awk '/^oom_kill / { print $2 }' "/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)/memory.events" 2>/dev/null; }
+
 pids=()
 step() { # step <name> <command...>: runs beside the other steps, logged to .ci/<name>.log
   local name=$1
   shift
   (
-    start=$SECONDS
+    start=$SECONDS kills=$(oom_kills 2>/dev/null) note=
     if "$@" >"$LOG/$name.log" 2>&1; then
       echo "PASS $name ($((SECONDS - start))s)"
       exit 0
     fi
-    echo "FAIL $name ($((SECONDS - start))s, log: $LOG/$name.log)"
+    # The count is the session's, so it can't say which of the steps running side by side lost a process.
+    [ "$(oom_kills 2>/dev/null)" = "$kills" ] || note=" OUT OF MEMORY: the kernel killed a process meanwhile, so run this step alone before you trust it"
+    echo "FAIL $name ($((SECONDS - start))s, log: $LOG/$name.log)$note"
     exit 1
   ) &
   pids+=($!)
@@ -105,6 +110,10 @@ SPLIT_MORE='internal/backups=8'
 small_machine() { [ -r /proc/meminfo ] && [ "$(awk '/^MemTotal/ { print int($2 / 1048576) }' /proc/meminfo)" -lt 32 ]; }
 # A small machine's few cores take about twice as long over the same tests.
 BUDGET=${CI_GO_PROCESS_BUDGET:-$(small_machine && echo 600 || echo 240)}
+# A server/cmd test process grows to about 1.5 GB, and a session may hold half a small machine's memory: one process per 4 GB.
+if [ -z "${CI_GO_PROCS:-}" ] && small_machine; then
+  CI_GO_PROCS=$(awk -v cores="$(nproc)" '/^MemTotal/ { n = int($2 / 4194304 + 0.5); print (n < cores ? n : cores) }' /proc/meminfo)
+fi
 
 run_unit() { # run_unit <weight> <binary> <package dir> <name> [<shard> <of>]: one test process, its profile and log in .ci/cover/
   local bin=$2 dir=$3 name=$4 shard=${5:-} of=${6:-} run=() start=$SECONDS rc=0
@@ -372,7 +381,7 @@ go_deadcode() { # every function is reachable from a main or a test; one only te
   return 1
 }
 
-# Side by side these steps take over 16 GB, a GitHub runner's all: a machine with less than 32 runs them in four rounds.
+# Side by side these steps take over 16 GB, a GitHub runner's all: a machine with less than 32 runs them in five rounds.
 go_static_steps() {
   local rc=0
   step go-sqlc-vet go tool sqlc vet
@@ -381,6 +390,7 @@ go_static_steps() {
   step go-lint golangci-lint run --allow-parallel-runners ./...
   ! small_machine || wait_steps || rc=1
   step go-vuln go tool govulncheck ./...
+  ! small_machine || wait_steps || rc=1
   # Both deadcode passes take about 20s.
   step go-deadcode go_deadcode
   return $rc
@@ -606,12 +616,14 @@ jobs=("$@")
 [ ${#jobs[@]} -gt 0 ] || { echo "no CI job covers the changed paths"; exit 0; }
 start=$SECONDS
 for j in "${jobs[@]}"; do declare -F "job_$j" >/dev/null || { echo "unknown job: $j"; exit 2; }; done
+rc=0
 for j in "${jobs[@]}"; do
   (pids=() && "job_$j") &
   pids+=($!)
+  # Side by side, the Go, web, phone and crawl jobs take more than a small machine has.
+  ! small_machine || wait_steps || rc=1
 done
-wait_steps
-rc=$?
+wait_steps || rc=1
 [ $rc = 0 ] && echo "CI GREEN: ${jobs[*]} in $((SECONDS - start))s on $(git rev-parse --short HEAD)" && exit 0
 echo "CI RED: ${jobs[*]} in $((SECONDS - start))s; read the FAIL logs above"
 exit 1
